@@ -1,0 +1,10 @@
+**/bin
+**/obj
+
+**/.vs
+
+appsettings.Development.json
+SharpNote.Host.http
+
+*.user
+*.csproj.user

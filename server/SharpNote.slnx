@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SharpNote.Application/SharpNote.Application.csproj" Id="316297b4-5bbc-4b53-ba29-8daca58f14d3" />
+    <Project Path="src/SharpNote.Domain/SharpNote.Domain.csproj" Id="ffd40a4d-3692-4a50-9f58-650ae36a44c6" />
+    <Project Path="src/SharpNote.Host/SharpNote.Host.csproj" Id="a0669df2-bf5f-4636-97a2-1be0a1d51293" />
+    <Project Path="src/SharpNote.Infrastructure/SharpNote.Infrastructure.csproj" Id="1e771a6d-2b52-4457-b6db-933a738c1ccf" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SharpNote.Domain.Tests/SharpNote.Domain.Tests.csproj" Id="1bea61ff-bcd7-4aee-8700-b2cecd4966aa" />
+    <Project Path="tests/SharpNote.Application.Tests/SharpNote.Application.Tests.csproj" Id="976e2015-cd24-41ae-91e4-8e3e4c3ccf54" />
+    <Project Path="tests/SharpNote.Infrastructure.Tests/SharpNote.Infrastructure.Tests.csproj" Id="814b6a2e-c3e6-479d-91ed-b16b12f390eb" />
+    <Project Path="tests/SharpNote.Host.Tests/SharpNote.Host.Tests.csproj" Id="924bb0e9-72b3-4bb7-b145-606c54220d0b" />
+  </Folder>
+</Solution>
