@@ -1,9 +1,15 @@
+using SharpNote.Host.Logging;
+
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddHostLogging();
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+
+app.UseHostRequestLogging();
 
 if (app.Environment.IsDevelopment())
 {

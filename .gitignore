@@ -2,6 +2,7 @@
 **/obj
 
 **/.vs
+**/logs
 
 appsettings.Development.json
 SharpNote.Host.http
