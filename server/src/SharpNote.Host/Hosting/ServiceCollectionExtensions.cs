@@ -21,7 +21,7 @@ public static class ServiceCollectionExtensions
             services.Configure<ApiBehaviorOptions>(options =>
                 options.InvalidModelStateResponseFactory = context =>
                     new BadRequestObjectResult(
-                        Result.Failure(ModelStateErrors.ToValidationError(context.ModelState))));
+                        Result.Failure<object>(ModelStateErrors.ToValidationError(context.ModelState))));
 
             services.AddProblemDetails();
             services.AddExceptionHandler<GlobalExceptionHandler>();
