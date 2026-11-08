@@ -1,6 +1,8 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Domain.Identity;
+using SharpNote.Infrastructure.Persistence.Configurations;
 
 namespace SharpNote.Infrastructure.Persistence;
 
@@ -14,6 +16,32 @@ internal sealed class UserRepository(SharpNoteDbContext dbContext) : IUserReposi
 
     public void Add(User user) => dbContext.Users.Add(user);
 
-    public Task SaveChangesAsync(CancellationToken cancellationToken)
-        => dbContext.SaveChangesAsync(cancellationToken);
+    public async Task<UserSaveResult> SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return UserSaveResult.Success;
+        }
+        catch (DbUpdateException exception)
+        {
+            if (exception.InnerException is SqlException sqlException && IsDuplicateKey(sqlException))
+            {
+                if (sqlException.Message.Contains(UserIndexNames.Email, StringComparison.OrdinalIgnoreCase))
+                {
+                    return UserSaveResult.EmailConflict;
+                }
+
+                if (sqlException.Message.Contains(UserIndexNames.UserName, StringComparison.OrdinalIgnoreCase))
+                {
+                    return UserSaveResult.UserNameConflict;
+                }
+            }
+
+            throw;
+        }
+    }
+
+    private static bool IsDuplicateKey(SqlException exception)
+        => exception.Number is 2601 or 2627;
 }

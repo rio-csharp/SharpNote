@@ -10,5 +10,5 @@ public interface IUserRepository
 
     void Add(User user);
 
-    Task SaveChangesAsync(CancellationToken cancellationToken);
+    Task<UserSaveResult> SaveChangesAsync(CancellationToken cancellationToken);
 }

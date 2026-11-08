@@ -9,6 +9,8 @@ internal sealed class FakeUserRepository : IUserRepository
 
     public bool Saved { get; set; }
 
+    public UserSaveResult SaveResult { get; set; } = UserSaveResult.Success;
+
     public Task<bool> EmailExistsAsync(string email, CancellationToken cancellationToken)
         => Task.FromResult(Users.Any(user => user.Email == email));
 
@@ -17,9 +19,9 @@ internal sealed class FakeUserRepository : IUserRepository
 
     public void Add(User user) => Users.Add(user);
 
-    public Task SaveChangesAsync(CancellationToken cancellationToken)
+    public Task<UserSaveResult> SaveChangesAsync(CancellationToken cancellationToken)
     {
         Saved = true;
-        return Task.CompletedTask;
+        return Task.FromResult(SaveResult);
     }
 }

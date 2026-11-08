@@ -1,4 +1,5 @@
 using SharpNote.Application.Auth;
+using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Auth.Register;
 using SharpNote.Application.Common;
 using SharpNote.Application.Tests.Fakes;
@@ -71,6 +72,28 @@ public class RegisterCommandHandlerTests
         Assert.Equal(AuthErrors.UserNameTaken, result.Error);
         Assert.Single(_users.Users);
         Assert.False(_users.Saved);
+    }
+
+    [Fact]
+    public async Task Email_conflict_reported_by_the_database_is_returned_as_a_conflict()
+    {
+        _users.SaveResult = UserSaveResult.EmailConflict;
+
+        var result = await Handle("tom@example.com", "tom", "Passw0rd!", "Tom");
+
+        Assert.Equal(AuthErrors.EmailAlreadyRegistered, result.Error);
+        Assert.Single(_users.Users);
+    }
+
+    [Fact]
+    public async Task User_name_conflict_reported_by_the_database_is_returned_as_a_conflict()
+    {
+        _users.SaveResult = UserSaveResult.UserNameConflict;
+
+        var result = await Handle("tom@example.com", "tom", "Passw0rd!", "Tom");
+
+        Assert.Equal(AuthErrors.UserNameTaken, result.Error);
+        Assert.Single(_users.Users);
     }
 
     private Task<Result<RegisterResponse>> Handle(

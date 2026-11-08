@@ -4,6 +4,13 @@ using SharpNote.Domain.Identity;
 
 namespace SharpNote.Infrastructure.Persistence.Configurations;
 
+internal static class UserIndexNames
+{
+    public const string Email = "IX_Users_Email";
+
+    public const string UserName = "IX_Users_UserName";
+}
+
 internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
 {
     public void Configure(EntityTypeBuilder<User> builder)
@@ -31,8 +38,12 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(user => user.CreatedAtUtc)
             .IsRequired();
 
-        builder.HasIndex(user => user.Email).IsUnique();
+        builder.HasIndex(user => user.Email)
+            .IsUnique()
+            .HasDatabaseName(UserIndexNames.Email);
 
-        builder.HasIndex(user => user.UserName).IsUnique();
+        builder.HasIndex(user => user.UserName)
+            .IsUnique()
+            .HasDatabaseName(UserIndexNames.UserName);
     }
 }

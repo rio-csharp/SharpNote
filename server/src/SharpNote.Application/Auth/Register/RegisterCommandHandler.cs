@@ -30,7 +30,18 @@ public sealed class RegisterCommandHandler(IUserRepository users, IPasswordHashe
             passwordHasher.Hash(command.Password));
 
         users.Add(user);
-        await users.SaveChangesAsync(cancellationToken);
+
+        var saveResult = await users.SaveChangesAsync(cancellationToken);
+
+        if (saveResult == UserSaveResult.EmailConflict)
+        {
+            return Result.Failure<RegisterResponse>(AuthErrors.EmailAlreadyRegistered);
+        }
+
+        if (saveResult == UserSaveResult.UserNameConflict)
+        {
+            return Result.Failure<RegisterResponse>(AuthErrors.UserNameTaken);
+        }
 
         return Result.Success(new RegisterResponse(
             user.Id,
