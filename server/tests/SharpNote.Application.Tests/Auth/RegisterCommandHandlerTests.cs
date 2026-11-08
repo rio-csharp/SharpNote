@@ -1,8 +1,7 @@
 using SharpNote.Application.Auth;
-using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Auth.Register;
 using SharpNote.Application.Common;
-using SharpNote.Domain.Identity;
+using SharpNote.Application.Tests.Fakes;
 
 namespace SharpNote.Application.Tests.Auth;
 
@@ -40,18 +39,12 @@ public class RegisterCommandHandlerTests
         Assert.Equal("tom@example.com", _users.Users[0].Email);
     }
 
-    [Theory]
-    [InlineData("not-an-email", "tom", "Passw0rd!")]
-    [InlineData("tom@example.com", "to", "Passw0rd!")]
-    [InlineData("tom@example.com", "tom!", "Passw0rd!")]
-    [InlineData("tom@example.com", "tom", "short")]
-    public async Task Invalid_input_is_rejected_without_persisting(string email, string userName, string password)
+    [Fact]
+    public async Task User_name_is_trimmed_and_lowercased_before_it_is_stored()
     {
-        var result = await Handle(email, userName, password, "Tom");
+        await Handle("tom@example.com", "  Tom  ", "Passw0rd!", "Tom");
 
-        Assert.False(result.IsSuccess);
-        Assert.Empty(_users.Users);
-        Assert.False(_users.Saved);
+        Assert.Equal("tom", _users.Users[0].UserName);
     }
 
     [Fact]
@@ -73,7 +66,7 @@ public class RegisterCommandHandlerTests
         await Handle("tom@example.com", "tom", "Passw0rd!", "Tom");
         _users.Saved = false;
 
-        var result = await Handle("other@example.com", "tom", "Passw0rd!", "Other");
+        var result = await Handle("other@example.com", "TOM", "Passw0rd!", "Other");
 
         Assert.Equal(AuthErrors.UserNameTaken, result.Error);
         Assert.Single(_users.Users);
@@ -87,33 +80,4 @@ public class RegisterCommandHandlerTests
         string displayName)
         => new RegisterCommandHandler(_users, _passwordHasher)
             .Handle(new RegisterCommand(email, userName, password, displayName), CancellationToken.None);
-
-    private sealed class FakeUserRepository : IUserRepository
-    {
-        public List<User> Users { get; } = [];
-
-        public bool Saved { get; set; }
-
-        public Task<bool> EmailExistsAsync(string email, CancellationToken cancellationToken)
-            => Task.FromResult(Users.Any(user =>
-                string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase)));
-
-        public Task<bool> UserNameExistsAsync(string userName, CancellationToken cancellationToken)
-            => Task.FromResult(Users.Any(user => user.UserName == userName));
-
-        public void Add(User user) => Users.Add(user);
-
-        public Task SaveChangesAsync(CancellationToken cancellationToken)
-        {
-            Saved = true;
-            return Task.CompletedTask;
-        }
-    }
-
-    private sealed class FakePasswordHasher : IPasswordHasher
-    {
-        public string Hash(string password) => $"hashed:{password}";
-
-        public bool Verify(string password, string passwordHash) => passwordHash == $"hashed:{password}";
-    }
 }

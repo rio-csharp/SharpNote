@@ -1,5 +1,7 @@
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc;
 using SharpNote.Application;
+using SharpNote.Application.Common;
 using SharpNote.Host.ErrorHandling;
 using SharpNote.Infrastructure;
 
@@ -15,6 +17,11 @@ public static class ServiceCollectionExtensions
                 .AddJsonOptions(options =>
                     options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
             services.AddOpenApi();
+
+            services.Configure<ApiBehaviorOptions>(options =>
+                options.InvalidModelStateResponseFactory = context =>
+                    new BadRequestObjectResult(
+                        Result.Failure(ModelStateErrors.ToValidationError(context.ModelState))));
 
             services.AddProblemDetails();
             services.AddExceptionHandler<GlobalExceptionHandler>();
