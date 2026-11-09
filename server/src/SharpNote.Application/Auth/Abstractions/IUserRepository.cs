@@ -8,6 +8,10 @@ public interface IUserRepository
 
     Task<bool> UserNameExistsAsync(string userName, CancellationToken cancellationToken);
 
+    Task<User?> FindByEmailAsync(string email, CancellationToken cancellationToken);
+
+    Task<User?> FindByUserNameAsync(string userName, CancellationToken cancellationToken);
+
     void Add(User user);
 
     Task<UserSaveResult> SaveChangesAsync(CancellationToken cancellationToken);

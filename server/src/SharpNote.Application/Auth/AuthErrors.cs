@@ -9,4 +9,7 @@ public static class AuthErrors
 
     public static readonly Error UserNameTaken =
         Error.Conflict("user_name_taken", "This user name is already taken.");
+
+    public static readonly Error InvalidCredentials =
+        Error.Unauthorized("invalid_credentials", "The credentials are not valid.");
 }

@@ -17,6 +17,12 @@ internal sealed class FakeUserRepository : IUserRepository
     public Task<bool> UserNameExistsAsync(string userName, CancellationToken cancellationToken)
         => Task.FromResult(Users.Any(user => user.UserName == userName));
 
+    public Task<User?> FindByEmailAsync(string email, CancellationToken cancellationToken)
+        => Task.FromResult(Users.FirstOrDefault(user => user.Email == email));
+
+    public Task<User?> FindByUserNameAsync(string userName, CancellationToken cancellationToken)
+        => Task.FromResult(Users.FirstOrDefault(user => user.UserName == userName));
+
     public void Add(User user) => Users.Add(user);
 
     public Task<UserSaveResult> SaveChangesAsync(CancellationToken cancellationToken)

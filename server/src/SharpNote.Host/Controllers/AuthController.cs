@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SharpNote.Application.Auth.Login;
 using SharpNote.Application.Auth.Register;
 using SharpNote.Application.Common;
 
@@ -16,4 +17,9 @@ public sealed class AuthController(ISender sender) : ControllerBase
         => sender.Send(
             new RegisterCommand(request.Email, request.UserName, request.Password, request.DisplayName),
             cancellationToken);
+
+    [HttpPost("login")]
+    [AllowAnonymous]
+    public Task<Result<LoginResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
+        => sender.Send(new LoginCommand(request.Identifier, request.Password), cancellationToken);
 }

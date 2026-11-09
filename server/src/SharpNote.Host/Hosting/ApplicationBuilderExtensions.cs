@@ -10,6 +10,7 @@ public static class ApplicationBuilderExtensions
         {
             app.UseHostRequestLogging();
             app.UseExceptionHandler();
+            app.UseAuthentication();
             app.UseAuthorization();
 
             return app;
