@@ -14,6 +14,9 @@ internal sealed class UserRepository(SharpNoteDbContext dbContext) : IUserReposi
     public Task<bool> UserNameExistsAsync(string userName, CancellationToken cancellationToken)
         => dbContext.Users.AnyAsync(user => user.UserName == userName, cancellationToken);
 
+    public Task<User?> FindByIdAsync(Guid id, CancellationToken cancellationToken)
+        => dbContext.Users.FirstOrDefaultAsync(user => user.Id == id, cancellationToken);
+
     public Task<User?> FindByEmailAsync(string email, CancellationToken cancellationToken)
         => dbContext.Users.FirstOrDefaultAsync(user => user.Email == email, cancellationToken);
 

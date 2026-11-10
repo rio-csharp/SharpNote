@@ -1,7 +1,9 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Login;
+using SharpNote.Application.Auth.Profile;
 using SharpNote.Application.Auth.Register;
 using SharpNote.Application.Common;
 
@@ -22,4 +24,16 @@ public sealed class AuthController(ISender sender) : ControllerBase
     [AllowAnonymous]
     public Task<Result<LoginResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
         => sender.Send(new LoginCommand(request.Identifier, request.Password), cancellationToken);
+
+    [HttpGet("me")]
+    [Authorize]
+    public Task<Result<UserProfileResponse>> Me(CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(User.FindFirst(AuthClaims.Subject)?.Value, out var userId))
+        {
+            return Task.FromResult(Result.Failure<UserProfileResponse>(AuthErrors.InvalidToken));
+        }
+
+        return sender.Send(new GetCurrentUserQuery(userId), cancellationToken);
+    }
 }

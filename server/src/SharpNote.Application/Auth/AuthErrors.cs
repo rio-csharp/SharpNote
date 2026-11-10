@@ -12,4 +12,10 @@ public static class AuthErrors
 
     public static readonly Error InvalidCredentials =
         Error.Unauthorized("invalid_credentials", "The credentials are not valid.");
+
+    public static readonly Error InvalidToken =
+        Error.Unauthorized("invalid_token", "The access token is not valid.");
+
+    public static readonly Error UserNotFound =
+        Error.NotFound("user_not_found", "The user no longer exists.");
 }
