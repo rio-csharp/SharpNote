@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Domain.Identity;
 using SharpNote.Infrastructure.Persistence;
@@ -8,7 +9,7 @@ using System.Security.Cryptography;
 
 namespace SharpNote.Infrastructure.Auth;
 
-internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, AuthOptions options)
+internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, IOptions<AuthOptions> options, TimeProvider timeProvider)
     : IRefreshTokenService
 {
     private const int TokenByteCount = 64;
@@ -47,7 +48,7 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, AuthOpti
             return new RefreshTokenConsumption(null);
         }
 
-        var nowUtc = DateTimeOffset.UtcNow;
+        var nowUtc = timeProvider.GetUtcNow();
 
         // A stale token is not evidence of replay: it must never revoke a family.
         if (nowUtc >= stored.ExpiresAtUtc)
@@ -100,9 +101,9 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, AuthOpti
         var stored = await dbContext.RefreshTokens
             .FirstOrDefaultAsync(candidate => candidate.TokenHash == hash, cancellationToken);
 
-        if (stored is not null && stored.IsActive(DateTimeOffset.UtcNow))
+        if (stored is not null && stored.IsActive(timeProvider.GetUtcNow()))
         {
-            stored.Revoke(DateTimeOffset.UtcNow, RefreshTokenRevocationReason.LoggedOut);
+            stored.Revoke(timeProvider.GetUtcNow(), RefreshTokenRevocationReason.LoggedOut);
         }
     }
 
@@ -123,8 +124,8 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, AuthOpti
     private Task<IssuedRefreshToken> IssueTokenAsync(Guid userId, Guid? familyId)
     {
         var bytes = RandomNumberGenerator.GetBytes(TokenByteCount);
-        var nowUtc = DateTimeOffset.UtcNow;
-        var expiresAtUtc = nowUtc.AddDays(options.RefreshTokenLifetimeDays);
+        var nowUtc = timeProvider.GetUtcNow();
+        var expiresAtUtc = nowUtc.AddDays(options.Value.RefreshTokenLifetimeDays);
         var hash = HashToken(bytes);
 
         var token = familyId is { } id

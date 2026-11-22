@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.Net.Http.Headers;
 using SharpNote.Application;
@@ -8,6 +9,7 @@ using SharpNote.Host.ErrorHandling;
 using SharpNote.Infrastructure;
 using SharpNote.Infrastructure.Auth;
 using System.Diagnostics;
+using System.Text;
 
 namespace SharpNote.Host.Hosting;
 
@@ -32,16 +34,22 @@ public static class ServiceCollectionExtensions
 
             services.AddExceptionHandler<GlobalExceptionHandler>();
 
-            var jwtOptions = configuration.GetRequiredSection(JwtOptions.SectionName).Get<JwtOptions>()
-                ?? throw new InvalidOperationException($"The configuration section '{JwtOptions.SectionName}' is missing.");
-            jwtOptions.Validate();
+            services.AddOptions<JwtOptions>()
+                .Bind(configuration.GetRequiredSection(JwtOptions.SectionName))
+                .Validate(options => !string.IsNullOrWhiteSpace(options.Issuer), "'Jwt:Issuer' is required.")
+                .Validate(options => !string.IsNullOrWhiteSpace(options.Audience), "'Jwt:Audience' is required.")
+                .Validate(
+                    options => Encoding.UTF8.GetByteCount(options.SigningKey) >= JwtOptions.MinimumSigningKeyLength,
+                    $"'Jwt:SigningKey' must be at least {JwtOptions.MinimumSigningKeyLength} bytes long.")
+                .Validate(options => options.AccessTokenLifetimeMinutes > 0, "'Jwt:AccessTokenLifetimeMinutes' must be positive.")
+                .ValidateOnStart();
 
-            services.AddSingleton(jwtOptions);
-            services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-                .AddJwtBearer(options =>
+            services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
+            services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+                .Configure<IOptions<JwtOptions>>((options, jwt) =>
                 {
                     options.MapInboundClaims = false;
-                    options.TokenValidationParameters = JwtValidation.CreateParameters(jwtOptions);
+                    options.TokenValidationParameters = JwtValidation.CreateParameters(jwt.Value);
                     options.Events = new JwtBearerEvents
                     {
                         OnChallenge = async context =>

@@ -16,7 +16,7 @@ public class RefreshTokenCommandHandlerTests
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly FakeAccessTokenGenerator _accessTokens = new();
     private readonly FakeRefreshTokenService _refreshTokens = new();
-    private readonly User _user = User.Create("tom", "tom@example.com", "Tom", "hashed:Passw0rd!");
+    private readonly User _user = User.Create("tom", "tom@example.com", "Tom", "hashed:Passw0rd!", DateTimeOffset.UnixEpoch);
 
     public RefreshTokenCommandHandlerTests() => _users.Seed(_user);
 

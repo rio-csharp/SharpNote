@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using SharpNote.Application.Auth;
@@ -8,24 +9,26 @@ using System.Text;
 
 namespace SharpNote.Infrastructure.Auth;
 
-internal sealed class JwtAccessTokenGenerator(JwtOptions options) : IAccessTokenGenerator
+internal sealed class JwtAccessTokenGenerator(IOptions<JwtOptions> options, TimeProvider timeProvider) : IAccessTokenGenerator
 {
     private static readonly JsonWebTokenHandler Handler = new();
 
+    private readonly JwtOptions _options = options.Value;
+
     private readonly SigningCredentials _signingCredentials = new(
-        new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.SigningKey)),
+        new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Value.SigningKey)),
         SecurityAlgorithms.HmacSha256);
 
     public AccessToken Generate(User user)
     {
-        var issuedAt = DateTimeOffset.UtcNow;
-        var expiresAt = issuedAt.AddMinutes(options.AccessTokenLifetimeMinutes);
+        var issuedAt = timeProvider.GetUtcNow();
+        var expiresAt = issuedAt.AddMinutes(_options.AccessTokenLifetimeMinutes);
 
         var descriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity([new Claim(AuthClaims.Subject, user.Id.ToString())]),
-            Issuer = options.Issuer,
-            Audience = options.Audience,
+            Issuer = _options.Issuer,
+            Audience = _options.Audience,
             IssuedAt = issuedAt.UtcDateTime,
             NotBefore = issuedAt.UtcDateTime,
             Expires = expiresAt.UtcDateTime,

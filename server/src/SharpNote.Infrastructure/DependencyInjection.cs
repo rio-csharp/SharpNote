@@ -15,11 +15,12 @@ public static class DependencyInjection
         services.AddDbContext<SharpNoteDbContext>(options =>
             options.UseSqlServer(configuration.GetConnectionString("SharpNote")));
 
-        var authOptions = configuration.GetRequiredSection(AuthOptions.SectionName).Get<AuthOptions>()
-            ?? throw new InvalidOperationException($"The configuration section '{AuthOptions.SectionName}' is missing.");
-        authOptions.Validate();
+        services.AddOptions<AuthOptions>()
+            .Bind(configuration.GetRequiredSection(AuthOptions.SectionName))
+            .Validate(options => options.RefreshTokenLifetimeDays > 0, "'Auth:RefreshTokenLifetimeDays' must be positive.")
+            .ValidateOnStart();
 
-        services.AddSingleton(authOptions);
+        services.AddSingleton(TimeProvider.System);
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();

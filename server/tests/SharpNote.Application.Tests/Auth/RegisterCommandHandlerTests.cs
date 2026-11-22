@@ -87,7 +87,7 @@ public class RegisterCommandHandlerTests
     [Fact]
     public async Task An_email_taken_by_a_concurrent_request_is_reported_as_a_conflict()
     {
-        RaceWith(User.Create("tommy", "tom@example.com", "Tommy", "hashed:Passw0rd!"));
+        RaceWith(User.Create("tommy", "tom@example.com", "Tommy", "hashed:Passw0rd!", DateTimeOffset.UnixEpoch));
 
         var result = await Handle("tom@example.com", "tom", "Passw0rd!", "Tom");
 
@@ -97,7 +97,7 @@ public class RegisterCommandHandlerTests
     [Fact]
     public async Task A_user_name_taken_by_a_concurrent_request_is_reported_as_a_conflict()
     {
-        RaceWith(User.Create("tom", "other@example.com", "Other", "hashed:Passw0rd!"));
+        RaceWith(User.Create("tom", "other@example.com", "Other", "hashed:Passw0rd!", DateTimeOffset.UnixEpoch));
 
         var result = await Handle("tom@example.com", "tom", "Passw0rd!", "Tom");
 
@@ -111,6 +111,6 @@ public class RegisterCommandHandlerTests
     }
 
     private Task<Result<AuthSessionResponse>> Handle(string email, string userName, string password, string displayName)
-        => new RegisterCommandHandler(_users, _unitOfWork, _passwordHasher, _accessTokens, _refreshTokens)
+        => new RegisterCommandHandler(_users, _unitOfWork, TimeProvider.System, _passwordHasher, _accessTokens, _refreshTokens)
             .Handle(new RegisterCommand(email, userName, password, displayName), CancellationToken.None);
 }

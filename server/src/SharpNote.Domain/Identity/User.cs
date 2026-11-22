@@ -12,14 +12,14 @@ public sealed class User : Entity
     {
     }
 
-    private User(Guid id, string userName, string email, string displayName, string passwordHash)
+    private User(Guid id, string userName, string email, string displayName, string passwordHash, DateTimeOffset createdAtUtc)
         : base(id)
     {
         UserName = userName;
         Email = email;
         DisplayName = displayName;
         PasswordHash = passwordHash;
-        CreatedAtUtc = DateTimeOffset.UtcNow;
+        CreatedAtUtc = createdAtUtc;
     }
 
     public string UserName { get; private set; } = string.Empty;
@@ -32,13 +32,13 @@ public sealed class User : Entity
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
-    public static User Create(string userName, string email, string displayName, string passwordHash)
+    public static User Create(string userName, string email, string displayName, string passwordHash, DateTimeOffset createdAtUtc)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(userName);
         ArgumentException.ThrowIfNullOrWhiteSpace(email);
         ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
         ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
 
-        return new User(Guid.CreateVersion7(), userName, email, displayName, passwordHash);
+        return new User(Guid.CreateVersion7(), userName, email, displayName, passwordHash, createdAtUtc);
     }
 }
