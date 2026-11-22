@@ -1,10 +1,10 @@
-using System.Buffers;
-using System.Buffers.Text;
-using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Domain.Identity;
 using SharpNote.Infrastructure.Persistence;
+using System.Buffers;
+using System.Buffers.Text;
+using System.Security.Cryptography;
 
 namespace SharpNote.Infrastructure.Auth;
 

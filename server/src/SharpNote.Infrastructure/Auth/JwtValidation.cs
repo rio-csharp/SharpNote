@@ -1,5 +1,5 @@
-using System.Text;
 using Microsoft.IdentityModel.Tokens;
+using System.Text;
 
 namespace SharpNote.Infrastructure.Auth;
 

@@ -1,8 +1,7 @@
-using System.Reflection;
 using FluentValidation;
 using FluentValidation.Results;
 using MediatR;
-using SharpNote.Application.Common;
+using System.Reflection;
 
 namespace SharpNote.Application.Common.Behaviors;
 
@@ -14,10 +13,7 @@ public sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidat
         .GetMethods(BindingFlags.Public | BindingFlags.Static)
         .Single(method => method.Name == nameof(Result.Failure) && method.IsGenericMethodDefinition);
 
-    public async Task<TResponse> Handle(
-        TRequest request,
-        RequestHandlerDelegate<TResponse> next,
-        CancellationToken cancellationToken)
+    public async Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken)
     {
         if (!validators.Any())
         {

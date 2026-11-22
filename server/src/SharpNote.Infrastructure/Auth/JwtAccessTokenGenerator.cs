@@ -1,10 +1,10 @@
-using System.Security.Claims;
-using System.Text;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Domain.Identity;
+using System.Security.Claims;
+using System.Text;
 
 namespace SharpNote.Infrastructure.Auth;
 

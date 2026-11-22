@@ -105,11 +105,7 @@ public class RegisterCommandHandlerTests
         Assert.Single(_users.Users);
     }
 
-    private Task<Result<AuthSessionResponse>> Handle(
-        string email,
-        string userName,
-        string password,
-        string displayName)
+    private Task<Result<AuthSessionResponse>> Handle(string email, string userName, string password, string displayName)
         => new RegisterCommandHandler(_users, _passwordHasher, _accessTokens, _refreshTokens)
             .Handle(new RegisterCommand(email, userName, password, displayName), CancellationToken.None);
 }
