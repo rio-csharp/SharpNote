@@ -12,7 +12,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     public const string SigningKey = "integration-test-signing-key-long-enough-to-pass";
 
-    public ApiFactory() => Environment.SetEnvironmentVariable("Jwt__SigningKey", SigningKey);
+    public ApiFactory()
+    {
+        Environment.SetEnvironmentVariable("Jwt__SigningKey", SigningKey);
+        Environment.SetEnvironmentVariable(
+            "ConnectionStrings__SharpNote",
+            "Server=(localdb)\\MSSQLLocalDB;Database=SharpNoteTests;Trusted_Connection=True;TrustServerCertificate=True");
+    }
 }
 
 public class ErrorContractTests(ApiFactory factory) : IClassFixture<ApiFactory>

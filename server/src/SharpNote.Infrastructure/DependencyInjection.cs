@@ -12,8 +12,13 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddSharpNoteInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddDbContext<SharpNoteDbContext>(options =>
-            options.UseSqlServer(configuration.GetConnectionString("SharpNote")));
+        var connectionString = configuration.GetConnectionString("SharpNote");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException("'ConnectionStrings:SharpNote' is required.");
+        }
+
+        services.AddDbContext<SharpNoteDbContext>(options => options.UseSqlServer(connectionString));
 
         services.AddOptions<AuthOptions>()
             .Bind(configuration.GetRequiredSection(AuthOptions.SectionName))
