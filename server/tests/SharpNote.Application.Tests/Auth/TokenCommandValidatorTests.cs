@@ -1,5 +1,5 @@
 using SharpNote.Application.Auth.Logout;
-using SharpNote.Application.Auth.RefreshToken;
+using SharpNote.Application.Auth.RefreshSession;
 
 namespace SharpNote.Application.Tests.Auth;
 

@@ -1,3 +1,3 @@
-namespace SharpNote.Application.Auth.RefreshToken;
+namespace SharpNote.Application.Auth.RefreshSession;
 
 public sealed record RefreshTokenRequest(string RefreshToken);

@@ -1,6 +1,6 @@
 using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Abstractions;
-using SharpNote.Application.Auth.RefreshToken;
+using SharpNote.Application.Auth.RefreshSession;
 using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common;
 using SharpNote.Application.Tests.Fakes;

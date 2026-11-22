@@ -5,7 +5,7 @@ using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Login;
 using SharpNote.Application.Auth.Logout;
 using SharpNote.Application.Auth.Profile;
-using SharpNote.Application.Auth.RefreshToken;
+using SharpNote.Application.Auth.RefreshSession;
 using SharpNote.Application.Auth.Register;
 using SharpNote.Application.Auth.Shared;
 using SharpNote.Host.ErrorHandling;

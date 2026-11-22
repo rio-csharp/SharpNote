@@ -4,7 +4,7 @@ using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Messaging;
 
-namespace SharpNote.Application.Auth.RefreshToken;
+namespace SharpNote.Application.Auth.RefreshSession;
 
 public sealed class RefreshTokenCommandHandler(IUserRepository users, IUnitOfWork unitOfWork, IAccessTokenGenerator accessTokens, IRefreshTokenService refreshTokens)
     : ICommandHandler<RefreshTokenCommand, Result<AuthSessionResponse>>

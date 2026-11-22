@@ -1,6 +1,6 @@
 using FluentValidation;
 
-namespace SharpNote.Application.Auth.RefreshToken;
+namespace SharpNote.Application.Auth.RefreshSession;
 
 public sealed class RefreshTokenCommandValidator : AbstractValidator<RefreshTokenCommand>
 {
