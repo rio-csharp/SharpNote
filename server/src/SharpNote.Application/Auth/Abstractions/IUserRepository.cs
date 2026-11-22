@@ -15,6 +15,4 @@ public interface IUserRepository
     Task<User?> FindByUserNameAsync(string userName, CancellationToken cancellationToken);
 
     void Add(User user);
-
-    Task<UserSaveResult> SaveChangesAsync(CancellationToken cancellationToken);
 }
