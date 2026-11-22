@@ -7,6 +7,11 @@ builder.AddHostLogging();
 
 builder.Services.AddSharpNote(builder.Configuration, builder.Environment);
 
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddSharpNoteOpenApi();
+}
+
 var app = builder.Build();
 
 app.UseSharpNotePipeline();
