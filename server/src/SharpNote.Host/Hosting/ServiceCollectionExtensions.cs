@@ -1,11 +1,12 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Mvc.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Authorization;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.Net.Http.Headers;
 using SharpNote.Application;
-using SharpNote.Application.Common;
+using SharpNote.Application.Auth.Abstractions;
+using SharpNote.Host.Authentication;
 using SharpNote.Host.ErrorHandling;
 using SharpNote.Infrastructure;
 using SharpNote.Infrastructure.Auth;
@@ -74,6 +75,8 @@ public static class ServiceCollectionExtensions
                 });
             services.AddAuthorization();
 
+            services.AddHttpContextAccessor();
+            services.AddScoped<ICurrentUserAccessor, HttpCurrentUserAccessor>();
 
             services.AddSharpNoteApplication();
             services.AddSharpNoteInfrastructure(configuration);

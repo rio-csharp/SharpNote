@@ -25,7 +25,7 @@ internal static class ResultExtensions
             : controller.NoContent();
     }
 
-    public static ObjectResult ToProblem(ControllerBase controller, ProblemDetails problem)
+    private static ObjectResult ToProblem(ControllerBase controller, ProblemDetails problem)
     {
         if (problem.Status == StatusCodes.Status401Unauthorized)
         {

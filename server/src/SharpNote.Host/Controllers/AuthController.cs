@@ -2,7 +2,6 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Login;
 using SharpNote.Application.Auth.Logout;
 using SharpNote.Application.Auth.Profile;
@@ -62,15 +61,8 @@ public sealed class AuthController(ISender sender) : ControllerBase
     [HttpGet("me")]
     [Authorize]
     [ProducesResponseType<UserProfileResponse>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<UserProfileResponse>> Me(CancellationToken cancellationToken)
-    {
-        if (!Guid.TryParse(User.FindFirst(AuthClaims.Subject)?.Value, out var userId))
-        {
-            return ResultExtensions.ToProblem(this, ApiProblemDetails.ForError(AuthErrors.InvalidToken, HttpContext));
-        }
-
-        return await sender
-            .Send(new GetCurrentUserQuery(userId), cancellationToken)
+    public Task<ActionResult<UserProfileResponse>> Me(CancellationToken cancellationToken)
+        => sender
+            .Send(new GetCurrentUserQuery(), cancellationToken)
             .ToActionResult(this);
-    }
 }
