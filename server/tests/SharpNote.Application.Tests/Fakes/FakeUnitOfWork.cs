@@ -8,10 +8,16 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
 
     public List<FakeTransaction> Transactions { get; } = [];
 
+    public Action? OnSave { get; set; }
+
+    public Exception? SaveFailure { get; set; }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         SaveChangesCount++;
-        return Task.CompletedTask;
+        OnSave?.Invoke();
+
+        return SaveFailure is null ? Task.CompletedTask : Task.FromException(SaveFailure);
     }
 
     public Task<ITransaction> BeginTransactionAsync(CancellationToken cancellationToken)

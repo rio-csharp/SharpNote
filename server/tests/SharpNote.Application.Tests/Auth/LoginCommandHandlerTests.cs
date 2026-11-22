@@ -17,7 +17,7 @@ public class LoginCommandHandlerTests
 
     public LoginCommandHandlerTests()
     {
-        _users.Add(User.Create("tom", "tom@example.com", "Tom", _passwordHasher.Hash("Passw0rd!")));
+        _users.Seed(User.Create("tom", "tom@example.com", "Tom", _passwordHasher.Hash("Passw0rd!")));
     }
 
     [Fact]

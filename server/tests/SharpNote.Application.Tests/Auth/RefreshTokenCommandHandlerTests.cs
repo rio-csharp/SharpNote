@@ -18,7 +18,7 @@ public class RefreshTokenCommandHandlerTests
     private readonly FakeRefreshTokenService _refreshTokens = new();
     private readonly User _user = User.Create("tom", "tom@example.com", "Tom", "hashed:Passw0rd!");
 
-    public RefreshTokenCommandHandlerTests() => _users.Add(_user);
+    public RefreshTokenCommandHandlerTests() => _users.Seed(_user);
 
     [Fact]
     public async Task A_live_token_is_exchanged_for_a_new_session()

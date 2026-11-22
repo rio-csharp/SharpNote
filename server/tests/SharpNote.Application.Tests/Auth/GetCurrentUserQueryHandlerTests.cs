@@ -13,7 +13,7 @@ public class GetCurrentUserQueryHandlerTests
     public async Task Existing_user_is_projected_to_a_profile()
     {
         var user = User.Create("tom", "tom@example.com", "Tom", "hashed:Passw0rd!");
-        _users.Add(user);
+        _users.Seed(user);
 
         var result = await new GetCurrentUserQueryHandler(_users)
             .Handle(new GetCurrentUserQuery(user.Id), CancellationToken.None);

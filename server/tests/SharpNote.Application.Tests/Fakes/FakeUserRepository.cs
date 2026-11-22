@@ -5,11 +5,9 @@ namespace SharpNote.Application.Tests.Fakes;
 
 internal sealed class FakeUserRepository : IUserRepository
 {
+    private readonly List<User> _pending = [];
+
     public List<User> Users { get; } = [];
-
-    public bool Saved { get; set; }
-
-    public UserSaveResult SaveResult { get; set; } = UserSaveResult.Success;
 
     public Task<bool> EmailExistsAsync(string email, CancellationToken cancellationToken)
         => Task.FromResult(Users.Any(user => user.Email == email));
@@ -26,11 +24,13 @@ internal sealed class FakeUserRepository : IUserRepository
     public Task<User?> FindByUserNameAsync(string userName, CancellationToken cancellationToken)
         => Task.FromResult(Users.FirstOrDefault(user => user.UserName == userName));
 
-    public void Add(User user) => Users.Add(user);
+    public void Add(User user) => _pending.Add(user);
 
-    public Task<UserSaveResult> SaveChangesAsync(CancellationToken cancellationToken)
+    public void Seed(User user) => Users.Add(user);
+
+    public void Commit()
     {
-        Saved = true;
-        return Task.FromResult(SaveResult);
+        Users.AddRange(_pending);
+        _pending.Clear();
     }
 }
