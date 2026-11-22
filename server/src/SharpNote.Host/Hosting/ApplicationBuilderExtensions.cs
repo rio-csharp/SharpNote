@@ -9,6 +9,8 @@ public static class ApplicationBuilderExtensions
     {
         public WebApplication UseSharpNotePipeline()
         {
+            // Must precede anything that reads RemoteIpAddress: rate limiting partitions and request logs.
+            app.UseSharpNoteForwardedHeaders();
             app.UseHostRequestLogging();
             app.UseExceptionHandler();
 
@@ -19,6 +21,7 @@ public static class ApplicationBuilderExtensions
 
             app.UseAuthentication();
             app.UseAuthorization();
+            app.UseRateLimiter();
 
             return app;
         }

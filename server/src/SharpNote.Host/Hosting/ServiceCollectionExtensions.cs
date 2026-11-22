@@ -34,6 +34,9 @@ public static class ServiceCollectionExtensions
 
             services.AddExceptionHandler<GlobalExceptionHandler>();
 
+            services.AddSharpNoteForwardedHeaders(configuration);
+            services.AddSharpNoteRateLimiter();
+
             services.AddOptions<JwtOptions>()
                 .Bind(configuration.GetRequiredSection(JwtOptions.SectionName))
                 .Validate(options => !string.IsNullOrWhiteSpace(options.Issuer), "'Jwt:Issuer' is required.")

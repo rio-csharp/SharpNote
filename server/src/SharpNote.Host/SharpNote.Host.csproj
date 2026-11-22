@@ -18,6 +18,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="SharpNote.Host.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\SharpNote.Application\SharpNote.Application.csproj" />
     <ProjectReference Include="..\SharpNote.Domain\SharpNote.Domain.csproj" />
     <ProjectReference Include="..\SharpNote.Infrastructure\SharpNote.Infrastructure.csproj" />

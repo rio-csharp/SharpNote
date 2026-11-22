@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Login;
 using SharpNote.Application.Auth.Logout;
@@ -9,6 +10,7 @@ using SharpNote.Application.Auth.RefreshSession;
 using SharpNote.Application.Auth.Register;
 using SharpNote.Application.Auth.Shared;
 using SharpNote.Host.ErrorHandling;
+using SharpNote.Host.Hosting;
 
 namespace SharpNote.Host.Controllers;
 
@@ -21,6 +23,7 @@ namespace SharpNote.Host.Controllers;
 public sealed class AuthController(ISender sender) : ControllerBase
 {
     [HttpPost("register")]
+    [EnableRateLimiting(RateLimiterExtensions.AuthPolicy)]
     [AllowAnonymous]
     [ProducesResponseType<AuthSessionResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
@@ -30,6 +33,7 @@ public sealed class AuthController(ISender sender) : ControllerBase
             .ToActionResult(this);
 
     [HttpPost("login")]
+    [EnableRateLimiting(RateLimiterExtensions.AuthPolicy)]
     [AllowAnonymous]
     [ProducesResponseType<AuthSessionResponse>(StatusCodes.Status200OK)]
     public Task<ActionResult<AuthSessionResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
@@ -38,6 +42,7 @@ public sealed class AuthController(ISender sender) : ControllerBase
             .ToActionResult(this);
 
     [HttpPost("refresh")]
+    [EnableRateLimiting(RateLimiterExtensions.AuthPolicy)]
     [AllowAnonymous]
     [ProducesResponseType<AuthSessionResponse>(StatusCodes.Status200OK)]
     public Task<ActionResult<AuthSessionResponse>> Refresh(RefreshTokenRequest request, CancellationToken cancellationToken)
