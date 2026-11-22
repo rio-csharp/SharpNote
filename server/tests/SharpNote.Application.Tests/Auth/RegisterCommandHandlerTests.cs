@@ -14,6 +14,7 @@ public class RegisterCommandHandlerTests
     private readonly FakePasswordHasher _passwordHasher = new();
     private readonly FakeAccessTokenGenerator _accessTokens = new();
     private readonly FakeRefreshTokenService _refreshTokens = new();
+    private readonly FakeRegistrationPolicy _registration = new();
 
     public RegisterCommandHandlerTests() => _unitOfWork.OnSave = _users.Commit;
 
@@ -104,6 +105,19 @@ public class RegisterCommandHandlerTests
         Assert.Equal(AuthErrors.UserNameTaken, result.Error);
     }
 
+    [Fact]
+    public async Task Registration_is_refused_when_the_deployment_disables_it()
+    {
+        _registration.AllowsNewUsers = false;
+
+        var result = await new RegisterCommandHandler(_users, _unitOfWork, TimeProvider.System, _registration, _passwordHasher, _accessTokens, _refreshTokens)
+            .Handle(new RegisterCommand("tom@example.com", "tom", "Passw0rd!", "Tom"), CancellationToken.None);
+
+        Assert.Equal(AuthErrors.RegistrationDisabled, result.Error);
+        Assert.Empty(_users.Users);
+        Assert.Equal(0, _unitOfWork.SaveChangesCount);
+    }
+
     private void RaceWith(User winner)
     {
         _unitOfWork.OnSave = () => _users.Seed(winner);
@@ -111,6 +125,6 @@ public class RegisterCommandHandlerTests
     }
 
     private Task<Result<AuthSessionResponse>> Handle(string email, string userName, string password, string displayName)
-        => new RegisterCommandHandler(_users, _unitOfWork, TimeProvider.System, _passwordHasher, _accessTokens, _refreshTokens)
+        => new RegisterCommandHandler(_users, _unitOfWork, TimeProvider.System, _registration, _passwordHasher, _accessTokens, _refreshTokens)
             .Handle(new RegisterCommand(email, userName, password, displayName), CancellationToken.None);
 }

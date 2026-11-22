@@ -99,6 +99,20 @@ public class ErrorContractTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Registration_is_forbidden_when_the_deployment_disables_it()
+    {
+        using var content = new StringContent(
+            """{"email":"tom@example.com","userName":"tom","password":"Passw0rd!","displayName":"Tom"}""",
+            Encoding.UTF8,
+            "application/json");
+
+        using var response = await _client.PostAsync("/api/auth/register", content);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("registration_disabled", await CodeAsync(response));
+    }
+
+    [Fact]
     public async Task An_invalid_body_is_a_validation_problem()
     {
         using var content = new StringContent("{}", Encoding.UTF8, "application/json");

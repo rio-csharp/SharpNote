@@ -7,11 +7,16 @@ using SharpNote.Domain.Identity;
 
 namespace SharpNote.Application.Auth.Register;
 
-public sealed class RegisterCommandHandler(IUserRepository users, IUnitOfWork unitOfWork, TimeProvider timeProvider, IPasswordHasher passwordHasher, IAccessTokenGenerator accessTokens, IRefreshTokenService refreshTokens)
+public sealed class RegisterCommandHandler(IUserRepository users, IUnitOfWork unitOfWork, TimeProvider timeProvider, IRegistrationPolicy registration, IPasswordHasher passwordHasher, IAccessTokenGenerator accessTokens, IRefreshTokenService refreshTokens)
     : ICommandHandler<RegisterCommand, Result<AuthSessionResponse>>
 {
     public async Task<Result<AuthSessionResponse>> Handle(RegisterCommand command, CancellationToken cancellationToken)
     {
+        if (!registration.AllowsNewUsers)
+        {
+            return Result.Failure<AuthSessionResponse>(AuthErrors.RegistrationDisabled);
+        }
+
         var email = AuthInput.NormalizeIdentifier(command.Email);
         var userName = AuthInput.NormalizeIdentifier(command.UserName);
 

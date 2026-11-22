@@ -13,6 +13,7 @@ public class RateLimitingTests
     [InlineData(nameof(AuthController.Register))]
     [InlineData(nameof(AuthController.Login))]
     [InlineData(nameof(AuthController.Refresh))]
+    [InlineData(nameof(AuthController.Logout))]
     public void Auth_endpoints_use_the_auth_policy(string action)
     {
         var method = typeof(AuthController).GetMethod(action);

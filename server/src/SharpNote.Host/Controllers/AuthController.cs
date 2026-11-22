@@ -51,6 +51,7 @@ public sealed class AuthController(ISender sender) : ControllerBase
             .ToActionResult(this);
 
     [HttpPost("logout")]
+    [EnableRateLimiting(RateLimiterExtensions.AuthPolicy)]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public Task<IActionResult> Logout(LogoutRequest request, CancellationToken cancellationToken)

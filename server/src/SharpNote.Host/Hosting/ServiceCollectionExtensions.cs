@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -19,7 +20,8 @@ public static class ServiceCollectionExtensions
     {
         public IServiceCollection AddSharpNote(IConfiguration configuration, IHostEnvironment environment)
         {
-            services.AddControllers();
+            // Deny by default: every action needs [AllowAnonymous] to be public.
+            services.AddControllers(options => options.Filters.Add(new AuthorizeFilter()));
 
             services.Configure<ApiBehaviorOptions>(options =>
                 options.InvalidModelStateResponseFactory = context =>
@@ -71,6 +73,7 @@ public static class ServiceCollectionExtensions
                     };
                 });
             services.AddAuthorization();
+
 
             services.AddSharpNoteApplication();
             services.AddSharpNoteInfrastructure(configuration);
