@@ -8,45 +8,63 @@ using SharpNote.Application.Auth.Profile;
 using SharpNote.Application.Auth.RefreshToken;
 using SharpNote.Application.Auth.Register;
 using SharpNote.Application.Auth.Shared;
-using SharpNote.Application.Common;
+using SharpNote.Host.ErrorHandling;
 
 namespace SharpNote.Host.Controllers;
 
 [ApiController]
 [Route("api/auth")]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
 public sealed class AuthController(ISender sender) : ControllerBase
 {
     [HttpPost("register")]
     [AllowAnonymous]
-    public Task<Result<AuthSessionResponse>> Register(RegisterRequest request, CancellationToken cancellationToken)
-        => sender.Send(
-            new RegisterCommand(request.Email, request.UserName, request.Password, request.DisplayName),
-            cancellationToken);
+    [ProducesResponseType<AuthSessionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<AuthSessionResponse>> Register(RegisterRequest request, CancellationToken cancellationToken)
+        => sender
+            .Send(new RegisterCommand(request.Email, request.UserName, request.Password, request.DisplayName), cancellationToken)
+            .ToActionResult(this);
 
     [HttpPost("login")]
     [AllowAnonymous]
-    public Task<Result<AuthSessionResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
-        => sender.Send(new LoginCommand(request.Identifier, request.Password), cancellationToken);
+    [ProducesResponseType<AuthSessionResponse>(StatusCodes.Status200OK)]
+    public Task<ActionResult<AuthSessionResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
+        => sender
+            .Send(new LoginCommand(request.Identifier, request.Password), cancellationToken)
+            .ToActionResult(this);
 
     [HttpPost("refresh")]
     [AllowAnonymous]
-    public Task<Result<AuthSessionResponse>> Refresh(RefreshTokenRequest request, CancellationToken cancellationToken)
-        => sender.Send(new RefreshTokenCommand(request.RefreshToken), cancellationToken);
+    [ProducesResponseType<AuthSessionResponse>(StatusCodes.Status200OK)]
+    public Task<ActionResult<AuthSessionResponse>> Refresh(RefreshTokenRequest request, CancellationToken cancellationToken)
+        => sender
+            .Send(new RefreshTokenCommand(request.RefreshToken), cancellationToken)
+            .ToActionResult(this);
 
     [HttpPost("logout")]
     [AllowAnonymous]
-    public Task<Result> Logout(LogoutRequest request, CancellationToken cancellationToken)
-        => sender.Send(new LogoutCommand(request.RefreshToken), cancellationToken);
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public Task<IActionResult> Logout(LogoutRequest request, CancellationToken cancellationToken)
+        => sender
+            .Send(new LogoutCommand(request.RefreshToken), cancellationToken)
+            .ToActionResult(this);
 
     [HttpGet("me")]
     [Authorize]
-    public Task<Result<UserProfileResponse>> Me(CancellationToken cancellationToken)
+    [ProducesResponseType<UserProfileResponse>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<UserProfileResponse>> Me(CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(User.FindFirst(AuthClaims.Subject)?.Value, out var userId))
         {
-            return Task.FromResult(Result.Failure<UserProfileResponse>(AuthErrors.InvalidToken));
+            return ResultExtensions.ToProblem(this, ApiProblemDetails.ForError(AuthErrors.InvalidToken, HttpContext));
         }
 
-        return sender.Send(new GetCurrentUserQuery(userId), cancellationToken);
+        return await sender
+            .Send(new GetCurrentUserQuery(userId), cancellationToken)
+            .ToActionResult(this);
     }
 }

@@ -1,3 +1,4 @@
+using SharpNote.Host.ErrorHandling;
 using SharpNote.Host.Logging;
 
 namespace SharpNote.Host.Hosting;
@@ -10,6 +11,12 @@ public static class ApplicationBuilderExtensions
         {
             app.UseHostRequestLogging();
             app.UseExceptionHandler();
+
+            app.UseStatusCodePages(async context =>
+                await ProblemDetailsWriting.WriteAsync(
+                    context.HttpContext,
+                    ApiProblemDetails.ForStatusCode(context.HttpContext.Response.StatusCode, context.HttpContext)));
+
             app.UseAuthentication();
             app.UseAuthorization();
 

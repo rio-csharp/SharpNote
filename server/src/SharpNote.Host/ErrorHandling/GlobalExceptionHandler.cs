@@ -15,17 +15,9 @@ internal sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> log
 
         logger.LogError(exception, "Unhandled exception while processing {Method} {Path}", httpContext.Request.Method, httpContext.Request.Path);
 
-        httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
-
-        var problemDetails = new ProblemDetailsContext
-        {
-            HttpContext = httpContext,
-            Exception = exception,
-        };
-
-        await httpContext.RequestServices
-            .GetRequiredService<IProblemDetailsService>()
-            .TryWriteAsync(problemDetails);
+        await ProblemDetailsWriting.WriteAsync(
+            httpContext,
+            ApiProblemDetails.ForStatusCode(StatusCodes.Status500InternalServerError, httpContext));
 
         return true;
     }
