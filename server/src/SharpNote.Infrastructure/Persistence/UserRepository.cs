@@ -1,12 +1,13 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SharpNote.Application.Auth.Abstractions;
+using SharpNote.Application.Common.Abstractions;
 using SharpNote.Domain.Identity;
 using SharpNote.Infrastructure.Persistence.Configurations;
 
 namespace SharpNote.Infrastructure.Persistence;
 
-internal sealed class UserRepository(SharpNoteDbContext dbContext) : IUserRepository
+internal sealed class UserRepository(SharpNoteDbContext dbContext, IUnitOfWork unitOfWork) : IUserRepository
 {
     public Task<bool> EmailExistsAsync(string email, CancellationToken cancellationToken)
         => dbContext.Users.AnyAsync(user => user.Email == email, cancellationToken);
@@ -29,7 +30,7 @@ internal sealed class UserRepository(SharpNoteDbContext dbContext) : IUserReposi
     {
         try
         {
-            await dbContext.SaveChangesAsync(cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
             return UserSaveResult.Success;
         }
         catch (DbUpdateException exception)

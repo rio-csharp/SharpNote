@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SharpNote.Application.Auth.Abstractions;
+using SharpNote.Application.Common.Abstractions;
 using SharpNote.Infrastructure.Auth;
 using SharpNote.Infrastructure.Persistence;
 
@@ -16,6 +17,7 @@ public static class DependencyInjection
         services.AddDbContext<SharpNoteDbContext>(options =>
             options.UseSqlServer(configuration.GetConnectionString("SharpNote")));
 
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IAccessTokenGenerator, JwtAccessTokenGenerator>();
