@@ -10,3 +10,7 @@ SharpNote.Host.http
 
 *.user
 *.csproj.user
+
+# Local-only working notes, never committed
+.local/
+clients/test-console
