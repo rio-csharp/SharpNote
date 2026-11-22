@@ -1,5 +1,9 @@
 namespace SharpNote.Application.Auth.Abstractions;
 
+/// <remarks>
+/// <see cref="StartSessionAsync"/>, <see cref="RotateSessionAsync"/> and <see cref="RevokeAsync"/> only stage
+/// their change: the caller must commit the unit of work. <see cref="ConsumeAsync"/> applies its own change.
+/// </remarks>
 public interface IRefreshTokenService
 {
     Task<IssuedRefreshToken> StartSessionAsync(Guid userId, CancellationToken cancellationToken);
