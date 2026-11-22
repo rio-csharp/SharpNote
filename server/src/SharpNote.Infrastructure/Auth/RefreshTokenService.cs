@@ -15,17 +15,11 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, AuthOpti
 
     private static readonly TimeSpan ReuseGrace = TimeSpan.FromSeconds(30);
 
-    public Task<IssuedRefreshToken> IssueAsync(Guid userId, CancellationToken cancellationToken)
-    {
-        var bytes = RandomNumberGenerator.GetBytes(TokenByteCount);
-        var nowUtc = DateTimeOffset.UtcNow;
-        var expiresAtUtc = nowUtc.AddDays(options.RefreshTokenLifetimeDays);
+    public Task<IssuedRefreshToken> StartSessionAsync(Guid userId, CancellationToken cancellationToken)
+        => IssueTokenAsync(userId, familyId: null);
 
-        // Staged only: the caller commits it together with the rest of the use case.
-        dbContext.RefreshTokens.Add(RefreshToken.Create(userId, HashToken(bytes), nowUtc, expiresAtUtc));
-
-        return Task.FromResult(new IssuedRefreshToken(Base64Url.EncodeToString(bytes), expiresAtUtc));
-    }
+    public Task<IssuedRefreshToken> RotateSessionAsync(Guid userId, Guid familyId, CancellationToken cancellationToken)
+        => IssueTokenAsync(userId, familyId);
 
     public async Task<RefreshTokenConsumption> ConsumeAsync(string token, CancellationToken cancellationToken)
     {
@@ -38,7 +32,14 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, AuthOpti
         var stored = await dbContext
             .RefreshTokens
             .Where(candidate => candidate.TokenHash == hash)
-            .Select(candidate => new { candidate.UserId, candidate.RevokedAtUtc })
+            .Select(candidate => new
+            {
+                candidate.UserId,
+                candidate.FamilyId,
+                candidate.RevokedAtUtc,
+                candidate.RevokedReason,
+                candidate.ExpiresAtUtc,
+            })
             .SingleOrDefaultAsync(cancellationToken);
 
         if (stored is null)
@@ -48,10 +49,27 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, AuthOpti
 
         var nowUtc = DateTimeOffset.UtcNow;
 
-        if (stored.RevokedAtUtc is { } revokedAtUtc && nowUtc - revokedAtUtc > ReuseGrace)
+        // A stale token is not evidence of replay: it must never revoke a family.
+        if (nowUtc >= stored.ExpiresAtUtc)
         {
-            await RevokeAllForUserAsync(stored.UserId, cancellationToken);
+            return new RefreshTokenConsumption(null);
+        }
+
+        if (stored.RevokedReason is RefreshTokenRevocationReason.Rotated && stored.RevokedAtUtc is { } rotatedAtUtc)
+        {
+            if (nowUtc - rotatedAtUtc <= ReuseGrace)
+            {
+                // The client likely never saw the rotated response; keep the family instead of refusing.
+                return new RefreshTokenConsumption(stored.UserId, stored.FamilyId);
+            }
+
+            await RevokeFamilyAsync(stored.FamilyId, nowUtc, cancellationToken);
             return new RefreshTokenConsumption(null, FamilyRevoked: true);
+        }
+
+        if (stored.RevokedAtUtc is not null)
+        {
+            return new RefreshTokenConsumption(null);
         }
 
         // Single-use rotation: the conditional UPDATE is the race judge, not the read above.
@@ -61,10 +79,14 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, AuthOpti
                 && candidate.RevokedAtUtc == null
                 && candidate.ExpiresAtUtc > nowUtc)
             .ExecuteUpdateAsync(
-                update => update.SetProperty(candidate => candidate.RevokedAtUtc, nowUtc),
+                update => update
+                    .SetProperty(candidate => candidate.RevokedAtUtc, nowUtc)
+                    .SetProperty(candidate => candidate.RevokedReason, RefreshTokenRevocationReason.Rotated),
                 cancellationToken);
 
-        return new RefreshTokenConsumption(consumed == 1 ? stored.UserId : null);
+        return consumed == 1
+            ? new RefreshTokenConsumption(stored.UserId, stored.FamilyId)
+            : new RefreshTokenConsumption(null);
     }
 
     public async Task RevokeAsync(string token, CancellationToken cancellationToken)
@@ -80,22 +102,37 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, AuthOpti
 
         if (stored is not null && stored.IsActive(DateTimeOffset.UtcNow))
         {
-            stored.Revoke(DateTimeOffset.UtcNow);
+            stored.Revoke(DateTimeOffset.UtcNow, RefreshTokenRevocationReason.LoggedOut);
         }
     }
 
-    public async Task RevokeAllForUserAsync(Guid userId, CancellationToken cancellationToken)
+    private Task<int> RevokeFamilyAsync(Guid familyId, DateTimeOffset nowUtc, CancellationToken cancellationToken)
+        => dbContext
+            .RefreshTokens
+            .Where(candidate => candidate.FamilyId == familyId
+                && candidate.RevokedAtUtc == null
+                && candidate.ExpiresAtUtc > nowUtc)
+            .ExecuteUpdateAsync(
+                update => update
+                    .SetProperty(candidate => candidate.RevokedAtUtc, nowUtc)
+                    .SetProperty(candidate => candidate.RevokedReason, RefreshTokenRevocationReason.Compromised),
+                cancellationToken);
+
+    private Task<IssuedRefreshToken> IssueTokenAsync(Guid userId, Guid? familyId)
     {
+        var bytes = RandomNumberGenerator.GetBytes(TokenByteCount);
         var nowUtc = DateTimeOffset.UtcNow;
+        var expiresAtUtc = nowUtc.AddDays(options.RefreshTokenLifetimeDays);
+        var hash = HashToken(bytes);
 
-        var activeTokens = await dbContext.RefreshTokens
-            .Where(candidate => candidate.UserId == userId && candidate.RevokedAtUtc == null)
-            .ToListAsync(cancellationToken);
+        var token = familyId is { } id
+            ? RefreshToken.CreateInFamily(userId, id, hash, nowUtc, expiresAtUtc)
+            : RefreshToken.Create(userId, hash, nowUtc, expiresAtUtc);
 
-        foreach (var token in activeTokens)
-        {
-            token.Revoke(nowUtc);
-        }
+        // Staged only: the caller commits it together with the rest of the use case.
+        dbContext.RefreshTokens.Add(token);
+
+        return Task.FromResult(new IssuedRefreshToken(Base64Url.EncodeToString(bytes), expiresAtUtc));
     }
 
     // A fixed-size destination rejects malformed input by length as well as encoding.
