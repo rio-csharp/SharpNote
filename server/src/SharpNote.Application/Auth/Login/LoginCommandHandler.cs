@@ -26,7 +26,7 @@ public sealed class LoginCommandHandler(IUserRepository users, IUnitOfWork unitO
         }
 
         var accessToken = accessTokens.Generate(user);
-        var refreshToken = await refreshTokens.IssueAsync(user.Id, cancellationToken);
+        var refreshToken = await refreshTokens.StartSessionAsync(user.Id, cancellationToken);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 

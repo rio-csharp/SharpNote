@@ -33,7 +33,7 @@ public sealed class RegisterCommandHandler(IUserRepository users, IPasswordHashe
         users.Add(user);
 
         var accessToken = accessTokens.Generate(user);
-        var refreshToken = await refreshTokens.IssueAsync(user.Id, cancellationToken);
+        var refreshToken = await refreshTokens.StartSessionAsync(user.Id, cancellationToken);
 
         // The user and their refresh token land in one commit, so a partial sign-up is impossible.
         var saveResult = await users.SaveChangesAsync(cancellationToken);

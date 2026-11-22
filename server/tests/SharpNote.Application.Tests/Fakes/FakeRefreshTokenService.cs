@@ -6,18 +6,17 @@ internal sealed class FakeRefreshTokenService : IRefreshTokenService
 {
     public List<Guid> IssuedFor { get; } = [];
 
+    public List<Guid?> IssuedFamilies { get; } = [];
+
     public List<string> Revoked { get; } = [];
 
     public RefreshTokenConsumption ConsumeResult { get; set; } = new(null);
 
-    public Task<IssuedRefreshToken> IssueAsync(Guid userId, CancellationToken cancellationToken)
-    {
-        IssuedFor.Add(userId);
+    public Task<IssuedRefreshToken> StartSessionAsync(Guid userId, CancellationToken cancellationToken)
+        => Issue(userId, familyId: null);
 
-        return Task.FromResult(new IssuedRefreshToken(
-            $"refresh-{IssuedFor.Count}",
-            DateTimeOffset.UnixEpoch.AddDays(30)));
-    }
+    public Task<IssuedRefreshToken> RotateSessionAsync(Guid userId, Guid familyId, CancellationToken cancellationToken)
+        => Issue(userId, familyId);
 
     public Task<RefreshTokenConsumption> ConsumeAsync(string token, CancellationToken cancellationToken)
         => Task.FromResult(ConsumeResult);
@@ -28,6 +27,13 @@ internal sealed class FakeRefreshTokenService : IRefreshTokenService
         return Task.CompletedTask;
     }
 
-    public Task RevokeAllForUserAsync(Guid userId, CancellationToken cancellationToken)
-        => Task.CompletedTask;
+    private Task<IssuedRefreshToken> Issue(Guid userId, Guid? familyId)
+    {
+        IssuedFor.Add(userId);
+        IssuedFamilies.Add(familyId);
+
+        return Task.FromResult(new IssuedRefreshToken(
+            $"refresh-{IssuedFor.Count}",
+            DateTimeOffset.UnixEpoch.AddDays(30)));
+    }
 }

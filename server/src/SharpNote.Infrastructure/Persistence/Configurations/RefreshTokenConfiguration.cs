@@ -18,11 +18,18 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
 
         builder.Property(token => token.CreatedAtUtc).IsRequired();
 
+        builder.Property(token => token.FamilyId).IsRequired();
+
+        builder.Property(token => token.RevokedReason)
+            .HasConversion<string>();
+
         builder.Property(token => token.ExpiresAtUtc).IsRequired();
 
         builder.HasIndex(token => token.TokenHash).IsUnique();
 
         builder.HasIndex(token => token.UserId);
+
+        builder.HasIndex(token => token.FamilyId);
 
         builder.HasOne<User>()
             .WithMany()

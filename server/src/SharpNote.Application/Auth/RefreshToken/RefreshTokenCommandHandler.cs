@@ -19,7 +19,7 @@ public sealed class RefreshTokenCommandHandler(IUserRepository users, IUnitOfWor
             ? await users.FindByIdAsync(userId, cancellationToken)
             : null;
 
-        if (user is null)
+        if (user is null || consumption.FamilyId is not { } familyId)
         {
             // A replay may have staged a family revocation; commit it even though this request fails.
             if (consumption.FamilyRevoked)
@@ -32,7 +32,7 @@ public sealed class RefreshTokenCommandHandler(IUserRepository users, IUnitOfWor
         }
 
         var accessToken = accessTokens.Generate(user);
-        var refreshToken = await refreshTokens.IssueAsync(user.Id, cancellationToken);
+        var refreshToken = await refreshTokens.RotateSessionAsync(user.Id, familyId, cancellationToken);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

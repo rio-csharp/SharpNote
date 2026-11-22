@@ -2,13 +2,13 @@ namespace SharpNote.Application.Auth.Abstractions;
 
 public interface IRefreshTokenService
 {
-    Task<IssuedRefreshToken> IssueAsync(Guid userId, CancellationToken cancellationToken);
+    Task<IssuedRefreshToken> StartSessionAsync(Guid userId, CancellationToken cancellationToken);
+
+    Task<IssuedRefreshToken> RotateSessionAsync(Guid userId, Guid familyId, CancellationToken cancellationToken);
 
     Task<RefreshTokenConsumption> ConsumeAsync(string token, CancellationToken cancellationToken);
 
     Task RevokeAsync(string token, CancellationToken cancellationToken);
-
-    Task RevokeAllForUserAsync(Guid userId, CancellationToken cancellationToken);
 }
 
 public sealed record IssuedRefreshToken(string Value, DateTimeOffset ExpiresAtUtc)
@@ -17,4 +17,4 @@ public sealed record IssuedRefreshToken(string Value, DateTimeOffset ExpiresAtUt
         => $"IssuedRefreshToken(Value = ***, ExpiresAtUtc = {ExpiresAtUtc:O})";
 }
 
-public sealed record RefreshTokenConsumption(Guid? UserId, bool FamilyRevoked = false);
+public sealed record RefreshTokenConsumption(Guid? UserId, Guid? FamilyId = null, bool FamilyRevoked = false);

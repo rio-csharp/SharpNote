@@ -10,6 +10,8 @@ namespace SharpNote.Application.Tests.Auth;
 
 public class RefreshTokenCommandHandlerTests
 {
+    private static readonly Guid FamilyId = Guid.CreateVersion7();
+
     private readonly FakeUserRepository _users = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly FakeAccessTokenGenerator _accessTokens = new();
@@ -21,7 +23,7 @@ public class RefreshTokenCommandHandlerTests
     [Fact]
     public async Task A_live_token_is_exchanged_for_a_new_session()
     {
-        _refreshTokens.ConsumeResult = new RefreshTokenConsumption(_user.Id);
+        _refreshTokens.ConsumeResult = new RefreshTokenConsumption(_user.Id, FamilyId);
 
         var result = await Handle("refresh-1");
 
@@ -29,6 +31,7 @@ public class RefreshTokenCommandHandlerTests
         Assert.Equal("token-for-tom", result.Value!.AccessToken);
         Assert.Equal("refresh-1", result.Value.RefreshToken);
         Assert.Single(_refreshTokens.IssuedFor);
+        Assert.Equal<Guid?>([FamilyId], _refreshTokens.IssuedFamilies);
         Assert.Equal(1, _unitOfWork.SaveChangesCount);
         Assert.True(_unitOfWork.Transactions.Single().Committed);
     }
