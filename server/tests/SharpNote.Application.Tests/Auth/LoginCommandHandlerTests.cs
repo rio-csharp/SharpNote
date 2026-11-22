@@ -1,5 +1,6 @@
 using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Login;
+using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common;
 using SharpNote.Application.Tests.Fakes;
 using SharpNote.Domain.Identity;
@@ -9,8 +10,10 @@ namespace SharpNote.Application.Tests.Auth;
 public class LoginCommandHandlerTests
 {
     private readonly FakeUserRepository _users = new();
+    private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly FakePasswordHasher _passwordHasher = new();
     private readonly FakeAccessTokenGenerator _accessTokens = new();
+    private readonly FakeRefreshTokenService _refreshTokens = new();
 
     public LoginCommandHandlerTests()
     {
@@ -18,17 +21,21 @@ public class LoginCommandHandlerTests
     }
 
     [Fact]
-    public async Task Email_and_password_return_an_access_token()
+    public async Task Email_and_password_return_a_session()
     {
         var result = await Handle("tom@example.com", "Passw0rd!");
 
         Assert.True(result.IsSuccess);
-        Assert.Equal("token-for-tom", result.Value!.AccessToken);
+        Assert.Equal("tom", result.Value!.User.UserName);
+        Assert.Equal("token-for-tom", result.Value.AccessToken);
+        Assert.Equal("refresh-1", result.Value.RefreshToken);
         Assert.Single(_accessTokens.GeneratedFor);
+        Assert.Single(_refreshTokens.IssuedFor);
+        Assert.Equal(1, _unitOfWork.SaveChangesCount);
     }
 
     [Fact]
-    public async Task User_name_and_password_return_an_access_token()
+    public async Task User_name_and_password_return_a_session()
     {
         var result = await Handle("tom", "Passw0rd!");
 
@@ -56,9 +63,16 @@ public class LoginCommandHandlerTests
 
         Assert.Equal(AuthErrors.InvalidCredentials, result.Error);
         Assert.Empty(_accessTokens.GeneratedFor);
+        Assert.Empty(_refreshTokens.IssuedFor);
+        Assert.Equal(0, _unitOfWork.SaveChangesCount);
     }
 
-    private Task<Result<LoginResponse>> Handle(string identifier, string password)
-        => new LoginCommandHandler(_users, _passwordHasher, _accessTokens)
+    private Task<Result<AuthSessionResponse>> Handle(string identifier, string password)
+        => new LoginCommandHandler(
+                _users,
+                _unitOfWork,
+                _passwordHasher,
+                _accessTokens,
+                _refreshTokens)
             .Handle(new LoginCommand(identifier, password), CancellationToken.None);
 }

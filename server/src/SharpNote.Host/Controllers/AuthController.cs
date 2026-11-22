@@ -5,6 +5,7 @@ using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Login;
 using SharpNote.Application.Auth.Profile;
 using SharpNote.Application.Auth.Register;
+using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common;
 
 namespace SharpNote.Host.Controllers;
@@ -15,14 +16,14 @@ public sealed class AuthController(ISender sender) : ControllerBase
 {
     [HttpPost("register")]
     [AllowAnonymous]
-    public Task<Result<RegisterResponse>> Register(RegisterRequest request, CancellationToken cancellationToken)
+    public Task<Result<AuthSessionResponse>> Register(RegisterRequest request, CancellationToken cancellationToken)
         => sender.Send(
             new RegisterCommand(request.Email, request.UserName, request.Password, request.DisplayName),
             cancellationToken);
 
     [HttpPost("login")]
     [AllowAnonymous]
-    public Task<Result<LoginResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
+    public Task<Result<AuthSessionResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
         => sender.Send(new LoginCommand(request.Identifier, request.Password), cancellationToken);
 
     [HttpGet("me")]

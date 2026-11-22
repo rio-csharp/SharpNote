@@ -1,6 +1,7 @@
 using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Auth.Register;
+using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common;
 using SharpNote.Application.Tests.Fakes;
 
@@ -10,18 +11,23 @@ public class RegisterCommandHandlerTests
 {
     private readonly FakeUserRepository _users = new();
     private readonly FakePasswordHasher _passwordHasher = new();
+    private readonly FakeAccessTokenGenerator _accessTokens = new();
+    private readonly FakeRefreshTokenService _refreshTokens = new();
 
     [Fact]
-    public async Task Valid_command_creates_the_user_and_returns_it()
+    public async Task Valid_command_creates_the_user_and_returns_a_session()
     {
         var result = await Handle("tom@example.com", "tom", "Passw0rd!", "Tom");
 
         Assert.True(result.IsSuccess);
         Assert.NotNull(result.Value);
-        Assert.Equal("tom", result.Value!.UserName);
-        Assert.Equal("tom@example.com", result.Value.Email);
+        Assert.Equal("tom", result.Value!.User.UserName);
+        Assert.Equal("tom@example.com", result.Value.User.Email);
+        Assert.Equal("token-for-tom", result.Value.AccessToken);
+        Assert.Equal("refresh-1", result.Value.RefreshToken);
         Assert.Single(_users.Users);
         Assert.True(_users.Saved);
+        Assert.Single(_refreshTokens.IssuedFor);
     }
 
     [Fact]
@@ -59,6 +65,9 @@ public class RegisterCommandHandlerTests
         Assert.Equal(AuthErrors.EmailAlreadyRegistered, result.Error);
         Assert.Single(_users.Users);
         Assert.False(_users.Saved);
+
+        // Only the first, successful registration minted a refresh token.
+        Assert.Single(_refreshTokens.IssuedFor);
     }
 
     [Fact]
@@ -96,11 +105,11 @@ public class RegisterCommandHandlerTests
         Assert.Single(_users.Users);
     }
 
-    private Task<Result<RegisterResponse>> Handle(
+    private Task<Result<AuthSessionResponse>> Handle(
         string email,
         string userName,
         string password,
         string displayName)
-        => new RegisterCommandHandler(_users, _passwordHasher)
+        => new RegisterCommandHandler(_users, _passwordHasher, _accessTokens, _refreshTokens)
             .Handle(new RegisterCommand(email, userName, password, displayName), CancellationToken.None);
 }

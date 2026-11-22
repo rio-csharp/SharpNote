@@ -1,19 +1,18 @@
 using SharpNote.Application.Auth.Abstractions;
+using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common;
+using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Domain.Identity;
 
 namespace SharpNote.Application.Auth.Login;
 
-public sealed class LoginCommandHandler(
-    IUserRepository users,
-    IPasswordHasher passwordHasher,
-    IAccessTokenGenerator accessTokens)
-    : ICommandHandler<LoginCommand, Result<LoginResponse>>
+public sealed class LoginCommandHandler(IUserRepository users, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IAccessTokenGenerator accessTokens, IRefreshTokenService refreshTokens)
+    : ICommandHandler<LoginCommand, Result<AuthSessionResponse>>
 {
     private static string? _dummyPasswordHash;
 
-    public async Task<Result<LoginResponse>> Handle(LoginCommand command, CancellationToken cancellationToken)
+    public async Task<Result<AuthSessionResponse>> Handle(LoginCommand command, CancellationToken cancellationToken)
     {
         var identifier = AuthInput.NormalizeIdentifier(command.Identifier);
 
@@ -23,12 +22,15 @@ public sealed class LoginCommandHandler(
 
         if (user is null || !passwordVerified)
         {
-            return Result.Failure<LoginResponse>(AuthErrors.InvalidCredentials);
+            return Result.Failure<AuthSessionResponse>(AuthErrors.InvalidCredentials);
         }
 
         var accessToken = accessTokens.Generate(user);
+        var refreshToken = await refreshTokens.IssueAsync(user.Id, cancellationToken);
 
-        return Result.Success(new LoginResponse(accessToken.Value, accessToken.ExpiresAtUtc));
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result.Success(AuthSessionResponse.From(user, accessToken, refreshToken));
     }
 
     private Task<User?> FindUserAsync(string identifier, CancellationToken cancellationToken)
