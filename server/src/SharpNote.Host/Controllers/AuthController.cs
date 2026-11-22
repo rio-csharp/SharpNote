@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Login;
+using SharpNote.Application.Auth.Logout;
 using SharpNote.Application.Auth.Profile;
 using SharpNote.Application.Auth.RefreshToken;
 using SharpNote.Application.Auth.Register;
@@ -31,6 +32,11 @@ public sealed class AuthController(ISender sender) : ControllerBase
     [AllowAnonymous]
     public Task<Result<AuthSessionResponse>> Refresh(RefreshTokenRequest request, CancellationToken cancellationToken)
         => sender.Send(new RefreshTokenCommand(request.RefreshToken), cancellationToken);
+
+    [HttpPost("logout")]
+    [AllowAnonymous]
+    public Task<Result> Logout(LogoutRequest request, CancellationToken cancellationToken)
+        => sender.Send(new LogoutCommand(request.RefreshToken), cancellationToken);
 
     [HttpGet("me")]
     [Authorize]
