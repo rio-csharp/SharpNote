@@ -106,6 +106,8 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, AuthOpti
         }
     }
 
+    // A row inserted while this statement runs is not revoked. That window is accepted: the only
+    // token it can spare belongs to the session that is rotating at that very moment.
     private Task<int> RevokeFamilyAsync(Guid familyId, DateTimeOffset nowUtc, CancellationToken cancellationToken)
         => dbContext
             .RefreshTokens
