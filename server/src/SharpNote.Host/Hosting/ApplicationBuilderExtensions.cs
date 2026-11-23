@@ -7,6 +7,13 @@ public static class ApplicationBuilderExtensions
 {
     extension(WebApplication app)
     {
+        public WebApplication UseSharpNoteHealthChecks()
+        {
+            app.MapSharpNoteHealthChecks();
+
+            return app;
+        }
+
         public WebApplication UseSharpNotePipeline()
         {
             // Must precede anything that reads RemoteIpAddress: rate limiting partitions and request logs.

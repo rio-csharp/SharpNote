@@ -39,6 +39,7 @@ public static class ServiceCollectionExtensions
 
             services.AddSharpNoteForwardedHeaders(configuration);
             services.AddSharpNoteRateLimiter();
+            services.AddSharpNoteHealthChecks(configuration);
 
             services.AddOptions<JwtOptions>()
                 .Bind(configuration.GetRequiredSection(JwtOptions.SectionName))

@@ -15,6 +15,7 @@ if (builder.Environment.IsDevelopment())
 var app = builder.Build();
 
 app.UseSharpNotePipeline();
+app.UseSharpNoteHealthChecks();
 
 if (app.Environment.IsDevelopment())
 {
