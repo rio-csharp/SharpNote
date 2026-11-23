@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
 using SharpNote.Application.Common;
+using SharpNote.Application.Common.Errors;
 
 namespace SharpNote.Host.ErrorHandling;
 

@@ -1,6 +1,6 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
-using SharpNote.Application.Common;
+using SharpNote.Application.Common.Exceptions;
 using SharpNote.Domain.Identity;
 
 namespace SharpNote.Infrastructure.Persistence;

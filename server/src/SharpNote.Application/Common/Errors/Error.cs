@@ -1,4 +1,4 @@
-namespace SharpNote.Application.Common;
+namespace SharpNote.Application.Common.Errors;
 
 public sealed record Error(string Code, string Message, ErrorKind Kind)
 {

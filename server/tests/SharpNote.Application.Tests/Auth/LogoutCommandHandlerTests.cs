@@ -1,5 +1,5 @@
-using SharpNote.Application.Auth.Logout;
 using SharpNote.Application.Common;
+using SharpNote.Application.Auth.Logout;
 using SharpNote.Application.Tests.Fakes;
 
 namespace SharpNote.Application.Tests.Auth;

@@ -1,4 +1,4 @@
-namespace SharpNote.Application.Common;
+namespace SharpNote.Application.Common.Errors;
 
 public enum ErrorKind
 {

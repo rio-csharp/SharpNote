@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
-using SharpNote.Application.Common;
+using SharpNote.Application.Common.Errors;
 using System.Diagnostics;
 
 namespace SharpNote.Host.ErrorHandling;
