@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -18,6 +19,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable(
             "ConnectionStrings__SharpNote",
             "Server=(localdb)\\MSSQLLocalDB;Database=SharpNoteTests;Trusted_Connection=True;TrustServerCertificate=True");
+    }
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        // The default environment is Development, whose appsettings file enables registration.
+        // Tests must not depend on that, so the value is pinned to the appsettings.json default.
+        builder.UseSetting("Auth:RegistrationEnabled", bool.FalseString);
     }
 }
 
