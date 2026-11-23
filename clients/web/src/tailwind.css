@@ -2,4 +2,99 @@
 
 @theme {
   --font-sans: system-ui, -apple-system, Roboto, sans-serif;
+
+  /* Surfaces. Every pair is light-dark(), so the theme switch only flips
+     color-scheme on <html>. The elevated ones are translucent: the page wash
+     reads through them instead of stopping at a hard edge, which keeps a large
+     card from reading as a slab of pure white or pure black. */
+  --color-surface: light-dark(#f6f4fb, #16152b);
+  --color-card: light-dark(
+    color-mix(in oklab, #ffffff 68%, transparent),
+    color-mix(in oklab, #ffffff 7%, transparent)
+  );
+  --color-surface-soft: light-dark(
+    color-mix(in oklab, #ffffff 48%, transparent),
+    color-mix(in oklab, #ffffff 4%, transparent)
+  );
+  /* Floating layers sit above a wash that is already moving; they need enough
+     body to stay legible without painting an opaque slab over it. The dark
+     value keeps most of its opacity: a gradient border sitting behind the card
+     would otherwise tint the whole surface. */
+  --color-elevated: light-dark(
+    color-mix(in oklab, #ffffff 86%, transparent),
+    color-mix(in oklab, #232244 94%, transparent)
+  );
+
+  --color-ink: light-dark(#1c1b2e, #ecebfa);
+  --color-muted: light-dark(#625d7d, #a5a0c2);
+
+  /* The only border token left: every edge in the app is a control boundary, so
+     it has to clear 3:1 against the surface it sits on. */
+  --color-line-strong: light-dark(#8f89a8, #6c688c);
+
+  --color-primary: light-dark(#5b4bd6, #b6a9ff);
+  --color-on-primary: light-dark(#ffffff, #241a6e);
+
+  --color-error: light-dark(#b4232f, #ffb4ab);
+  --color-error-soft: light-dark(#ffe3e3, #3b1214);
+  --color-on-error-soft: light-dark(#5c1119, #ffdad6);
+
+  /* The wordmark and the page wash share the logo's three stops. The light
+     values are darkened so 36px text still clears 3:1 on the canvas. */
+  --color-brand-1: light-dark(#0091b8, #00d4ff);
+  --color-brand-2: light-dark(#5b4bd6, #8f83ff);
+  --color-brand-3: light-dark(#c4279b, #ff6fd8);
+}
+
+/* Referenced only from styles.scss, so Tailwind would prune these otherwise. */
+@theme static {
+  --color-aurora-cyan: light-dark(
+    color-mix(in oklab, #00d4ff 24%, transparent),
+    color-mix(in oklab, #00d4ff 26%, transparent)
+  );
+  --color-aurora-violet: light-dark(
+    color-mix(in oklab, #6b5cff 20%, transparent),
+    color-mix(in oklab, #6b5cff 30%, transparent)
+  );
+  --color-aurora-magenta: light-dark(
+    color-mix(in oklab, #ff3ec8 18%, transparent),
+    color-mix(in oklab, #ff3ec8 24%, transparent)
+  );
+}
+
+/* The two controls that appear on more than one page, expressed as Tailwind so
+   markup stays the single place a class is spelled out. */
+@layer components {
+  .btn {
+    @apply inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-[0.8125rem] font-medium transition-colors;
+    @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary;
+    @apply disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-55;
+  }
+
+  /* Every variant carries some transparency, so no control reads as a cut-out
+     of its own colour against the wash. */
+  .btn--filled {
+    @apply bg-primary/88 text-on-primary hover:bg-primary;
+  }
+
+  /* The header's call to action. Solid would out-weigh the four quiet controls
+     beside it and the search box below. */
+  .btn--tonal {
+    @apply bg-primary/14 text-primary hover:bg-primary/22;
+  }
+
+  .btn--text {
+    @apply px-2.5 text-muted hover:bg-ink/5 hover:text-ink;
+  }
+
+  .btn--icon {
+    @apply w-9 bg-ink/4 px-0 text-muted hover:bg-ink/8 hover:text-ink;
+  }
+
+  .text-input {
+    @apply h-11 w-full rounded-xl border border-line-strong bg-surface-soft px-3.5 text-sm text-ink transition-colors outline-none;
+    @apply placeholder:text-muted;
+    @apply focus:border-primary focus:bg-card focus:ring-3 focus:ring-primary/20;
+    @apply aria-invalid:border-error;
+  }
 }
