@@ -2,6 +2,8 @@ using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
+using SharpNote.Application.Common.Errors;
+using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Domain.Identity;
 

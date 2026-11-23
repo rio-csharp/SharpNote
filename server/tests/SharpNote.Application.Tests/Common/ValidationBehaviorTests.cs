@@ -1,6 +1,7 @@
 using FluentValidation;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Behaviors;
+using SharpNote.Application.Common.Errors;
 
 namespace SharpNote.Application.Tests.Common;
 

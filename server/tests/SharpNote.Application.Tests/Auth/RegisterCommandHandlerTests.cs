@@ -2,6 +2,7 @@ using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Register;
 using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common;
+using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Tests.Fakes;
 using SharpNote.Domain.Identity;
 

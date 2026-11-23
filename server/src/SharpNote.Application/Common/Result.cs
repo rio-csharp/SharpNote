@@ -1,3 +1,5 @@
+using SharpNote.Application.Common.Errors;
+
 namespace SharpNote.Application.Common;
 
 public class Result

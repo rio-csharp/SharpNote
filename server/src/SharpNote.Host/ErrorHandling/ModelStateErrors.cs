@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Mvc.ModelBinding;
-using SharpNote.Application.Common;
+using SharpNote.Application.Common.Errors;
 
 namespace SharpNote.Host.ErrorHandling;
 
