@@ -1,26 +1,38 @@
-@use '@angular/material' as mat;
-
-$font-stack: (system-ui, -apple-system, Roboto, sans-serif);
-
 html {
-  @include mat.theme(
-    (
-      color: (
-        primary: mat.$azure-palette,
-        tertiary: mat.$blue-palette,
-      ),
-      typography: (
-        plain-family: $font-stack,
-        brand-family: $font-stack,
-      ),
-      density: 0,
-    )
-  );
+  /* The inline script in index.html pins the visitor's choice before the first paint;
+     `light dark` keeps the UA default honest if that script cannot run. */
+  color-scheme: light dark;
 }
 
 body {
+  min-height: 100dvh;
   margin: 0;
-  background-color: var(--mat-sys-surface);
-  color: var(--mat-sys-on-surface);
-  font: var(--mat-sys-body-medium);
+  background-color: var(--color-surface);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Three corner washes rather than one centred glow, so the page reads as colour
+   behind the content instead of a vignette around it. */
+.page-aurora {
+  background-image:
+    radial-gradient(38% 46% at 6% -4%, var(--color-aurora-cyan), transparent 70%),
+    radial-gradient(36% 42% at 94% 0%, var(--color-aurora-magenta), transparent 70%),
+    radial-gradient(70% 58% at 50% 112%, var(--color-aurora-violet), transparent 72%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
 }

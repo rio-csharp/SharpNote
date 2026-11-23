@@ -4,85 +4,81 @@ Angular 22 SPA for SharpNote. Talks to `server/src/SharpNote.Host` over `/api`.
 
 ## Running
 
-The backend must be reachable on `http://localhost:5080` (see `server/src/SharpNote.Host/Properties/launchSettings.json`).
-`ng serve` proxies `/api` there through `proxy.conf.json`, so the browser only ever talks to one origin.
+The backend runs on `http://localhost:5080`, the port `server/src/SharpNote.Host/Properties/launchSettings.json`
+declares for `dotnet run`; `proxy.conf.json` and `openapi-ts.config.cjs` both point there.
+
+The published build in `output/` is a different case: nothing in it sets a URL, so Kestrel falls back
+to its framework default of `http://localhost:5000`. To work against the published build without
+editing the committed config, give it the same port it is documented under:
+`dotnet output/SharpNote.Host.dll --urls http://localhost:5080`.
+
+Without a backend on 5080 the app still loads, but every request fails with "Cannot reach the server".
 
 ```bash
 npm install
-npm start          # http://localhost:4200
+npm start      # http://localhost:4200
 ```
 
-## The application code is three files
-
-```
-src/main.ts        bootstrapApplication(App) — turns the component into a running app
-src/app/app.ts     the root component: one signal, one template, one method
-src/app/app.spec.ts one test, run by Vitest
-```
-
-Everything else in the repo is configuration:
-
-```
-angular.json                    build/serve/test targets
-tsconfig.json                   TypeScript settings
-eslint.config.js                lint rules (these enforce the conventions below)
-src/tailwind.css                @import 'tailwindcss'
-src/styles.scss                 Angular Material theme
-proxy.conf.json                 /api -> localhost:5080
-openapi-ts.config.cjs           API type generation
-best-practices.md               Angular's own guide for AI assistants, copied verbatim
-```
+- The backend needs the `MSSQLSERVER` Windows service; while it is stopped, database-backed requests
+  answer `500`.
+- `Auth:RegistrationEnabled` is `false` in the backend `appsettings.json`, so the register page gets
+  `403 registration_disabled` until you enable it for a local run.
 
 ## Checks
 
-```bash
-npm run lint       # ESLint: TypeScript + inline templates + template a11y
-npm run build      # production build, templates are type-checked
-npm test           # Vitest, single run
-npm run ci         # all three, in that order
-```
+`npm run ci` runs lint, build and tests in that order; all three must pass before a commit. Template
+expressions are type-checked by the build only, so green lint is not enough on its own.
 
-Every one of these must pass before a commit.
+## Layout
 
-## Adding things back
+`src/app/core/` holds what every page needs — the session, the HTTP interceptor, translations, the
+theme — and `src/app/features/` holds one folder per page. The direction only goes one way, and
+`eslint.config.js` enforces it: a feature may import core, core may never import a feature, and
+features may not import each other. Shared code is promoted to `core/` rather than reached across.
 
-The skeleton is deliberately empty. When the first real feature needs them, add in this order:
+All three stores persist under `sharpnote.*` keys in `localStorage`: `sharpnote.session` (tokens, plus
+a revision that orders writes between tabs), `sharpnote.theme`, and `sharpnote.locale`.
 
-- **Providers** (HTTP, router, interceptors): create `src/app/app.config.ts` exporting
-  `export const appConfig: ApplicationConfig = { providers: [...] }` and pass it as the second
-  argument to `bootstrapApplication`.
-- **Routing**: `provideRouter(routes)` plus a `<router-outlet />` in the root template.
-- **Feature folders**: one folder per feature under `src/app/features/`, each with its own routes.
-  Keep `core/` for things shared across features (token storage, HTTP interceptors).
+## Constraints the code cannot show you
+
+- **No external assets.** Nothing in `index.html` points at a CDN — no webfont, stylesheet, script or
+  Google-hosted icon font. Fonts come from the system stack; anything else ships from `public/` and has
+  to be freely licensed.
+- **Tailwind is the whole styling layer.** There is no component library: the tokens and the shared
+  `.btn` / `.text-input` classes live in `tailwind.css`, and pages compose utilities. `styles.scss`
+  loads after it and holds only document-level rules (the page background, the aurora wash, reduced
+  motion) — it is unlayered, so anything added there beats a Tailwind utility at equal specificity.
+- **Colours come from tokens, not literals.** Every surface, ink and brand colour is a
+  `light-dark()` pair in `tailwind.css`; the theme switch only flips `color-scheme` on `<html>`, so a
+  hard-coded colour would ignore the theme. Surfaces are deliberately translucent so the page wash
+  reads through them.
+- **`best-practices.md` is upstream text**, copied verbatim from
+  <https://angular.dev/assets/context/best-practices.md>. Re-fetch it after a major upgrade instead of
+  editing it.
+- **Upgrades**: `ng update @angular/core @angular/cli`, and never skip a major version.
 
 ## Generated API types
 
 ```bash
-npm run api:types  # requires the backend to be running in Development
+npm run api:types   # the backend must be running in Development
 ```
 
-Reads `http://localhost:5080/openapi/v1.json` and writes `src/app/core/api/`.
-That folder is generated output: never edit it by hand, never write DTOs manually elsewhere.
+Reads `http://localhost:5080/openapi/v1.json` (the document is only served in Development) and writes
+`src/app/core/api/`. That folder is generated:
+never edit it, and re-run the command whenever backend DTOs change — nothing checks it for you. Lint
+ignores it, and every import goes through the `@core/api` barrel so the generated file names never
+leak into the rest of the app.
 
-## Toolchain notes
+`types.gen.ts` matches the backend as of this last regeneration, including the `ProblemDetails.code`
+and `.traceId` extensions documented by `Host/Hosting/OpenApiExtensions.cs`. The matching local
+intersection in `core/http/api-problem.ts` predates that regeneration and is now redundant.
 
-- **No external assets.** The audience is in mainland China, so `googleapis.com`, `gstatic.com` and
-  other foreign CDNs are not reachable. `index.html` must not reference an external font, stylesheet or
-  script. Fonts come from the system font stack in `src/styles.scss`; if a webfont is ever genuinely
-  required, self-host it (add the `@fontsource/*` package, or commit the `.woff2` files to `public/`).
-  Only freely licensed fonts may be bundled — Roboto (Apache 2.0), Noto (OFL). System fonts such as
-  Microsoft YaHei and PingFang SC may be *referenced* by name but never redistributed as font files.
-  The same applies to icons: do not load the Material Symbols font from Google — ship an SVG icon set
-  in `public/` and register it with `MatIconRegistry`, or vendor the font locally.
-- **Zoneless** change detection is the framework default since v21; there is no `zone.js` in this project.
-  State must be a signal for a template to update.
-- **Tailwind CSS 4** is loaded from `src/tailwind.css` before `src/styles.scss`. Material's unlayered CSS
-  wins over Tailwind's layered utilities, so utilities cannot silently override Material components.
-- **`best-practices.md`** is copied verbatim from <https://angular.dev/assets/context/best-practices.md>.
-  Re-fetch it after an Angular major upgrade rather than editing it:
+## Not doing yet
 
-  ```bash
-  curl -sS https://angular.dev/assets/context/best-practices.md -o best-practices.md
-  ```
+An Nx workspace (`apps/` + `libs/`) buys nothing with one app and one developer; the path aliases in
+`tsconfig.json` and the import rules in `eslint.config.js` keep the tree movable until then. Revisit
+when a second entry point, a second developer, ~10 features, or a component shared by three of them
+appears.
 
-- Major upgrades: `ng update @angular/core @angular/cli`. Never skip more than one major version.
+`src/index.html` sets the theme before Angular boots. A future `Content-Security-Policy` has to allow
+that inline script (hash or nonce), otherwise the page paints light and then flips.

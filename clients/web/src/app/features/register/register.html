@@ -1,0 +1,121 @@
+<div class="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-4 pt-8 pb-16">
+  <div
+    class="rounded-3xl bg-linear-to-br from-brand-1/45 via-brand-2/30 to-brand-3/45 p-px shadow-[0_28px_60px_-32px_rgba(91,75,214,0.55)]"
+  >
+    <div class="rounded-[23px] bg-elevated p-6 backdrop-blur-md">
+      <h1 class="text-xl font-semibold tracking-tight text-ink">{{ i18n.t('register.title') }}</h1>
+
+      <form [formRoot]="form" class="mt-4 flex flex-col gap-3">
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-baseline justify-between gap-3">
+            <label for="email" class="text-xs font-medium text-muted">
+              {{ i18n.t('register.email') }}
+            </label>
+            @if (emailError(); as message) {
+              <p id="email-error" class="text-xs text-error">{{ message }}</p>
+            }
+          </div>
+          <input
+            id="email"
+            type="email"
+            class="text-input"
+            autocomplete="email"
+            [formField]="form.email"
+            [attr.aria-invalid]="emailError() !== null"
+            [attr.aria-describedby]="emailError() ? 'email-error' : null"
+          />
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-baseline justify-between gap-3">
+            <label for="userName" class="text-xs font-medium text-muted">
+              {{ i18n.t('register.userName') }}
+            </label>
+            @if (userNameError(); as message) {
+              <p id="userName-error" class="text-xs text-error">{{ message }}</p>
+            }
+          </div>
+          <input
+            id="userName"
+            class="text-input"
+            autocomplete="username"
+            [formField]="form.userName"
+            [attr.aria-invalid]="userNameError() !== null"
+            [attr.aria-describedby]="userNameError() ? 'userName-error' : null"
+          />
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-baseline justify-between gap-3">
+            <label for="displayName" class="text-xs font-medium text-muted">
+              {{ i18n.t('register.displayName') }}
+            </label>
+            @if (displayNameError(); as message) {
+              <p id="displayName-error" class="text-xs text-error">{{ message }}</p>
+            }
+          </div>
+          <input
+            id="displayName"
+            class="text-input"
+            autocomplete="nickname"
+            [formField]="form.displayName"
+            [attr.aria-invalid]="displayNameError() !== null"
+            [attr.aria-describedby]="displayNameError() ? 'displayName-error' : null"
+          />
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-baseline justify-between gap-3">
+            <label for="password" class="text-xs font-medium text-muted">
+              {{ i18n.t('register.password') }}
+            </label>
+            @if (passwordError(); as message) {
+              <p id="password-error" class="text-xs text-error">{{ message }}</p>
+            }
+          </div>
+          <input
+            id="password"
+            type="password"
+            class="text-input"
+            autocomplete="new-password"
+            [formField]="form.password"
+            [attr.aria-invalid]="passwordError() !== null"
+            [attr.aria-describedby]="passwordError() ? 'password-error' : null"
+          />
+        </div>
+
+        @if (problem(); as failure) {
+          <p class="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft">
+            {{ failure.message }}
+            @if (failure.trace) {
+              <span class="mt-0.5 block font-mono text-[0.6875rem] opacity-70">
+                {{ i18n.t('problem.trace', { trace: failure.trace }) }}
+              </span>
+            }
+          </p>
+        }
+
+        <button class="btn btn--filled h-11 w-full" type="submit" [disabled]="form().submitting()">
+          @if (form().submitting()) {
+            <svg
+              class="h-4 w-4 animate-spin"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" opacity="0.3" />
+              <path d="M21 12a9 9 0 0 0-9-9" stroke-linecap="round" />
+            </svg>
+          }
+          {{ form().submitting() ? i18n.t('register.submitting') : i18n.t('register.submit') }}
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <a routerLink="/login" class="text-center text-sm font-medium text-primary">{{
+    i18n.t('register.toLogin')
+  }}</a>
+</div>
