@@ -56,7 +56,20 @@ public class ListPublicNotebooksQueryHandlerTests
         Assert.Equal(["newer", "older"], result.Value!.Items.Select(item => item.Slug));
     }
 
-    private Task<Result<PagedResponse<NotebookSummaryResponse>>> Handle(int page, int pageSize)
+    [Fact]
+    public async Task Public_listing_supports_search_and_title_sort()
+    {
+        _scenario.AddNotebook(NotebookVisibility.Public, "zeta", "Zeta Notes");
+        _scenario.AddNotebook(NotebookVisibility.Public, "alpha", "Alpha Notes");
+        _scenario.AddNotebook(NotebookVisibility.Public, "other", "Other");
+
+        var result = await Handle(page: 1, pageSize: 20, search: "notes", sort: "title_asc");
+
+        Assert.Equal(["alpha", "zeta"], result.Value!.Items.Select(item => item.Slug));
+        Assert.Equal(2, result.Value.TotalCount);
+    }
+
+    private Task<Result<PagedResponse<NotebookSummaryResponse>>> Handle(int page, int pageSize, string? search = null, string? sort = null)
         => new ListPublicNotebooksQueryHandler(_scenario.Notebooks)
-            .Handle(new ListPublicNotebooksQuery(page, pageSize), CancellationToken.None);
+            .Handle(new ListPublicNotebooksQuery(page, pageSize, search, sort), CancellationToken.None);
 }

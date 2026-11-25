@@ -13,9 +13,9 @@ public interface INotebookShareRepository
 
     Task<IReadOnlyList<NotebookShareData>> ListForNotebookAsync(Guid notebookId, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<NotebookSummaryData>> ListSharedWithAsync(Guid recipientId, int skip, int take, CancellationToken cancellationToken);
+    Task<IReadOnlyList<NotebookSummaryData>> ListSharedWithAsync(Guid recipientId, string? search, NotebookSort? sort, int skip, int take, CancellationToken cancellationToken);
 
-    Task<int> CountSharedWithAsync(Guid recipientId, CancellationToken cancellationToken);
+    Task<int> CountSharedWithAsync(Guid recipientId, string? search, CancellationToken cancellationToken);
 
     void Add(NotebookShare share);
 

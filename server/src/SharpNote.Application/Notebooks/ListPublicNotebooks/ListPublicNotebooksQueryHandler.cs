@@ -9,10 +9,22 @@ public sealed class ListPublicNotebooksQueryHandler(INotebookRepository notebook
 {
     public async Task<Result<PagedResponse<NotebookSummaryResponse>>> Handle(ListPublicNotebooksQuery query, CancellationToken cancellationToken)
     {
-        var totalCount = await notebooks.CountPublicAsync(cancellationToken);
+        NotebookSort? sort = null;
+        if (query.Sort is not null)
+        {
+            if (!NotebookSortNames.TryParse(query.Sort, out var parsedSort))
+            {
+                return Result.Failure<PagedResponse<NotebookSummaryResponse>>(NotebookErrors.InvalidSort);
+            }
+
+            sort = parsedSort;
+        }
+
+        var search = NotebookInput.NormalizeSearch(query.Search);
+        var totalCount = await notebooks.CountPublicAsync(search, cancellationToken);
         var items = totalCount == 0
             ? []
-            : await notebooks.ListPublicAsync(NotebookPaging.Skip(query.Page, query.PageSize), query.PageSize, cancellationToken);
+            : await notebooks.ListPublicAsync(search, sort, NotebookPaging.Skip(query.Page, query.PageSize), query.PageSize, cancellationToken);
 
         return Result.Success(PagedResponse<NotebookSummaryResponse>.From(items, query.Page, query.PageSize, totalCount, NotebookSummaryResponse.From));
     }

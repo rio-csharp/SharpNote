@@ -91,7 +91,28 @@ public class ListNotebooksQueryHandlerTests
         Assert.Equal(AuthErrors.InvalidToken, result.Error);
     }
 
-    private Task<Result<PagedResponse<NotebookSummaryResponse>>> Handle(NotebookListScope scope, int page, int pageSize)
+    [Fact]
+    public async Task Search_filters_by_title_or_description_and_sort_orders_by_title()
+    {
+        _scenario.AddNotebook("zebra", "Zebra", description: "Cooking notes");
+        _scenario.AddNotebook("alpha", "Alpha", description: "Work");
+        _scenario.AddNotebook("beta", "Beta", description: "Cooking guide");
+
+        var result = await Handle(NotebookListScope.Active, page: 1, pageSize: 20, search: "  cooking ", sort: "title_asc");
+
+        Assert.Equal(["beta", "zebra"], result.Value!.Items.Select(item => item.Slug));
+        Assert.Equal(2, result.Value.TotalCount);
+    }
+
+    [Fact]
+    public async Task An_invalid_sort_is_rejected()
+    {
+        var result = await Handle(NotebookListScope.Active, page: 1, pageSize: 20, sort: "unknown");
+
+        Assert.Equal(NotebookErrors.InvalidSort, result.Error);
+    }
+
+    private Task<Result<PagedResponse<NotebookSummaryResponse>>> Handle(NotebookListScope scope, int page, int pageSize, string? search = null, string? sort = null)
         => new ListNotebooksQueryHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks)
-            .Handle(new ListNotebooksQuery(scope, page, pageSize), CancellationToken.None);
+            .Handle(new ListNotebooksQuery(scope, page, pageSize, search, sort), CancellationToken.None);
 }

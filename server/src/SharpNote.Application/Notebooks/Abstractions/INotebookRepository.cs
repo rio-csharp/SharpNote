@@ -17,13 +17,13 @@ public interface INotebookRepository
 
     Task<bool> SlugExistsAsync(Guid ownerId, string slug, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<NotebookSummaryData>> ListOwnedAsync(Guid ownerId, NotebookListScope scope, int skip, int take, CancellationToken cancellationToken);
+    Task<IReadOnlyList<NotebookSummaryData>> ListOwnedAsync(Guid ownerId, NotebookListScope scope, string? search, NotebookSort? sort, int skip, int take, CancellationToken cancellationToken);
 
-    Task<int> CountOwnedAsync(Guid ownerId, NotebookListScope scope, CancellationToken cancellationToken);
+    Task<int> CountOwnedAsync(Guid ownerId, NotebookListScope scope, string? search, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<NotebookSummaryData>> ListPublicAsync(int skip, int take, CancellationToken cancellationToken);
+    Task<IReadOnlyList<NotebookSummaryData>> ListPublicAsync(string? search, NotebookSort? sort, int skip, int take, CancellationToken cancellationToken);
 
-    Task<int> CountPublicAsync(CancellationToken cancellationToken);
+    Task<int> CountPublicAsync(string? search, CancellationToken cancellationToken);
 
     void Add(Notebook notebook);
 

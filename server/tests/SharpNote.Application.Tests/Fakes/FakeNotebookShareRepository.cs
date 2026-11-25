@@ -1,3 +1,4 @@
+using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Domain.Notebooks;
 
@@ -43,11 +44,11 @@ internal sealed class FakeNotebookShareRepository : INotebookShareRepository
             })
             .ToList());
 
-    public Task<IReadOnlyList<NotebookSummaryData>> ListSharedWithAsync(Guid recipientId, int skip, int take, CancellationToken cancellationToken)
-        => Task.FromResult<IReadOnlyList<NotebookSummaryData>>(Incoming(recipientId).Skip(skip).Take(take).ToList());
+    public Task<IReadOnlyList<NotebookSummaryData>> ListSharedWithAsync(Guid recipientId, string? search, NotebookSort? sort, int skip, int take, CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<NotebookSummaryData>>(Incoming(recipientId, search, sort).Skip(skip).Take(take).ToList());
 
-    public Task<int> CountSharedWithAsync(Guid recipientId, CancellationToken cancellationToken)
-        => Task.FromResult(Incoming(recipientId).Count());
+    public Task<int> CountSharedWithAsync(Guid recipientId, string? search, CancellationToken cancellationToken)
+        => Task.FromResult(Incoming(recipientId, search, sort: null).Count());
 
     public void Add(NotebookShare share) => _pending.Add(share);
 
@@ -57,12 +58,19 @@ internal sealed class FakeNotebookShareRepository : INotebookShareRepository
         _pending.Remove(share);
     }
 
-    private IEnumerable<NotebookSummaryData> Incoming(Guid recipientId)
-        => _incoming
-            .Where(entry => entry.RecipientId == recipientId)
-            .OrderByDescending(entry => entry.GrantedAtUtc)
-            .ThenByDescending(entry => entry.Summary.Id)
-            .Select(entry => entry.Summary);
+    private IEnumerable<NotebookSummaryData> Incoming(Guid recipientId, string? search, NotebookSort? sort)
+    {
+        var matching = _incoming
+            .Where(entry => entry.RecipientId == recipientId
+                && (string.IsNullOrWhiteSpace(search) || entry.Summary.Title.Contains(search, StringComparison.OrdinalIgnoreCase)));
+
+        return sort switch
+        {
+            NotebookSort.TitleAsc => matching.OrderBy(entry => entry.Summary.Title, StringComparer.Ordinal).ThenBy(entry => entry.Summary.Id).Select(entry => entry.Summary),
+            NotebookSort.UpdatedDesc or NotebookSort.CreatedDesc => matching.OrderByDescending(entry => entry.Summary.UpdatedAtUtc).ThenByDescending(entry => entry.Summary.Id).Select(entry => entry.Summary),
+            _ => matching.OrderByDescending(entry => entry.GrantedAtUtc).ThenByDescending(entry => entry.Summary.Id).Select(entry => entry.Summary),
+        };
+    }
 
     private (string UserName, string DisplayName) RecipientOf(Guid recipientId)
         => _recipients.TryGetValue(recipientId, out var recipient) ? recipient : ("recipient", "recipient");

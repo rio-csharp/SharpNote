@@ -50,44 +50,39 @@ internal sealed class NotebookRepository(SharpNoteDbContext dbContext) : INotebo
     public Task<bool> SlugExistsAsync(Guid ownerId, string slug, CancellationToken cancellationToken)
         => dbContext.Notebooks.AnyAsync(notebook => notebook.OwnerId == ownerId && notebook.Slug == slug, cancellationToken);
 
-    public async Task<IReadOnlyList<NotebookSummaryData>> ListOwnedAsync(Guid ownerId, NotebookListScope scope, int skip, int take, CancellationToken cancellationToken)
-    {
-        var summaries = scope == NotebookListScope.Trash
-            ? Summaries(dbContext.Notebooks
-                .Where(notebook => notebook.OwnerId == ownerId && notebook.TrashedAtUtc != null)
-                .OrderByDescending(notebook => notebook.TrashedAtUtc)
-                .ThenByDescending(notebook => notebook.Id))
-            : Summaries(dbContext.Notebooks
-                .Where(notebook => notebook.OwnerId == ownerId && notebook.TrashedAtUtc == null)
-                .OrderByDescending(notebook => notebook.UpdatedAtUtc)
-                .ThenByDescending(notebook => notebook.Id));
+    public async Task<IReadOnlyList<NotebookSummaryData>> ListOwnedAsync(Guid ownerId, NotebookListScope scope, string? search, NotebookSort? sort, int skip, int take, CancellationToken cancellationToken)
+        => await Summaries(Owned(ownerId, scope, search).OrderBySort(sort, scope))
+            .Skip(skip)
+            .Take(take)
+            .ToListAsync(cancellationToken);
 
-        return await summaries.Skip(skip).Take(take).ToListAsync(cancellationToken);
-    }
+    public Task<int> CountOwnedAsync(Guid ownerId, NotebookListScope scope, string? search, CancellationToken cancellationToken)
+        => Owned(ownerId, scope, search).CountAsync(cancellationToken);
 
-    public Task<int> CountOwnedAsync(Guid ownerId, NotebookListScope scope, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<NotebookSummaryData>> ListPublicAsync(string? search, NotebookSort? sort, int skip, int take, CancellationToken cancellationToken)
+        => await Summaries(Public(search).OrderBySort(sort))
+            .Skip(skip)
+            .Take(take)
+            .ToListAsync(cancellationToken);
+
+    public Task<int> CountPublicAsync(string? search, CancellationToken cancellationToken)
+        => Public(search).CountAsync(cancellationToken);
+
+    private IQueryable<Notebook> Owned(Guid ownerId, NotebookListScope scope, string? search)
     {
         var owned = dbContext.Notebooks.Where(notebook => notebook.OwnerId == ownerId);
 
-        return scope == NotebookListScope.Trash
-            ? owned.CountAsync(notebook => notebook.TrashedAtUtc != null, cancellationToken)
-            : owned.CountAsync(notebook => notebook.TrashedAtUtc == null, cancellationToken);
+        owned = scope == NotebookListScope.Trash
+            ? owned.Where(notebook => notebook.TrashedAtUtc != null)
+            : owned.Where(notebook => notebook.TrashedAtUtc == null);
+
+        return owned.WhereMatchesSearch(search);
     }
 
-    public async Task<IReadOnlyList<NotebookSummaryData>> ListPublicAsync(int skip, int take, CancellationToken cancellationToken)
-    {
-        var summaries = Summaries(dbContext.Notebooks
+    private IQueryable<Notebook> Public(string? search)
+        => dbContext.Notebooks
             .Where(notebook => notebook.TrashedAtUtc == null && notebook.Visibility == NotebookVisibility.Public)
-            .OrderByDescending(notebook => notebook.UpdatedAtUtc)
-            .ThenByDescending(notebook => notebook.Id));
-
-        return await summaries.Skip(skip).Take(take).ToListAsync(cancellationToken);
-    }
-
-    public Task<int> CountPublicAsync(CancellationToken cancellationToken)
-        => dbContext.Notebooks.CountAsync(
-            notebook => notebook.TrashedAtUtc == null && notebook.Visibility == NotebookVisibility.Public,
-            cancellationToken);
+            .WhereMatchesSearch(search);
 
     public void Add(Notebook notebook) => dbContext.Notebooks.Add(notebook);
 
