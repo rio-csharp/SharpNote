@@ -5,6 +5,8 @@ using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.CreateNotebook;
 using SharpNote.Application.Notebooks.GetNotebook;
 using SharpNote.Application.Notebooks.ListNotebooks;
+using SharpNote.Application.Notebooks.RenameNotebook;
+using SharpNote.Application.Notebooks.UpdateNotebook;
 using SharpNote.Host.ErrorHandling;
 
 namespace SharpNote.Host.Controllers;
@@ -49,5 +51,23 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
     public Task<ActionResult<NotebookResponse>> Get(Guid id, CancellationToken cancellationToken)
         => sender
             .Send(new GetNotebookQuery(id), cancellationToken)
+            .ToActionResult(this);
+
+    [HttpPut("{id:guid}")]
+    [ProducesResponseType<NotebookResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<NotebookResponse>> Update(Guid id, UpdateNotebookRequest request, CancellationToken cancellationToken)
+        => sender
+            .Send(new UpdateNotebookCommand(id, request.Title, request.Description), cancellationToken)
+            .ToActionResult(this);
+
+    [HttpPut("{id:guid}/slug")]
+    [ProducesResponseType<NotebookResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<NotebookResponse>> Rename(Guid id, RenameNotebookRequest request, CancellationToken cancellationToken)
+        => sender
+            .Send(new RenameNotebookCommand(id, request.Slug), cancellationToken)
             .ToActionResult(this);
 }
