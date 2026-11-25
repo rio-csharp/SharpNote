@@ -1,7 +1,11 @@
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using SharpNote.Application.Common.Exceptions;
+using SharpNote.Host.ErrorHandling;
 using System.Net;
 using System.Security.Claims;
 using System.Text;
@@ -32,6 +36,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 public class ErrorContractTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     private readonly HttpClient _client = factory.CreateClient();
+
+    private readonly IServiceProvider _services = factory.Services;
 
     [Fact]
     public async Task Unknown_route_is_a_problem_details_response()
@@ -128,6 +134,42 @@ public class ErrorContractTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("validation_error", await CodeAsync(response));
+    }
+
+    [Fact]
+    public async Task A_concurrency_conflict_that_reaches_the_handler_is_a_server_error()
+    {
+        // No feature lets one escape, so reaching this handler means a handler forgot to translate it.
+        var context = new DefaultHttpContext
+        {
+            RequestServices = _services,
+        };
+        context.Response.Body = new MemoryStream();
+
+        var handled = await CreateHandler().TryHandleAsync(
+            context,
+            new ConcurrencyConflictException(new InvalidOperationException()),
+            CancellationToken.None);
+
+        Assert.True(handled);
+        Assert.Equal(StatusCodes.Status500InternalServerError, context.Response.StatusCode);
+        Assert.Equal("unexpected_error", await ContextCodeAsync(context));
+    }
+
+    private static GlobalExceptionHandler CreateHandler()
+        => new(NullLogger<GlobalExceptionHandler>.Instance);
+
+    private static async Task<string?> ContextCodeAsync(HttpContext context)
+    {
+        Assert.Equal("application/problem+json", context.Response.ContentType);
+
+        context.Response.Body.Position = 0;
+        using var document = JsonDocument.Parse(await new StreamReader(context.Response.Body).ReadToEndAsync());
+        var problem = document.RootElement;
+
+        Assert.Equal(context.Response.StatusCode, problem.GetProperty("status").GetInt32());
+
+        return problem.GetProperty("code").GetString();
     }
 
     private static string ExpiredToken()
