@@ -1,0 +1,26 @@
+using SharpNote.Application.Auth.Abstractions;
+using SharpNote.Application.Common;
+using SharpNote.Application.Common.Messaging;
+using SharpNote.Application.Notebooks.Abstractions;
+using SharpNote.Application.Notebooks.Shared;
+
+namespace SharpNote.Application.Notebooks.GetNotebookAccessCode;
+
+public sealed class GetNotebookAccessCodeQueryHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookAccessRepository access)
+    : IQueryHandler<GetNotebookAccessCodeQuery, Result<NotebookAccessCodeStatusResponse>>
+{
+    public async Task<Result<NotebookAccessCodeStatusResponse>> Handle(GetNotebookAccessCodeQuery query, CancellationToken cancellationToken)
+    {
+        var notebookAccess = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, query.NotebookId, cancellationToken);
+        if (!notebookAccess.IsSuccess)
+        {
+            return Result.Failure<NotebookAccessCodeStatusResponse>(notebookAccess.Error!);
+        }
+
+        var accessCode = await access.FindAccessCodeAsync(notebookAccess.Value!.Notebook.Id, cancellationToken);
+
+        return Result.Success(accessCode is null
+            ? new NotebookAccessCodeStatusResponse(false, null, null)
+            : new NotebookAccessCodeStatusResponse(accessCode.Enabled, accessCode.CreatedAtUtc, accessCode.UpdatedAtUtc));
+    }
+}
