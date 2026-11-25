@@ -1,0 +1,53 @@
+using MediatR;
+using Microsoft.AspNetCore.Mvc;
+using SharpNote.Application.Common;
+using SharpNote.Application.Notebooks;
+using SharpNote.Application.Notebooks.CreateNotebook;
+using SharpNote.Application.Notebooks.GetNotebook;
+using SharpNote.Application.Notebooks.ListNotebooks;
+using SharpNote.Host.ErrorHandling;
+
+namespace SharpNote.Host.Controllers;
+
+[ApiController]
+[Route("api/notebooks")]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+public sealed class NotebooksController(ISender sender) : ControllerBase
+{
+    [HttpPost]
+    [ProducesResponseType<NotebookResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<NotebookResponse>> Create(CreateNotebookRequest request, CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(new CreateNotebookCommand(request.Title, request.Description, request.Slug, request.Visibility), cancellationToken);
+
+        return result.Error is { } error
+            ? this.ToProblem(error)
+            : CreatedAtAction(nameof(Get), new { id = result.Value!.Id }, result.Value);
+    }
+
+    [HttpGet]
+    [ProducesResponseType<PagedResponse<NotebookSummaryResponse>>(StatusCodes.Status200OK)]
+    public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> List([FromQuery] int page = 1, [FromQuery] int pageSize = NotebookPaging.DefaultPageSize, CancellationToken cancellationToken = default)
+        => sender
+            .Send(new ListNotebooksQuery(NotebookListScope.Active, page, pageSize), cancellationToken)
+            .ToActionResult(this);
+
+    [HttpGet("trash")]
+    [ProducesResponseType<PagedResponse<NotebookSummaryResponse>>(StatusCodes.Status200OK)]
+    public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> ListTrash([FromQuery] int page = 1, [FromQuery] int pageSize = NotebookPaging.DefaultPageSize, CancellationToken cancellationToken = default)
+        => sender
+            .Send(new ListNotebooksQuery(NotebookListScope.Trash, page, pageSize), cancellationToken)
+            .ToActionResult(this);
+
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType<NotebookResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public Task<ActionResult<NotebookResponse>> Get(Guid id, CancellationToken cancellationToken)
+        => sender
+            .Send(new GetNotebookQuery(id), cancellationToken)
+            .ToActionResult(this);
+}

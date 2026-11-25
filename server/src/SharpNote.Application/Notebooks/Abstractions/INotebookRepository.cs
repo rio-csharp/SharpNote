@@ -7,8 +7,6 @@ namespace SharpNote.Application.Notebooks.Abstractions;
 /// </remarks>
 public interface INotebookRepository
 {
-    Task<Notebook?> FindOwnedAsync(Guid ownerId, Guid notebookId, CancellationToken cancellationToken);
-
     /// <summary>
     /// The notebook and the role the caller holds on it: <see cref="NotebookRole.Manage"/> for the owner,
     /// otherwise the role of their share, or null when neither applies.

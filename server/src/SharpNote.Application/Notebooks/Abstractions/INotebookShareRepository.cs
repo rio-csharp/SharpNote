@@ -1,0 +1,25 @@
+using SharpNote.Domain.Notebooks;
+
+namespace SharpNote.Application.Notebooks.Abstractions;
+
+/// <remarks>
+/// <see cref="Add"/> and <see cref="Remove"/> only stage their change: the caller must commit the unit of work.
+/// </remarks>
+public interface INotebookShareRepository
+{
+    Task<bool> IsSharedWithAsync(Guid notebookId, Guid recipientId, CancellationToken cancellationToken);
+
+    Task<NotebookShare?> FindAsync(Guid notebookId, Guid recipientId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<NotebookShareData>> ListForNotebookAsync(Guid notebookId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<NotebookSummaryData>> ListSharedWithAsync(Guid recipientId, int skip, int take, CancellationToken cancellationToken);
+
+    Task<int> CountSharedWithAsync(Guid recipientId, CancellationToken cancellationToken);
+
+    void Add(NotebookShare share);
+
+    void Remove(NotebookShare share);
+}
+
+public sealed record NotebookShareData(Guid NotebookId, string RecipientUserName, string RecipientDisplayName, NotebookRole Role, DateTimeOffset GrantedAtUtc);

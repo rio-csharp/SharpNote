@@ -13,7 +13,7 @@ internal static class ResultExtensions
         var result = await operation;
 
         return result.Error is { } error
-            ? ToProblem(controller, ApiProblemDetails.ForError(error, controller.HttpContext))
+            ? controller.ToProblem(error)
             : controller.Ok(result.Value);
     }
 
@@ -22,9 +22,12 @@ internal static class ResultExtensions
         var result = await operation;
 
         return result.Error is { } error
-            ? ToProblem(controller, ApiProblemDetails.ForError(error, controller.HttpContext))
+            ? controller.ToProblem(error)
             : controller.NoContent();
     }
+
+    public static ObjectResult ToProblem(this ControllerBase controller, Error error)
+        => ToProblem(controller, ApiProblemDetails.ForError(error, controller.HttpContext));
 
     private static ObjectResult ToProblem(ControllerBase controller, ProblemDetails problem)
     {
