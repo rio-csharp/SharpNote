@@ -1,11 +1,15 @@
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SharpNote.Application.Common;
 using SharpNote.Application.Notebooks;
+using SharpNote.Application.Notebooks.ChangeNotebookVisibility;
 using SharpNote.Application.Notebooks.CreateNotebook;
 using SharpNote.Application.Notebooks.DeleteNotebook;
 using SharpNote.Application.Notebooks.GetNotebook;
+using SharpNote.Application.Notebooks.GetPublicNotebook;
 using SharpNote.Application.Notebooks.ListNotebooks;
+using SharpNote.Application.Notebooks.ListPublicNotebooks;
 using SharpNote.Application.Notebooks.RenameNotebook;
 using SharpNote.Application.Notebooks.RestoreNotebook;
 using SharpNote.Application.Notebooks.TrashNotebook;
@@ -48,6 +52,35 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
             .Send(new ListNotebooksQuery(NotebookListScope.Trash, page, pageSize), cancellationToken)
             .ToActionResult(this);
 
+    [HttpGet("public")]
+    [AllowAnonymous]
+    [ProducesResponseType<PagedResponse<NotebookSummaryResponse>>(StatusCodes.Status200OK)]
+    public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> ListPublic([FromQuery] int page = 1, [FromQuery] int pageSize = NotebookPaging.DefaultPageSize, CancellationToken cancellationToken = default)
+    {
+        // A catalog entry outlives the visibility change that should have removed it.
+        PreventCaching();
+
+        return sender
+            .Send(new ListPublicNotebooksQuery(page, pageSize), cancellationToken)
+            .ToActionResult(this);
+    }
+
+    [HttpGet("public/{userName}/{slug}")]
+    [AllowAnonymous]
+    [ProducesResponseType<NotebookResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<NotebookResponse>> GetPublic(string userName, string slug, CancellationToken cancellationToken)
+    {
+        // Visibility flips under a cached answer, and a cached not-found would keep a later public notebook hidden.
+        PreventCaching();
+
+        var result = await sender.Send(new GetPublicNotebookQuery(userName, slug), cancellationToken);
+
+        return result.Error is { } error
+            ? this.ToProblem(error)
+            : Ok(result.Value);
+    }
+
     [HttpGet("{id:guid}")]
     [ProducesResponseType<NotebookResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -74,6 +107,15 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
             .Send(new RenameNotebookCommand(id, request.Slug), cancellationToken)
             .ToActionResult(this);
 
+    [HttpPut("{id:guid}/visibility")]
+    [ProducesResponseType<NotebookResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<NotebookResponse>> ChangeVisibility(Guid id, ChangeNotebookVisibilityRequest request, CancellationToken cancellationToken)
+        => sender
+            .Send(new ChangeNotebookVisibilityCommand(id, request.Visibility), cancellationToken)
+            .ToActionResult(this);
+
     [HttpPost("{id:guid}/trash")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -98,4 +140,10 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
         => sender
             .Send(new DeleteNotebookCommand(id), cancellationToken)
             .ToActionResult(this);
+
+    private void PreventCaching()
+    {
+        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        Response.Headers.Pragma = "no-cache";
+    }
 }
