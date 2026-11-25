@@ -43,11 +43,16 @@ public sealed class Notebook : Entity
 
     public bool IsPubliclyReadable => !IsTrashed && Visibility == NotebookVisibility.Public;
 
-    public static Notebook Create(Guid ownerId, string title, string? description, string slug, DateTimeOffset createdAtUtc)
+    public static Notebook Create(Guid ownerId, string title, string? description, string slug, DateTimeOffset createdAtUtc, NotebookVisibility visibility = NotebookVisibility.Private)
     {
         if (ownerId == Guid.Empty)
         {
             throw new ArgumentException("The owner of a notebook is required.", nameof(ownerId));
+        }
+
+        if (!Enum.IsDefined(visibility))
+        {
+            throw new ArgumentOutOfRangeException(nameof(visibility));
         }
 
         return new Notebook(
@@ -56,7 +61,7 @@ public sealed class Notebook : Entity
             ValidateSlug(slug),
             ValidateTitle(title),
             NormalizeDescription(description),
-            NotebookVisibility.Private,
+            visibility,
             createdAtUtc);
     }
 

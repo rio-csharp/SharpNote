@@ -15,9 +15,12 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         SaveChangesCount++;
+
+        // Captured before the hook runs, so a test can let a racing write land and still fail this save.
+        var failure = SaveFailure;
         OnSave?.Invoke();
 
-        return SaveFailure is null ? Task.CompletedTask : Task.FromException(SaveFailure);
+        return failure is null ? Task.CompletedTask : Task.FromException(failure);
     }
 
     public Task<ITransaction> BeginTransactionAsync(CancellationToken cancellationToken)
