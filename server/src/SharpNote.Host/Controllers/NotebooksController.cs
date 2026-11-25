@@ -3,9 +3,12 @@ using Microsoft.AspNetCore.Mvc;
 using SharpNote.Application.Common;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.CreateNotebook;
+using SharpNote.Application.Notebooks.DeleteNotebook;
 using SharpNote.Application.Notebooks.GetNotebook;
 using SharpNote.Application.Notebooks.ListNotebooks;
 using SharpNote.Application.Notebooks.RenameNotebook;
+using SharpNote.Application.Notebooks.RestoreNotebook;
+using SharpNote.Application.Notebooks.TrashNotebook;
 using SharpNote.Application.Notebooks.UpdateNotebook;
 using SharpNote.Host.ErrorHandling;
 
@@ -69,5 +72,30 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
     public Task<ActionResult<NotebookResponse>> Rename(Guid id, RenameNotebookRequest request, CancellationToken cancellationToken)
         => sender
             .Send(new RenameNotebookCommand(id, request.Slug), cancellationToken)
+            .ToActionResult(this);
+
+    [HttpPost("{id:guid}/trash")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> Trash(Guid id, CancellationToken cancellationToken)
+        => sender
+            .Send(new TrashNotebookCommand(id), cancellationToken)
+            .ToActionResult(this);
+
+    [HttpPost("{id:guid}/restore")]
+    [ProducesResponseType<NotebookResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public Task<ActionResult<NotebookResponse>> Restore(Guid id, CancellationToken cancellationToken)
+        => sender
+            .Send(new RestoreNotebookCommand(id), cancellationToken)
+            .ToActionResult(this);
+
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
+        => sender
+            .Send(new DeleteNotebookCommand(id), cancellationToken)
             .ToActionResult(this);
 }
