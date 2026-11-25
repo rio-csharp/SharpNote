@@ -9,6 +9,7 @@ namespace SharpNote.Host.Hosting;
 internal static class RateLimiterExtensions
 {
     public const string AuthPolicy = "auth";
+    public const string NotebookAccessCodePolicy = "notebook-access-code";
 
     public static IServiceCollection AddSharpNoteRateLimiter(this IServiceCollection services)
         => services.AddRateLimiter(options =>
@@ -16,10 +17,13 @@ internal static class RateLimiterExtensions
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = OnRejectedAsync;
 
-            options.AddPolicy(AuthPolicy, context =>
-                RateLimitPartition.GetFixedWindowLimiter(
-                    PartitionKey(context),
-                    _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+            foreach (var policy in new[] { AuthPolicy, NotebookAccessCodePolicy })
+            {
+                options.AddPolicy(policy, context =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        PartitionKey(context),
+                        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+            }
         });
 
     private static string PartitionKey(HttpContext context)
