@@ -9,9 +9,13 @@ using SharpNote.Application.Notebooks.DeleteNotebook;
 using SharpNote.Application.Notebooks.GetNotebook;
 using SharpNote.Application.Notebooks.GetPublicNotebook;
 using SharpNote.Application.Notebooks.ListNotebooks;
+using SharpNote.Application.Notebooks.ListNotebookShares;
 using SharpNote.Application.Notebooks.ListPublicNotebooks;
+using SharpNote.Application.Notebooks.ListSharedNotebooks;
 using SharpNote.Application.Notebooks.RenameNotebook;
 using SharpNote.Application.Notebooks.RestoreNotebook;
+using SharpNote.Application.Notebooks.RevokeNotebookShare;
+using SharpNote.Application.Notebooks.ShareNotebook;
 using SharpNote.Application.Notebooks.TrashNotebook;
 using SharpNote.Application.Notebooks.UpdateNotebook;
 using SharpNote.Host.ErrorHandling;
@@ -50,6 +54,13 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
     public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> ListTrash([FromQuery] int page = 1, [FromQuery] int pageSize = NotebookPaging.DefaultPageSize, CancellationToken cancellationToken = default)
         => sender
             .Send(new ListNotebooksQuery(NotebookListScope.Trash, page, pageSize), cancellationToken)
+            .ToActionResult(this);
+
+    [HttpGet("shared")]
+    [ProducesResponseType<PagedResponse<NotebookSummaryResponse>>(StatusCodes.Status200OK)]
+    public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> ListShared([FromQuery] int page = 1, [FromQuery] int pageSize = NotebookPaging.DefaultPageSize, CancellationToken cancellationToken = default)
+        => sender
+            .Send(new ListSharedNotebooksQuery(page, pageSize), cancellationToken)
             .ToActionResult(this);
 
     [HttpGet("public")]
@@ -139,6 +150,42 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
     public Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
         => sender
             .Send(new DeleteNotebookCommand(id), cancellationToken)
+            .ToActionResult(this);
+
+    [HttpGet("{id:guid}/shares")]
+    [ProducesResponseType<IReadOnlyList<NotebookShareResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<IReadOnlyList<NotebookShareResponse>>> ListShares(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(new ListNotebookSharesQuery(id), cancellationToken);
+
+        if (result.Error is { } error)
+        {
+            return this.ToProblem(error);
+        }
+
+        PreventCaching();
+
+        return Ok(result.Value);
+    }
+
+    [HttpPost("{id:guid}/shares")]
+    [ProducesResponseType<NotebookShareResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<NotebookShareResponse>> Share(Guid id, ShareNotebookRequest request, CancellationToken cancellationToken)
+        => sender
+            .Send(new ShareNotebookCommand(id, request.UserName, request.Role), cancellationToken)
+            .ToActionResult(this);
+
+    [HttpDelete("{id:guid}/shares/{userName}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> RevokeShare(Guid id, string userName, CancellationToken cancellationToken)
+        => sender
+            .Send(new RevokeNotebookShareCommand(id, userName), cancellationToken)
             .ToActionResult(this);
 
     private void PreventCaching()
