@@ -3,7 +3,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common.Abstractions;
+using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Infrastructure.Auth;
+using SharpNote.Infrastructure.Notebooks;
 using SharpNote.Infrastructure.Persistence;
 
 namespace SharpNote.Infrastructure;
@@ -29,6 +31,10 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();
+        services.AddScoped<INotebookRepository, NotebookRepository>();
+        services.AddScoped<INotebookShareRepository, NotebookShareRepository>();
+        services.AddScoped<INotebookAccessRepository, NotebookAccessRepository>();
+        services.AddSingleton<IAccessSecretService, AccessSecretService>();
         services.AddSingleton<IRegistrationPolicy, RegistrationPolicy>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IAccessTokenGenerator, JwtAccessTokenGenerator>();
