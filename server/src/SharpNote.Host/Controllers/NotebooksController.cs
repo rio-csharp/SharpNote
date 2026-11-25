@@ -53,35 +53,35 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
 
     [HttpGet]
     [ProducesResponseType<PagedResponse<NotebookSummaryResponse>>(StatusCodes.Status200OK)]
-    public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> List([FromQuery] int page = 1, [FromQuery] int pageSize = NotebookPaging.DefaultPageSize, CancellationToken cancellationToken = default)
+    public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> List([FromQuery] string? search = null, [FromQuery] string? sort = null, [FromQuery] int page = 1, [FromQuery] int pageSize = NotebookPaging.DefaultPageSize, CancellationToken cancellationToken = default)
         => sender
-            .Send(new ListNotebooksQuery(NotebookListScope.Active, page, pageSize), cancellationToken)
+            .Send(new ListNotebooksQuery(NotebookListScope.Active, page, pageSize, search, sort), cancellationToken)
             .ToActionResult(this);
 
     [HttpGet("trash")]
     [ProducesResponseType<PagedResponse<NotebookSummaryResponse>>(StatusCodes.Status200OK)]
-    public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> ListTrash([FromQuery] int page = 1, [FromQuery] int pageSize = NotebookPaging.DefaultPageSize, CancellationToken cancellationToken = default)
+    public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> ListTrash([FromQuery] string? search = null, [FromQuery] string? sort = null, [FromQuery] int page = 1, [FromQuery] int pageSize = NotebookPaging.DefaultPageSize, CancellationToken cancellationToken = default)
         => sender
-            .Send(new ListNotebooksQuery(NotebookListScope.Trash, page, pageSize), cancellationToken)
+            .Send(new ListNotebooksQuery(NotebookListScope.Trash, page, pageSize, search, sort), cancellationToken)
             .ToActionResult(this);
 
     [HttpGet("shared")]
     [ProducesResponseType<PagedResponse<NotebookSummaryResponse>>(StatusCodes.Status200OK)]
-    public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> ListShared([FromQuery] int page = 1, [FromQuery] int pageSize = NotebookPaging.DefaultPageSize, CancellationToken cancellationToken = default)
+    public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> ListShared([FromQuery] string? search = null, [FromQuery] string? sort = null, [FromQuery] int page = 1, [FromQuery] int pageSize = NotebookPaging.DefaultPageSize, CancellationToken cancellationToken = default)
         => sender
-            .Send(new ListSharedNotebooksQuery(page, pageSize), cancellationToken)
+            .Send(new ListSharedNotebooksQuery(page, pageSize, search, sort), cancellationToken)
             .ToActionResult(this);
 
     [HttpGet("public")]
     [AllowAnonymous]
     [ProducesResponseType<PagedResponse<NotebookSummaryResponse>>(StatusCodes.Status200OK)]
-    public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> ListPublic([FromQuery] int page = 1, [FromQuery] int pageSize = NotebookPaging.DefaultPageSize, CancellationToken cancellationToken = default)
+    public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> ListPublic([FromQuery] string? search = null, [FromQuery] string? sort = null, [FromQuery] int page = 1, [FromQuery] int pageSize = NotebookPaging.DefaultPageSize, CancellationToken cancellationToken = default)
     {
         // A catalog entry outlives the visibility change that should have removed it.
         PreventCaching();
 
         return sender
-            .Send(new ListPublicNotebooksQuery(page, pageSize), cancellationToken)
+            .Send(new ListPublicNotebooksQuery(page, pageSize, search, sort), cancellationToken)
             .ToActionResult(this);
     }
 
@@ -219,19 +219,23 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
     }
 
     [HttpPost("{id:guid}/shares")]
+    [EnableRateLimiting(RateLimiterExtensions.SharePolicy)]
     [ProducesResponseType<NotebookShareResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<ActionResult<NotebookShareResponse>> Share(Guid id, ShareNotebookRequest request, CancellationToken cancellationToken)
         => sender
             .Send(new ShareNotebookCommand(id, request.UserName, request.Role), cancellationToken)
             .ToActionResult(this);
 
     [HttpDelete("{id:guid}/shares/{userName}")]
+    [EnableRateLimiting(RateLimiterExtensions.SharePolicy)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<IActionResult> RevokeShare(Guid id, string userName, CancellationToken cancellationToken)
         => sender
             .Send(new RevokeNotebookShareCommand(id, userName), cancellationToken)

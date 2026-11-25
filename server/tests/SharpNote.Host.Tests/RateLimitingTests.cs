@@ -23,6 +23,18 @@ public class RateLimitingTests
         Assert.Equal(RateLimiterExtensions.AuthPolicy, ((EnableRateLimitingAttribute)attribute).PolicyName);
     }
 
+    [Theory]
+    [InlineData(nameof(NotebooksController.Share))]
+    [InlineData(nameof(NotebooksController.RevokeShare))]
+    public void Notebook_share_endpoints_use_the_share_policy(string action)
+    {
+        var method = typeof(NotebooksController).GetMethod(action);
+
+        var attribute = Assert.Single(method!.GetCustomAttributes(typeof(EnableRateLimitingAttribute), inherit: true));
+
+        Assert.Equal(RateLimiterExtensions.SharePolicy, ((EnableRateLimitingAttribute)attribute).PolicyName);
+    }
+
     [Fact]
     public async Task The_eleventh_login_attempt_from_one_address_is_rejected()
     {

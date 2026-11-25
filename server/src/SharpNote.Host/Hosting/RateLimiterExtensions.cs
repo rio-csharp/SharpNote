@@ -10,6 +10,7 @@ internal static class RateLimiterExtensions
 {
     public const string AuthPolicy = "auth";
     public const string NotebookAccessCodePolicy = "notebook-access-code";
+    public const string SharePolicy = "notebook-share";
 
     public static IServiceCollection AddSharpNoteRateLimiter(this IServiceCollection services)
         => services.AddRateLimiter(options =>
@@ -17,7 +18,7 @@ internal static class RateLimiterExtensions
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = OnRejectedAsync;
 
-            foreach (var policy in new[] { AuthPolicy, NotebookAccessCodePolicy })
+            foreach (var policy in new[] { AuthPolicy, NotebookAccessCodePolicy, SharePolicy })
             {
                 options.AddPolicy(policy, context =>
                     RateLimitPartition.GetFixedWindowLimiter(
