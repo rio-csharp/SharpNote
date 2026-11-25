@@ -27,4 +27,7 @@ public static class NotebookErrors
 
     public static readonly Error InvalidRole =
         Error.Validation("notebook_role_invalid", "The role must be one of 'read', 'write' or 'manage'.");
+
+    public static readonly Error InvalidSort =
+        Error.Validation("notebook_sort_invalid", "The sort must be one of 'updated_desc', 'created_desc' or 'title_asc'.");
 }

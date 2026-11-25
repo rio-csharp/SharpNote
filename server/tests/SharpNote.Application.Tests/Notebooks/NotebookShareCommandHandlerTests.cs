@@ -317,10 +317,10 @@ public class NotebookShareCommandHandlerTests
                 _scenario.Shares)
             .Handle(new ListNotebookSharesQuery(notebookId), CancellationToken.None);
 
-    private Task<Result<PagedResponse<NotebookSummaryResponse>>> ListShared(int page, int pageSize)
+    private Task<Result<PagedResponse<NotebookSummaryResponse>>> ListShared(int page, int pageSize, string? search = null, string? sort = null)
         => new ListSharedNotebooksQueryHandler(
                 _scenario.CurrentUser,
                 _scenario.Users,
                 _scenario.Shares)
-            .Handle(new ListSharedNotebooksQuery(page, pageSize), CancellationToken.None);
+            .Handle(new ListSharedNotebooksQuery(page, pageSize, search, sort), CancellationToken.None);
 }

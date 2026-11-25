@@ -11,16 +11,28 @@ public sealed class ListNotebooksQueryHandler(ICurrentUserAccessor currentUser, 
 {
     public async Task<Result<PagedResponse<NotebookSummaryResponse>>> Handle(ListNotebooksQuery query, CancellationToken cancellationToken)
     {
+        NotebookSort? sort = null;
+        if (query.Sort is not null)
+        {
+            if (!NotebookSortNames.TryParse(query.Sort, out var parsedSort))
+            {
+                return Result.Failure<PagedResponse<NotebookSummaryResponse>>(NotebookErrors.InvalidSort);
+            }
+
+            sort = parsedSort;
+        }
+
         var owner = await CurrentUserResolver.RequireAsync(currentUser, users, cancellationToken);
         if (!owner.IsSuccess)
         {
             return Result.Failure<PagedResponse<NotebookSummaryResponse>>(owner.Error!);
         }
 
-        var totalCount = await notebooks.CountOwnedAsync(owner.Value!.Id, query.Scope, cancellationToken);
+        var search = NotebookInput.NormalizeSearch(query.Search);
+        var totalCount = await notebooks.CountOwnedAsync(owner.Value!.Id, query.Scope, search, cancellationToken);
         var items = totalCount == 0
             ? []
-            : await notebooks.ListOwnedAsync(owner.Value.Id, query.Scope, NotebookPaging.Skip(query.Page, query.PageSize), query.PageSize, cancellationToken);
+            : await notebooks.ListOwnedAsync(owner.Value.Id, query.Scope, search, sort, NotebookPaging.Skip(query.Page, query.PageSize), query.PageSize, cancellationToken);
 
         return Result.Success(PagedResponse<NotebookSummaryResponse>.From(items, query.Page, query.PageSize, totalCount, NotebookSummaryResponse.From));
     }

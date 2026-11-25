@@ -64,34 +64,42 @@ internal sealed class FakeNotebookRepository : INotebookRepository
     public Task<bool> SlugExistsAsync(Guid ownerId, string slug, CancellationToken cancellationToken)
         => Task.FromResult(Notebooks.Any(notebook => notebook.OwnerId == ownerId && notebook.Slug == slug));
 
-    public Task<IReadOnlyList<NotebookSummaryData>> ListOwnedAsync(Guid ownerId, NotebookListScope scope, int skip, int take, CancellationToken cancellationToken)
-        => Task.FromResult<IReadOnlyList<NotebookSummaryData>>(Owned(ownerId, scope).Skip(skip).Take(take).Select(ToSummary).ToList());
+    public Task<IReadOnlyList<NotebookSummaryData>> ListOwnedAsync(Guid ownerId, NotebookListScope scope, string? search, NotebookSort? sort, int skip, int take, CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<NotebookSummaryData>>(ApplySort(Owned(ownerId, scope, search), sort, scope).Skip(skip).Take(take).Select(ToSummary).ToList());
 
-    public Task<int> CountOwnedAsync(Guid ownerId, NotebookListScope scope, CancellationToken cancellationToken)
-        => Task.FromResult(Owned(ownerId, scope).Count());
+    public Task<int> CountOwnedAsync(Guid ownerId, NotebookListScope scope, string? search, CancellationToken cancellationToken)
+        => Task.FromResult(Owned(ownerId, scope, search).Count());
 
-    public Task<IReadOnlyList<NotebookSummaryData>> ListPublicAsync(int skip, int take, CancellationToken cancellationToken)
-        => Task.FromResult<IReadOnlyList<NotebookSummaryData>>(PubliclyReadable().Skip(skip).Take(take).Select(ToSummary).ToList());
+    public Task<IReadOnlyList<NotebookSummaryData>> ListPublicAsync(string? search, NotebookSort? sort, int skip, int take, CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<NotebookSummaryData>>(ApplySort(PubliclyReadable(search), sort).Skip(skip).Take(take).Select(ToSummary).ToList());
 
-    public Task<int> CountPublicAsync(CancellationToken cancellationToken)
-        => Task.FromResult(PubliclyReadable().Count());
+    public Task<int> CountPublicAsync(string? search, CancellationToken cancellationToken)
+        => Task.FromResult(PubliclyReadable(search).Count());
 
-    private IEnumerable<Notebook> Owned(Guid ownerId, NotebookListScope scope)
-        => scope == NotebookListScope.Trash
-            ? Notebooks
-                .Where(notebook => notebook.OwnerId == ownerId && notebook.IsTrashed)
-                .OrderByDescending(notebook => notebook.TrashedAtUtc)
-                .ThenByDescending(notebook => notebook.Id)
-            : Notebooks
-                .Where(notebook => notebook.OwnerId == ownerId && !notebook.IsTrashed)
-                .OrderByDescending(notebook => notebook.UpdatedAtUtc)
-                .ThenByDescending(notebook => notebook.Id);
+    private IEnumerable<Notebook> Owned(Guid ownerId, NotebookListScope scope, string? search)
+        => (scope == NotebookListScope.Trash
+            ? Notebooks.Where(notebook => notebook.OwnerId == ownerId && notebook.IsTrashed)
+            : Notebooks.Where(notebook => notebook.OwnerId == ownerId && !notebook.IsTrashed))
+            .Where(notebook => MatchesSearch(notebook, search));
 
-    private IEnumerable<Notebook> PubliclyReadable()
+    private IEnumerable<Notebook> PubliclyReadable(string? search)
         => Notebooks
-            .Where(notebook => notebook.IsPubliclyReadable)
-            .OrderByDescending(notebook => notebook.UpdatedAtUtc)
-            .ThenByDescending(notebook => notebook.Id);
+            .Where(notebook => notebook.IsPubliclyReadable && MatchesSearch(notebook, search));
+
+    private static bool MatchesSearch(Notebook notebook, string? search)
+        => string.IsNullOrWhiteSpace(search)
+            || notebook.Title.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || (notebook.Description?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false);
+
+    private static IEnumerable<Notebook> ApplySort(IEnumerable<Notebook> notebooks, NotebookSort? sort, NotebookListScope? scope = null)
+        => sort switch
+        {
+            NotebookSort.CreatedDesc => notebooks.OrderByDescending(notebook => notebook.CreatedAtUtc).ThenByDescending(notebook => notebook.Id),
+            NotebookSort.TitleAsc => notebooks.OrderBy(notebook => notebook.Title, StringComparer.Ordinal).ThenBy(notebook => notebook.Id),
+            NotebookSort.UpdatedDesc => notebooks.OrderByDescending(notebook => notebook.UpdatedAtUtc).ThenByDescending(notebook => notebook.Id),
+            _ when scope == NotebookListScope.Trash => notebooks.OrderByDescending(notebook => notebook.TrashedAtUtc).ThenByDescending(notebook => notebook.Id),
+            _ => notebooks.OrderByDescending(notebook => notebook.UpdatedAtUtc).ThenByDescending(notebook => notebook.Id),
+        };
 
     private NotebookSummaryData ToSummary(Notebook notebook)
     {
