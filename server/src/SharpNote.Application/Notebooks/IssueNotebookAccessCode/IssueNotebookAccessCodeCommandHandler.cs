@@ -18,7 +18,8 @@ public sealed class IssueNotebookAccessCodeCommandHandler(ICurrentUserAccessor c
 {
     public async Task<Result<NotebookAccessCodeResponse>> Handle(IssueNotebookAccessCodeCommand command, CancellationToken cancellationToken)
     {
-        var notebookAccess = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        var notebookAccess = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken, lockForUpdate: true);
         if (!notebookAccess.IsSuccess)
         {
             return Result.Failure<NotebookAccessCodeResponse>(notebookAccess.Error!);
@@ -52,6 +53,8 @@ public sealed class IssueNotebookAccessCodeCommandHandler(ICurrentUserAccessor c
             // Another request issued or rotated the code first, so this plaintext would never have opened anything.
             return Result.Failure<NotebookAccessCodeResponse>(CommonErrors.ConcurrencyConflict);
         }
+
+        await transaction.CommitAsync(cancellationToken);
 
         return Result.Success(new NotebookAccessCodeResponse(code.Reveal(), nowUtc));
     }

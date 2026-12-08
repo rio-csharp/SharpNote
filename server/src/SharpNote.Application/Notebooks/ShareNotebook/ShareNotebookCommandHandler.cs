@@ -28,7 +28,8 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
             return Result.Failure<NotebookShareResponse>(NotebookErrors.InvalidRole);
         }
 
-        var access = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        var access = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken, lockForUpdate: true);
         if (!access.IsSuccess)
         {
             return Result.Failure<NotebookShareResponse>(access.Error!);
@@ -48,12 +49,21 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
         }
 
         var existing = await FindExistingAsync(notebook.Id, identifier, recipient?.Id, cancellationToken);
-        if (existing is not null)
+        var result = existing is null
+            ? await CreateShareAsync(notebook.Id, identifier, recipient?.Id, role, cancellationToken)
+            : await ApplyRoleAsync(existing, identifier, role, cancellationToken);
+
+        if (result.IsSuccess)
         {
-            return await ApplyRoleAsync(existing, identifier, role, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
 
-        var share = NotebookShare.Create(notebook.Id, identifier, recipient?.Id, role, timeProvider.GetUtcNow());
+        return result;
+    }
+
+    private async Task<Result<NotebookShareResponse>> CreateShareAsync(Guid notebookId, string identifier, Guid? recipientId, NotebookRole role, CancellationToken cancellationToken)
+    {
+        var share = NotebookShare.Create(notebookId, identifier, recipientId, role, timeProvider.GetUtcNow());
         shares.Add(share);
 
         try
@@ -65,7 +75,7 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
             unitOfWork.DiscardChanges();
 
             // Another request inserted the same grant between the lookup and the commit, so the first grant wins.
-            return await FindExistingAsync(notebook.Id, identifier, recipient?.Id, cancellationToken) is { } concurrent
+            return await FindExistingAsync(notebookId, identifier, recipientId, cancellationToken) is { } concurrent
                 ? await ApplyRoleAsync(concurrent, identifier, role, cancellationToken)
                 : Result.Failure<NotebookShareResponse>(CommonErrors.ConcurrencyConflict);
         }

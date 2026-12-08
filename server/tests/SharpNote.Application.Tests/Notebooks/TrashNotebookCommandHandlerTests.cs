@@ -20,6 +20,7 @@ public class TrashNotebookCommandHandlerTests
         Assert.True(result.IsSuccess);
         Assert.True(notebook.IsTrashed);
         Assert.Equal(1, _scenario.UnitOfWork.SaveChangesCount);
+        Assert.True(Assert.Single(_scenario.UnitOfWork.Transactions).Committed);
     }
 
     [Fact]
@@ -64,9 +65,11 @@ public class TrashNotebookCommandHandlerTests
         var result = await Handle(notebook.Id);
 
         Assert.Equal(CommonErrors.ConcurrencyConflict, result.Error);
+        Assert.False(Assert.Single(_scenario.UnitOfWork.Transactions).Committed);
+        Assert.Empty(_scenario.Access.DeletedAccessCodeNotebookIds);
     }
 
     private Task<Result> Handle(Guid notebookId)
-        => new TrashNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.UnitOfWork, TimeProvider.System)
+        => new TrashNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.Shares, _scenario.Access, _scenario.UnitOfWork, TimeProvider.System)
             .Handle(new TrashNotebookCommand(notebookId), CancellationToken.None);
 }

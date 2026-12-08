@@ -120,6 +120,7 @@ public sealed class Notebook : Entity
             return;
         }
 
+        Visibility = NotebookVisibility.Private;
         TrashedAtUtc = trashedAtUtc;
         UpdatedAtUtc = trashedAtUtc;
     }

@@ -52,6 +52,9 @@ internal sealed class NotebookShareRepository(SharpNoteDbContext dbContext) : IN
 
     public void Remove(NotebookShare share) => dbContext.NotebookShares.Remove(share);
 
+    public Task DeleteAllForNotebookAsync(Guid notebookId, CancellationToken cancellationToken)
+        => dbContext.NotebookShares.Where(share => share.NotebookId == notebookId).ExecuteDeleteAsync(cancellationToken);
+
     private IQueryable<NotebookSummaryData> Shared(Guid recipientId, string? search, NotebookSort? sort)
     {
         var joined = from share in dbContext.NotebookShares
