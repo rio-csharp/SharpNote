@@ -6,6 +6,8 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
 {
     public int SaveChangesCount { get; private set; }
 
+    public int DiscardChangesCount { get; private set; }
+
     public List<FakeTransaction> Transactions { get; } = [];
 
     public Action? OnSave { get; set; }
@@ -22,6 +24,8 @@ internal sealed class FakeUnitOfWork : IUnitOfWork
 
         return failure is null ? Task.CompletedTask : Task.FromException(failure);
     }
+
+    public void DiscardChanges() => DiscardChangesCount++;
 
     public Task<ITransaction> BeginTransactionAsync(CancellationToken cancellationToken)
     {
