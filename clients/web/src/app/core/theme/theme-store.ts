@@ -1,4 +1,4 @@
-import { effect, Service, signal } from '@angular/core';
+import { Service, signal } from '@angular/core';
 
 const STORAGE_KEY = 'sharpnote.theme';
 
@@ -43,6 +43,12 @@ function systemPrefersDark(): boolean {
   return globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 }
 
+function applyTheme(dark: boolean): void {
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+  document.documentElement.dataset['theme'] = dark ? 'dark' : 'light';
+  rememberDark(dark);
+}
+
 @Service()
 export class ThemeStore {
   private readonly darkState = signal(paintedTheme() ?? storedDark() ?? systemPrefersDark());
@@ -50,17 +56,22 @@ export class ThemeStore {
   readonly isDark = this.darkState.asReadonly();
 
   constructor() {
-    effect(() => {
-      const dark = this.darkState();
-
-      // Material emits every colour token as light-dark(); color-scheme picks a side.
-      document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
-      document.documentElement.dataset['theme'] = dark ? 'dark' : 'light';
-      rememberDark(dark);
-    });
+    applyTheme(this.darkState());
   }
 
   toggle(): void {
-    this.darkState.update((dark) => !dark);
+    const next = !this.darkState();
+    const update = () => {
+      this.darkState.set(next);
+      applyTheme(next);
+    };
+
+    const startTransition = document.startViewTransition?.bind(document);
+    if (!startTransition || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      update();
+      return;
+    }
+
+    startTransition(update);
   }
 }

@@ -7,22 +7,22 @@
      color-scheme on <html>. The elevated ones are translucent: the page wash
      reads through them instead of stopping at a hard edge, which keeps a large
      card from reading as a slab of pure white or pure black. */
-  --color-surface: light-dark(#f6f4fb, #16152b);
+  --color-surface: light-dark(#ece8f6, #1e1d38);
   --color-card: light-dark(
-    color-mix(in oklab, #ffffff 68%, transparent),
-    color-mix(in oklab, #ffffff 7%, transparent)
+    color-mix(in oklab, #ffffff 58%, transparent),
+    color-mix(in oklab, #ffffff 10%, transparent)
   );
   --color-surface-soft: light-dark(
-    color-mix(in oklab, #ffffff 48%, transparent),
-    color-mix(in oklab, #ffffff 4%, transparent)
+    color-mix(in oklab, #ffffff 42%, transparent),
+    color-mix(in oklab, #ffffff 6%, transparent)
   );
   /* Floating layers sit above a wash that is already moving; they need enough
      body to stay legible without painting an opaque slab over it. The dark
      value keeps most of its opacity: a gradient border sitting behind the card
      would otherwise tint the whole surface. */
   --color-elevated: light-dark(
-    color-mix(in oklab, #ffffff 86%, transparent),
-    color-mix(in oklab, #232244 94%, transparent)
+    color-mix(in oklab, #ffffff 82%, transparent),
+    color-mix(in oklab, #2a284e 94%, transparent)
   );
 
   --color-ink: light-dark(#1c1b2e, #ecebfa);
@@ -49,16 +49,16 @@
 /* Referenced only from styles.scss, so Tailwind would prune these otherwise. */
 @theme static {
   --color-aurora-cyan: light-dark(
-    color-mix(in oklab, #00d4ff 24%, transparent),
-    color-mix(in oklab, #00d4ff 26%, transparent)
+    color-mix(in oklab, #00d4ff 22%, transparent),
+    color-mix(in oklab, #00d4ff 13%, transparent)
   );
   --color-aurora-violet: light-dark(
-    color-mix(in oklab, #6b5cff 20%, transparent),
-    color-mix(in oklab, #6b5cff 30%, transparent)
+    color-mix(in oklab, #6b5cff 18%, transparent),
+    color-mix(in oklab, #6b5cff 16%, transparent)
   );
   --color-aurora-magenta: light-dark(
-    color-mix(in oklab, #ff3ec8 18%, transparent),
-    color-mix(in oklab, #ff3ec8 24%, transparent)
+    color-mix(in oklab, #ff3ec8 16%, transparent),
+    color-mix(in oklab, #ff3ec8 11%, transparent)
   );
 }
 
