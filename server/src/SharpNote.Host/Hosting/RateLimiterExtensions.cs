@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Net.Http.Headers;
 using SharpNote.Application.Auth;
+using SharpNote.Host.Controllers;
 using SharpNote.Host.ErrorHandling;
 using System.Threading.RateLimiting;
 
@@ -17,14 +18,18 @@ internal static class RateLimiterExtensions
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = OnRejectedAsync;
 
-            foreach (var policy in new[] { AuthPolicy, NotebookAccessCodePolicy })
-            {
-                options.AddPolicy(policy, context =>
-                    RateLimitPartition.GetFixedWindowLimiter(
-                        PartitionKey(context),
-                        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
-            }
+            options.AddPolicy(AuthPolicy, FixedWindowPartition);
+            options.AddPolicy(NotebookAccessCodePolicy, context =>
+                HttpMethods.IsGet(context.Request.Method)
+                    && string.IsNullOrWhiteSpace(context.Request.Headers[NotebooksController.CodeHeaderName].ToString())
+                    ? RateLimitPartition.GetNoLimiter("no-access-code")
+                    : FixedWindowPartition(context));
         });
+
+    private static RateLimitPartition<string> FixedWindowPartition(HttpContext context)
+        => RateLimitPartition.GetFixedWindowLimiter(
+            PartitionKey(context),
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) });
 
     private static string PartitionKey(HttpContext context)
     {

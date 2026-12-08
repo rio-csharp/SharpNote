@@ -94,8 +94,10 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
     [HttpGet("by-url/{userName}/{slug}")]
     [AllowAnonymous]
     [NoStore]
+    [EnableRateLimiting(RateLimiterExtensions.NotebookAccessCodePolicy)]
     [ProducesResponseType<NotebookReadResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<ActionResult<NotebookReadResponse>> GetByUrl(string userName, string slug, CancellationToken cancellationToken)
     {
         var code = Request.Headers[CodeHeaderName].ToString();
