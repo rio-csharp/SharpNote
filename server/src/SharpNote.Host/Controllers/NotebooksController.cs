@@ -74,72 +74,48 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
 
     [HttpGet("public")]
     [AllowAnonymous]
+    [NoStore]
     [ProducesResponseType<PagedResponse<NotebookSummaryResponse>>(StatusCodes.Status200OK)]
     public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> ListPublic([FromQuery] string? search = null, [FromQuery] string? sort = null, [FromQuery] int page = 1, [FromQuery] int pageSize = NotebookPaging.DefaultPageSize, CancellationToken cancellationToken = default)
-    {
-        // A catalog entry outlives the visibility change that should have removed it.
-        PreventCaching();
-
-        return sender
+        => sender
             .Send(new ListPublicNotebooksQuery(page, pageSize, search, sort), cancellationToken)
             .ToActionResult(this);
-    }
 
     [HttpGet("public/{userName}/{slug}")]
     [AllowAnonymous]
+    [NoStore]
     [ProducesResponseType<NotebookResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<NotebookResponse>> GetPublic(string userName, string slug, CancellationToken cancellationToken)
-    {
-        // Visibility flips under a cached answer, and a cached not-found would keep a later public notebook hidden.
-        PreventCaching();
-
-        var result = await sender.Send(new GetPublicNotebookQuery(userName, slug), cancellationToken);
-
-        return result.Error is { } error
-            ? this.ToProblem(error)
-            : Ok(result.Value);
-    }
+    public Task<ActionResult<NotebookResponse>> GetPublic(string userName, string slug, CancellationToken cancellationToken)
+        => sender
+            .Send(new GetPublicNotebookQuery(userName, slug), cancellationToken)
+            .ToActionResult(this);
 
     [HttpGet("by-url/{userName}/{slug}")]
     [AllowAnonymous]
+    [NoStore]
     [ProducesResponseType<NotebookReadResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<NotebookReadResponse>> GetByUrl(string userName, string slug, CancellationToken cancellationToken)
+    public Task<ActionResult<NotebookReadResponse>> GetByUrl(string userName, string slug, CancellationToken cancellationToken)
     {
-        // Neither a not-found nor a public answer may be replayed: a code or a share can arrive later and
-        // visibility can change, and both answers are per-caller anyway.
-        PreventCaching();
-
         var code = Request.Headers[CodeHeaderName].ToString();
-        var result = await sender.Send(
-            new GetNotebookByUrlQuery(userName, slug, string.IsNullOrWhiteSpace(code) ? null : code),
-            cancellationToken);
 
-        return result.Error is { } error
-            ? this.ToProblem(error)
-            : Ok(result.Value);
+        return sender
+            .Send(new GetNotebookByUrlQuery(userName, slug, string.IsNullOrWhiteSpace(code) ? null : code), cancellationToken)
+            .ToActionResult(this);
     }
 
     [HttpPost("by-url/{userName}/{slug}/access-code")]
     [AllowAnonymous]
+    [NoStore]
     [EnableRateLimiting(RateLimiterExtensions.NotebookAccessCodePolicy)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
-    public async Task<IActionResult> VerifyAccessCode(string userName, string slug, VerifyNotebookAccessCodeRequest request, CancellationToken cancellationToken)
-    {
-        var result = await sender.Send(new VerifyNotebookAccessCodeCommand(userName, slug, request.Code), cancellationToken);
-
-        if (result.Error is { } error)
-        {
-            return this.ToProblem(error);
-        }
-
-        PreventCaching();
-
-        return NoContent();
-    }
+    public Task<IActionResult> VerifyAccessCode(string userName, string slug, VerifyNotebookAccessCodeRequest request, CancellationToken cancellationToken)
+        => sender
+            .Send(new VerifyNotebookAccessCodeCommand(userName, slug, request.Code), cancellationToken)
+            .ToActionResult(this);
 
     [HttpGet("{id:guid}")]
     [ProducesResponseType<NotebookResponse>(StatusCodes.Status200OK)]
@@ -202,21 +178,13 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
             .ToActionResult(this);
 
     [HttpGet("{id:guid}/shares")]
+    [NoStore]
     [ProducesResponseType<IReadOnlyList<NotebookShareResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<IReadOnlyList<NotebookShareResponse>>> ListShares(Guid id, CancellationToken cancellationToken)
-    {
-        var result = await sender.Send(new ListNotebookSharesQuery(id), cancellationToken);
-
-        if (result.Error is { } error)
-        {
-            return this.ToProblem(error);
-        }
-
-        PreventCaching();
-
-        return Ok(result.Value);
-    }
+    public Task<ActionResult<IReadOnlyList<NotebookShareResponse>>> ListShares(Guid id, CancellationToken cancellationToken)
+        => sender
+            .Send(new ListNotebookSharesQuery(id), cancellationToken)
+            .ToActionResult(this);
 
     [HttpPost("{id:guid}/shares")]
     [ProducesResponseType<NotebookShareResponse>(StatusCodes.Status200OK)]
@@ -238,39 +206,23 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
             .ToActionResult(this);
 
     [HttpGet("{id:guid}/access-code")]
+    [NoStore]
     [ProducesResponseType<NotebookAccessCodeStatusResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<NotebookAccessCodeStatusResponse>> GetAccessCode(Guid id, CancellationToken cancellationToken)
-    {
-        var result = await sender.Send(new GetNotebookAccessCodeQuery(id), cancellationToken);
-
-        if (result.Error is { } error)
-        {
-            return this.ToProblem(error);
-        }
-
-        PreventCaching();
-
-        return Ok(result.Value);
-    }
+    public Task<ActionResult<NotebookAccessCodeStatusResponse>> GetAccessCode(Guid id, CancellationToken cancellationToken)
+        => sender
+            .Send(new GetNotebookAccessCodeQuery(id), cancellationToken)
+            .ToActionResult(this);
 
     [HttpPost("{id:guid}/access-code")]
+    [NoStore]
     [ProducesResponseType<NotebookAccessCodeResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public async Task<ActionResult<NotebookAccessCodeResponse>> IssueAccessCode(Guid id, CancellationToken cancellationToken)
-    {
-        var result = await sender.Send(new IssueNotebookAccessCodeCommand(id), cancellationToken);
-
-        if (result.Error is { } error)
-        {
-            return this.ToProblem(error);
-        }
-
-        PreventCaching();
-
-        return Ok(result.Value);
-    }
+    public Task<ActionResult<NotebookAccessCodeResponse>> IssueAccessCode(Guid id, CancellationToken cancellationToken)
+        => sender
+            .Send(new IssueNotebookAccessCodeCommand(id), cancellationToken)
+            .ToActionResult(this);
 
     [HttpDelete("{id:guid}/access-code")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -280,10 +232,4 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
         => sender
             .Send(new DisableNotebookAccessCodeCommand(id), cancellationToken)
             .ToActionResult(this);
-
-    private void PreventCaching()
-    {
-        Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
-        Response.Headers.Pragma = "no-cache";
-    }
 }
