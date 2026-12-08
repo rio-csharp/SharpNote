@@ -66,15 +66,16 @@
    markup stays the single place a class is spelled out. */
 @layer components {
   .btn {
-    @apply inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-[0.8125rem] font-medium transition-colors;
+    @apply inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-[0.8125rem] font-medium transition-[color,background-color,border-color,box-shadow,transform] duration-150;
     @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary;
     @apply disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-55;
+    @apply motion-safe:active:scale-[0.98];
   }
 
   /* Every variant carries some transparency, so no control reads as a cut-out
      of its own colour against the wash. */
   .btn--filled {
-    @apply bg-primary/88 text-on-primary hover:bg-primary;
+    @apply bg-primary/88 text-on-primary shadow-xs hover:bg-primary;
   }
 
   /* The header's call to action. Solid would out-weigh the four quiet controls
@@ -93,7 +94,7 @@
 
   .text-input {
     @apply h-11 w-full rounded-xl border border-line-strong bg-surface-soft px-3.5 text-sm text-ink transition-colors outline-none;
-    @apply placeholder:text-muted;
+    @apply placeholder:text-muted hover:border-primary/50;
     @apply focus:border-primary focus:bg-card focus:ring-3 focus:ring-primary/20;
     @apply aria-invalid:border-error;
   }

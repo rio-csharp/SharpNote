@@ -1,0 +1,74 @@
+import type { ProblemDetails } from '../api';
+import { translate } from '../i18n/translator';
+import type { MessageKey, TranslateFn } from '../i18n/translator';
+import { HttpError } from './http-error';
+
+export interface ProblemDescription {
+  message: string;
+  trace: string | null;
+}
+
+const CODE_KEYS: Readonly<Record<string, MessageKey>> = {
+  email_already_registered: 'problem.emailTaken',
+  user_name_taken: 'problem.userNameTaken',
+  registration_disabled: 'problem.registrationDisabled',
+  invalid_credentials: 'problem.invalidCredentials',
+  invalid_refresh_token: 'problem.sessionExpired',
+  invalid_token: 'problem.invalidSession',
+  user_not_found: 'problem.userNotFound',
+  notebook_not_found: 'problem.notFound',
+  notebook_in_trash: 'problem.notebookInTrash',
+  notebook_not_in_trash: 'problem.conflict',
+  notebook_slug_taken: 'problem.slugTaken',
+  notebook_visibility_invalid: 'problem.invalidRequest',
+  notebook_sort_invalid: 'problem.invalidRequest',
+  notebook_share_owner: 'problem.shareOwner',
+  notebook_role_invalid: 'problem.invalidRequest',
+
+  validation_error: 'problem.validation',
+  invalid_request: 'problem.invalidRequest',
+  unauthorized: 'problem.invalidSession',
+  missing_token: 'problem.signInRequired',
+  token_expired: 'problem.sessionExpired',
+  forbidden: 'problem.forbidden',
+  not_found: 'problem.notFound',
+  method_not_allowed: 'problem.invalidRequest',
+  unsupported_media_type: 'problem.invalidRequest',
+  conflict: 'problem.conflict',
+  too_many_requests: 'problem.tooManyRequests',
+  unexpected_error: 'problem.unknown',
+};
+
+export function describeProblem(error: unknown, t: TranslateFn = translate): ProblemDescription {
+  if (!(error instanceof HttpError)) {
+    return { message: t('problem.unknown'), trace: null };
+  }
+
+  if (error.status === 0) {
+    return { message: t('problem.network'), trace: null };
+  }
+
+  const problem = readProblem(error);
+  const key = problem.code ? CODE_KEYS[problem.code] : undefined;
+  // Server detail is untranslated English, so it is only worth showing when status alone
+  // would tell the visitor nothing (an unknown 4xx).
+  const message = key
+    ? t(key)
+    : (problem.detail ?? t('problem.httpStatus', { status: error.status }));
+
+  return { message, trace: error.status >= 500 ? problem.traceId : null };
+}
+
+function readProblem(error: HttpError): {
+  code: string | null;
+  detail: string | null;
+  traceId: string | null;
+} {
+  const body = error.body as Partial<ProblemDetails> | null;
+
+  return {
+    code: typeof body?.code === 'string' ? body.code : null,
+    detail: typeof body?.detail === 'string' ? body.detail : null,
+    traceId: typeof body?.traceId === 'string' ? body.traceId : null,
+  };
+}

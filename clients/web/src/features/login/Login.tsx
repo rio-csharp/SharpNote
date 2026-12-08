@@ -1,0 +1,172 @@
+import { useMutation } from '@tanstack/react-query';
+import { useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import type { LoginRequest } from '@core/api';
+import { authStore } from '@core/auth/auth-store';
+import { describeProblem, type ProblemDescription } from '@core/http/api-problem';
+import { useTranslator } from '@core/i18n/translator';
+
+export function Login() {
+  const t = useTranslator();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [touched, setTouched] = useState({ identifier: false, password: false });
+  const [problem, setProblem] = useState<ProblemDescription | null>(null);
+
+  const identifierRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  const expired = searchParams.get('reason') === 'expired';
+  const rawReturnUrl = searchParams.get('returnUrl') ?? '/';
+  // `//host` is protocol-relative, so a leading slash alone does not keep the redirect in-app.
+  const destination =
+    rawReturnUrl.startsWith('/') && !rawReturnUrl.startsWith('//') ? rawReturnUrl : '/';
+
+  const mutation = useMutation({
+    mutationFn: (request: LoginRequest) => authStore.login(request),
+    onSuccess: () => {
+      void navigate(destination);
+    },
+    onError: (error) => {
+      setProblem(describeProblem(error, t));
+    },
+  });
+
+  const identifierError = touched.identifier && !identifier ? t('login.identifierRequired') : null;
+  const passwordError = touched.password && !password ? t('login.passwordRequired') : null;
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    setTouched({ identifier: true, password: true });
+    setProblem(null);
+
+    if (!identifier) {
+      identifierRef.current?.focus();
+      return;
+    }
+
+    if (!password) {
+      passwordRef.current?.focus();
+      return;
+    }
+
+    if (mutation.isPending) {
+      return;
+    }
+
+    mutation.mutate({ identifier, password });
+  }
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-4 pt-8 pb-16">
+        <div className="rounded-3xl bg-linear-to-br from-brand-1/45 via-brand-2/30 to-brand-3/45 p-px shadow-[0_28px_60px_-32px_rgba(91,75,214,0.55)]">
+          <div className="rounded-[23px] bg-elevated p-6 backdrop-blur-md">
+            <h1 className="text-xl font-semibold tracking-tight text-ink">{t('login.title')}</h1>
+
+            {expired && (
+              <p
+                className="mt-3 rounded-xl bg-primary/12 px-3 py-2 text-sm text-primary"
+                role="status"
+              >
+                {t('problem.sessionExpired')}
+              </p>
+            )}
+
+            <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3" noValidate>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <label htmlFor="identifier" className="shrink-0 text-xs font-medium text-muted">
+                    {t('login.identifier')}
+                  </label>
+                  {identifierError && (
+                    <p id="identifier-error" className="text-right text-xs text-error">
+                      {identifierError}
+                    </p>
+                  )}
+                </div>
+                <input
+                  ref={identifierRef}
+                  id="identifier"
+                  className="text-input"
+                  autoComplete="username"
+                  value={identifier}
+                  readOnly={mutation.isPending}
+                  onChange={(event) => setIdentifier(event.target.value)}
+                  onBlur={() => setTouched((prev) => ({ ...prev, identifier: true }))}
+                  aria-invalid={identifierError !== null}
+                  aria-describedby={identifierError ? 'identifier-error' : undefined}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <label htmlFor="password" className="shrink-0 text-xs font-medium text-muted">
+                    {t('login.password')}
+                  </label>
+                  {passwordError && (
+                    <p id="password-error" className="text-right text-xs text-error">
+                      {passwordError}
+                    </p>
+                  )}
+                </div>
+                <input
+                  ref={passwordRef}
+                  id="password"
+                  type="password"
+                  className="text-input"
+                  autoComplete="current-password"
+                  value={password}
+                  readOnly={mutation.isPending}
+                  onChange={(event) => setPassword(event.target.value)}
+                  onBlur={() => setTouched((prev) => ({ ...prev, password: true }))}
+                  aria-invalid={passwordError !== null}
+                  aria-describedby={passwordError ? 'password-error' : undefined}
+                />
+              </div>
+
+              {problem && (
+                <p className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft">
+                  {problem.message}
+                  {problem.trace && (
+                    <span className="mt-0.5 block font-mono text-[0.6875rem] opacity-70">
+                      {t('problem.trace', { trace: problem.trace })}
+                    </span>
+                  )}
+                </p>
+              )}
+
+              <button
+                className="btn btn--filled h-11 w-full"
+                type="submit"
+                disabled={mutation.isPending}
+              >
+                {mutation.isPending && (
+                  <svg
+                    className="h-4 w-4 animate-spin"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2.5}
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="9" opacity="0.3" />
+                    <path d="M21 12a9 9 0 0 0-9-9" strokeLinecap="round" />
+                  </svg>
+                )}
+                {mutation.isPending ? t('login.submitting') : t('login.submit')}
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <Link to="/register" className="text-center text-sm font-medium text-primary">
+          {t('login.toRegister')}
+        </Link>
+      </div>
+    </div>
+  );
+}

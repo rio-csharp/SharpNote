@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>SharpNote</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#fbfaff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f0e20" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+    <script>
+      // Runs before the first paint so the stored theme applies without a flash;
+      // useThemeStore takes over the same keys once React boots.
+      (function () {
+        var root = document.documentElement;
+        var dark = true;
+
+        try {
+          var stored = localStorage.getItem('sharpnote.theme');
+          dark =
+            stored === 'dark' ||
+            (stored !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+          root.lang = localStorage.getItem('sharpnote.locale') === 'zh' ? 'zh' : 'en';
+        } catch {
+          dark = matchMedia('(prefers-color-scheme: dark)').matches;
+        }
+
+        root.style.colorScheme = dark ? 'dark' : 'light';
+        root.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

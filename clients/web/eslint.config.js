@@ -1,50 +1,41 @@
-// @ts-check
-const eslint = require('@eslint/js');
-const { defineConfig } = require('eslint/config');
-const tseslint = require('typescript-eslint');
-const angular = require('angular-eslint');
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import js from '@eslint/js';
+import { defineConfig } from 'eslint/config';
+import reactHooks from 'eslint-plugin-react-hooks';
+import reactRefresh from 'eslint-plugin-react-refresh';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
 
-module.exports = defineConfig([
+const rootDir = dirname(fileURLToPath(import.meta.url));
+
+export default defineConfig([
   {
     // Generated from the backend OpenAPI document; never linted or edited by hand.
-    ignores: ['src/app/core/api/**'],
+    ignores: ['dist/**', 'src/core/api/**'],
   },
   {
-    files: ['**/*.ts'],
+    files: ['**/*.{ts,tsx}'],
     extends: [
-      eslint.configs.recommended,
+      js.configs.recommended,
       tseslint.configs.recommendedTypeChecked,
       tseslint.configs.stylisticTypeChecked,
-      angular.configs.tsRecommended,
+      reactHooks.configs.flat.recommended,
+      reactRefresh.configs.vite,
     ],
-    processor: angular.processInlineTemplates,
     languageOptions: {
+      globals: {
+        ...globals.browser,
+      },
       parserOptions: {
         projectService: true,
-        tsconfigRootDir: __dirname,
+        tsconfigRootDir: rootDir,
       },
     },
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/consistent-type-imports': 'error',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
-      '@angular-eslint/directive-selector': [
-        'error',
-        { type: 'attribute', prefix: 'app', style: 'camelCase' },
-      ],
-      '@angular-eslint/component-selector': [
-        'error',
-        { type: 'element', prefix: 'app', style: 'kebab-case' },
-      ],
-      '@angular-eslint/prefer-standalone': 'error',
-      '@angular-eslint/prefer-signals': 'error',
-      '@angular-eslint/prefer-inject': 'error',
-      '@angular-eslint/prefer-host-metadata-property': 'error',
-      '@angular-eslint/inject-at-top': 'error',
-      '@angular-eslint/use-lifecycle-interface': 'error',
-      '@angular-eslint/no-input-prefix': 'error',
-      '@angular-eslint/no-output-native': 'error',
-      '@angular-eslint/no-empty-lifecycle-method': 'error',
       // Generated code is one public entry: "@core/api", never "@core/api/types.gen".
       'no-restricted-imports': [
         'error',
@@ -62,7 +53,7 @@ module.exports = defineConfig([
   {
     // Dependency direction, enforced instead of merely documented: a feature may import core,
     // but never another feature, and core may never import a feature.
-    files: ['src/app/features/**/*.ts'],
+    files: ['src/features/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -83,7 +74,7 @@ module.exports = defineConfig([
     },
   },
   {
-    files: ['src/app/core/**/*.ts'],
+    files: ['src/core/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -104,11 +95,9 @@ module.exports = defineConfig([
     },
   },
   {
-    files: ['**/*.html'],
-    extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
+    files: ['**/*.spec.{ts,tsx}', 'src/test-setup.ts'],
     rules: {
-      '@angular-eslint/template/prefer-control-flow': 'error',
-      '@angular-eslint/template/no-any': 'error',
+      'react-refresh/only-export-components': 'off',
     },
   },
 ]);
