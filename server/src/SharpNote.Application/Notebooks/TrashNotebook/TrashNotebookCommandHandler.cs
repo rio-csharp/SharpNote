@@ -9,12 +9,13 @@ using SharpNote.Application.Notebooks.Shared;
 
 namespace SharpNote.Application.Notebooks.TrashNotebook;
 
-public sealed class TrashNotebookCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, IUnitOfWork unitOfWork, TimeProvider timeProvider)
+public sealed class TrashNotebookCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookShareRepository shares, INotebookAccessRepository accessCodes, IUnitOfWork unitOfWork, TimeProvider timeProvider)
     : ICommandHandler<TrashNotebookCommand, Result>
 {
     public async Task<Result> Handle(TrashNotebookCommand command, CancellationToken cancellationToken)
     {
-        var access = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        var access = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken, lockForUpdate: true);
         if (!access.IsSuccess)
         {
             return Result.Failure(access.Error!);
@@ -31,6 +32,10 @@ public sealed class TrashNotebookCommandHandler(ICurrentUserAccessor currentUser
         {
             return Result.Failure(CommonErrors.ConcurrencyConflict);
         }
+
+        await shares.DeleteAllForNotebookAsync(command.NotebookId, cancellationToken);
+        await accessCodes.DeleteAccessCodeAsync(command.NotebookId, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return Result.Success();
     }

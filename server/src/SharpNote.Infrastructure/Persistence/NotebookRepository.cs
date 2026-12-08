@@ -7,8 +7,13 @@ namespace SharpNote.Infrastructure.Persistence;
 
 internal sealed class NotebookRepository(SharpNoteDbContext dbContext) : INotebookRepository
 {
-    public async Task<NotebookAccess?> FindAccessibleAsync(Guid userId, Guid notebookId, CancellationToken cancellationToken)
+    public async Task<NotebookAccess?> FindAccessibleAsync(Guid userId, Guid notebookId, CancellationToken cancellationToken, bool lockForUpdate = false)
     {
+        if (lockForUpdate && !await TryLockForUpdateAsync(notebookId, cancellationToken))
+        {
+            return null;
+        }
+
         // The owner row carries no share, so the role is decided here rather than by a union over shares.
         var accessible = await (from notebook in dbContext.Notebooks
                                 join owner in dbContext.Users on notebook.OwnerId equals owner.Id
@@ -67,6 +72,19 @@ internal sealed class NotebookRepository(SharpNoteDbContext dbContext) : INotebo
 
     public Task<int> CountPublicAsync(string? search, CancellationToken cancellationToken)
         => Public(search).CountAsync(cancellationToken);
+
+    private Task<bool> TryLockForUpdateAsync(Guid notebookId, CancellationToken cancellationToken)
+    {
+        if (dbContext.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Locking a notebook for update requires a transaction.");
+        }
+
+        // Lock before checking shares so a grant cannot race with trashing the same notebook.
+        return dbContext.Notebooks
+            .FromSql($"SELECT * FROM [Notebooks] WITH (UPDLOCK) WHERE [Id] = {notebookId}")
+            .AnyAsync(cancellationToken);
+    }
 
     private IQueryable<Notebook> Owned(Guid ownerId, NotebookListScope scope, string? search)
     {

@@ -35,7 +35,7 @@ internal sealed class FakeNotebookRepository : INotebookRepository
         _pending.Clear();
     }
 
-    public Task<NotebookAccess?> FindAccessibleAsync(Guid userId, Guid notebookId, CancellationToken cancellationToken)
+    public Task<NotebookAccess?> FindAccessibleAsync(Guid userId, Guid notebookId, CancellationToken cancellationToken, bool lockForUpdate = false)
     {
         var notebook = Notebooks.FirstOrDefault(candidate => candidate.Id == notebookId);
         if (notebook is null)

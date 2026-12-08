@@ -17,7 +17,13 @@ public sealed class GetNotebookAccessCodeQueryHandler(ICurrentUserAccessor curre
             return Result.Failure<NotebookAccessCodeStatusResponse>(notebookAccess.Error!);
         }
 
-        var accessCode = await access.FindAccessCodeAsync(notebookAccess.Value!.Notebook.Id, cancellationToken);
+        var notebook = notebookAccess.Value!.Notebook;
+        if (notebook.IsTrashed)
+        {
+            return Result.Failure<NotebookAccessCodeStatusResponse>(NotebookErrors.NotFound);
+        }
+
+        var accessCode = await access.FindAccessCodeAsync(notebook.Id, cancellationToken);
 
         return Result.Success(accessCode is null
             ? NotebookAccessCodeStatusResponse.NotIssued

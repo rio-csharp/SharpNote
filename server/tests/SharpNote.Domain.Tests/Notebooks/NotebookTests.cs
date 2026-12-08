@@ -177,7 +177,7 @@ public class NotebookTests
         => Assert.Throws<ArgumentOutOfRangeException>(() => CreateNotebook().ChangeVisibility((NotebookVisibility)7, CreatedAtUtc));
 
     [Fact]
-    public void Move_to_trash_keeps_the_slug_and_the_visibility()
+    public void Move_to_trash_keeps_the_slug_but_makes_the_notebook_private()
     {
         var notebook = CreateNotebook("my-notes");
         notebook.ChangeVisibility(NotebookVisibility.Public, CreatedAtUtc.AddHours(1));
@@ -187,7 +187,7 @@ public class NotebookTests
         Assert.True(notebook.IsTrashed);
         Assert.Equal(CreatedAtUtc.AddHours(2), notebook.TrashedAtUtc);
         Assert.Equal("my-notes", notebook.Slug);
-        Assert.Equal(NotebookVisibility.Public, notebook.Visibility);
+        Assert.Equal(NotebookVisibility.Private, notebook.Visibility);
         Assert.False(notebook.IsPubliclyReadable);
     }
 
@@ -203,7 +203,7 @@ public class NotebookTests
     }
 
     [Fact]
-    public void Restore_brings_back_the_original_url_and_visibility()
+    public void Restore_keeps_the_slug_without_making_the_notebook_public_again()
     {
         var notebook = CreateNotebook("my-notes");
         notebook.ChangeVisibility(NotebookVisibility.Public, CreatedAtUtc.AddHours(1));
@@ -213,8 +213,8 @@ public class NotebookTests
 
         Assert.False(notebook.IsTrashed);
         Assert.Equal("my-notes", notebook.Slug);
-        Assert.Equal(NotebookVisibility.Public, notebook.Visibility);
-        Assert.True(notebook.IsPubliclyReadable);
+        Assert.Equal(NotebookVisibility.Private, notebook.Visibility);
+        Assert.False(notebook.IsPubliclyReadable);
         Assert.Equal(CreatedAtUtc.AddHours(3), notebook.UpdatedAtUtc);
     }
 

@@ -24,6 +24,8 @@ public interface INotebookShareRepository
     void Add(NotebookShare share);
 
     void Remove(NotebookShare share);
+
+    Task DeleteAllForNotebookAsync(Guid notebookId, CancellationToken cancellationToken);
 }
 
 public sealed record NotebookShareData(Guid NotebookId, string Recipient, NotebookRole Role, DateTimeOffset GrantedAtUtc);

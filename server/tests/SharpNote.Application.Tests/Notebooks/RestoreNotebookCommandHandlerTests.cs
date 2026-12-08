@@ -12,7 +12,7 @@ public class RestoreNotebookCommandHandlerTests
     private readonly NotebookScenario _scenario = new();
 
     [Fact]
-    public async Task Restoring_brings_back_the_url_and_the_visibility()
+    public async Task Restoring_keeps_the_slug_but_does_not_republish_the_notebook()
     {
         var notebook = _scenario.AddNotebook(NotebookVisibility.Public, "my-notes");
         notebook.MoveToTrash(DateTimeOffset.UnixEpoch);
@@ -22,8 +22,8 @@ public class RestoreNotebookCommandHandlerTests
         Assert.True(result.IsSuccess);
         Assert.False(notebook.IsTrashed);
         Assert.Equal("my-notes", result.Value!.Slug);
-        Assert.Equal("public", result.Value.Visibility);
-        Assert.True(notebook.IsPubliclyReadable);
+        Assert.Equal("private", result.Value.Visibility);
+        Assert.False(notebook.IsPubliclyReadable);
         Assert.Equal(1, _scenario.UnitOfWork.SaveChangesCount);
     }
 

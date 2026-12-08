@@ -57,6 +57,14 @@ internal sealed class FakeNotebookShareRepository : INotebookShareRepository
         _pending.Remove(share);
     }
 
+    public Task DeleteAllForNotebookAsync(Guid notebookId, CancellationToken cancellationToken)
+    {
+        Shares.RemoveAll(share => share.NotebookId == notebookId);
+        _pending.RemoveAll(share => share.NotebookId == notebookId);
+        _incoming.RemoveAll(entry => entry.Summary.Id == notebookId);
+        return Task.CompletedTask;
+    }
+
     private IEnumerable<NotebookSummaryData> Incoming(Guid recipientId, string? search, NotebookSort? sort)
     {
         var matching = _incoming

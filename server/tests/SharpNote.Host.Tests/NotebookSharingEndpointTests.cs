@@ -398,6 +398,57 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
     }
 
     [Fact]
+    public async Task Trashing_revokes_public_access_shares_and_codes_without_restoring_them()
+    {
+        database.SkipIfUnavailable();
+        using var factory = database.NewHost();
+        using var client = factory.CreateClient();
+        var (ownerName, ownerId) = NewUser("owner");
+        var (readerName, readerId) = NewUser("reader");
+        var slug = Unique("notes");
+        var notebookId = CreateNotebook(ownerId, slug, isPublic: true);
+        var notebookUrl = $"/api/notebooks/{notebookId}";
+        var publicUrl = $"/api/notebooks/public/{ownerName}/{slug}";
+        var byUrl = $"/api/notebooks/by-url/{ownerName}/{slug}";
+        var code = await IssueAsync(client, notebookId, ownerId);
+
+        using var share = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/shares", ownerId, $$"""{"recipient":"{{readerName}}","role":"read"}""");
+        using var pending = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/shares", ownerId, $$"""{"recipient":"{{Unique("pending")}}","role":"read"}""");
+        Assert.Equal(HttpStatusCode.OK, share.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, pending.StatusCode);
+        Assert.Contains(slug, await PublicSlugsAsync(client, slug));
+
+        using var trashed = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/trash", ownerId);
+        Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
+        Assert.DoesNotContain(slug, await PublicSlugsAsync(client, slug));
+
+        using var trashedPublic = await client.GetAsync(publicUrl);
+        using var trashedCode = await SendAsync(client, HttpMethod.Get, $"{notebookUrl}/access-code", ownerId);
+        using var trashedShares = await SendAsync(client, HttpMethod.Get, $"{notebookUrl}/shares", ownerId);
+        Assert.Equal(HttpStatusCode.NotFound, trashedPublic.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, trashedCode.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, trashedShares.StatusCode);
+
+        using var restored = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/restore", ownerId);
+        Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
+        using var restoredBody = await ReadAsync(restored);
+        Assert.Equal("private", restoredBody.RootElement.GetProperty("visibility").GetString());
+        Assert.Equal(slug, restoredBody.RootElement.GetProperty("slug").GetString());
+        Assert.DoesNotContain(slug, await PublicSlugsAsync(client, slug));
+
+        using var publicAfterRestore = await client.GetAsync(publicUrl);
+        using var formerShare = await SendAsync(client, HttpMethod.Get, byUrl, readerId);
+        using var oldCode = await GetByUrlAsync(client, ownerName, slug, code);
+        Assert.Equal(HttpStatusCode.NotFound, publicAfterRestore.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, formerShare.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, oldCode.StatusCode);
+
+        await using var context = database.CreateContext();
+        Assert.False(await context.NotebookShares.AnyAsync(share => share.NotebookId == notebookId));
+        Assert.False(await context.NotebookAccessCodes.AnyAsync(accessCode => accessCode.NotebookId == notebookId));
+    }
+
+    [Fact]
     public async Task Every_unauthorized_read_answers_the_same_generic_failure()
     {
         database.SkipIfUnavailable();
@@ -498,9 +549,15 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
         return notebook.Id;
     }
 
-    private static async Task<List<string>> PublicSlugsAsync(HttpClient client)
+    private static async Task<List<string>> PublicSlugsAsync(HttpClient client, string? search = null)
     {
-        using var response = await client.GetAsync("/api/notebooks/public?pageSize=100");
+        var url = "/api/notebooks/public?pageSize=100";
+        if (search is not null)
+        {
+            url += $"&search={Uri.EscapeDataString(search)}";
+        }
+
+        using var response = await client.GetAsync(url);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
         using var body = await ReadAsync(response);

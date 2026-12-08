@@ -11,7 +11,11 @@ public interface INotebookRepository
     /// The notebook and the role the caller holds on it: <see cref="NotebookRole.Manage"/> for the owner,
     /// otherwise the role of their share, or null when neither applies.
     /// </summary>
-    Task<NotebookAccess?> FindAccessibleAsync(Guid userId, Guid notebookId, CancellationToken cancellationToken);
+    /// <remarks>
+    /// With <paramref name="lockForUpdate"/> enabled, the notebook is locked before access is checked.
+    /// The caller must start a transaction first; the lock is held until that transaction ends.
+    /// </remarks>
+    Task<NotebookAccess?> FindAccessibleAsync(Guid userId, Guid notebookId, CancellationToken cancellationToken, bool lockForUpdate = false);
 
     Task<Notebook?> FindBySlugAsync(Guid ownerId, string slug, CancellationToken cancellationToken);
 
