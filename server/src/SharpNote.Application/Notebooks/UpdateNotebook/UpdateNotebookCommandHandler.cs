@@ -1,6 +1,8 @@
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
+using SharpNote.Application.Common.Errors;
+using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.Notebooks.Shared;
@@ -25,7 +27,15 @@ public sealed class UpdateNotebookCommandHandler(ICurrentUserAccessor currentUse
         }
 
         notebook.UpdateMetadata(NotebookInput.NormalizeTitle(command.Title), NotebookInput.NormalizeDescription(command.Description), timeProvider.GetUtcNow());
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (ConcurrencyConflictException)
+        {
+            return Result.Failure<NotebookResponse>(CommonErrors.ConcurrencyConflict);
+        }
 
         return Result.Success(NotebookResponse.From(notebook, access.Value.OwnerUserName, access.Value.OwnerDisplayName));
     }

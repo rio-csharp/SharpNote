@@ -1,4 +1,5 @@
 using SharpNote.Application.Common;
+using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.RenameNotebook;
@@ -83,6 +84,17 @@ public class RenameNotebookCommandHandlerTests
         var result = await Handle(notebook.Id, "notes");
 
         Assert.Equal(NotebookErrors.SlugTaken, result.Error);
+    }
+
+    [Fact]
+    public async Task A_concurrent_notebook_change_returns_a_conflict()
+    {
+        var notebook = _scenario.AddNotebook();
+        _scenario.UnitOfWork.SaveFailure = new ConcurrencyConflictException(new InvalidOperationException());
+
+        var result = await Handle(notebook.Id, "renamed");
+
+        Assert.Equal(CommonErrors.ConcurrencyConflict, result.Error);
     }
 
     [Fact]

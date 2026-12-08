@@ -1,6 +1,7 @@
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
+using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.Abstractions;
@@ -45,6 +46,10 @@ public sealed class RenameNotebookCommandHandler(ICurrentUserAccessor currentUse
         catch (UniqueConstraintViolationException)
         {
             return Result.Failure<NotebookResponse>(NotebookErrors.SlugTaken);
+        }
+        catch (ConcurrencyConflictException)
+        {
+            return Result.Failure<NotebookResponse>(CommonErrors.ConcurrencyConflict);
         }
 
         return Result.Success(NotebookResponse.From(notebook, access.Value.OwnerUserName, access.Value.OwnerDisplayName));

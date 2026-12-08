@@ -157,6 +157,7 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
     [HttpPost("{id:guid}/trash")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public Task<IActionResult> Trash(Guid id, CancellationToken cancellationToken)
         => sender
             .Send(new TrashNotebookCommand(id), cancellationToken)
@@ -165,6 +166,7 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
     [HttpPost("{id:guid}/restore")]
     [ProducesResponseType<NotebookResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public Task<ActionResult<NotebookResponse>> Restore(Guid id, CancellationToken cancellationToken)
         => sender
             .Send(new RestoreNotebookCommand(id), cancellationToken)
