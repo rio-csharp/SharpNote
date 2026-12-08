@@ -90,6 +90,7 @@ public class HealthCheckTests
         static HealthApiFactory()
         {
             Environment.SetEnvironmentVariable("Jwt__SigningKey", "integration-test-signing-key-long-enough-to-pass");
+            Environment.SetEnvironmentVariable("AccessCodeEncryption__Key", ApiFactory.AccessCodeEncryptionKey);
         }
 
         protected override void ConfigureWebHost(IWebHostBuilder builder)

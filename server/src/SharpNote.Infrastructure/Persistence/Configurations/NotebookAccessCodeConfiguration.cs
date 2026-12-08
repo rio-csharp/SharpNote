@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SharpNote.Domain.Notebooks;
+using SharpNote.Infrastructure.Notebooks;
 
 namespace SharpNote.Infrastructure.Persistence.Configurations;
 
@@ -17,8 +18,8 @@ internal sealed class NotebookAccessCodeConfiguration : IEntityTypeConfiguration
 
         builder.HasKey(accessCode => accessCode.Id);
 
-        builder.Property(accessCode => accessCode.CodeHash)
-            .HasMaxLength(NotebookAccessCode.CodeHashLength)
+        builder.Property(accessCode => accessCode.Code)
+            .HasMaxLength(AccessCodeProtector.ProtectedLength)
             .IsRequired();
 
         builder.Property(accessCode => accessCode.Enabled).IsRequired();
@@ -27,7 +28,7 @@ internal sealed class NotebookAccessCodeConfiguration : IEntityTypeConfiguration
 
         builder.Property(accessCode => accessCode.UpdatedAtUtc).IsRequired();
 
-        // One live code per notebook: rotating replaces the hash in place.
+        // One live code per notebook: rotating replaces the code in place.
         builder.HasIndex(accessCode => accessCode.NotebookId)
             .IsUnique()
             .HasDatabaseName(NotebookAccessCodeIndexNames.Notebook);

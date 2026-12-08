@@ -11,7 +11,7 @@ namespace SharpNote.Application.Notebooks.VerifyNotebookAccessCode;
 /// Wrong code, missing notebook, trashed notebook, a disabled code and a notebook without a code all
 /// answer the same not-found: a caller learns nothing about notebooks it cannot read.
 /// </remarks>
-public sealed class VerifyNotebookAccessCodeCommandHandler(IUserRepository users, INotebookRepository notebooks, INotebookAccessRepository access, IAccessSecretService secrets)
+public sealed class VerifyNotebookAccessCodeCommandHandler(IUserRepository users, INotebookRepository notebooks, INotebookAccessRepository access)
     : ICommandHandler<VerifyNotebookAccessCodeCommand, Result>
 {
     public async Task<Result> Handle(VerifyNotebookAccessCodeCommand command, CancellationToken cancellationToken)
@@ -34,8 +34,7 @@ public sealed class VerifyNotebookAccessCodeCommandHandler(IUserRepository users
             return Result.Failure(NotebookErrors.NotFound);
         }
 
-        var candidateHash = secrets.HashPresentedCode(command.Code);
-        if (candidateHash is null || !secrets.HashEquals(accessCode.CodeHash, candidateHash))
+        if (!accessCode.Code.Matches(command.Code))
         {
             return Result.Failure(NotebookErrors.NotFound);
         }

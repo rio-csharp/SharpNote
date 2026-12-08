@@ -13,7 +13,7 @@ namespace SharpNote.Application.Notebooks.GetNotebookByUrl;
 /// here, so none of them can drift from the others. Every rejection is the same not-found, which
 /// keeps a private notebook indistinguishable from one that does not exist.
 /// </remarks>
-public sealed class GetNotebookByUrlQueryHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookShareRepository shares, INotebookAccessRepository access, IAccessSecretService secrets)
+public sealed class GetNotebookByUrlQueryHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookShareRepository shares, INotebookAccessRepository access)
     : IQueryHandler<GetNotebookByUrlQuery, Result<NotebookReadResponse>>
 {
     public async Task<Result<NotebookReadResponse>> Handle(GetNotebookByUrlQuery query, CancellationToken cancellationToken)
@@ -52,14 +52,14 @@ public sealed class GetNotebookByUrlQueryHandler(ICurrentUserAccessor currentUse
 
     private async Task<bool> HoldsCodeAsync(Guid notebookId, string? code, CancellationToken cancellationToken)
     {
-        if (secrets.HashPresentedCode(code) is not { } hash)
+        if (string.IsNullOrWhiteSpace(code))
         {
             return false;
         }
 
         var accessCode = await access.FindAccessCodeAsync(notebookId, cancellationToken);
 
-        return accessCode is { Enabled: true } && secrets.HashEquals(accessCode.CodeHash, hash);
+        return accessCode is { Enabled: true } && accessCode.Code.Matches(code);
     }
 
     private static Result<NotebookReadResponse> Read(Notebook notebook, User owner, NotebookAccessKind access)

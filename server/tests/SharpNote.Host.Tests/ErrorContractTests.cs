@@ -17,9 +17,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 {
     public const string SigningKey = "integration-test-signing-key-long-enough-to-pass";
 
+    public const string AccessCodeEncryptionKey = "qxyCpllCGjdGSsXYl79eq3cDUMTIraYgJe0IkF9xGwk=";
+
     public ApiFactory()
     {
         Environment.SetEnvironmentVariable("Jwt__SigningKey", SigningKey);
+        Environment.SetEnvironmentVariable("AccessCodeEncryption__Key", AccessCodeEncryptionKey);
         Environment.SetEnvironmentVariable(
             "ConnectionStrings__SharpNote",
             "Server=(localdb)\\MSSQLLocalDB;Database=SharpNoteTests;Trusted_Connection=True;TrustServerCertificate=True");

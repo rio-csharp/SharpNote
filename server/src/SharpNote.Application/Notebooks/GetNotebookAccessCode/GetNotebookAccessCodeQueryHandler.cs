@@ -20,7 +20,7 @@ public sealed class GetNotebookAccessCodeQueryHandler(ICurrentUserAccessor curre
         var accessCode = await access.FindAccessCodeAsync(notebookAccess.Value!.Notebook.Id, cancellationToken);
 
         return Result.Success(accessCode is null
-            ? new NotebookAccessCodeStatusResponse(false, null, null)
-            : new NotebookAccessCodeStatusResponse(accessCode.Enabled, accessCode.CreatedAtUtc, accessCode.UpdatedAtUtc));
+            ? NotebookAccessCodeStatusResponse.NotIssued
+            : new NotebookAccessCodeStatusResponse(accessCode.Enabled, accessCode.Enabled ? accessCode.Code.Reveal() : null, accessCode.CreatedAtUtc, accessCode.UpdatedAtUtc));
     }
 }

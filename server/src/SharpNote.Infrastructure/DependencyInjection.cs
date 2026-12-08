@@ -27,6 +27,12 @@ public static class DependencyInjection
             .Validate(options => options.RefreshTokenLifetimeDays > 0, "'Auth:RefreshTokenLifetimeDays' must be positive.")
             .ValidateOnStart();
 
+        services.AddOptions<AccessCodeEncryptionOptions>()
+            .Bind(configuration.GetRequiredSection(AccessCodeEncryptionOptions.SectionName))
+            .Validate(options => AccessCodeEncryptionOptions.TryReadKey(options.Key, out _), $"'{AccessCodeEncryptionOptions.SectionName}:Key' must be a base64-encoded {AccessCodeEncryptionOptions.KeyLength}-byte key.")
+            .ValidateOnStart();
+
+        services.AddSingleton<AccessCodeProtector>();
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IUserRepository, UserRepository>();

@@ -11,8 +11,7 @@ using SharpNote.Domain.Notebooks;
 namespace SharpNote.Application.Notebooks.IssueNotebookAccessCode;
 
 /// <remarks>
-/// Setting and rotating are the same operation: the previous code is replaced and the new plaintext is
-/// returned exactly once, in this response.
+/// Setting and rotating are the same operation: the previous code is replaced with a new one.
 /// </remarks>
 public sealed class IssueNotebookAccessCodeCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookAccessRepository access, IAccessSecretService secrets, IUnitOfWork unitOfWork, TimeProvider timeProvider)
     : ICommandHandler<IssueNotebookAccessCodeCommand, Result<NotebookAccessCodeResponse>>
@@ -31,17 +30,17 @@ public sealed class IssueNotebookAccessCodeCommandHandler(ICurrentUserAccessor c
             return Result.Failure<NotebookAccessCodeResponse>(NotebookErrors.InTrash);
         }
 
-        var issued = secrets.IssueCode();
+        var code = secrets.IssueCode();
         var nowUtc = timeProvider.GetUtcNow();
         var current = await access.FindAccessCodeAsync(notebook.Id, cancellationToken);
 
         if (current is null)
         {
-            access.AddAccessCode(NotebookAccessCode.Issue(notebook.Id, issued.Hash, nowUtc));
+            access.AddAccessCode(NotebookAccessCode.Issue(notebook.Id, code, nowUtc));
         }
         else
         {
-            current.Rotate(issued.Hash, nowUtc);
+            current.Rotate(code, nowUtc);
         }
 
         try
@@ -54,6 +53,6 @@ public sealed class IssueNotebookAccessCodeCommandHandler(ICurrentUserAccessor c
             return Result.Failure<NotebookAccessCodeResponse>(CommonErrors.ConcurrencyConflict);
         }
 
-        return Result.Success(new NotebookAccessCodeResponse(issued.Value, nowUtc));
+        return Result.Success(new NotebookAccessCodeResponse(code.Reveal(), nowUtc));
     }
 }
