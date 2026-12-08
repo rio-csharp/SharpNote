@@ -75,9 +75,9 @@ internal sealed class NotebookScenario
 
     public NotebookShare AddShare(Notebook notebook, User recipient, NotebookRole role = NotebookRole.Read, DateTimeOffset? grantedAtUtc = null)
     {
-        var share = NotebookShare.Create(notebook.Id, recipient.Id, role, grantedAtUtc ?? Clock.Now);
-        Shares.Seed(share, recipient.UserName);
-        Shares.SeedIncoming(recipient.Id, SummaryOf(notebook), share.GrantedAtUtc);
+        var share = NotebookShare.Create(notebook.Id, recipient.UserName, recipient.Id, role, grantedAtUtc ?? Clock.Now);
+        Shares.Seed(share);
+        Shares.SeedIncoming(recipient.Id, SummaryOf(notebook, share.Role), share.GrantedAtUtc);
 
         return share;
     }
@@ -91,7 +91,7 @@ internal sealed class NotebookScenario
         return accessCode;
     }
 
-    public NotebookSummaryData SummaryOf(Notebook notebook)
+    public NotebookSummaryData SummaryOf(Notebook notebook, NotebookRole? role = null)
     {
         var owner = Users.Users.Single(user => user.Id == notebook.OwnerId);
         return new(
@@ -101,6 +101,8 @@ internal sealed class NotebookScenario
             notebook.Slug,
             notebook.Title,
             notebook.Visibility,
-            notebook.UpdatedAtUtc);
+            notebook.UpdatedAtUtc,
+            notebook.Description,
+            role);
     }
 }

@@ -19,9 +19,6 @@ public static class NotebookErrors
     public static readonly Error InvalidVisibility =
         Error.Validation("notebook_visibility_invalid", "The visibility must be either 'private' or 'public'.");
 
-    public static readonly Error ShareRecipientNotFound =
-        Error.NotFound("share_recipient_not_found", "No account has that user name.");
-
     public static readonly Error ShareOwner =
         Error.Validation("notebook_share_owner", "The owner always has access to the notebook.");
 

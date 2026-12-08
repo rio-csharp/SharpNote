@@ -9,7 +9,11 @@ internal static class NotebookShareIndexNames
 {
     public const string NotebookRecipient = "IX_NotebookShares_NotebookId_RecipientId";
 
+    public const string NotebookIdentifier = "IX_NotebookShares_NotebookId_RecipientIdentifier";
+
     public const string RecipientGranted = "IX_NotebookShares_RecipientId_GrantedAtUtc";
+
+    public const string PendingIdentifier = "IX_NotebookShares_Pending_RecipientIdentifier";
 }
 
 internal sealed class NotebookShareConfiguration : IEntityTypeConfiguration<NotebookShare>
@@ -20,6 +24,10 @@ internal sealed class NotebookShareConfiguration : IEntityTypeConfiguration<Note
 
         builder.HasKey(share => share.Id);
 
+        builder.Property(share => share.RecipientIdentifier)
+            .HasMaxLength(NotebookShare.MaxRecipientIdentifierLength)
+            .IsRequired();
+
         builder.Property(share => share.GrantedAtUtc).IsRequired();
 
         builder.Property(share => share.Role)
@@ -27,12 +35,21 @@ internal sealed class NotebookShareConfiguration : IEntityTypeConfiguration<Note
             .HasMaxLength(16)
             .IsRequired();
 
+        builder.HasIndex(share => new { share.NotebookId, share.RecipientIdentifier })
+            .IsUnique()
+            .HasDatabaseName(NotebookShareIndexNames.NotebookIdentifier);
+
         builder.HasIndex(share => new { share.NotebookId, share.RecipientId })
             .IsUnique()
+            .HasFilter("[RecipientId] IS NOT NULL")
             .HasDatabaseName(NotebookShareIndexNames.NotebookRecipient);
 
         builder.HasIndex(share => new { share.RecipientId, share.GrantedAtUtc })
             .HasDatabaseName(NotebookShareIndexNames.RecipientGranted);
+
+        builder.HasIndex(share => share.RecipientIdentifier)
+            .HasFilter("[RecipientId] IS NULL")
+            .HasDatabaseName(NotebookShareIndexNames.PendingIdentifier);
 
         builder.HasOne<Notebook>()
             .WithMany()

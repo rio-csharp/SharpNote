@@ -7,16 +7,11 @@ namespace SharpNote.Application.Tests.Fakes;
 internal sealed class FakeNotebookShareRepository : INotebookShareRepository
 {
     private readonly List<NotebookShare> _pending = [];
-    private readonly Dictionary<Guid, (string UserName, string DisplayName)> _recipients = [];
     private readonly List<SharedNotebook> _incoming = [];
 
     public List<NotebookShare> Shares { get; } = [];
 
-    public void Seed(NotebookShare share, string recipientUserName, string? recipientDisplayName = null)
-    {
-        Shares.Add(share);
-        _recipients[share.RecipientId] = (recipientUserName, recipientDisplayName ?? recipientUserName);
-    }
+    public void Seed(NotebookShare share) => Shares.Add(share);
 
     public void SeedIncoming(Guid recipientId, NotebookSummaryData summary, DateTimeOffset grantedAtUtc) => _incoming.Add(new SharedNotebook(recipientId, summary, grantedAtUtc));
 
@@ -32,16 +27,20 @@ internal sealed class FakeNotebookShareRepository : INotebookShareRepository
     public Task<NotebookShare?> FindAsync(Guid notebookId, Guid recipientId, CancellationToken cancellationToken)
         => Task.FromResult(Shares.FirstOrDefault(share => share.NotebookId == notebookId && share.RecipientId == recipientId));
 
+    public Task<NotebookShare?> FindByIdentifierAsync(Guid notebookId, string recipientIdentifier, CancellationToken cancellationToken)
+        => Task.FromResult(Shares.FirstOrDefault(share => share.NotebookId == notebookId && share.RecipientIdentifier == recipientIdentifier));
+
+    public Task<IReadOnlyList<NotebookShare>> ListPendingAsync(IReadOnlyCollection<string> recipientIdentifiers, CancellationToken cancellationToken)
+        => Task.FromResult<IReadOnlyList<NotebookShare>>(Shares
+            .Where(share => share.RecipientId is null && recipientIdentifiers.Contains(share.RecipientIdentifier))
+            .ToList());
+
     public Task<IReadOnlyList<NotebookShareData>> ListForNotebookAsync(Guid notebookId, CancellationToken cancellationToken)
         => Task.FromResult<IReadOnlyList<NotebookShareData>>(Shares
             .Where(share => share.NotebookId == notebookId)
             .OrderByDescending(share => share.GrantedAtUtc)
-            .ThenBy(share => RecipientOf(share.RecipientId).UserName)
-            .Select(share =>
-            {
-                var recipient = RecipientOf(share.RecipientId);
-                return new NotebookShareData(share.NotebookId, recipient.UserName, recipient.DisplayName, share.Role, share.GrantedAtUtc);
-            })
+            .ThenBy(share => share.RecipientIdentifier)
+            .Select(share => new NotebookShareData(share.NotebookId, share.RecipientIdentifier, share.Role, share.GrantedAtUtc))
             .ToList());
 
     public Task<IReadOnlyList<NotebookSummaryData>> ListSharedWithAsync(Guid recipientId, string? search, NotebookSort? sort, int skip, int take, CancellationToken cancellationToken)
@@ -71,9 +70,6 @@ internal sealed class FakeNotebookShareRepository : INotebookShareRepository
             _ => matching.OrderByDescending(entry => entry.GrantedAtUtc).ThenByDescending(entry => entry.Summary.Id).Select(entry => entry.Summary),
         };
     }
-
-    private (string UserName, string DisplayName) RecipientOf(Guid recipientId)
-        => _recipients.TryGetValue(recipientId, out var recipient) ? recipient : ("recipient", "recipient");
 
     private sealed record SharedNotebook(Guid RecipientId, NotebookSummaryData Summary, DateTimeOffset GrantedAtUtc);
 }

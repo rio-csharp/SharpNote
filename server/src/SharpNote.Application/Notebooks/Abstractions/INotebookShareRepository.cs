@@ -11,6 +11,10 @@ public interface INotebookShareRepository
 
     Task<NotebookShare?> FindAsync(Guid notebookId, Guid recipientId, CancellationToken cancellationToken);
 
+    Task<NotebookShare?> FindByIdentifierAsync(Guid notebookId, string recipientIdentifier, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<NotebookShare>> ListPendingAsync(IReadOnlyCollection<string> recipientIdentifiers, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<NotebookShareData>> ListForNotebookAsync(Guid notebookId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<NotebookSummaryData>> ListSharedWithAsync(Guid recipientId, string? search, NotebookSort? sort, int skip, int take, CancellationToken cancellationToken);
@@ -22,4 +26,4 @@ public interface INotebookShareRepository
     void Remove(NotebookShare share);
 }
 
-public sealed record NotebookShareData(Guid NotebookId, string RecipientUserName, string RecipientDisplayName, NotebookRole Role, DateTimeOffset GrantedAtUtc);
+public sealed record NotebookShareData(Guid NotebookId, string Recipient, NotebookRole Role, DateTimeOffset GrantedAtUtc);

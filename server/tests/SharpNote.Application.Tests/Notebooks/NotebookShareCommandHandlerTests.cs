@@ -23,8 +23,21 @@ public class NotebookShareCommandHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(notebook.Id, result.Value!.NotebookId);
-        Assert.Equal("sam", result.Value.RecipientUserName);
+        Assert.Equal("sam", result.Value.Recipient);
         Assert.Equal(_scenario.Clock.Now, result.Value.GrantedAtUtc);
+        Assert.True(await _scenario.Shares.IsSharedWithAsync(notebook.Id, reader.Id, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task The_owner_can_share_by_email_and_resolve_an_existing_account()
+    {
+        var notebook = _scenario.AddNotebook();
+        var reader = _scenario.AddUser("sam");
+
+        var result = await Share(notebook.Id, "  SAM@Example.COM ");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("sam@example.com", result.Value!.Recipient);
         Assert.True(await _scenario.Shares.IsSharedWithAsync(notebook.Id, reader.Id, CancellationToken.None));
     }
 
@@ -53,15 +66,14 @@ public class NotebookShareCommandHandlerTests
 
         // The hook runs after this save is decided, so the racing grant lands after the handler's own lookup.
         _scenario.UnitOfWork.OnSave = () => _scenario.Shares.Seed(
-            NotebookShare.Create(notebook.Id, reader.Id, NotebookRole.Read, firstGrant),
-            reader.UserName);
+            NotebookShare.Create(notebook.Id, reader.UserName, reader.Id, NotebookRole.Read, firstGrant));
         _scenario.UnitOfWork.SaveFailure = new UniqueConstraintViolationException(new InvalidOperationException());
 
         var result = await Share(notebook.Id, "sam");
 
         Assert.True(result.IsSuccess);
         Assert.Equal(firstGrant, result.Value!.GrantedAtUtc);
-        Assert.Equal("sam", result.Value.RecipientUserName);
+        Assert.Equal("sam", result.Value.Recipient);
         Assert.Single(_scenario.Shares.Shares);
         Assert.Equal(1, _scenario.UnitOfWork.SaveChangesCount);
     }
@@ -78,7 +90,7 @@ public class NotebookShareCommandHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(notebook.Id, result.Value!.NotebookId);
-        Assert.Equal("sam", result.Value.RecipientUserName);
+        Assert.Equal("sam", result.Value.Recipient);
     }
 
     [Fact]
@@ -91,11 +103,29 @@ public class NotebookShareCommandHandlerTests
     }
 
     [Fact]
-    public async Task Sharing_with_an_unknown_account_is_not_found()
+    public async Task Sharing_with_an_unregistered_identifier_succeeds_as_a_pending_share()
     {
         var notebook = _scenario.AddNotebook();
 
-        Assert.Equal(NotebookErrors.ShareRecipientNotFound, (await Share(notebook.Id, "nobody")).Error);
+        var result = await Share(notebook.Id, "future@example.com", NotebookRoleNames.Write);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("future@example.com", result.Value!.Recipient);
+        Assert.Equal(NotebookRoleNames.Write, result.Value.Role);
+        var share = Assert.Single(_scenario.Shares.Shares);
+        Assert.True(share.IsPending);
+        Assert.Equal("future@example.com", share.RecipientIdentifier);
+    }
+
+    [Fact]
+    public async Task Revoking_a_pending_share_removes_it()
+    {
+        var notebook = _scenario.AddNotebook();
+        await Share(notebook.Id, "future@example.com");
+
+        var result = await Revoke(notebook.Id, "future@example.com");
+
+        Assert.True(result.IsSuccess);
         Assert.Empty(_scenario.Shares.Shares);
     }
 
@@ -204,7 +234,7 @@ public class NotebookShareCommandHandlerTests
         var result = await ListShares(notebook.Id);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(["kim", "sam"], result.Value!.Select(share => share.RecipientUserName));
+        Assert.Equal(["kim", "sam"], result.Value!.Select(share => share.Recipient));
     }
 
     [Fact]

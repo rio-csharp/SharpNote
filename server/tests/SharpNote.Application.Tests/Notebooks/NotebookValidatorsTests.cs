@@ -9,7 +9,6 @@ using SharpNote.Application.Notebooks.RevokeNotebookShare;
 using SharpNote.Application.Notebooks.ShareNotebook;
 using SharpNote.Application.Notebooks.UpdateNotebook;
 using SharpNote.Application.Notebooks.VerifyNotebookAccessCode;
-using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Tests.Notebooks;
@@ -117,18 +116,20 @@ public class NotebookValidatorsTests
     }
 
     [Fact]
-    public void A_share_command_needs_a_user_name()
+    public void A_share_command_needs_a_recipient()
     {
         Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "  ", NotebookRoleNames.Read)).IsValid);
         Assert.False(_share.Validate(new ShareNotebookCommand(Guid.Empty, "sam", NotebookRoleNames.Read)).IsValid);
-        Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), new string('a', User.MaxUserNameLength + 1), NotebookRoleNames.Read)).IsValid);
+        Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), new string('a', NotebookShare.MaxRecipientIdentifierLength + 1), NotebookRoleNames.Read)).IsValid);
         Assert.True(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "sam", NotebookRoleNames.Read)).IsValid);
+        Assert.True(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "sam@example.com", NotebookRoleNames.Read)).IsValid);
     }
 
     [Fact]
-    public void A_revoke_command_needs_a_user_name()
+    public void A_revoke_command_needs_a_recipient()
     {
         Assert.False(_revoke.Validate(new RevokeNotebookShareCommand(Guid.CreateVersion7(), "  ")).IsValid);
         Assert.True(_revoke.Validate(new RevokeNotebookShareCommand(Guid.CreateVersion7(), "sam")).IsValid);
+        Assert.True(_revoke.Validate(new RevokeNotebookShareCommand(Guid.CreateVersion7(), "sam@example.com")).IsValid);
     }
 }
