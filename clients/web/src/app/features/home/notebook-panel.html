@@ -1,0 +1,157 @@
+<app-modal [title]="title()" [subtitle]="notebook().title" (closed)="closed.emit()">
+  <div class="flex flex-col gap-3">
+    @switch (mode()) {
+      @case ('slug') {
+        <form class="flex flex-col gap-3" (submit)="saveSlug($event)" novalidate>
+          <div class="flex flex-col gap-1.5">
+            <div class="flex items-baseline justify-between gap-3">
+              <label for="panel-slug" class="text-xs font-medium text-muted">
+                {{ i18n.t('notebooks.fieldSlug') }}
+              </label>
+              @if (slugSubmitted() && !slugValid()) {
+                <p id="panel-slug-error" class="text-xs text-error">
+                  {{ i18n.t('notebooks.slugInvalid', { max: maxSlug }) }}
+                </p>
+              }
+            </div>
+            <input
+              id="panel-slug"
+              class="text-input font-mono"
+              autocomplete="off"
+              [value]="slug()"
+              (input)="onSlug($event)"
+              [attr.aria-invalid]="slugSubmitted() && !slugValid()"
+              [attr.aria-describedby]="slugSubmitted() && !slugValid() ? 'panel-slug-error' : null"
+            />
+          </div>
+          <p class="text-xs text-muted">{{ i18n.t('notebooks.slugWarning') }}</p>
+          <div class="flex justify-end">
+            <button class="btn btn--filled min-w-24" type="submit" [disabled]="busy()">
+              {{ busy() ? i18n.t('notebooks.saving') : i18n.t('notebooks.save') }}
+            </button>
+          </div>
+        </form>
+      }
+
+      @case ('share') {
+        <form class="flex flex-wrap items-end gap-2" (submit)="addShare($event)" novalidate>
+          <div class="flex min-w-40 flex-1 flex-col gap-1.5">
+            <label for="panel-recipient" class="text-xs font-medium text-muted">
+              {{ i18n.t('notebooks.shareUser') }}
+            </label>
+            <input
+              id="panel-recipient"
+              class="text-input"
+              autocomplete="off"
+              [value]="recipient()"
+              (input)="onRecipient($event)"
+            />
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <label for="panel-role" class="text-xs font-medium text-muted">
+              {{ i18n.t('notebooks.shareRole') }}
+            </label>
+            <select id="panel-role" class="text-input w-auto" (change)="onRole($event)">
+              @for (option of roles; track option) {
+                <option [value]="option" [selected]="role() === option">
+                  {{ roleLabel(option) }}
+                </option>
+              }
+            </select>
+          </div>
+          <button
+            class="btn btn--filled h-11"
+            type="submit"
+            [disabled]="busy() || !recipient().trim()"
+          >
+            {{ i18n.t('notebooks.shareAdd') }}
+          </button>
+        </form>
+
+        @if (loading() && shares().length === 0) {
+          <p class="text-sm text-muted">{{ i18n.t('notebooks.loading') }}</p>
+        } @else if (shares().length === 0) {
+          <p class="text-sm text-muted">{{ i18n.t('notebooks.shareEmpty') }}</p>
+        } @else {
+          <ul class="flex flex-col gap-1">
+            @for (share of shares(); track share.recipient) {
+              <li class="flex items-center gap-3 rounded-xl bg-ink/4 px-3 py-2">
+                <p class="min-w-0 flex-1 truncate font-mono text-sm text-ink">
+                  {{ share.recipient }}
+                </p>
+                <span
+                  class="rounded-full bg-primary/14 px-2 py-0.5 text-xs font-medium text-primary"
+                >
+                  {{ roleLabel(share.role) }}
+                </span>
+                <button
+                  class="btn btn--text text-error"
+                  type="button"
+                  [disabled]="busy()"
+                  (click)="revoke(share)"
+                >
+                  {{ i18n.t('notebooks.shareRevoke') }}
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      }
+
+      @case ('code') {
+        @if (codeStatus(); as status) {
+          <p class="text-sm text-ink">
+            {{ i18n.t(status.isEnabled ? 'notebooks.codeEnabled' : 'notebooks.codeDisabled') }}
+            @if (status.isEnabled && status.updatedAtUtc) {
+              <span class="text-muted">
+                · {{ i18n.t('notebooks.updated', { date: formatDate(status.updatedAtUtc) }) }}
+              </span>
+            }
+          </p>
+          <p class="text-xs text-muted">{{ i18n.t('notebooks.codeHint') }}</p>
+
+          @if (activeCode(); as code) {
+            <div class="flex flex-col gap-2 rounded-xl bg-primary/12 px-3 py-3">
+              <p class="text-xs font-medium text-primary">{{ i18n.t('notebooks.codeCurrent') }}</p>
+              <div class="flex items-center gap-2">
+                <code class="min-w-0 flex-1 truncate font-mono text-base text-ink">{{ code }}</code>
+                <button class="btn btn--tonal" type="button" (click)="copyCode()">
+                  {{ i18n.t(copied() ? 'notebooks.copied' : 'notebooks.copy') }}
+                </button>
+              </div>
+            </div>
+          }
+
+          <div class="flex flex-wrap justify-end gap-2">
+            @if (status.isEnabled) {
+              <button
+                class="btn btn--text text-error"
+                type="button"
+                [disabled]="busy()"
+                (click)="disableCode()"
+              >
+                {{ i18n.t('notebooks.codeDisable') }}
+              </button>
+            }
+            <button class="btn btn--filled" type="button" [disabled]="busy()" (click)="issueCode()">
+              {{ i18n.t(status.isEnabled ? 'notebooks.codeRegenerate' : 'notebooks.codeEnable') }}
+            </button>
+          </div>
+        } @else if (loading()) {
+          <p class="text-sm text-muted">{{ i18n.t('notebooks.loading') }}</p>
+        }
+      }
+    }
+
+    @if (failure(); as problem) {
+      <p class="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft" role="alert">
+        {{ problem.message }}
+        @if (problem.trace) {
+          <span class="mt-0.5 block font-mono text-[0.6875rem] opacity-70">
+            {{ i18n.t('problem.trace', { trace: problem.trace }) }}
+          </span>
+        }
+      </p>
+    }
+  </div>
+</app-modal>
