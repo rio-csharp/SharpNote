@@ -27,19 +27,21 @@ public class NotebookRoleTests
     }
 
     [Fact]
-    public async Task A_writer_changes_the_notebook_but_not_its_visibility()
+    public async Task A_writer_changes_metadata_but_not_the_slug_or_visibility()
     {
         var notebook = _scenario.AddNotebook();
         var writer = _scenario.AddUser("sam");
         _scenario.AddShare(notebook, writer, NotebookRole.Write);
         _scenario.CurrentUser.UserId = writer.Id;
 
-        Assert.True((await Rename(notebook.Id, "renamed")).IsSuccess);
+        Assert.True((await Update(notebook.Id, "New title", "New description")).IsSuccess);
+        Assert.Equal(NotebookErrors.NotFound, (await Rename(notebook.Id, "renamed")).Error);
+        Assert.Equal("notes", notebook.Slug);
         Assert.Equal(NotebookErrors.NotFound, (await ChangeVisibility(notebook.Id, NotebookVisibilityNames.Public)).Error);
     }
 
     [Fact]
-    public async Task A_manager_changes_visibility_and_shares_the_notebook()
+    public async Task A_manager_renames_the_slug_changes_visibility_and_shares_the_notebook()
     {
         var notebook = _scenario.AddNotebook();
         var manager = _scenario.AddUser("sam");
@@ -47,6 +49,7 @@ public class NotebookRoleTests
         _scenario.AddShare(notebook, manager, NotebookRole.Manage);
         _scenario.CurrentUser.UserId = manager.Id;
 
+        Assert.True((await Rename(notebook.Id, "renamed")).IsSuccess);
         Assert.True((await ChangeVisibility(notebook.Id, NotebookVisibilityNames.Public)).IsSuccess);
         Assert.True((await ShareWith(notebook.Id, reader.UserName, NotebookRoleNames.Write)).IsSuccess);
     }
