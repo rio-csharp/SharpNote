@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using SharpNote.Domain.Notebooks;
+using SharpNote.Infrastructure.Notebooks;
 using SharpNote.Infrastructure.Persistence;
 
 namespace SharpNote.Infrastructure.Tests.Persistence;
@@ -44,17 +45,28 @@ public class NotebookModelTests
     public void The_trash_index_covers_the_owner_listing()
         => Assert.NotNull(FindIndex("OwnerId", "TrashedAtUtc"));
 
+    [Fact]
+    public void An_access_code_is_stored_encrypted_in_a_fixed_width_column()
+    {
+        var property = EntityOf<NotebookAccessCode>().FindProperty(nameof(NotebookAccessCode.Code))!;
+
+        Assert.Equal(typeof(string), property.GetTypeMapping().Converter?.ProviderClrType);
+        Assert.Equal($"nvarchar({AccessCodeProtector.ProtectedLength})", property.GetColumnType());
+    }
+
     private static IIndex? FindIndex(params string[] columns)
         => NotebookEntity()
             .GetIndexes()
             .SingleOrDefault(index => index.Properties.Select(property => property.Name).SequenceEqual(columns));
 
-    private static IEntityType NotebookEntity()
+    private static IEntityType NotebookEntity() => EntityOf<Notebook>();
+
+    private static IEntityType EntityOf<T>()
     {
         using var context = new SharpNoteDbContext(new DbContextOptionsBuilder<SharpNoteDbContext>()
             .UseSqlServer("Server=localhost;Database=SharpNoteModel;Trusted_Connection=True;TrustServerCertificate=True")
-            .Options);
+            .Options, TestAccessCodeProtector.Create());
 
-        return context.Model.FindEntityType(typeof(Notebook))!;
+        return context.Model.FindEntityType(typeof(T))!;
     }
 }

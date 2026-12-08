@@ -91,7 +91,6 @@ public class VerifyNotebookAccessCodeCommandHandlerTests
         => new VerifyNotebookAccessCodeCommandHandler(
                 _scenario.Users,
                 _scenario.Notebooks,
-                _scenario.Access,
-                _scenario.Secrets)
+                _scenario.Access)
             .Handle(new VerifyNotebookAccessCodeCommand(userName, slug, code), CancellationToken.None);
 }

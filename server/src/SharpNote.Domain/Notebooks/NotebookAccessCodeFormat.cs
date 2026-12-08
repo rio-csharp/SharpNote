@@ -7,6 +7,7 @@ public static class NotebookAccessCodeFormat
     public const int Length = 16;
     public const int GroupLength = 4;
     public const char Separator = '-';
+    public const int FormattedLength = Length + (Length / GroupLength) - 1;
 
     // Crockford's base32 alphabet leaves out I, L, O and U, so a code survives being read aloud and typed back.
     public const string Alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";

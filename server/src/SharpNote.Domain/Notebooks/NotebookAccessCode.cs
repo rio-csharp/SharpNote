@@ -4,17 +4,15 @@ namespace SharpNote.Domain.Notebooks;
 
 public sealed class NotebookAccessCode : Entity
 {
-    public const int CodeHashLength = 64;
-
     private NotebookAccessCode() : base(Guid.Empty)
     {
     }
 
-    private NotebookAccessCode(Guid id, Guid notebookId, string codeHash, bool enabled, DateTimeOffset createdAtUtc)
+    private NotebookAccessCode(Guid id, Guid notebookId, AccessCode code, bool enabled, DateTimeOffset createdAtUtc)
         : base(id)
     {
         NotebookId = notebookId;
-        CodeHash = codeHash;
+        Code = code;
         Enabled = enabled;
         CreatedAtUtc = createdAtUtc;
         UpdatedAtUtc = createdAtUtc;
@@ -22,7 +20,7 @@ public sealed class NotebookAccessCode : Entity
 
     public Guid NotebookId { get; private set; }
 
-    public string CodeHash { get; private set; } = string.Empty;
+    public AccessCode Code { get; private set; } = null!;
 
     public bool Enabled { get; private set; }
 
@@ -30,19 +28,19 @@ public sealed class NotebookAccessCode : Entity
 
     public DateTimeOffset UpdatedAtUtc { get; private set; }
 
-    public static NotebookAccessCode Issue(Guid notebookId, string codeHash, DateTimeOffset createdAtUtc)
+    public static NotebookAccessCode Issue(Guid notebookId, AccessCode code, DateTimeOffset createdAtUtc)
     {
         if (notebookId == Guid.Empty)
         {
             throw new ArgumentException("The notebook of an access code is required.", nameof(notebookId));
         }
 
-        return new NotebookAccessCode(Guid.CreateVersion7(), notebookId, ValidateHash(codeHash), enabled: true, createdAtUtc);
+        return new NotebookAccessCode(Guid.CreateVersion7(), notebookId, code, enabled: true, createdAtUtc);
     }
 
-    public void Rotate(string codeHash, DateTimeOffset rotatedAtUtc)
+    public void Rotate(AccessCode code, DateTimeOffset rotatedAtUtc)
     {
-        CodeHash = ValidateHash(codeHash);
+        Code = code;
         Enabled = true;
         UpdatedAtUtc = rotatedAtUtc;
     }
@@ -59,13 +57,4 @@ public sealed class NotebookAccessCode : Entity
         UpdatedAtUtc = enabledAtUtc;
     }
 
-    private static string ValidateHash(string codeHash)
-    {
-        if (codeHash is not { Length: CodeHashLength })
-        {
-            throw new ArgumentException($"An access code hash must be {CodeHashLength} characters long.", nameof(codeHash));
-        }
-
-        return codeHash;
-    }
 }

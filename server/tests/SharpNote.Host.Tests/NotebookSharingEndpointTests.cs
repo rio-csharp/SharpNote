@@ -5,10 +5,12 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
+using SharpNote.Infrastructure.Notebooks;
 using SharpNote.Infrastructure.Persistence;
 using System.Net;
 using System.Net.Http.Headers;
@@ -31,7 +33,7 @@ public sealed class NotebookSharingDatabase : IAsyncLifetime
     private Exception? _failure;
 
     public SharpNoteDbContext CreateContext()
-        => new(new DbContextOptionsBuilder<SharpNoteDbContext>().UseSqlServer(_connectionString).Options);
+        => new(new DbContextOptionsBuilder<SharpNoteDbContext>().UseSqlServer(_connectionString).Options, new AccessCodeProtector(Options.Create(new AccessCodeEncryptionOptions { Key = ApiFactory.AccessCodeEncryptionKey })));
 
     public Task InitializeAsync()
     {
@@ -82,6 +84,7 @@ public sealed class NotebookSharingHost(string connectionString) : WebApplicatio
     {
         builder.UseSetting("Auth:RegistrationEnabled", bool.FalseString);
         builder.UseSetting("Jwt:SigningKey", ApiFactory.SigningKey);
+        builder.UseSetting("AccessCodeEncryption:Key", ApiFactory.AccessCodeEncryptionKey);
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<DbContextOptions<SharpNoteDbContext>>();
@@ -118,9 +121,10 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
 
         using var status = await SendAsync(client, HttpMethod.Get, $"/api/notebooks/{notebookId}/access-code", ownerId);
         Assert.Equal(HttpStatusCode.OK, status.StatusCode);
+        Assert.True(status.Headers.CacheControl?.NoStore);
         using var statusBody = await ReadAsync(status);
         Assert.True(statusBody.RootElement.GetProperty("isEnabled").GetBoolean());
-        Assert.False(statusBody.RootElement.TryGetProperty("code", out _));
+        Assert.Equal(code, statusBody.RootElement.GetProperty("code").GetString());
 
         var grant = await VerifyAsync(client, ownerName, slug, code);
         Assert.Null(grant.Error);

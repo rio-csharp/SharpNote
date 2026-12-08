@@ -223,8 +223,7 @@ public class GetNotebookByUrlQueryHandlerTests
                 _scenario.Users,
                 _scenario.Notebooks,
                 _scenario.Shares,
-                _scenario.Access,
-                _scenario.Secrets)
+                _scenario.Access)
             .Handle(new GetNotebookByUrlQuery(userName, slug, code), CancellationToken.None);
 
     private Task<Result<NotebookAccessCodeResponse>> Issue(Guid notebookId)

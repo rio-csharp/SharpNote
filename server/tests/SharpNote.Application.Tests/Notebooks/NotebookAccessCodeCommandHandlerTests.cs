@@ -6,7 +6,6 @@ using SharpNote.Application.Notebooks.DisableNotebookAccessCode;
 using SharpNote.Application.Notebooks.GetNotebookAccessCode;
 using SharpNote.Application.Notebooks.IssueNotebookAccessCode;
 using SharpNote.Application.Tests.Fakes;
-using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Tests.Notebooks;
 
@@ -15,7 +14,7 @@ public class NotebookAccessCodeCommandHandlerTests
     private readonly NotebookScenario _scenario = new();
 
     [Fact]
-    public async Task The_owner_issues_a_code_and_receives_its_plaintext_once()
+    public async Task The_owner_issues_a_code_and_stores_it()
     {
         var notebook = _scenario.AddNotebook();
 
@@ -28,18 +27,17 @@ public class NotebookAccessCodeCommandHandlerTests
         var stored = await _scenario.Access.FindAccessCodeAsync(notebook.Id, CancellationToken.None);
         Assert.NotNull(stored);
         Assert.True(stored.Enabled);
-        Assert.Equal(FakeAccessSecretService.Hash(NotebookAccessCodeFormat.Normalize(FakeAccessSecretService.DefaultCode)), stored.CodeHash);
-        Assert.NotEqual(FakeAccessSecretService.DefaultCode, stored.CodeHash);
+        Assert.Equal(FakeAccessSecretService.DefaultCode, stored.Code.Reveal());
     }
 
     [Fact]
-    public async Task Rotating_replaces_the_hash_in_place()
+    public async Task Rotating_replaces_the_code_in_place()
     {
         var notebook = _scenario.AddNotebook();
         await Issue(notebook.Id);
         var before = await _scenario.Access.FindAccessCodeAsync(notebook.Id, CancellationToken.None);
         var beforeId = before!.Id;
-        var beforeHash = before.CodeHash;
+        var beforeCode = before.Code.Reveal();
 
         _scenario.Secrets.NextCode = "ZYXW-VTSR-QPNM-KJHG";
         var rotated = await Issue(notebook.Id);
@@ -47,7 +45,8 @@ public class NotebookAccessCodeCommandHandlerTests
 
         Assert.Equal("ZYXW-VTSR-QPNM-KJHG", rotated.Value!.Code);
         Assert.Equal(beforeId, after!.Id);
-        Assert.NotEqual(beforeHash, after.CodeHash);
+        Assert.NotEqual(beforeCode, after.Code.Reveal());
+        Assert.Equal("ZYXW-VTSR-QPNM-KJHG", after.Code.Reveal());
         Assert.Equal(_scenario.Clock.Now, after.UpdatedAtUtc);
     }
 
@@ -153,13 +152,14 @@ public class NotebookAccessCodeCommandHandlerTests
     }
 
     [Fact]
-    public async Task The_status_reports_whether_a_code_exists_without_disclosing_it()
+    public async Task The_status_returns_the_code_only_when_enabled()
     {
         var notebook = _scenario.AddNotebook();
 
         var missing = await Status(notebook.Id);
 
         Assert.False(missing.Value!.IsEnabled);
+        Assert.Null(missing.Value.Code);
         Assert.Null(missing.Value.CreatedAtUtc);
 
         var code = _scenario.AddAccessCode(notebook);
@@ -167,8 +167,16 @@ public class NotebookAccessCodeCommandHandlerTests
         var enabled = await Status(notebook.Id);
 
         Assert.True(enabled.Value!.IsEnabled);
+        Assert.Equal(code.Code.Reveal(), enabled.Value.Code);
         Assert.Equal(code.CreatedAtUtc, enabled.Value.CreatedAtUtc);
         Assert.Equal(code.UpdatedAtUtc, enabled.Value.UpdatedAtUtc);
+
+        code.Disable(_scenario.Clock.Now);
+
+        var disabled = await Status(notebook.Id);
+
+        Assert.False(disabled.Value!.IsEnabled);
+        Assert.Null(disabled.Value.Code);
     }
 
     [Fact]
@@ -185,6 +193,7 @@ public class NotebookAccessCodeCommandHandlerTests
         var status = await Status(notebook.Id);
 
         Assert.True(status.Value!.IsEnabled);
+        Assert.Equal("ZYXW-VTSR-QPNM-KJHG", status.Value.Code);
         Assert.Equal(firstCreated, status.Value.CreatedAtUtc);
         Assert.Equal(_scenario.Clock.Now, status.Value.UpdatedAtUtc);
     }

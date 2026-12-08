@@ -244,10 +244,19 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
     [HttpGet("{id:guid}/access-code")]
     [ProducesResponseType<NotebookAccessCodeStatusResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public Task<ActionResult<NotebookAccessCodeStatusResponse>> GetAccessCode(Guid id, CancellationToken cancellationToken)
-        => sender
-            .Send(new GetNotebookAccessCodeQuery(id), cancellationToken)
-            .ToActionResult(this);
+    public async Task<ActionResult<NotebookAccessCodeStatusResponse>> GetAccessCode(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await sender.Send(new GetNotebookAccessCodeQuery(id), cancellationToken);
+
+        if (result.Error is { } error)
+        {
+            return this.ToProblem(error);
+        }
+
+        PreventCaching();
+
+        return Ok(result.Value);
+    }
 
     [HttpPost("{id:guid}/access-code")]
     [ProducesResponseType<NotebookAccessCodeResponse>(StatusCodes.Status200OK)]
@@ -262,7 +271,6 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
             return this.ToProblem(error);
         }
 
-        // The only response that ever carries the plaintext code. It must not reach a shared cache.
         PreventCaching();
 
         return Ok(result.Value);
