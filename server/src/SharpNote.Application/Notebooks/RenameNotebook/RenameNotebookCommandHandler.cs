@@ -14,7 +14,7 @@ public sealed class RenameNotebookCommandHandler(ICurrentUserAccessor currentUse
 {
     public async Task<Result<NotebookResponse>> Handle(RenameNotebookCommand command, CancellationToken cancellationToken)
     {
-        var access = await NotebookAccessResolver.RequireWriteAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken);
+        var access = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken);
         if (!access.IsSuccess)
         {
             return Result.Failure<NotebookResponse>(access.Error!);
