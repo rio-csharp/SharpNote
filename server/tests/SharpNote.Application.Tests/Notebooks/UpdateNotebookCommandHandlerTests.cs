@@ -1,4 +1,6 @@
 using SharpNote.Application.Common;
+using SharpNote.Application.Common.Errors;
+using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.UpdateNotebook;
 
@@ -73,6 +75,17 @@ public class UpdateNotebookCommandHandlerTests
         var result = await Handle(Guid.CreateVersion7(), "Renamed", null);
 
         Assert.Equal(NotebookErrors.NotFound, result.Error);
+    }
+
+    [Fact]
+    public async Task A_concurrent_notebook_change_returns_a_conflict()
+    {
+        var notebook = _scenario.AddNotebook();
+        _scenario.UnitOfWork.SaveFailure = new ConcurrencyConflictException(new InvalidOperationException());
+
+        var result = await Handle(notebook.Id, "Renamed", null);
+
+        Assert.Equal(CommonErrors.ConcurrencyConflict, result.Error);
     }
 
     private Task<Result<NotebookResponse>> Handle(Guid notebookId, string title, string? description)
