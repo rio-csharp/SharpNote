@@ -26,13 +26,11 @@ public class RateLimitingTests
     [Theory]
     [InlineData(nameof(NotebooksController.Share))]
     [InlineData(nameof(NotebooksController.RevokeShare))]
-    public void Notebook_share_endpoints_use_the_share_policy(string action)
+    public void Notebook_share_endpoints_are_not_rate_limited(string action)
     {
         var method = typeof(NotebooksController).GetMethod(action);
 
-        var attribute = Assert.Single(method!.GetCustomAttributes(typeof(EnableRateLimitingAttribute), inherit: true));
-
-        Assert.Equal(RateLimiterExtensions.SharePolicy, ((EnableRateLimitingAttribute)attribute).PolicyName);
+        Assert.Empty(method!.GetCustomAttributes(typeof(EnableRateLimitingAttribute), inherit: true));
     }
 
     [Fact]

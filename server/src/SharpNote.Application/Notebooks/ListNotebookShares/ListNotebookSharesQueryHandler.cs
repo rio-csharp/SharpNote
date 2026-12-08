@@ -20,6 +20,6 @@ public sealed class ListNotebookSharesQueryHandler(ICurrentUserAccessor currentU
         var data = await shares.ListForNotebookAsync(access.Value!.Notebook.Id, cancellationToken);
 
         return Result.Success<IReadOnlyList<NotebookShareResponse>>(
-            data.Select(share => new NotebookShareResponse(share.NotebookId, share.RecipientUserName, share.RecipientDisplayName, NotebookRoleNames.ToName(share.Role), share.GrantedAtUtc)).ToList());
+            data.Select(share => new NotebookShareResponse(share.NotebookId, share.Recipient, NotebookRoleNames.ToName(share.Role), share.GrantedAtUtc)).ToList());
     }
 }

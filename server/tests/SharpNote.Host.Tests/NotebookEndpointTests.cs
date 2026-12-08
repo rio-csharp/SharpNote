@@ -79,7 +79,7 @@ public class NotebookEndpointTests(ApiFactory factory) : IClassFixture<ApiFactor
     [InlineData(nameof(NotebooksController.VerifyAccessCode), "POST", "by-url/{userName}/{slug}/access-code")]
     [InlineData(nameof(NotebooksController.ListShares), "GET", "{id:guid}/shares")]
     [InlineData(nameof(NotebooksController.Share), "POST", "{id:guid}/shares")]
-    [InlineData(nameof(NotebooksController.RevokeShare), "DELETE", "{id:guid}/shares/{userName}")]
+    [InlineData(nameof(NotebooksController.RevokeShare), "DELETE", "{id:guid}/shares/{recipient}")]
     [InlineData(nameof(NotebooksController.GetAccessCode), "GET", "{id:guid}/access-code")]
     [InlineData(nameof(NotebooksController.IssueAccessCode), "POST", "{id:guid}/access-code")]
     [InlineData(nameof(NotebooksController.DisableAccessCode), "DELETE", "{id:guid}/access-code")]

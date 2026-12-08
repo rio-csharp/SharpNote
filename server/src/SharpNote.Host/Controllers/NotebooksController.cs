@@ -219,26 +219,22 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
     }
 
     [HttpPost("{id:guid}/shares")]
-    [EnableRateLimiting(RateLimiterExtensions.SharePolicy)]
     [ProducesResponseType<NotebookShareResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<ActionResult<NotebookShareResponse>> Share(Guid id, ShareNotebookRequest request, CancellationToken cancellationToken)
         => sender
-            .Send(new ShareNotebookCommand(id, request.UserName, request.Role), cancellationToken)
+            .Send(new ShareNotebookCommand(id, request.Recipient, request.Role), cancellationToken)
             .ToActionResult(this);
 
-    [HttpDelete("{id:guid}/shares/{userName}")]
-    [EnableRateLimiting(RateLimiterExtensions.SharePolicy)]
+    [HttpDelete("{id:guid}/shares/{recipient}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
-    public Task<IActionResult> RevokeShare(Guid id, string userName, CancellationToken cancellationToken)
+    public Task<IActionResult> RevokeShare(Guid id, string recipient, CancellationToken cancellationToken)
         => sender
-            .Send(new RevokeNotebookShareCommand(id, userName), cancellationToken)
+            .Send(new RevokeNotebookShareCommand(id, recipient), cancellationToken)
             .ToActionResult(this);
 
     [HttpGet("{id:guid}/access-code")]

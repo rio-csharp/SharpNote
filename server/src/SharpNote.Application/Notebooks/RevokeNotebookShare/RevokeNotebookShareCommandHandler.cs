@@ -10,8 +10,8 @@ using SharpNote.Application.Notebooks.Shared;
 namespace SharpNote.Application.Notebooks.RevokeNotebookShare;
 
 /// <remarks>
-/// Revoking is idempotent, and an unknown user name is answered like a share that was never there, so the
-/// endpoint cannot be used to probe which accounts exist.
+/// Revoking is idempotent, and a recipient nobody shared with is answered like a share that was never there,
+/// so the endpoint cannot be used to probe which accounts exist.
 /// </remarks>
 public sealed class RevokeNotebookShareCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookShareRepository shares, IUnitOfWork unitOfWork)
     : ICommandHandler<RevokeNotebookShareCommand, Result>
@@ -30,8 +30,13 @@ public sealed class RevokeNotebookShareCommandHandler(ICurrentUserAccessor curre
             return Result.Failure(NotebookErrors.InTrash);
         }
 
-        var recipient = await users.FindByUserNameAsync(AuthInput.NormalizeIdentifier(command.UserName), cancellationToken);
-        var share = recipient is null ? null : await shares.FindAsync(notebook.Id, recipient.Id, cancellationToken);
+        var identifier = AuthInput.NormalizeIdentifier(command.Recipient);
+        var share = await shares.FindByIdentifierAsync(notebook.Id, identifier, cancellationToken);
+        if (share is null && await RecipientAccounts.FindAsync(users, identifier, cancellationToken) is { } recipient)
+        {
+            share = await shares.FindAsync(notebook.Id, recipient.Id, cancellationToken);
+        }
+
         if (share is null)
         {
             return Result.Success();

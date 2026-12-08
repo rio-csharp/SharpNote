@@ -14,7 +14,7 @@ internal sealed class NotebookRepository(SharpNoteDbContext dbContext) : INotebo
                                 join owner in dbContext.Users on notebook.OwnerId equals owner.Id
                                 where notebook.Id == notebookId
                                 join share in dbContext.NotebookShares
-                                    on new { NotebookId = notebook.Id, RecipientId = userId }
+                                    on new { NotebookId = notebook.Id, RecipientId = (Guid?)userId }
                                     equals new { share.NotebookId, share.RecipientId }
                                     into shares
                                 from share in shares.DefaultIfEmpty()
@@ -98,5 +98,6 @@ internal sealed class NotebookRepository(SharpNoteDbContext dbContext) : INotebo
                notebook.Slug,
                notebook.Title,
                notebook.Visibility,
-               notebook.UpdatedAtUtc);
+               notebook.UpdatedAtUtc,
+               notebook.Description);
 }

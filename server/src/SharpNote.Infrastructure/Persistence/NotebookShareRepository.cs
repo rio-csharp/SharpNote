@@ -17,12 +17,29 @@ internal sealed class NotebookShareRepository(SharpNoteDbContext dbContext) : IN
             share => share.NotebookId == notebookId && share.RecipientId == recipientId,
             cancellationToken);
 
+    public Task<NotebookShare?> FindByIdentifierAsync(Guid notebookId, string recipientIdentifier, CancellationToken cancellationToken)
+        => dbContext.NotebookShares.FirstOrDefaultAsync(
+            share => share.NotebookId == notebookId && share.RecipientIdentifier == recipientIdentifier,
+            cancellationToken);
+
+    public async Task<IReadOnlyList<NotebookShare>> ListPendingAsync(IReadOnlyCollection<string> recipientIdentifiers, CancellationToken cancellationToken)
+    {
+        if (recipientIdentifiers.Count == 0)
+        {
+            return [];
+        }
+
+        return await dbContext.NotebookShares
+            .Where(share => share.RecipientId == null && recipientIdentifiers.Contains(share.RecipientIdentifier))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<NotebookShareData>> ListForNotebookAsync(Guid notebookId, CancellationToken cancellationToken)
-        => await (from share in dbContext.NotebookShares
-                  join recipient in dbContext.Users on share.RecipientId equals recipient.Id
-                  where share.NotebookId == notebookId
-                  orderby share.GrantedAtUtc descending, recipient.UserName
-                  select new NotebookShareData(share.NotebookId, recipient.UserName, recipient.DisplayName, share.Role, share.GrantedAtUtc))
+        => await dbContext.NotebookShares
+            .Where(share => share.NotebookId == notebookId)
+            .OrderByDescending(share => share.GrantedAtUtc)
+            .ThenBy(share => share.RecipientIdentifier)
+            .Select(share => new NotebookShareData(share.NotebookId, share.RecipientIdentifier, share.Role, share.GrantedAtUtc))
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<NotebookSummaryData>> ListSharedWithAsync(Guid recipientId, string? search, NotebookSort? sort, int skip, int take, CancellationToken cancellationToken)
@@ -58,6 +75,8 @@ internal sealed class NotebookShareRepository(SharpNoteDbContext dbContext) : IN
             x.notebook.Slug,
             x.notebook.Title,
             x.notebook.Visibility,
-            x.notebook.UpdatedAtUtc));
+            x.notebook.UpdatedAtUtc,
+            x.notebook.Description,
+            x.share.Role));
     }
 }

@@ -104,7 +104,7 @@ internal sealed class FakeNotebookRepository : INotebookRepository
     private NotebookSummaryData ToSummary(Notebook notebook)
     {
         var owner = OwnerOf(notebook.OwnerId);
-        return new(notebook.Id, owner.UserName, owner.DisplayName, notebook.Slug, notebook.Title, notebook.Visibility, notebook.UpdatedAtUtc);
+        return new(notebook.Id, owner.UserName, owner.DisplayName, notebook.Slug, notebook.Title, notebook.Visibility, notebook.UpdatedAtUtc, notebook.Description);
     }
 
     private (string UserName, string DisplayName) OwnerOf(Guid ownerId)

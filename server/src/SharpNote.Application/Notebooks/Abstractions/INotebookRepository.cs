@@ -30,6 +30,6 @@ public interface INotebookRepository
     void Remove(Notebook notebook);
 }
 
-public sealed record NotebookSummaryData(Guid Id, string OwnerUserName, string OwnerDisplayName, string Slug, string Title, NotebookVisibility Visibility, DateTimeOffset UpdatedAtUtc);
+public sealed record NotebookSummaryData(Guid Id, string OwnerUserName, string OwnerDisplayName, string Slug, string Title, NotebookVisibility Visibility, DateTimeOffset UpdatedAtUtc, string? Description = null, NotebookRole? Role = null);
 
 public sealed record NotebookAccess(Notebook Notebook, string OwnerUserName, string OwnerDisplayName, NotebookRole Role);

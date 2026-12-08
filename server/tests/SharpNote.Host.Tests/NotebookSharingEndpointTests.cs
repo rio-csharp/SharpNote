@@ -230,10 +230,10 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
             HttpMethod.Post,
             $"/api/notebooks/{notebookId}/shares",
             ownerId,
-            $$"""{"userName":"{{readerName}}","role":"read"}""");
+            $$"""{"recipient":"{{readerName}}","role":"read"}""");
         Assert.Equal(HttpStatusCode.OK, shared.StatusCode);
         using var sharedBody = await ReadAsync(shared);
-        Assert.Equal(readerName, sharedBody.RootElement.GetProperty("recipientUserName").GetString());
+        Assert.Equal(readerName, sharedBody.RootElement.GetProperty("recipient").GetString());
 
         using var read = await SendAsync(client, HttpMethod.Get, $"/api/notebooks/by-url/{ownerName}/{slug}", readerId);
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
@@ -246,14 +246,14 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
         using var incomingBody = await ReadAsync(incoming);
         Assert.Contains(
             incomingBody.RootElement.GetProperty("items").EnumerateArray(),
-            item => item.GetProperty("id").GetGuid() == notebookId);
+            item => item.GetProperty("id").GetGuid() == notebookId && item.GetProperty("role").GetString() == "read");
 
         using var ownerShares = await SendAsync(client, HttpMethod.Get, $"/api/notebooks/{notebookId}/shares", ownerId);
         Assert.Equal(HttpStatusCode.OK, ownerShares.StatusCode);
         using var ownerSharesBody = await ReadAsync(ownerShares);
         Assert.Contains(
             ownerSharesBody.RootElement.EnumerateArray(),
-            share => share.GetProperty("recipientUserName").GetString() == readerName);
+            share => share.GetProperty("recipient").GetString() == readerName);
 
         using var revoke = await SendAsync(client, HttpMethod.Delete, $"/api/notebooks/{notebookId}/shares/{readerName}", ownerId);
         Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
@@ -387,7 +387,7 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
             HttpMethod.Post,
             $"/api/notebooks/{notebookId}/shares",
             strangerId,
-            $$"""{"userName":"{{Unique("someone")}}","role":"read"}""");
+            $$"""{"recipient":"{{Unique("someone")}}","role":"read"}""");
         Assert.Equal(HttpStatusCode.NotFound, share.StatusCode);
 
         using var shares = await SendAsync(client, HttpMethod.Get, $"/api/notebooks/{notebookId}/shares", strangerId);

@@ -206,8 +206,13 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("NotebookId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("RecipientId")
+                    b.Property<Guid?>("RecipientId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RecipientIdentifier")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
 
                     b.Property<string>("Role")
                         .IsRequired()
@@ -216,9 +221,18 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("RecipientIdentifier")
+                        .HasDatabaseName("IX_NotebookShares_Pending_RecipientIdentifier")
+                        .HasFilter("[RecipientId] IS NULL");
+
                     b.HasIndex("NotebookId", "RecipientId")
                         .IsUnique()
-                        .HasDatabaseName("IX_NotebookShares_NotebookId_RecipientId");
+                        .HasDatabaseName("IX_NotebookShares_NotebookId_RecipientId")
+                        .HasFilter("[RecipientId] IS NOT NULL");
+
+                    b.HasIndex("NotebookId", "RecipientIdentifier")
+                        .IsUnique()
+                        .HasDatabaseName("IX_NotebookShares_NotebookId_RecipientIdentifier");
 
                     b.HasIndex("RecipientId", "GrantedAtUtc")
                         .HasDatabaseName("IX_NotebookShares_RecipientId_GrantedAtUtc");
@@ -264,8 +278,7 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                     b.HasOne("SharpNote.Domain.Identity.User", null)
                         .WithMany()
                         .HasForeignKey("RecipientId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 #pragma warning restore 612, 618
         }

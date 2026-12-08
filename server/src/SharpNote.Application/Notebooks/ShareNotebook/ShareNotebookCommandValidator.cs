@@ -1,5 +1,5 @@
 using FluentValidation;
-using SharpNote.Domain.Identity;
+using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.ShareNotebook;
 
@@ -9,8 +9,8 @@ public sealed class ShareNotebookCommandValidator : AbstractValidator<ShareNoteb
     {
         RuleFor(command => command.NotebookId).NotEmpty();
 
-        RuleFor(command => command.UserName)
+        RuleFor(command => command.Recipient)
             .NotEmpty()
-            .MaximumLength(User.MaxUserNameLength);
+            .MaximumLength(NotebookShare.MaxRecipientIdentifierLength);
     }
 }

@@ -5,19 +5,25 @@ using SharpNote.Application.Common;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Tests.Fakes;
 using SharpNote.Domain.Identity;
+using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Tests.Auth;
 
 public class RegisterCommandHandlerTests
 {
     private readonly FakeUserRepository _users = new();
+    private readonly FakeNotebookShareRepository _shares = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly FakePasswordHasher _passwordHasher = new();
     private readonly FakeAccessTokenGenerator _accessTokens = new();
     private readonly FakeRefreshTokenService _refreshTokens = new();
     private readonly FakeRegistrationPolicy _registration = new();
 
-    public RegisterCommandHandlerTests() => _unitOfWork.OnSave = _users.Commit;
+    public RegisterCommandHandlerTests() => _unitOfWork.OnSave = () =>
+    {
+        _users.Commit();
+        _shares.Commit();
+    };
 
     [Fact]
     public async Task Valid_command_creates_the_user_and_returns_a_session()
@@ -107,11 +113,39 @@ public class RegisterCommandHandlerTests
     }
 
     [Fact]
+    public async Task Registration_claims_pending_shares_and_keeps_the_highest_role_on_duplicates()
+    {
+        var notebookId = Guid.CreateVersion7();
+        var otherNotebookId = Guid.CreateVersion7();
+        var earlier = DateTimeOffset.UnixEpoch;
+        var later = earlier.AddMinutes(5);
+
+        _shares.Seed(NotebookShare.Create(notebookId, "tom", null, NotebookRole.Read, earlier));
+        _shares.Seed(NotebookShare.Create(notebookId, "tom@example.com", null, NotebookRole.Write, later));
+        _shares.Seed(NotebookShare.Create(otherNotebookId, "tom@example.com", null, NotebookRole.Manage, later));
+
+        var result = await Handle("tom@example.com", "tom", "Passw0rd!", "Tom");
+
+        Assert.True(result.IsSuccess);
+        var userId = result.Value!.User.Id;
+        Assert.Equal(2, _shares.Shares.Count);
+
+        var merged = Assert.Single(_shares.Shares, share => share.NotebookId == notebookId);
+        Assert.Equal(userId, merged.RecipientId);
+        Assert.Equal(NotebookRole.Write, merged.Role);
+        Assert.Equal(earlier, merged.GrantedAtUtc);
+
+        var other = Assert.Single(_shares.Shares, share => share.NotebookId == otherNotebookId);
+        Assert.Equal(userId, other.RecipientId);
+        Assert.Equal(NotebookRole.Manage, other.Role);
+    }
+
+    [Fact]
     public async Task Registration_is_refused_when_the_deployment_disables_it()
     {
         _registration.AllowsNewUsers = false;
 
-        var result = await new RegisterCommandHandler(_users, _unitOfWork, TimeProvider.System, _registration, _passwordHasher, _accessTokens, _refreshTokens)
+        var result = await new RegisterCommandHandler(_users, _shares, _unitOfWork, TimeProvider.System, _registration, _passwordHasher, _accessTokens, _refreshTokens)
             .Handle(new RegisterCommand("tom@example.com", "tom", "Passw0rd!", "Tom"), CancellationToken.None);
 
         Assert.Equal(AuthErrors.RegistrationDisabled, result.Error);
@@ -126,6 +160,6 @@ public class RegisterCommandHandlerTests
     }
 
     private Task<Result<AuthSessionResponse>> Handle(string email, string userName, string password, string displayName)
-        => new RegisterCommandHandler(_users, _unitOfWork, TimeProvider.System, _registration, _passwordHasher, _accessTokens, _refreshTokens)
+        => new RegisterCommandHandler(_users, _shares, _unitOfWork, TimeProvider.System, _registration, _passwordHasher, _accessTokens, _refreshTokens)
             .Handle(new RegisterCommand(email, userName, password, displayName), CancellationToken.None);
 }

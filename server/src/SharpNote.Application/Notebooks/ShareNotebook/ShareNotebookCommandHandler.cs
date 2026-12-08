@@ -11,9 +11,11 @@ using SharpNote.Domain.Notebooks;
 namespace SharpNote.Application.Notebooks.ShareNotebook;
 
 /// <remarks>
-/// Sharing with an account that already has the notebook keeps the original grant time but applies the
-/// role the request names, so re-sharing is how a role is raised or lowered. A client that repeats the
-/// same request still cannot tell the difference.
+/// The recipient is a user name or an email address, and sharing with one that no account has yet still
+/// succeeds: the grant waits, and the account that registers with that identifier receives it. The answer
+/// never depends on whether an account exists, so the endpoint cannot be used to learn who is registered.
+/// Sharing again with the same recipient keeps the original grant time but applies the role the request
+/// names, so re-sharing is how a role is raised or lowered.
 /// </remarks>
 public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookShareRepository shares, IUnitOfWork unitOfWork, TimeProvider timeProvider)
     : ICommandHandler<ShareNotebookCommand, Result<NotebookShareResponse>>
@@ -37,24 +39,20 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
             return Result.Failure<NotebookShareResponse>(NotebookErrors.InTrash);
         }
 
-        var recipient = await users.FindByUserNameAsync(AuthInput.NormalizeIdentifier(command.UserName), cancellationToken);
-        if (recipient is null)
-        {
-            return Result.Failure<NotebookShareResponse>(NotebookErrors.ShareRecipientNotFound);
-        }
-
-        if (recipient.Id == notebook.OwnerId)
+        var identifier = AuthInput.NormalizeIdentifier(command.Recipient);
+        var recipient = await RecipientAccounts.FindAsync(users, identifier, cancellationToken);
+        if (recipient is not null && recipient.Id == notebook.OwnerId)
         {
             return Result.Failure<NotebookShareResponse>(NotebookErrors.ShareOwner);
         }
 
-        var existing = await shares.FindAsync(notebook.Id, recipient.Id, cancellationToken);
+        var existing = await FindExistingAsync(notebook.Id, identifier, recipient?.Id, cancellationToken);
         if (existing is not null)
         {
-            return await ApplyRoleAsync(existing, role, recipient.UserName, recipient.DisplayName, cancellationToken);
+            return await ApplyRoleAsync(existing, identifier, role, cancellationToken);
         }
 
-        var share = NotebookShare.Create(notebook.Id, recipient.Id, role, timeProvider.GetUtcNow());
+        var share = NotebookShare.Create(notebook.Id, identifier, recipient?.Id, role, timeProvider.GetUtcNow());
         shares.Add(share);
 
         try
@@ -65,15 +63,19 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
         {
             // Another request inserted the same grant between the lookup and the commit, so the first grant wins.
             // A racing grant that was revoked again reads as null, and a vanished share is a successful retry.
-            return await shares.FindAsync(notebook.Id, recipient.Id, cancellationToken) is { } concurrent
-                ? await ApplyRoleAsync(concurrent, role, recipient.UserName, recipient.DisplayName, cancellationToken)
-                : Result.Success(new NotebookShareResponse(notebook.Id, recipient.UserName, recipient.DisplayName, NotebookRoleNames.ToName(role), share.GrantedAtUtc));
+            return await FindExistingAsync(notebook.Id, identifier, recipient?.Id, cancellationToken) is { } concurrent
+                ? await ApplyRoleAsync(concurrent, identifier, role, cancellationToken)
+                : Result.Success(Respond(share, identifier));
         }
 
-        return Result.Success(new NotebookShareResponse(notebook.Id, recipient.UserName, recipient.DisplayName, NotebookRoleNames.ToName(share.Role), share.GrantedAtUtc));
+        return Result.Success(Respond(share, identifier));
     }
 
-    private async Task<Result<NotebookShareResponse>> ApplyRoleAsync(NotebookShare share, NotebookRole role, string recipientUserName, string recipientDisplayName, CancellationToken cancellationToken)
+    private async Task<NotebookShare?> FindExistingAsync(Guid notebookId, string identifier, Guid? recipientId, CancellationToken cancellationToken)
+        => await shares.FindByIdentifierAsync(notebookId, identifier, cancellationToken)
+            ?? (recipientId is { } id ? await shares.FindAsync(notebookId, id, cancellationToken) : null);
+
+    private async Task<Result<NotebookShareResponse>> ApplyRoleAsync(NotebookShare share, string identifier, NotebookRole role, CancellationToken cancellationToken)
     {
         if (share.Role != role)
         {
@@ -81,6 +83,9 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
-        return Result.Success(new NotebookShareResponse(share.NotebookId, recipientUserName, recipientDisplayName, NotebookRoleNames.ToName(share.Role), share.GrantedAtUtc));
+        return Result.Success(Respond(share, identifier));
     }
+
+    private static NotebookShareResponse Respond(NotebookShare share, string identifier)
+        => new(share.NotebookId, identifier, NotebookRoleNames.ToName(share.Role), share.GrantedAtUtc);
 }
