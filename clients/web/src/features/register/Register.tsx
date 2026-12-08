@@ -1,0 +1,283 @@
+import { useMutation } from '@tanstack/react-query';
+import { useRef, useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router';
+import type { RegisterRequest } from '@core/api';
+import { authStore } from '@core/auth/auth-store';
+import { describeProblem, type ProblemDescription } from '@core/http/api-problem';
+import { useTranslator } from '@core/i18n/translator';
+
+const MAX_EMAIL_LENGTH = 256;
+const MAX_USER_NAME_LENGTH = 32;
+const MAX_DISPLAY_NAME_LENGTH = 40;
+const MIN_PASSWORD_LENGTH = 8;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function Register() {
+  const t = useTranslator();
+  const navigate = useNavigate();
+
+  const [email, setEmail] = useState('');
+  const [userName, setUserName] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [password, setPassword] = useState('');
+  const [touched, setTouched] = useState({
+    email: false,
+    userName: false,
+    displayName: false,
+    password: false,
+  });
+  const [problem, setProblem] = useState<ProblemDescription | null>(null);
+
+  const emailRef = useRef<HTMLInputElement>(null);
+  const userNameRef = useRef<HTMLInputElement>(null);
+  const displayNameRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  const mutation = useMutation({
+    mutationFn: (request: RegisterRequest) => authStore.register(request),
+    onSuccess: () => {
+      void navigate('/');
+    },
+    onError: (error) => {
+      setProblem(describeProblem(error, t));
+    },
+  });
+
+  function validateEmail(value: string): string | null {
+    if (!value) {
+      return t('register.emailRequired');
+    }
+
+    if (!EMAIL_PATTERN.test(value)) {
+      return t('register.emailInvalid');
+    }
+
+    return value.length > MAX_EMAIL_LENGTH
+      ? t('register.emailTooLong', { max: MAX_EMAIL_LENGTH })
+      : null;
+  }
+
+  function validateUserName(value: string): string | null {
+    if (!value) {
+      return t('register.userNameRequired');
+    }
+
+    return value.length > MAX_USER_NAME_LENGTH
+      ? t('register.userNameTooLong', { max: MAX_USER_NAME_LENGTH })
+      : null;
+  }
+
+  function validateDisplayName(value: string): string | null {
+    if (!value) {
+      return t('register.displayNameRequired');
+    }
+
+    return value.length > MAX_DISPLAY_NAME_LENGTH
+      ? t('register.displayNameTooLong', { max: MAX_DISPLAY_NAME_LENGTH })
+      : null;
+  }
+
+  function validatePassword(value: string): string | null {
+    if (!value) {
+      return t('register.passwordRequired');
+    }
+
+    return value.length < MIN_PASSWORD_LENGTH
+      ? t('register.passwordTooShort', { min: MIN_PASSWORD_LENGTH })
+      : null;
+  }
+
+  const rawEmailError = validateEmail(email);
+  const rawUserNameError = validateUserName(userName);
+  const rawDisplayNameError = validateDisplayName(displayName);
+  const rawPasswordError = validatePassword(password);
+
+  const emailError = touched.email ? rawEmailError : null;
+  const userNameError = touched.userName ? rawUserNameError : null;
+  const displayNameError = touched.displayName ? rawDisplayNameError : null;
+  const passwordError = touched.password ? rawPasswordError : null;
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    setTouched({ email: true, userName: true, displayName: true, password: true });
+    setProblem(null);
+
+    if (rawEmailError) {
+      emailRef.current?.focus();
+      return;
+    }
+
+    if (rawUserNameError) {
+      userNameRef.current?.focus();
+      return;
+    }
+
+    if (rawDisplayNameError) {
+      displayNameRef.current?.focus();
+      return;
+    }
+
+    if (rawPasswordError) {
+      passwordRef.current?.focus();
+      return;
+    }
+
+    if (mutation.isPending) {
+      return;
+    }
+
+    mutation.mutate({ email, userName, displayName, password });
+  }
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <div className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 px-4 pt-8 pb-16">
+        <div className="rounded-3xl bg-linear-to-br from-brand-1/45 via-brand-2/30 to-brand-3/45 p-px shadow-[0_28px_60px_-32px_rgba(91,75,214,0.55)]">
+          <div className="rounded-[23px] bg-elevated p-6 backdrop-blur-md">
+            <h1 className="text-xl font-semibold tracking-tight text-ink">{t('register.title')}</h1>
+
+            <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3" noValidate>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <label htmlFor="email" className="shrink-0 text-xs font-medium text-muted">
+                    {t('register.email')}
+                  </label>
+                  {emailError && (
+                    <p id="email-error" className="text-right text-xs text-error">
+                      {emailError}
+                    </p>
+                  )}
+                </div>
+                <input
+                  ref={emailRef}
+                  id="email"
+                  type="email"
+                  className="text-input"
+                  autoComplete="email"
+                  value={email}
+                  readOnly={mutation.isPending}
+                  onChange={(event) => setEmail(event.target.value)}
+                  onBlur={() => setTouched((prev) => ({ ...prev, email: true }))}
+                  aria-invalid={emailError !== null}
+                  aria-describedby={emailError ? 'email-error' : undefined}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <label htmlFor="userName" className="shrink-0 text-xs font-medium text-muted">
+                    {t('register.userName')}
+                  </label>
+                  {userNameError && (
+                    <p id="userName-error" className="text-right text-xs text-error">
+                      {userNameError}
+                    </p>
+                  )}
+                </div>
+                <input
+                  ref={userNameRef}
+                  id="userName"
+                  className="text-input"
+                  autoComplete="username"
+                  value={userName}
+                  readOnly={mutation.isPending}
+                  onChange={(event) => setUserName(event.target.value)}
+                  onBlur={() => setTouched((prev) => ({ ...prev, userName: true }))}
+                  aria-invalid={userNameError !== null}
+                  aria-describedby={userNameError ? 'userName-error' : undefined}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <label htmlFor="displayName" className="shrink-0 text-xs font-medium text-muted">
+                    {t('register.displayName')}
+                  </label>
+                  {displayNameError && (
+                    <p id="displayName-error" className="text-right text-xs text-error">
+                      {displayNameError}
+                    </p>
+                  )}
+                </div>
+                <input
+                  ref={displayNameRef}
+                  id="displayName"
+                  className="text-input"
+                  autoComplete="nickname"
+                  value={displayName}
+                  readOnly={mutation.isPending}
+                  onChange={(event) => setDisplayName(event.target.value)}
+                  onBlur={() => setTouched((prev) => ({ ...prev, displayName: true }))}
+                  aria-invalid={displayNameError !== null}
+                  aria-describedby={displayNameError ? 'displayName-error' : undefined}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                  <label htmlFor="password" className="shrink-0 text-xs font-medium text-muted">
+                    {t('register.password')}
+                  </label>
+                  {passwordError && (
+                    <p id="password-error" className="text-right text-xs text-error">
+                      {passwordError}
+                    </p>
+                  )}
+                </div>
+                <input
+                  ref={passwordRef}
+                  id="password"
+                  type="password"
+                  className="text-input"
+                  autoComplete="new-password"
+                  value={password}
+                  readOnly={mutation.isPending}
+                  onChange={(event) => setPassword(event.target.value)}
+                  onBlur={() => setTouched((prev) => ({ ...prev, password: true }))}
+                  aria-invalid={passwordError !== null}
+                  aria-describedby={passwordError ? 'password-error' : undefined}
+                />
+              </div>
+
+              {problem && (
+                <p className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft">
+                  {problem.message}
+                  {problem.trace && (
+                    <span className="mt-0.5 block font-mono text-[0.6875rem] opacity-70">
+                      {t('problem.trace', { trace: problem.trace })}
+                    </span>
+                  )}
+                </p>
+              )}
+
+              <button
+                className="btn btn--filled h-11 w-full"
+                type="submit"
+                disabled={mutation.isPending}
+              >
+                {mutation.isPending && (
+                  <svg
+                    className="h-4 w-4 animate-spin"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2.5}
+                    aria-hidden="true"
+                  >
+                    <circle cx="12" cy="12" r="9" opacity="0.3" />
+                    <path d="M21 12a9 9 0 0 0-9-9" strokeLinecap="round" />
+                  </svg>
+                )}
+                {mutation.isPending ? t('register.submitting') : t('register.submit')}
+              </button>
+            </form>
+          </div>
+        </div>
+
+        <Link to="/login" className="text-center text-sm font-medium text-primary">
+          {t('register.toLogin')}
+        </Link>
+      </div>
+    </div>
+  );
+}
