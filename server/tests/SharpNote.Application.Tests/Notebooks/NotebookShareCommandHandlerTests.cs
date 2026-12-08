@@ -1,4 +1,5 @@
 using SharpNote.Application.Common;
+using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.ListNotebookShares;
@@ -76,10 +77,36 @@ public class NotebookShareCommandHandlerTests
         Assert.Equal("sam", result.Value.Recipient);
         Assert.Single(_scenario.Shares.Shares);
         Assert.Equal(1, _scenario.UnitOfWork.SaveChangesCount);
+        Assert.Equal(1, _scenario.UnitOfWork.DiscardChangesCount);
     }
 
     [Fact]
-    public async Task A_share_that_vanishes_after_the_constraint_violation_still_succeeds()
+    public async Task A_racing_grant_with_a_different_role_discards_the_failed_add_and_updates_the_role()
+    {
+        var notebook = _scenario.AddNotebook();
+        var reader = _scenario.AddUser("sam");
+        var firstGrant = DateTimeOffset.UnixEpoch;
+
+        _scenario.UnitOfWork.OnSave = () =>
+        {
+            _scenario.Shares.Seed(
+                NotebookShare.Create(notebook.Id, reader.UserName, reader.Id, NotebookRole.Read, firstGrant));
+            _scenario.UnitOfWork.SaveFailure = null;
+            _scenario.UnitOfWork.OnSave = null;
+        };
+        _scenario.UnitOfWork.SaveFailure = new UniqueConstraintViolationException(new InvalidOperationException());
+
+        var result = await Share(notebook.Id, "sam", NotebookRoleNames.Write);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(NotebookRoleNames.Write, result.Value!.Role);
+        Assert.Equal(firstGrant, result.Value.GrantedAtUtc);
+        Assert.Equal(1, _scenario.UnitOfWork.DiscardChangesCount);
+        Assert.Equal(2, _scenario.UnitOfWork.SaveChangesCount);
+    }
+
+    [Fact]
+    public async Task A_share_that_vanishes_after_the_constraint_violation_reports_a_conflict()
     {
         var notebook = _scenario.AddNotebook();
         _scenario.AddUser("sam");
@@ -88,9 +115,8 @@ public class NotebookShareCommandHandlerTests
 
         var result = await Share(notebook.Id, "sam");
 
-        Assert.True(result.IsSuccess);
-        Assert.Equal(notebook.Id, result.Value!.NotebookId);
-        Assert.Equal("sam", result.Value.Recipient);
+        Assert.Equal(CommonErrors.ConcurrencyConflict, result.Error);
+        Assert.Equal(1, _scenario.UnitOfWork.DiscardChangesCount);
     }
 
     [Fact]

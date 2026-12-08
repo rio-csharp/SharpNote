@@ -8,6 +8,8 @@ internal sealed class UnitOfWork(SharpNoteDbContext dbContext) : IUnitOfWork
     public Task SaveChangesAsync(CancellationToken cancellationToken)
         => dbContext.SaveChangesAsync(cancellationToken);
 
+    public void DiscardChanges() => dbContext.ChangeTracker.Clear();
+
     public async Task<ITransaction> BeginTransactionAsync(CancellationToken cancellationToken)
         => new Transaction(await dbContext.Database.BeginTransactionAsync(cancellationToken));
 

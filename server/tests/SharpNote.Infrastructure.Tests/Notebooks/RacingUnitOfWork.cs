@@ -20,6 +20,8 @@ internal sealed class RacingUnitOfWork(IUnitOfWork inner, Action race) : IUnitOf
         await inner.SaveChangesAsync(cancellationToken);
     }
 
+    public void DiscardChanges() => inner.DiscardChanges();
+
     public Task<ITransaction> BeginTransactionAsync(CancellationToken cancellationToken)
         => inner.BeginTransactionAsync(cancellationToken);
 }

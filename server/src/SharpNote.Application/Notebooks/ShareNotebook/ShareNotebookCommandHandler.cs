@@ -2,6 +2,7 @@ using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
+using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.Abstractions;
@@ -61,11 +62,12 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
         }
         catch (UniqueConstraintViolationException)
         {
+            unitOfWork.DiscardChanges();
+
             // Another request inserted the same grant between the lookup and the commit, so the first grant wins.
-            // A racing grant that was revoked again reads as null, and a vanished share is a successful retry.
             return await FindExistingAsync(notebook.Id, identifier, recipient?.Id, cancellationToken) is { } concurrent
                 ? await ApplyRoleAsync(concurrent, identifier, role, cancellationToken)
-                : Result.Success(Respond(share, identifier));
+                : Result.Failure<NotebookShareResponse>(CommonErrors.ConcurrencyConflict);
         }
 
         return Result.Success(Respond(share, identifier));
@@ -80,7 +82,15 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
         if (share.Role != role)
         {
             share.ChangeRole(role);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+
+            try
+            {
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+            catch (ConcurrencyConflictException)
+            {
+                return Result.Failure<NotebookShareResponse>(CommonErrors.ConcurrencyConflict);
+            }
         }
 
         return Result.Success(Respond(share, identifier));
