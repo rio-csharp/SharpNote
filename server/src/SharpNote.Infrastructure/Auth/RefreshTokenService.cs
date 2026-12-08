@@ -60,8 +60,7 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, IOptions
         {
             if (nowUtc - rotatedAtUtc <= ReuseGrace)
             {
-                // The client likely never saw the rotated response; keep the family instead of refusing.
-                return new RefreshTokenConsumption(stored.UserId, stored.FamilyId);
+                return new RefreshTokenConsumption(null);
             }
 
             await RevokeFamilyAsync(stored.FamilyId, nowUtc, cancellationToken);
@@ -98,13 +97,18 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, IOptions
             return;
         }
 
-        var stored = await dbContext.RefreshTokens
-            .FirstOrDefaultAsync(candidate => candidate.TokenHash == hash, cancellationToken);
+        var nowUtc = timeProvider.GetUtcNow();
 
-        if (stored is not null && stored.IsActive(timeProvider.GetUtcNow()))
-        {
-            stored.Revoke(timeProvider.GetUtcNow(), RefreshTokenRevocationReason.LoggedOut);
-        }
+        await dbContext
+            .RefreshTokens
+            .Where(candidate => candidate.TokenHash == hash
+                && candidate.RevokedAtUtc == null
+                && candidate.ExpiresAtUtc > nowUtc)
+            .ExecuteUpdateAsync(
+                update => update
+                    .SetProperty(candidate => candidate.RevokedAtUtc, nowUtc)
+                    .SetProperty(candidate => candidate.RevokedReason, RefreshTokenRevocationReason.LoggedOut),
+                cancellationToken);
     }
 
     // A row inserted while this statement runs is not revoked. That window is accepted: the only
