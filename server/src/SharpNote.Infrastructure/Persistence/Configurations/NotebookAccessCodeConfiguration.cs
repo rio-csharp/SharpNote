@@ -28,6 +28,8 @@ internal sealed class NotebookAccessCodeConfiguration : IEntityTypeConfiguration
 
         builder.Property(accessCode => accessCode.UpdatedAtUtc).IsRequired();
 
+        builder.Property<byte[]>("RowVersion").IsRowVersion();
+
         // One live code per notebook: rotating replaces the code in place.
         builder.HasIndex(accessCode => accessCode.NotebookId)
             .IsUnique()
