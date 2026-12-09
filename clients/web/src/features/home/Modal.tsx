@@ -12,6 +12,7 @@ export function Modal({ title, subtitle = null, onClose, children }: ModalProps)
   const t = useTranslator();
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const ignoreCloseRef = useRef(false);
 
@@ -25,10 +26,29 @@ export function Modal({ title, subtitle = null, onClose, children }: ModalProps)
       return;
     }
 
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     ignoreCloseRef.current = false;
     if (!dialog.open) {
       dialog.showModal();
     }
+
+    const autoTarget =
+      dialog.querySelector<HTMLElement>('[data-autofocus]') ??
+      bodyRef.current?.querySelector<HTMLElement>(
+        'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+    autoTarget?.focus();
+
+    const restoreFocus = () => {
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus?.isConnected) {
+        previousFocus.focus();
+      }
+    };
 
     if ('closedBy' in HTMLDialogElement.prototype) {
       return () => {
@@ -36,6 +56,7 @@ export function Modal({ title, subtitle = null, onClose, children }: ModalProps)
           ignoreCloseRef.current = true;
           dialog.close();
         }
+        restoreFocus();
       };
     }
 
@@ -70,6 +91,7 @@ export function Modal({ title, subtitle = null, onClose, children }: ModalProps)
         ignoreCloseRef.current = true;
         dialog.close();
       }
+      restoreFocus();
     };
   }, []);
 
@@ -87,16 +109,16 @@ export function Modal({ title, subtitle = null, onClose, children }: ModalProps)
         }
         onCloseRef.current();
       }}
-      className="m-auto w-full max-w-lg overflow-visible bg-transparent p-4"
+      className="m-auto w-[calc(100%-2rem)] max-w-lg overflow-visible bg-transparent p-0"
       {...({ closedby: 'any' } as Record<string, string>)}
     >
       <div className="rounded-3xl bg-linear-to-br from-brand-1/45 via-brand-2/30 to-brand-3/45 p-px shadow-[0_28px_60px_-32px_rgba(91,75,214,0.55)]">
         <div className="flex flex-col gap-4 rounded-[23px] bg-elevated p-5 backdrop-blur-md">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <h1 id={titleId} className="text-lg font-semibold tracking-tight text-ink">
+              <h2 id={titleId} className="text-lg font-semibold tracking-tight text-ink">
                 {title}
-              </h1>
+              </h2>
               {subtitle && <p className="truncate text-xs text-muted">{subtitle}</p>}
             </div>
             <button
@@ -119,7 +141,7 @@ export function Modal({ title, subtitle = null, onClose, children }: ModalProps)
             </button>
           </div>
 
-          {children}
+          <div ref={bodyRef}>{children}</div>
         </div>
       </div>
     </dialog>
