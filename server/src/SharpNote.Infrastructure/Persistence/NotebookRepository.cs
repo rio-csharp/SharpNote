@@ -9,7 +9,8 @@ internal sealed class NotebookRepository(SharpNoteDbContext dbContext) : INotebo
 {
     public async Task<NotebookAccess?> FindAccessibleAsync(Guid userId, Guid notebookId, CancellationToken cancellationToken, bool lockForUpdate = false)
     {
-        if (lockForUpdate && !await TryLockForUpdateAsync(notebookId, cancellationToken))
+        // Lock before checking shares so a grant cannot race with trashing the same notebook.
+        if (lockForUpdate && !await ForUpdate(notebookId).AnyAsync(cancellationToken))
         {
             return null;
         }
@@ -45,6 +46,9 @@ internal sealed class NotebookRepository(SharpNoteDbContext dbContext) : INotebo
             accessible.Notebook.OwnerId == userId ? NotebookRole.Manage : accessible.ShareRole!.Value);
     }
 
+    public Task<Notebook?> FindForUpdateAsync(Guid notebookId, CancellationToken cancellationToken)
+        => ForUpdate(notebookId).SingleOrDefaultAsync(cancellationToken);
+
     public Task<Notebook?> FindBySlugAsync(Guid ownerId, string slug, CancellationToken cancellationToken)
         => dbContext.Notebooks
             .AsNoTracking()
@@ -73,17 +77,14 @@ internal sealed class NotebookRepository(SharpNoteDbContext dbContext) : INotebo
     public Task<int> CountPublicAsync(string? search, CancellationToken cancellationToken)
         => Public(search).CountAsync(cancellationToken);
 
-    private Task<bool> TryLockForUpdateAsync(Guid notebookId, CancellationToken cancellationToken)
+    private IQueryable<Notebook> ForUpdate(Guid notebookId)
     {
         if (dbContext.Database.CurrentTransaction is null)
         {
             throw new InvalidOperationException("Locking a notebook for update requires a transaction.");
         }
 
-        // Lock before checking shares so a grant cannot race with trashing the same notebook.
-        return dbContext.Notebooks
-            .FromSql($"SELECT * FROM [Notebooks] WITH (UPDLOCK) WHERE [Id] = {notebookId}")
-            .AnyAsync(cancellationToken);
+        return dbContext.Notebooks.FromSql($"SELECT * FROM [Notebooks] WITH (UPDLOCK) WHERE [Id] = {notebookId}");
     }
 
     private IQueryable<Notebook> Owned(Guid ownerId, NotebookListScope scope, string? search)

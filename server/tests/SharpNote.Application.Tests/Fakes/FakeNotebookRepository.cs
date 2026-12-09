@@ -58,6 +58,9 @@ internal sealed class FakeNotebookRepository : INotebookRepository
         return Task.FromResult<NotebookAccess?>(null);
     }
 
+    public Task<Notebook?> FindForUpdateAsync(Guid notebookId, CancellationToken cancellationToken)
+        => Task.FromResult(Notebooks.FirstOrDefault(notebook => notebook.Id == notebookId));
+
     public Task<Notebook?> FindBySlugAsync(Guid ownerId, string slug, CancellationToken cancellationToken)
         => Task.FromResult(Notebooks.FirstOrDefault(notebook => notebook.OwnerId == ownerId && notebook.Slug == slug));
 

@@ -15,7 +15,7 @@ public class NotebookShareCommandHandlerTests
     private readonly NotebookScenario _scenario = new();
 
     [Fact]
-    public async Task The_owner_shares_a_notebook_with_another_account()
+    public async Task Sharing_with_an_existing_username_leaves_an_invitation_pending()
     {
         var notebook = _scenario.AddNotebook();
         var reader = _scenario.AddUser("sam");
@@ -26,11 +26,12 @@ public class NotebookShareCommandHandlerTests
         Assert.Equal(notebook.Id, result.Value!.NotebookId);
         Assert.Equal("sam", result.Value.Recipient);
         Assert.Equal(_scenario.Clock.Now, result.Value.GrantedAtUtc);
-        Assert.True(await _scenario.Shares.IsSharedWithAsync(notebook.Id, reader.Id, CancellationToken.None));
+        Assert.True(result.Value.IsPending);
+        Assert.False(await _scenario.Shares.IsSharedWithAsync(notebook.Id, reader.Id, CancellationToken.None));
     }
 
     [Fact]
-    public async Task The_owner_can_share_by_email_and_resolve_an_existing_account()
+    public async Task Sharing_with_an_existing_email_leaves_an_invitation_pending()
     {
         var notebook = _scenario.AddNotebook();
         var reader = _scenario.AddUser("sam");
@@ -39,7 +40,8 @@ public class NotebookShareCommandHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal("sam@example.com", result.Value!.Recipient);
-        Assert.True(await _scenario.Shares.IsSharedWithAsync(notebook.Id, reader.Id, CancellationToken.None));
+        Assert.True(result.Value.IsPending);
+        Assert.False(await _scenario.Shares.IsSharedWithAsync(notebook.Id, reader.Id, CancellationToken.None));
     }
 
     [Fact]

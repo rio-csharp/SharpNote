@@ -26,6 +26,16 @@ export interface NotebookShare {
   recipient: string;
   role: NotebookRole;
   grantedAtUtc: string;
+  isPending: boolean;
+}
+
+export interface NotebookInvitation {
+  id: string;
+  notebookId: string;
+  title: string;
+  ownerUserName: string;
+  ownerDisplayName: string;
+  role: NotebookRole;
 }
 
 export interface AccessCodeStatus {
@@ -85,6 +95,14 @@ export const notebookApi = {
       },
       signal,
     });
+  },
+
+  listInvitations(signal?: AbortSignal): Promise<NotebookInvitation[]> {
+    return httpClient.get<NotebookInvitation[]>(`${BASE_URL}/shared/invitations`, { signal });
+  },
+
+  acceptInvitation(notebookId: string, invitationId: string): Promise<void> {
+    return httpClient.post<void>(`${BASE_URL}/${notebookId}/invitations/${invitationId}/accept`);
   },
 
   get(id: string, signal?: AbortSignal): Promise<Notebook> {

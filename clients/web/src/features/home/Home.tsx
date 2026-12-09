@@ -10,6 +10,7 @@ import {
   type NotebookVisibility,
 } from '@core/notebooks/notebook-api';
 import { Modal } from './Modal';
+import { NotebookInvitations } from './NotebookInvitations';
 import { NotebookPanel } from './NotebookPanel';
 import { ROLE_KEYS, type PanelMode } from './notebook-roles';
 
@@ -161,7 +162,7 @@ function EmptyStateIcon({ scope, searching }: { scope: NotebookScope; searching:
 export function Home() {
   const t = useTranslator();
   const locale = useI18nStore((state) => state.locale);
-  const { isAuthenticated: signedIn } = useAuth();
+  const { isAuthenticated: signedIn, user } = useAuth();
   const queryClient = useQueryClient();
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -773,6 +774,10 @@ export function Home() {
           >
             {actionFailure.message}
           </p>
+        )}
+
+        {effectiveScope === 'shared' && user && (
+          <NotebookInvitations key={user.id} userId={user.id} />
         )}
 
         <div className="mt-4 flex-1" aria-busy={loading}>

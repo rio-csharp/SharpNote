@@ -266,9 +266,12 @@ export function NotebookPanel({ notebook, mode, onClose, onChanged }: NotebookPa
                     key={share.recipient}
                     className="flex items-center gap-3 rounded-xl bg-ink/4 px-3 py-2"
                   >
-                    <p className="min-w-0 flex-1 truncate font-mono text-sm text-ink">
-                      {share.recipient}
-                    </p>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-mono text-sm text-ink">{share.recipient}</p>
+                      {share.isPending && (
+                        <p className="text-xs text-muted">{t('notebooks.sharePending')}</p>
+                      )}
+                    </div>
                     <span className="rounded-full bg-primary/14 px-2 py-0.5 text-xs font-medium text-primary">
                       {t(ROLE_KEYS[share.role])}
                     </span>

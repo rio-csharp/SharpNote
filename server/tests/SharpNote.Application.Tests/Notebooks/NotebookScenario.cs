@@ -12,6 +12,9 @@ internal sealed class NotebookScenario
         Owner = AddUser("tom");
         CurrentUser.UserId = Owner.Id;
         Notebooks.ShareRoleOf = (notebookId, userId) => Shares.FindAsync(notebookId, userId, CancellationToken.None).Result?.Role;
+        Shares.NotebookWithOwner = notebookId => Notebooks.Notebooks.FirstOrDefault(candidate => candidate.Id == notebookId) is { } notebook
+            ? (notebook, Users.Users.Single(user => user.Id == notebook.OwnerId))
+            : null;
         UnitOfWork.OnSave = () =>
         {
             Notebooks.Commit();

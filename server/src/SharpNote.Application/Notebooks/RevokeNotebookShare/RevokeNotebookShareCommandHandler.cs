@@ -18,7 +18,8 @@ public sealed class RevokeNotebookShareCommandHandler(ICurrentUserAccessor curre
 {
     public async Task<Result> Handle(RevokeNotebookShareCommand command, CancellationToken cancellationToken)
     {
-        var access = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        var access = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken, lockForUpdate: true);
         if (!access.IsSuccess)
         {
             return Result.Failure(access.Error!);
@@ -54,6 +55,7 @@ public sealed class RevokeNotebookShareCommandHandler(ICurrentUserAccessor curre
             return Result.Success();
         }
 
+        await transaction.CommitAsync(cancellationToken);
         return Result.Success();
     }
 }

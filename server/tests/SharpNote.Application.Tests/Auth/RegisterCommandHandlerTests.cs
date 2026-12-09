@@ -113,31 +113,17 @@ public class RegisterCommandHandlerTests
     }
 
     [Fact]
-    public async Task Registration_claims_pending_shares_and_keeps_the_highest_role_on_duplicates()
+    public async Task Registration_leaves_username_and_email_invitations_pending()
     {
         var notebookId = Guid.CreateVersion7();
-        var otherNotebookId = Guid.CreateVersion7();
-        var earlier = DateTimeOffset.UnixEpoch;
-        var later = earlier.AddMinutes(5);
-
-        _shares.Seed(NotebookShare.Create(notebookId, "tom", null, NotebookRole.Read, earlier));
-        _shares.Seed(NotebookShare.Create(notebookId, "tom@example.com", null, NotebookRole.Write, later));
-        _shares.Seed(NotebookShare.Create(otherNotebookId, "tom@example.com", null, NotebookRole.Manage, later));
+        _shares.Seed(NotebookShare.Create(notebookId, "tom", null, NotebookRole.Read, DateTimeOffset.UnixEpoch));
+        _shares.Seed(NotebookShare.Create(notebookId, "tom@example.com", null, NotebookRole.Write, DateTimeOffset.UnixEpoch));
 
         var result = await Handle("tom@example.com", "tom", "Passw0rd!", "Tom");
 
         Assert.True(result.IsSuccess);
-        var userId = result.Value!.User.Id;
         Assert.Equal(2, _shares.Shares.Count);
-
-        var merged = Assert.Single(_shares.Shares, share => share.NotebookId == notebookId);
-        Assert.Equal(userId, merged.RecipientId);
-        Assert.Equal(NotebookRole.Write, merged.Role);
-        Assert.Equal(earlier, merged.GrantedAtUtc);
-
-        var other = Assert.Single(_shares.Shares, share => share.NotebookId == otherNotebookId);
-        Assert.Equal(userId, other.RecipientId);
-        Assert.Equal(NotebookRole.Manage, other.Role);
+        Assert.All(_shares.Shares, share => Assert.True(share.IsPending));
     }
 
     [Fact]
@@ -145,7 +131,7 @@ public class RegisterCommandHandlerTests
     {
         _registration.AllowsNewUsers = false;
 
-        var result = await new RegisterCommandHandler(_users, _shares, _unitOfWork, TimeProvider.System, _registration, _passwordHasher, _accessTokens, _refreshTokens)
+        var result = await new RegisterCommandHandler(_users, _unitOfWork, TimeProvider.System, _registration, _passwordHasher, _accessTokens, _refreshTokens)
             .Handle(new RegisterCommand("tom@example.com", "tom", "Passw0rd!", "Tom"), CancellationToken.None);
 
         Assert.Equal(AuthErrors.RegistrationDisabled, result.Error);
@@ -160,6 +146,6 @@ public class RegisterCommandHandlerTests
     }
 
     private Task<Result<AuthSessionResponse>> Handle(string email, string userName, string password, string displayName)
-        => new RegisterCommandHandler(_users, _shares, _unitOfWork, TimeProvider.System, _registration, _passwordHasher, _accessTokens, _refreshTokens)
+        => new RegisterCommandHandler(_users, _unitOfWork, TimeProvider.System, _registration, _passwordHasher, _accessTokens, _refreshTokens)
             .Handle(new RegisterCommand(email, userName, password, displayName), CancellationToken.None);
 }

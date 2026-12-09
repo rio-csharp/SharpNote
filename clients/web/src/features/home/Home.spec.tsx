@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { MemoryRouter } from 'react-router';
@@ -185,6 +185,78 @@ describe('Home', () => {
         }),
       }),
     );
+  });
+
+  it('loads pending invitations only in Shared with me and refreshes the shared list on acceptance', async () => {
+    tokenStorage.save(SESSION);
+    let accepted = false;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url === '/api/notebooks/shared/invitations') {
+        return Promise.resolve(
+          jsonResponse(
+            accepted
+              ? []
+              : [
+                  {
+                    id: 'invite-1',
+                    notebookId: '1',
+                    title: 'Notes',
+                    ownerUserName: 'ada',
+                    ownerDisplayName: 'Ada',
+                    role: 'read',
+                  },
+                ],
+          ),
+        );
+      }
+      if (url === '/api/notebooks/1/invitations/invite-1/accept' && init?.method === 'POST') {
+        accepted = true;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (url.startsWith('/api/notebooks/shared?') && accepted) {
+        return Promise.resolve(
+          jsonResponse({
+            ...EMPTY_PAGE,
+            items: [
+              {
+                id: '1',
+                title: 'Notes',
+                ownerUserName: 'ada',
+                ownerDisplayName: 'Ada',
+                slug: 'notes',
+                visibility: 'private',
+                updatedAtUtc: '2026-01-01T00:00:00Z',
+                description: null,
+                role: 'read',
+              },
+            ],
+            totalCount: 1,
+            totalPages: 1,
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse(EMPTY_PAGE));
+    });
+
+    const user = userEvent.setup();
+    renderHome();
+    await screen.findByText('No public notebooks yet.');
+    expect(fetchSpy).not.toHaveBeenCalledWith(
+      '/api/notebooks/shared/invitations',
+      expect.anything(),
+    );
+
+    await user.click(screen.getByRole('tab', { name: 'Shared with me' }));
+    const pending = await screen.findByRole('region', { name: 'Pending invitations' });
+    const accept = await within(pending).findByRole('button', { name: 'Accept' });
+    expect(within(pending).getByText('Notes')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Notes' })).not.toBeInTheDocument();
+
+    await user.click(accept);
+
+    expect(await screen.findByRole('heading', { name: 'Notes' })).toBeInTheDocument();
+    await waitFor(() => expect(pending).not.toBeInTheDocument());
   });
 
   it('shows a skeleton status while loading and a clear-search action when a search is empty', async () => {

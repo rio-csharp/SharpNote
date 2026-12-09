@@ -1,5 +1,6 @@
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.Abstractions;
+using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Tests.Fakes;
@@ -10,6 +11,8 @@ internal sealed class FakeNotebookShareRepository : INotebookShareRepository
     private readonly List<SharedNotebook> _incoming = [];
 
     public List<NotebookShare> Shares { get; } = [];
+
+    public Func<Guid, (Notebook Notebook, User Owner)?> NotebookWithOwner { get; set; } = _ => null;
 
     public void Seed(NotebookShare share) => Shares.Add(share);
 
@@ -30,17 +33,26 @@ internal sealed class FakeNotebookShareRepository : INotebookShareRepository
     public Task<NotebookShare?> FindByIdentifierAsync(Guid notebookId, string recipientIdentifier, CancellationToken cancellationToken)
         => Task.FromResult(Shares.FirstOrDefault(share => share.NotebookId == notebookId && share.RecipientIdentifier == recipientIdentifier));
 
-    public Task<IReadOnlyList<NotebookShare>> ListPendingAsync(IReadOnlyCollection<string> recipientIdentifiers, CancellationToken cancellationToken)
-        => Task.FromResult<IReadOnlyList<NotebookShare>>(Shares
-            .Where(share => share.RecipientId is null && recipientIdentifiers.Contains(share.RecipientIdentifier))
-            .ToList());
+    public Task<NotebookShare?> FindByIdAsync(Guid notebookId, Guid shareId, CancellationToken cancellationToken)
+        => Task.FromResult(Shares.FirstOrDefault(share => share.Id == shareId && share.NotebookId == notebookId));
+
+    public Task<IReadOnlyList<NotebookInvitationData>> ListPendingInvitationsAsync(Guid recipientId, IReadOnlyCollection<string> recipientIdentifiers, CancellationToken cancellationToken)
+    {
+        var invitations = from share in Shares
+                          where share.IsPending && recipientIdentifiers.Contains(share.RecipientIdentifier)
+                          let source = NotebookWithOwner(share.NotebookId)
+                          where source.HasValue && !source.Value.Notebook.IsTrashed && source.Value.Owner.Id != recipientId
+                          orderby share.GrantedAtUtc descending, share.Id descending
+                          select new NotebookInvitationData(share.Id, share.NotebookId, source.Value.Notebook.Title, source.Value.Owner.UserName, source.Value.Owner.DisplayName, share.Role);
+        return Task.FromResult<IReadOnlyList<NotebookInvitationData>>(invitations.ToList());
+    }
 
     public Task<IReadOnlyList<NotebookShareData>> ListForNotebookAsync(Guid notebookId, CancellationToken cancellationToken)
         => Task.FromResult<IReadOnlyList<NotebookShareData>>(Shares
             .Where(share => share.NotebookId == notebookId)
             .OrderByDescending(share => share.GrantedAtUtc)
             .ThenBy(share => share.RecipientIdentifier)
-            .Select(share => new NotebookShareData(share.NotebookId, share.RecipientIdentifier, share.Role, share.GrantedAtUtc))
+            .Select(share => new NotebookShareData(share.NotebookId, share.RecipientIdentifier, share.Role, share.GrantedAtUtc, share.IsPending))
             .ToList());
 
     public Task<IReadOnlyList<NotebookSummaryData>> ListSharedWithAsync(Guid recipientId, string? search, NotebookSort? sort, int skip, int take, CancellationToken cancellationToken)
