@@ -37,7 +37,7 @@ export interface NotebookCardProps {
   onEdit: () => void;
   onOpenPanel: (mode: PanelMode) => void;
   onRunAction: (run: () => Promise<unknown>) => void;
-  onConfirmDelete: () => void;
+  onRequestConfirmation: () => void;
   onCancelConfirm: () => void;
 }
 
@@ -53,7 +53,7 @@ export function NotebookCard({
   onEdit,
   onOpenPanel,
   onRunAction,
-  onConfirmDelete,
+  onRequestConfirmation,
   onCancelConfirm,
 }: NotebookCardProps) {
   const t = useTranslator();
@@ -156,6 +156,7 @@ export function NotebookCard({
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
+                disabled={busy}
                 aria-label={t('notebooks.menu')}
                 onClick={onToggleMenu}
               >
@@ -189,7 +190,7 @@ export function NotebookCard({
                         type="button"
                         role="menuitem"
                         disabled={busy}
-                        onClick={onConfirmDelete}
+                        onClick={onRequestConfirmation}
                       >
                         {t('notebooks.delete')}
                       </button>
@@ -262,7 +263,7 @@ export function NotebookCard({
                               type="button"
                               role="menuitem"
                               disabled={busy}
-                              onClick={() => onRunAction(() => notebookApi.trash(notebook.id))}
+                              onClick={onRequestConfirmation}
                             >
                               {t('notebooks.trash')}
                             </button>
@@ -294,14 +295,20 @@ export function NotebookCard({
           <span>{t('notebooks.updated', { date: formattedDate })}</span>
         </footer>
 
-        {effectiveScope === 'trash' && confirming && (
+        {(effectiveScope === 'trash' || effectiveScope === 'mine') && confirming && (
           <div className="flex flex-wrap items-center gap-1 border-t border-line-strong/30 pt-2">
-            <span className="px-2.5 text-sm text-error">{t('notebooks.confirmDelete')}</span>
+            <span role="alert" className="px-2.5 text-sm text-error">
+              {t(effectiveScope === 'trash' ? 'notebooks.confirmDelete' : 'notebooks.confirmTrash')}
+            </span>
             <button
               className="btn btn--filled"
               type="button"
               disabled={busy}
-              onClick={() => onRunAction(() => notebookApi.delete(notebook.id))}
+              onClick={() =>
+                onRunAction(() =>
+                  effectiveScope === 'trash' ? notebookApi.delete(notebook.id) : notebookApi.trash(notebook.id),
+                )
+              }
             >
               {t('notebooks.confirm')}
             </button>

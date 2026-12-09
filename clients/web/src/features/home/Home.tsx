@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
@@ -185,15 +185,17 @@ function HomeWorkspace() {
 
   const tabs = TABS.filter((tab) => !tab.needsAccount || signedIn);
 
+  const listKey = ['notebooks', userId, signedIn, effectiveScope, appliedQuery] as const;
   const notebooksQuery = useQuery({
-    queryKey: ['notebooks', userId, signedIn, effectiveScope, appliedQuery, page],
+    queryKey: [...listKey, page] as const,
     queryFn: ({ signal }) =>
       notebookApi.list(
         effectiveScope,
         { search: appliedQuery, page, pageSize: PAGE_SIZE },
         signal,
       ),
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, source) =>
+      listKey.every((value, index) => source?.queryKey[index] === value) ? previous : undefined,
   });
 
   const [clampedData, setClampedData] = useState<typeof notebooksQuery.data>();
@@ -236,13 +238,8 @@ function HomeWorkspace() {
 
       return false;
     },
-    onSuccess: async (created) => {
-      if (created) {
-        setScope('mine');
-        setPage(1);
-      }
-      closeForm();
-      await queryClient.invalidateQueries({ queryKey: ['notebooks'] });
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['notebooks'] });
     },
   });
 
@@ -396,6 +393,7 @@ function HomeWorkspace() {
   }
 
   function closeForm(): void {
+    saveMutation.reset();
     setFormMode(null);
     setEditingId(null);
   }
@@ -423,7 +421,6 @@ function HomeWorkspace() {
   function handleSubmitForm(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     setFormSubmitted(true);
-    saveMutation.reset();
 
     const creating = effectiveFormMode === 'create';
     const nextTitle = formTitle.trim();
@@ -437,14 +434,25 @@ function HomeWorkspace() {
       return;
     }
 
-    saveMutation.mutate({
-      creating,
-      id: editingId,
-      title: nextTitle,
-      description: formDescription.trim() || null,
-      slug: nextSlug,
-      visibility: formVisibility,
-    });
+    saveMutation.mutate(
+      {
+        creating,
+        id: editingId,
+        title: nextTitle,
+        description: formDescription.trim() || null,
+        slug: nextSlug,
+        visibility: formVisibility,
+      },
+      {
+        onSuccess: (created) => {
+          if (created) {
+            setScope('mine');
+            setPage(1);
+          }
+          closeForm();
+        },
+      },
+    );
   }
 
   function runAction(id: string, run: () => Promise<unknown>): void {
@@ -696,7 +704,7 @@ function HomeWorkspace() {
                     effectiveScope={effectiveScope}
                     menuOpen={menuId === notebook.id}
                     confirming={confirmingId === notebook.id}
-                    busy={busyId !== null}
+                    busy={busyId !== null || notebooksQuery.isPlaceholderData}
                     formattedDate={formatDate(notebook.updatedAtUtc)}
                     onToggleMenu={() =>
                       setMenuId((current) => (current === notebook.id ? null : notebook.id))
@@ -705,7 +713,7 @@ function HomeWorkspace() {
                     onEdit={() => openEdit(notebook)}
                     onOpenPanel={(mode) => openPanel(notebook, mode)}
                     onRunAction={(run) => runAction(notebook.id, run)}
-                    onConfirmDelete={() => {
+                    onRequestConfirmation={() => {
                       setMenuId(null);
                       setConfirmingId(notebook.id);
                     }}

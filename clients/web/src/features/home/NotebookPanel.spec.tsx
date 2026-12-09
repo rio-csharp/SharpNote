@@ -5,7 +5,7 @@ import type { AuthSessionResponse } from '@core/api';
 import { sessionRefresher } from '@core/auth/session-refresher';
 import { tokenStorage } from '@core/auth/token-storage';
 import { resetI18nStoreForTest } from '@core/i18n/translator';
-import type { NotebookSummary } from '@core/notebooks/notebook-api';
+import { notebookApi, type AccessCodeStatus, type NotebookSummary } from '@core/notebooks/notebook-api';
 import { createQueryClient } from '@core/query/query-client';
 import { NotebookPanel } from './NotebookPanel';
 
@@ -108,6 +108,30 @@ describe('NotebookPanel', () => {
         body: JSON.stringify({ recipient: 'ada@example.com' }),
       }),
     );
+  });
+
+  it('stops offering the issued code when the refreshed status reports it disabled', async () => {
+    const off: AccessCodeStatus = { isEnabled: false, code: null, createdAtUtc: null, updatedAtUtc: null };
+    let finish!: (status: AccessCodeStatus) => void;
+    vi.spyOn(notebookApi, 'accessCodeStatus')
+      .mockResolvedValueOnce(off)
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    vi.spyOn(notebookApi, 'issueAccessCode').mockResolvedValue({
+      code: 'issued-code', issuedAtUtc: '2026-11-22T00:00:00Z',
+    });
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <NotebookPanel notebook={NOTEBOOK} mode="code" onClose={vi.fn()} onChanged={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Enable and generate code' }));
+    await screen.findByText('issued-code');
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeEnabled();
+    finish(off);
+    await screen.findByText('Access code is off');
+    expect(screen.queryByText('issued-code')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
   });
 
   it('clears the displayed access code immediately on disable and drops the cache on unmount', async () => {
