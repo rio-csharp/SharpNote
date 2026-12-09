@@ -3,10 +3,11 @@ using SharpNote.Application.Common;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.Notebooks.Shared;
+using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.GetNotebookAccessCode;
 
-public sealed class GetNotebookAccessCodeQueryHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookAccessRepository access)
+public sealed class GetNotebookAccessCodeQueryHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookAccessRepository access, IAccessSecretService secrets)
     : IQueryHandler<GetNotebookAccessCodeQuery, Result<NotebookAccessCodeStatusResponse>>
 {
     public async Task<Result<NotebookAccessCodeStatusResponse>> Handle(GetNotebookAccessCodeQuery query, CancellationToken cancellationToken)
@@ -23,10 +24,17 @@ public sealed class GetNotebookAccessCodeQueryHandler(ICurrentUserAccessor curre
             return Result.Failure<NotebookAccessCodeStatusResponse>(NotebookErrors.NotFound);
         }
 
-        var accessCode = await access.FindAccessCodeAsync(notebook.Id, cancellationToken);
+        if (notebook.Visibility != NotebookVisibility.Private)
+        {
+            return Result.Success(NotebookAccessCodeStatusResponse.NotIssued);
+        }
 
-        return Result.Success(accessCode is null
-            ? NotebookAccessCodeStatusResponse.NotIssued
-            : new NotebookAccessCodeStatusResponse(accessCode.Enabled, accessCode.Enabled ? accessCode.Code.Reveal() : null, accessCode.CreatedAtUtc, accessCode.UpdatedAtUtc));
+        var accessCode = await access.FindAccessCodeAsync(notebook.Id, cancellationToken);
+        if (accessCode is null || !accessCode.Enabled || !secrets.TryUnprotect(notebook.Id, accessCode.ProtectedCode, out var code))
+        {
+            return Result.Success(NotebookAccessCodeStatusResponse.NotIssued);
+        }
+
+        return Result.Success(new NotebookAccessCodeStatusResponse(true, code.Reveal(), accessCode.CreatedAtUtc, accessCode.UpdatedAtUtc));
     }
 }

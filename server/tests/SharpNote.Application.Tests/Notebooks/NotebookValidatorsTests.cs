@@ -1,6 +1,8 @@
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.ChangeNotebookVisibility;
 using SharpNote.Application.Notebooks.CreateNotebook;
+using SharpNote.Application.Notebooks.GetNotebookByUrl;
+using SharpNote.Application.Notebooks.GetPublicNotebook;
 using SharpNote.Application.Notebooks.ListNotebooks;
 using SharpNote.Application.Notebooks.ListPublicNotebooks;
 using SharpNote.Application.Notebooks.ListSharedNotebooks;
@@ -9,6 +11,7 @@ using SharpNote.Application.Notebooks.RevokeNotebookShare;
 using SharpNote.Application.Notebooks.ShareNotebook;
 using SharpNote.Application.Notebooks.UpdateNotebook;
 using SharpNote.Application.Notebooks.VerifyNotebookAccessCode;
+using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Tests.Notebooks;
@@ -23,6 +26,8 @@ public class NotebookValidatorsTests
     private readonly ListPublicNotebooksQueryValidator _publicList = new();
     private readonly ListSharedNotebooksQueryValidator _sharedList = new();
     private readonly VerifyNotebookAccessCodeCommandValidator _verifyCode = new();
+    private readonly GetNotebookByUrlQueryValidator _byUrl = new();
+    private readonly GetPublicNotebookQueryValidator _publicByUrl = new();
     private readonly ShareNotebookCommandValidator _share = new();
     private readonly RevokeNotebookShareCommandValidator _revoke = new();
 
@@ -116,13 +121,23 @@ public class NotebookValidatorsTests
     }
 
     [Fact]
-    public void A_share_command_needs_a_recipient()
+    public void A_share_command_validates_recipient_and_role()
     {
         Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "  ", NotebookRoleNames.Read)).IsValid);
         Assert.False(_share.Validate(new ShareNotebookCommand(Guid.Empty, "sam", NotebookRoleNames.Read)).IsValid);
+        Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "sam", "admin")).IsValid);
+        Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "bad recipient", NotebookRoleNames.Read)).IsValid);
         Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), new string('a', NotebookShare.MaxRecipientIdentifierLength + 1), NotebookRoleNames.Read)).IsValid);
         Assert.True(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "sam", NotebookRoleNames.Read)).IsValid);
         Assert.True(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "sam@example.com", NotebookRoleNames.Read)).IsValid);
+    }
+
+    [Fact]
+    public void By_url_and_public_queries_validate_parameters_and_code_length()
+    {
+        Assert.False(_publicByUrl.Validate(new GetPublicNotebookQuery(new string('a', User.MaxUserNameLength + 1), "notes")).IsValid);
+        Assert.False(_byUrl.Validate(new GetNotebookByUrlQuery("tom", "notes", new string('A', VerifyNotebookAccessCodeCommandValidator.MaxCodeLength + 1))).IsValid);
+        Assert.True(_byUrl.Validate(new GetNotebookByUrlQuery("tom", "notes", "ABCD-EFGH-JKMN-PQRS")).IsValid);
     }
 
     [Fact]

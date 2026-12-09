@@ -15,12 +15,13 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                 table: "RefreshTokens",
                 type: "uniqueidentifier",
                 nullable: false,
-                defaultValue: new Guid("00000000-0000-0000-0000-000000000000"));
+                defaultValueSql: "NEWID()");
 
             migrationBuilder.AddColumn<string>(
                 name: "RevokedReason",
                 table: "RefreshTokens",
-                type: "nvarchar(max)",
+                type: "nvarchar(32)",
+                maxLength: 32,
                 nullable: true);
 
             migrationBuilder.CreateIndex(

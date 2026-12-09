@@ -44,7 +44,7 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
         var existing = await FindExistingAsync(notebook.Id, identifier, recipient?.Id, cancellationToken);
         var result = existing is null
             ? await CreateShareAsync(notebook.Id, identifier, recipient?.Id, role, cancellationToken)
-            : await ApplyRoleAsync(existing, identifier, role, cancellationToken);
+            : await ApplyRoleAsync(existing, role, cancellationToken);
 
         if (result.IsSuccess)
         {
@@ -69,18 +69,18 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
 
             // Another request inserted the same grant between the lookup and the commit, so the first grant wins.
             return await FindExistingAsync(notebookId, identifier, recipientId, cancellationToken) is { } concurrent
-                ? await ApplyRoleAsync(concurrent, identifier, role, cancellationToken)
+                ? await ApplyRoleAsync(concurrent, role, cancellationToken)
                 : Result.Failure<NotebookShareResponse>(CommonErrors.ConcurrencyConflict);
         }
 
-        return Result.Success(Respond(share, identifier));
+        return Result.Success(Respond(share));
     }
 
     private async Task<NotebookShare?> FindExistingAsync(Guid notebookId, string identifier, Guid? recipientId, CancellationToken cancellationToken)
         => await shares.FindByIdentifierAsync(notebookId, identifier, cancellationToken)
             ?? (recipientId is { } id ? await shares.FindAsync(notebookId, id, cancellationToken) : null);
 
-    private async Task<Result<NotebookShareResponse>> ApplyRoleAsync(NotebookShare share, string identifier, NotebookRole role, CancellationToken cancellationToken)
+    private async Task<Result<NotebookShareResponse>> ApplyRoleAsync(NotebookShare share, NotebookRole role, CancellationToken cancellationToken)
     {
         if (share.Role != role)
         {
@@ -96,9 +96,9 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
             }
         }
 
-        return Result.Success(Respond(share, identifier));
+        return Result.Success(Respond(share));
     }
 
-    private static NotebookShareResponse Respond(NotebookShare share, string identifier)
-        => new(share.NotebookId, identifier, NotebookRoleNames.ToName(share.Role), share.GrantedAtUtc, share.IsPending);
+    private static NotebookShareResponse Respond(NotebookShare share)
+        => new(share.NotebookId, share.RecipientIdentifier, NotebookRoleNames.ToName(share.Role), share.GrantedAtUtc, share.IsPending);
 }

@@ -29,10 +29,11 @@ public sealed class ListNotebooksQueryHandler(ICurrentUserAccessor currentUser, 
         }
 
         var search = NotebookInput.NormalizeSearch(query.Search);
+        var skip = NotebookPaging.Skip(query.Page, query.PageSize);
         var totalCount = await notebooks.CountOwnedAsync(owner.Value!.Id, query.Scope, search, cancellationToken);
-        var items = totalCount == 0
+        var items = skip >= totalCount
             ? []
-            : await notebooks.ListOwnedAsync(owner.Value.Id, query.Scope, search, sort, NotebookPaging.Skip(query.Page, query.PageSize), query.PageSize, cancellationToken);
+            : await notebooks.ListOwnedAsync(owner.Value.Id, query.Scope, search, sort, skip, query.PageSize, cancellationToken);
 
         return Result.Success(PagedResponse<NotebookSummaryResponse>.From(items, query.Page, query.PageSize, totalCount, NotebookSummaryResponse.From));
     }

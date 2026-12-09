@@ -13,6 +13,7 @@ public static class JwtValidation
         ValidAudience = options.Audience,
         ValidateIssuerSigningKey = true,
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.SigningKey)),
+        ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
         ValidateLifetime = true,
         ClockSkew = TimeSpan.FromSeconds(30),
     };

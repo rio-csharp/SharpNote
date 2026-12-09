@@ -34,7 +34,13 @@ public sealed record AccessCode
 
     public bool Matches(string? presented)
         => TryParse(presented, out var candidate)
-            && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(_value), Encoding.UTF8.GetBytes(candidate._value));
+            && Equals(candidate);
+
+    public bool Equals(AccessCode? other)
+        => other is not null
+            && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(_value), Encoding.UTF8.GetBytes(other._value));
+
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(_value);
 
     public override string ToString() => Masked;
 }

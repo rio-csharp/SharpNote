@@ -19,7 +19,6 @@ public sealed class GetNotebookQueryHandler(ICurrentUserAccessor currentUser, IU
 
         var notebook = access.Value!.Notebook;
 
-        // The owner reads active notebooks by id; trashed ones are reached through the trash listing.
         return notebook.IsTrashed
             ? Result.Failure<NotebookResponse>(NotebookErrors.NotFound)
             : Result.Success(NotebookResponse.From(notebook, access.Value.OwnerUserName, access.Value.OwnerDisplayName));

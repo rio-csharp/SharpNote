@@ -11,6 +11,8 @@ public sealed class LoginCommandValidator : AbstractValidator<LoginCommand>
             .NotEmpty()
             .MaximumLength(User.MaxEmailLength);
 
-        RuleFor(command => command.Password).NotEmpty();
+        RuleFor(command => command.Password)
+            .NotEmpty()
+            .MaximumLength(128);
     }
 }

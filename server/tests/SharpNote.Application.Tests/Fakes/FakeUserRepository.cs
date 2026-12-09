@@ -26,6 +26,10 @@ internal sealed class FakeUserRepository : IUserRepository
 
     public void Add(User user) => _pending.Add(user);
 
+    public void UpdatePasswordHash(User user)
+    {
+    }
+
     public void Seed(User user) => Users.Add(user);
 
     public void Commit()

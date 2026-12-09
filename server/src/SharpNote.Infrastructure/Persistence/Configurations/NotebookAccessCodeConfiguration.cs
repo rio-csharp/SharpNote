@@ -16,10 +16,17 @@ internal sealed class NotebookAccessCodeConfiguration : IEntityTypeConfiguration
     {
         builder.ToTable("NotebookAccessCodes");
 
-        builder.HasKey(accessCode => accessCode.Id);
+        builder.Property<long>("ClusterId").UseIdentityColumn();
 
-        builder.Property(accessCode => accessCode.Code)
-            .HasMaxLength(AccessCodeProtector.ProtectedLength)
+        builder.HasKey(accessCode => accessCode.Id).IsClustered(false);
+
+        builder.Property(accessCode => accessCode.Id).ValueGeneratedNever();
+
+        builder.HasIndex("ClusterId").IsUnique().IsClustered();
+
+        builder.Property(accessCode => accessCode.ProtectedCode)
+            .HasColumnName("Code")
+            .HasMaxLength(AccessCodeProtector.MaxProtectedLength)
             .IsRequired();
 
         builder.Property(accessCode => accessCode.Enabled).IsRequired();

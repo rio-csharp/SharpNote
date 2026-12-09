@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using SharpNote.Domain.Notebooks;
 using SharpNote.Infrastructure.Notebooks;
@@ -46,12 +47,23 @@ public class NotebookModelTests
         => Assert.NotNull(FindIndex("OwnerId", "TrashedAtUtc"));
 
     [Fact]
-    public void An_access_code_is_stored_encrypted_in_a_fixed_width_column()
+    public void An_access_code_is_stored_encrypted_in_a_bounded_column()
     {
-        var property = EntityOf<NotebookAccessCode>().FindProperty(nameof(NotebookAccessCode.Code))!;
+        var property = EntityOf<NotebookAccessCode>().FindProperty(nameof(NotebookAccessCode.ProtectedCode))!;
 
-        Assert.Equal(typeof(string), property.GetTypeMapping().Converter?.ProviderClrType);
-        Assert.Equal($"nvarchar({AccessCodeProtector.ProtectedLength})", property.GetColumnType());
+        Assert.Equal("Code", property.GetColumnName());
+        Assert.Equal($"nvarchar({AccessCodeProtector.MaxProtectedLength})", property.GetColumnType());
+    }
+
+    [Fact]
+    public void Primary_keys_are_non_clustered_with_identity_cluster_indexes()
+    {
+        var userKey = EntityOf<SharpNote.Domain.Identity.User>().FindPrimaryKey()!;
+        var clusterIndex = EntityOf<SharpNote.Domain.Identity.User>().FindIndex(EntityOf<SharpNote.Domain.Identity.User>().FindProperty("ClusterId")!)!;
+
+        Assert.False(userKey.IsClustered());
+        Assert.True(clusterIndex.IsUnique);
+        Assert.True(clusterIndex.IsClustered());
     }
 
     private static IIndex? FindIndex(params string[] columns)
@@ -65,8 +77,8 @@ public class NotebookModelTests
     {
         using var context = new SharpNoteDbContext(new DbContextOptionsBuilder<SharpNoteDbContext>()
             .UseSqlServer("Server=localhost;Database=SharpNoteModel;Trusted_Connection=True;TrustServerCertificate=True")
-            .Options, TestAccessCodeProtector.Create());
+            .Options);
 
-        return context.Model.FindEntityType(typeof(T))!;
+        return context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(T))!;
     }
 }

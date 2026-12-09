@@ -41,7 +41,13 @@ public sealed class NotebookShare : Entity
             throw new ArgumentException("The notebook of a share is required.", nameof(notebookId));
         }
 
-        if (string.IsNullOrWhiteSpace(recipientIdentifier) || recipientIdentifier.Length > MaxRecipientIdentifierLength)
+        if (string.IsNullOrWhiteSpace(recipientIdentifier))
+        {
+            throw new ArgumentException($"The recipient of a share is required and cannot exceed {MaxRecipientIdentifierLength} characters.", nameof(recipientIdentifier));
+        }
+
+        var normalizedIdentifier = recipientIdentifier.Trim().ToLowerInvariant();
+        if (normalizedIdentifier.Length > MaxRecipientIdentifierLength)
         {
             throw new ArgumentException($"The recipient of a share is required and cannot exceed {MaxRecipientIdentifierLength} characters.", nameof(recipientIdentifier));
         }
@@ -56,7 +62,7 @@ public sealed class NotebookShare : Entity
             throw new ArgumentOutOfRangeException(nameof(role), role, "The role is not supported.");
         }
 
-        return new NotebookShare(Guid.CreateVersion7(), notebookId, recipientIdentifier, recipientId, role, grantedAtUtc);
+        return new NotebookShare(Guid.CreateVersion7(), notebookId, normalizedIdentifier, recipientId, role, grantedAtUtc);
     }
 
     public void Claim(Guid recipientId)

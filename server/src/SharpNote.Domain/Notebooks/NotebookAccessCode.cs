@@ -4,15 +4,17 @@ namespace SharpNote.Domain.Notebooks;
 
 public sealed class NotebookAccessCode : Entity
 {
+    public const int MaxProtectedCodeLength = 128;
+
     private NotebookAccessCode() : base(Guid.Empty)
     {
     }
 
-    private NotebookAccessCode(Guid id, Guid notebookId, AccessCode code, bool enabled, DateTimeOffset createdAtUtc)
+    private NotebookAccessCode(Guid id, Guid notebookId, string protectedCode, bool enabled, DateTimeOffset createdAtUtc)
         : base(id)
     {
         NotebookId = notebookId;
-        Code = code;
+        ProtectedCode = protectedCode;
         Enabled = enabled;
         CreatedAtUtc = createdAtUtc;
         UpdatedAtUtc = createdAtUtc;
@@ -20,7 +22,7 @@ public sealed class NotebookAccessCode : Entity
 
     public Guid NotebookId { get; private set; }
 
-    public AccessCode Code { get; private set; } = null!;
+    public string ProtectedCode { get; private set; } = string.Empty;
 
     public bool Enabled { get; private set; }
 
@@ -28,33 +30,32 @@ public sealed class NotebookAccessCode : Entity
 
     public DateTimeOffset UpdatedAtUtc { get; private set; }
 
-    public static NotebookAccessCode Issue(Guid notebookId, AccessCode code, DateTimeOffset createdAtUtc)
+    public static NotebookAccessCode Issue(Guid notebookId, string protectedCode, DateTimeOffset createdAtUtc)
     {
         if (notebookId == Guid.Empty)
         {
             throw new ArgumentException("The notebook of an access code is required.", nameof(notebookId));
         }
 
-        return new NotebookAccessCode(Guid.CreateVersion7(), notebookId, code, enabled: true, createdAtUtc);
+        return new NotebookAccessCode(Guid.CreateVersion7(), notebookId, ValidateProtectedCode(protectedCode), enabled: true, createdAtUtc);
     }
 
-    public void Rotate(AccessCode code, DateTimeOffset rotatedAtUtc)
+    public void Rotate(string protectedCode, DateTimeOffset rotatedAtUtc)
     {
-        Code = code;
+        ProtectedCode = ValidateProtectedCode(protectedCode);
         Enabled = true;
         UpdatedAtUtc = rotatedAtUtc;
     }
 
-    public void Disable(DateTimeOffset disabledAtUtc)
+    private static string ValidateProtectedCode(string protectedCode)
     {
-        Enabled = false;
-        UpdatedAtUtc = disabledAtUtc;
-    }
+        ArgumentException.ThrowIfNullOrWhiteSpace(protectedCode);
 
-    public void Enable(DateTimeOffset enabledAtUtc)
-    {
-        Enabled = true;
-        UpdatedAtUtc = enabledAtUtc;
-    }
+        if (protectedCode.Length > MaxProtectedCodeLength)
+        {
+            throw new ArgumentException($"The protected access code cannot exceed {MaxProtectedCodeLength} characters.", nameof(protectedCode));
+        }
 
+        return protectedCode;
+    }
 }

@@ -21,10 +21,11 @@ public sealed class ListPublicNotebooksQueryHandler(INotebookRepository notebook
         }
 
         var search = NotebookInput.NormalizeSearch(query.Search);
+        var skip = NotebookPaging.Skip(query.Page, query.PageSize);
         var totalCount = await notebooks.CountPublicAsync(search, cancellationToken);
-        var items = totalCount == 0
+        var items = skip >= totalCount
             ? []
-            : await notebooks.ListPublicAsync(search, sort, NotebookPaging.Skip(query.Page, query.PageSize), query.PageSize, cancellationToken);
+            : await notebooks.ListPublicAsync(search, sort, skip, query.PageSize, cancellationToken);
 
         return Result.Success(PagedResponse<NotebookSummaryResponse>.From(items, query.Page, query.PageSize, totalCount, NotebookSummaryResponse.From));
     }

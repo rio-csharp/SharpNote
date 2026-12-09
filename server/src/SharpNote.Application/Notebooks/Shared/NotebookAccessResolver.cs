@@ -9,11 +9,6 @@ namespace SharpNote.Application.Notebooks.Shared;
 
 public sealed record NotebookGrant(User Actor, Notebook Notebook, string OwnerUserName, string OwnerDisplayName, NotebookRole Role);
 
-/// <remarks>
-/// Every owner-scoped request passes through here, so each handler states the role it needs and none of
-/// them can drift into a looser check. A caller without that role is answered not-found: whether a
-/// notebook exists is not something a stranger gets to learn.
-/// </remarks>
 public static class NotebookAccessResolver
 {
     public static Task<Result<NotebookGrant>> RequireReadAsync(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, Guid notebookId, CancellationToken cancellationToken)
@@ -28,7 +23,13 @@ public static class NotebookAccessResolver
     public static Task<Result<NotebookGrant>> RequireManageAsync(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, Guid notebookId, CancellationToken cancellationToken, bool lockForUpdate = false)
         => RequireAsync(currentUser, users, notebooks, notebookId, NotebookRole.Manage, cancellationToken, lockForUpdate: lockForUpdate);
 
-    private static async Task<Result<NotebookGrant>> RequireAsync(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, Guid notebookId, NotebookRole requiredRole, CancellationToken cancellationToken, bool lockForUpdate = false)
+    /// <remarks>
+    /// With <paramref name="lockForUpdate"/> enabled, the caller must start a transaction first and keep it open through the write.
+    /// </remarks>
+    public static Task<Result<NotebookGrant>> RequireOwnerAsync(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, Guid notebookId, CancellationToken cancellationToken, bool lockForUpdate = false)
+        => RequireAsync(currentUser, users, notebooks, notebookId, NotebookRole.Manage, cancellationToken, lockForUpdate: lockForUpdate, ownerOnly: true);
+
+    private static async Task<Result<NotebookGrant>> RequireAsync(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, Guid notebookId, NotebookRole requiredRole, CancellationToken cancellationToken, bool lockForUpdate = false, bool ownerOnly = false)
     {
         var actor = await CurrentUserResolver.RequireAsync(currentUser, users, cancellationToken);
         if (!actor.IsSuccess)
@@ -37,7 +38,7 @@ public static class NotebookAccessResolver
         }
 
         var access = await notebooks.FindAccessibleAsync(actor.Value!.Id, notebookId, cancellationToken, lockForUpdate: lockForUpdate);
-        if (access is null || !access.Role.Grants(requiredRole))
+        if (access is null || !access.Role.Grants(requiredRole) || (ownerOnly && access.Notebook.OwnerId != actor.Value.Id))
         {
             return Result.Failure<NotebookGrant>(NotebookErrors.NotFound);
         }

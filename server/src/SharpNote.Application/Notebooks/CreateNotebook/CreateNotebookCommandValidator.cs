@@ -9,10 +9,12 @@ public sealed class CreateNotebookCommandValidator : AbstractValidator<CreateNot
     {
         RuleFor(command => command.Title)
             .NotEmpty()
-            .MaximumLength(Notebook.MaxTitleLength);
+            .Must(title => !string.IsNullOrWhiteSpace(title) && NotebookInput.NormalizeTitle(title).Length <= Notebook.MaxTitleLength)
+            .WithMessage($"Title must be at most {Notebook.MaxTitleLength} characters.");
 
         RuleFor(command => command.Description)
-            .MaximumLength(Notebook.MaxDescriptionLength);
+            .Must(description => NotebookInput.NormalizeDescription(description) is not { } normalized || normalized.Length <= Notebook.MaxDescriptionLength)
+            .WithMessage($"Description must be at most {Notebook.MaxDescriptionLength} characters.");
 
         RuleFor(command => command.Slug)
             .NotEmpty()
@@ -21,6 +23,7 @@ public sealed class CreateNotebookCommandValidator : AbstractValidator<CreateNot
 
         RuleFor(command => command.Visibility)
             .Must(visibility => visibility is null || NotebookVisibilityNames.TryParse(visibility, out _))
-            .WithMessage("The visibility must be either 'private' or 'public'.");
+            .WithErrorCode(NotebookErrors.InvalidVisibility.Code)
+            .WithMessage(NotebookErrors.InvalidVisibility.Message);
     }
 }

@@ -77,6 +77,8 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                 name: "RecipientIdentifier",
                 table: "NotebookShares");
 
+            migrationBuilder.Sql("DELETE FROM NotebookShares WHERE RecipientId IS NULL;");
+
             migrationBuilder.AlterColumn<Guid>(
                 name: "RecipientId",
                 table: "NotebookShares",

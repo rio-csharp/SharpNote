@@ -1,5 +1,6 @@
 using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Abstractions;
+using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.Abstractions;
@@ -8,16 +9,23 @@ using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.GetNotebookByUrl;
 
-/// <remarks>
-/// The single read path by user name and slug: public, owner, account share and access code all end
-/// here, so none of them can drift from the others. Every rejection is the same not-found, which
-/// keeps a private notebook indistinguishable from one that does not exist.
-/// </remarks>
-public sealed class GetNotebookByUrlQueryHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookShareRepository shares, INotebookAccessRepository access)
+public sealed class GetNotebookByUrlQueryHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookShareRepository shares, INotebookAccessRepository access, IAccessSecretService secrets)
     : IQueryHandler<GetNotebookByUrlQuery, Result<NotebookReadResponse>>
 {
     public async Task<Result<NotebookReadResponse>> Handle(GetNotebookByUrlQuery query, CancellationToken cancellationToken)
     {
+        User? authenticatedUser = null;
+        if (currentUser.UserId is not null)
+        {
+            var actor = await CurrentUserResolver.RequireAsync(currentUser, users, cancellationToken);
+            if (!actor.IsSuccess)
+            {
+                return Result.Failure<NotebookReadResponse>(actor.Error!);
+            }
+
+            authenticatedUser = actor.Value!;
+        }
+
         var owner = await users.FindByUserNameAsync(AuthInput.NormalizeIdentifier(query.UserName), cancellationToken);
         if (owner is null)
         {
@@ -30,9 +38,14 @@ public sealed class GetNotebookByUrlQueryHandler(ICurrentUserAccessor currentUse
             return Result.Failure<NotebookReadResponse>(NotebookErrors.NotFound);
         }
 
-        if (currentUser.UserId is { } actorId && actorId == owner.Id)
+        if (authenticatedUser is not null && authenticatedUser.Id == owner.Id)
         {
             return Read(notebook, owner, NotebookAccessKind.Owner);
+        }
+
+        if (authenticatedUser is not null && await shares.IsSharedWithAsync(notebook.Id, authenticatedUser.Id, cancellationToken))
+        {
+            return Read(notebook, owner, NotebookAccessKind.Shared);
         }
 
         if (notebook.IsPubliclyReadable)
@@ -40,26 +53,23 @@ public sealed class GetNotebookByUrlQueryHandler(ICurrentUserAccessor currentUse
             return Read(notebook, owner, NotebookAccessKind.Public);
         }
 
-        if (currentUser.UserId is { } readerId && await shares.IsSharedWithAsync(notebook.Id, readerId, cancellationToken))
-        {
-            return Read(notebook, owner, NotebookAccessKind.Shared);
-        }
-
         return await HoldsCodeAsync(notebook.Id, query.Code, cancellationToken)
             ? Read(notebook, owner, NotebookAccessKind.AccessCode)
             : Result.Failure<NotebookReadResponse>(NotebookErrors.NotFound);
     }
 
-    private async Task<bool> HoldsCodeAsync(Guid notebookId, string? code, CancellationToken cancellationToken)
+    private async Task<bool> HoldsCodeAsync(Guid notebookId, string? presented, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(code))
+        if (string.IsNullOrWhiteSpace(presented))
         {
             return false;
         }
 
         var accessCode = await access.FindAccessCodeAsync(notebookId, cancellationToken);
 
-        return accessCode is { Enabled: true } && accessCode.Code.Matches(code);
+        return accessCode is { Enabled: true }
+            && secrets.TryUnprotect(notebookId, accessCode.ProtectedCode, out var code)
+            && code.Matches(presented);
     }
 
     private static Result<NotebookReadResponse> Read(Notebook notebook, User owner, NotebookAccessKind access)

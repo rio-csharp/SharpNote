@@ -9,12 +9,12 @@ internal sealed class NotebookShareRepository(SharpNoteDbContext dbContext) : IN
 {
     public Task<bool> IsSharedWithAsync(Guid notebookId, Guid recipientId, CancellationToken cancellationToken)
         => dbContext.NotebookShares.AnyAsync(
-            share => share.NotebookId == notebookId && share.RecipientId == recipientId,
+            share => share.NotebookId == notebookId && share.RecipientId != null && share.RecipientId == recipientId,
             cancellationToken);
 
     public Task<NotebookShare?> FindAsync(Guid notebookId, Guid recipientId, CancellationToken cancellationToken)
         => dbContext.NotebookShares.FirstOrDefaultAsync(
-            share => share.NotebookId == notebookId && share.RecipientId == recipientId,
+            share => share.NotebookId == notebookId && share.RecipientId != null && share.RecipientId == recipientId,
             cancellationToken);
 
     public Task<NotebookShare?> FindByIdentifierAsync(Guid notebookId, string recipientIdentifier, CancellationToken cancellationToken)
@@ -49,7 +49,10 @@ internal sealed class NotebookShareRepository(SharpNoteDbContext dbContext) : IN
         => await Shared(recipientId, search, sort).Skip(skip).Take(take).ToListAsync(cancellationToken);
 
     public Task<int> CountSharedWithAsync(Guid recipientId, string? search, CancellationToken cancellationToken)
-        => Shared(recipientId, search, sort: null).CountAsync(cancellationToken);
+        => (from share in dbContext.NotebookShares
+            join notebook in dbContext.Notebooks.WhereMatchesSearch(search) on share.NotebookId equals notebook.Id
+            where share.RecipientId != null && share.RecipientId == recipientId && notebook.TrashedAtUtc == null
+            select share.Id).CountAsync(cancellationToken);
 
     public void Add(NotebookShare share) => dbContext.NotebookShares.Add(share);
 
@@ -63,7 +66,7 @@ internal sealed class NotebookShareRepository(SharpNoteDbContext dbContext) : IN
         var joined = from share in dbContext.NotebookShares
                      join notebook in dbContext.Notebooks.WhereMatchesSearch(search) on share.NotebookId equals notebook.Id
                      join owner in dbContext.Users on notebook.OwnerId equals owner.Id
-                     where share.RecipientId == recipientId && notebook.TrashedAtUtc == null
+                     where share.RecipientId != null && share.RecipientId == recipientId && notebook.TrashedAtUtc == null
                      select new { share, notebook, owner };
 
         var ordered = sort switch

@@ -1,6 +1,7 @@
 using SharpNote.Application.Common;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.VerifyNotebookAccessCode;
+using SharpNote.Domain.Notebooks;
 using SharpNote.Application.Tests.Fakes;
 
 namespace SharpNote.Application.Tests.Notebooks;
@@ -49,11 +50,10 @@ public class VerifyNotebookAccessCodeCommandHandlerTests
     }
 
     [Fact]
-    public async Task A_disabled_code_is_not_found()
+    public async Task A_public_notebook_cannot_be_verified_with_an_access_code()
     {
-        var notebook = _scenario.AddNotebook("my-notes");
-        var accessCode = _scenario.AddAccessCode(notebook);
-        accessCode.Disable(_scenario.Clock.Now);
+        var notebook = _scenario.AddNotebook(NotebookVisibility.Public, "my-notes");
+        _scenario.AddAccessCode(notebook);
 
         Assert.Equal(NotebookErrors.NotFound, (await Handle("tom", "my-notes", FakeAccessSecretService.DefaultCode)).Error);
     }
@@ -91,6 +91,7 @@ public class VerifyNotebookAccessCodeCommandHandlerTests
         => new VerifyNotebookAccessCodeCommandHandler(
                 _scenario.Users,
                 _scenario.Notebooks,
-                _scenario.Access)
+                _scenario.Access,
+                _scenario.Secrets)
             .Handle(new VerifyNotebookAccessCodeCommand(userName, slug, code), CancellationToken.None);
 }

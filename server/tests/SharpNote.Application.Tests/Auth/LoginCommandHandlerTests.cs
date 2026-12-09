@@ -67,6 +67,19 @@ public class LoginCommandHandlerTests
         Assert.Equal(0, _unitOfWork.SaveChangesCount);
     }
 
+    [Fact]
+    public async Task Legacy_password_hashes_are_rehashed_on_successful_login()
+    {
+        var user = User.Create("legacy", "legacy@example.com", "Legacy", "legacy:Passw0rd!", DateTimeOffset.UnixEpoch);
+        _users.Seed(user);
+
+        var result = await Handle("legacy", "Passw0rd!");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("hashed:Passw0rd!", user.PasswordHash);
+        Assert.Equal(1, _unitOfWork.SaveChangesCount);
+    }
+
     private Task<Result<AuthSessionResponse>> Handle(string identifier, string password)
         => new LoginCommandHandler(
                 _users,

@@ -21,8 +21,8 @@ public sealed class RefreshTokenCommandHandler(IUserRepository users, IUnitOfWor
 
         if (user is null || consumption.FamilyId is not { } familyId)
         {
-            // A replay may have staged a family revocation; commit it even though this request fails.
-            if (consumption.FamilyRevoked)
+            // A replay or deleted-user consumption may have modified token state; commit it even though this request fails.
+            if (consumption.FamilyRevoked || consumption.UserId is not null)
             {
                 await unitOfWork.SaveChangesAsync(cancellationToken);
                 await transaction.CommitAsync(cancellationToken);

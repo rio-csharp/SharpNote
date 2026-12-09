@@ -27,4 +27,7 @@ public static class NotebookErrors
 
     public static readonly Error InvalidSort =
         Error.Validation("notebook_sort_invalid", "The sort must be one of 'updated_desc', 'created_desc' or 'title_asc'.");
+
+    public static readonly Error PublicAccessCodeNotAllowed =
+        Error.Conflict("notebook_public_access_code_not_allowed", "Public notebooks cannot have an access code.");
 }

@@ -39,6 +39,30 @@ public sealed class User : Entity
         ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
         ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
 
-        return new User(Guid.CreateVersion7(), userName, email, displayName, passwordHash, createdAtUtc);
+        var normalizedUserName = userName.Trim();
+        if (normalizedUserName.Length > MaxUserNameLength || normalizedUserName.Contains('@'))
+        {
+            throw new ArgumentException($"A user name cannot contain '@' or exceed {MaxUserNameLength} characters.", nameof(userName));
+        }
+
+        var normalizedEmail = email.Trim();
+        if (normalizedEmail.Length > MaxEmailLength)
+        {
+            throw new ArgumentException($"An email address cannot exceed {MaxEmailLength} characters.", nameof(email));
+        }
+
+        var normalizedDisplayName = displayName.Trim();
+        if (normalizedDisplayName.Length > MaxDisplayNameLength)
+        {
+            throw new ArgumentException($"A display name cannot exceed {MaxDisplayNameLength} characters.", nameof(displayName));
+        }
+
+        return new User(Guid.CreateVersion7(), normalizedUserName, normalizedEmail, normalizedDisplayName, passwordHash, createdAtUtc);
+    }
+
+    public void ChangePasswordHash(string passwordHash)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
+        PasswordHash = passwordHash;
     }
 }

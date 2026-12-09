@@ -29,8 +29,27 @@ public class UserTests
     [InlineData("tom", "  ", "Tom", "hash")]
     [InlineData("tom", "tom@example.com", "", "hash")]
     [InlineData("tom", "tom@example.com", "Tom", "")]
-    public void Create_rejects_blank_arguments(string userName, string email, string displayName, string passwordHash)
+    [InlineData("tom@bad", "tom@example.com", "Tom", "hash")]
+    public void Create_rejects_blank_or_invalid_arguments(string userName, string email, string displayName, string passwordHash)
     {
         Assert.Throws<ArgumentException>(() => User.Create(userName, email, displayName, passwordHash, DateTimeOffset.UnixEpoch));
+    }
+
+    [Fact]
+    public void Create_rejects_overlong_fields()
+    {
+        Assert.Throws<ArgumentException>(() => User.Create(new string('a', User.MaxUserNameLength + 1), "tom@example.com", "Tom", "hash", DateTimeOffset.UnixEpoch));
+        Assert.Throws<ArgumentException>(() => User.Create("tom", new string('a', User.MaxEmailLength + 1), "Tom", "hash", DateTimeOffset.UnixEpoch));
+        Assert.Throws<ArgumentException>(() => User.Create("tom", "tom@example.com", new string('a', User.MaxDisplayNameLength + 1), "hash", DateTimeOffset.UnixEpoch));
+    }
+
+    [Fact]
+    public void ChangePasswordHash_replaces_the_stored_hash()
+    {
+        var user = User.Create("tom", "tom@example.com", "Tom", "hash", DateTimeOffset.UnixEpoch);
+
+        user.ChangePasswordHash("new-hash");
+
+        Assert.Equal("new-hash", user.PasswordHash);
     }
 }

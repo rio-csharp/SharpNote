@@ -2,6 +2,8 @@ using FluentValidation;
 using FluentValidation.Results;
 using MediatR;
 using SharpNote.Application.Common.Errors;
+using System.Collections.Concurrent;
+using System.Linq.Expressions;
 using System.Reflection;
 
 namespace SharpNote.Application.Common.Behaviors;
@@ -13,6 +15,8 @@ public sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidat
     private static readonly MethodInfo FailureFactory = typeof(Result)
         .GetMethods(BindingFlags.Public | BindingFlags.Static)
         .Single(method => method.Name == nameof(Result.Failure) && method.IsGenericMethodDefinition);
+
+    private static readonly ConcurrentDictionary<Type, Func<Error, TResponse>> FailureFactories = new();
 
     public async Task<TResponse> Handle(TRequest request, RequestHandlerDelegate<TResponse> next, CancellationToken cancellationToken)
     {
@@ -35,9 +39,16 @@ public sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidat
     }
 
     private static Error ToError(IReadOnlyList<ValidationFailure> failures)
-        => Error.Validation(
+    {
+        if (failures.Count == 1 && !string.IsNullOrEmpty(failures[0].ErrorCode) && failures[0].ErrorCode.Contains('_'))
+        {
+            return Error.Validation(failures[0].ErrorCode, failures[0].ErrorMessage);
+        }
+
+        return Error.Validation(
             "validation_error",
             string.Join("; ", failures.Select(failure => $"{failure.PropertyName}: {failure.ErrorMessage}")));
+    }
 
     private static TResponse CreateFailure(Error error)
     {
@@ -54,8 +65,13 @@ public sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidat
                 $"Validation failures can only be returned for Result responses, but {responseType} was requested.");
         }
 
-        return (TResponse)FailureFactory
-            .MakeGenericMethod(responseType.GetGenericArguments()[0])
-            .Invoke(null, [error])!;
+        var factory = FailureFactories.GetOrAdd(responseType, static type =>
+        {
+            var errorParam = Expression.Parameter(typeof(Error), "error");
+            var call = Expression.Call(FailureFactory.MakeGenericMethod(type.GetGenericArguments()[0]), errorParam);
+            return Expression.Lambda<Func<Error, TResponse>>(call, errorParam).Compile();
+        });
+
+        return factory(error);
     }
 }

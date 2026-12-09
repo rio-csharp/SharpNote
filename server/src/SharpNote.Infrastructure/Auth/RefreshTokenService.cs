@@ -98,10 +98,20 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, IOptions
         }
 
         var nowUtc = timeProvider.GetUtcNow();
+        var familyId = await dbContext
+            .RefreshTokens
+            .Where(candidate => candidate.TokenHash == hash && candidate.ExpiresAtUtc > nowUtc)
+            .Select(candidate => (Guid?)candidate.FamilyId)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (familyId is null)
+        {
+            return;
+        }
 
         await dbContext
             .RefreshTokens
-            .Where(candidate => candidate.TokenHash == hash
+            .Where(candidate => candidate.FamilyId == familyId.Value
                 && candidate.RevokedAtUtc == null
                 && candidate.ExpiresAtUtc > nowUtc)
             .ExecuteUpdateAsync(
@@ -110,6 +120,14 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, IOptions
                     .SetProperty(candidate => candidate.RevokedReason, RefreshTokenRevocationReason.LoggedOut),
                 cancellationToken);
     }
+
+    public Task<int> DeleteExpiredAsync(DateTimeOffset nowUtc, int batchSize, CancellationToken cancellationToken)
+        => dbContext
+            .RefreshTokens
+            .Where(candidate => candidate.ExpiresAtUtc <= nowUtc)
+            .OrderBy(candidate => candidate.ExpiresAtUtc)
+            .Take(batchSize)
+            .ExecuteDeleteAsync(cancellationToken);
 
     // A row inserted while this statement runs is not revoked. That window is accepted: the only
     // token it can spare belongs to the session that is rotating at that very moment.

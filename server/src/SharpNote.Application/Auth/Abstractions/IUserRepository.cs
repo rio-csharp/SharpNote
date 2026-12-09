@@ -15,4 +15,6 @@ public interface IUserRepository
     Task<User?> FindByUserNameAsync(string userName, CancellationToken cancellationToken);
 
     void Add(User user);
+
+    void UpdatePasswordHash(User user);
 }

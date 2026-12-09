@@ -14,11 +14,13 @@ public class LoginCommandValidatorTests
         => Assert.False(_validator.Validate(new LoginCommand(identifier, password)).IsValid);
 
     [Fact]
-    public void Overlong_identifier_is_invalid()
+    public void Overlong_identifier_or_password_is_invalid()
     {
         var identifier = new string('a', 257);
+        var password = new string('a', 129);
 
         Assert.False(_validator.Validate(new LoginCommand(identifier, "Passw0rd!")).IsValid);
+        Assert.False(_validator.Validate(new LoginCommand("tom", password)).IsValid);
     }
 
     [Theory]

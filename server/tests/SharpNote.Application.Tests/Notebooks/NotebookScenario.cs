@@ -87,7 +87,7 @@ internal sealed class NotebookScenario
 
     public NotebookAccessCode AddAccessCode(Notebook notebook, string code = FakeAccessSecretService.DefaultCode, DateTimeOffset? issuedAtUtc = null)
     {
-        var accessCode = NotebookAccessCode.Issue(notebook.Id, AccessCode.Parse(code), issuedAtUtc ?? Clock.Now);
+        var accessCode = NotebookAccessCode.Issue(notebook.Id, Secrets.Protect(notebook.Id, AccessCode.Parse(code)), issuedAtUtc ?? Clock.Now);
 
         Access.Seed(accessCode);
 
