@@ -7,21 +7,24 @@ public static class PageKindNames
     public const string Document = "document";
     public const string Folder = "folder";
 
-    public static string ToName(PageKind kind) => kind == PageKind.Folder ? Folder : Document;
+    public static string ToName(PageKind kind) =>
+        kind switch
+        {
+            PageKind.Document => Document,
+            PageKind.Folder => Folder,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unsupported page kind."),
+        };
 
     public static bool TryParse(string? value, out PageKind kind)
     {
-        switch (value?.Trim().ToLowerInvariant())
+        PageKind? parsed = value?.Trim().ToLowerInvariant() switch
         {
-            case Document:
-                kind = PageKind.Document;
-                return true;
-            case Folder:
-                kind = PageKind.Folder;
-                return true;
-            default:
-                kind = PageKind.Document;
-                return false;
-        }
+            Document => PageKind.Document,
+            Folder => PageKind.Folder,
+            _ => null,
+        };
+
+        kind = parsed ?? default;
+        return parsed.HasValue;
     }
 }
