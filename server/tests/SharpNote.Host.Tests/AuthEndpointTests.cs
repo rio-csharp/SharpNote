@@ -1,0 +1,149 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using SharpNote.Host.ErrorHandling;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+
+namespace SharpNote.Host.Tests;
+
+public class AuthEndpointTests(NotebookSharingDatabase database) : IClassFixture<NotebookSharingDatabase>
+{
+    [Fact]
+    public async Task Register_me_refresh_logout_and_login_work_end_to_end()
+    {
+        database.SkipIfUnavailable();
+        using var factory = database.NewHost(registrationEnabled: true);
+        using var client = factory.CreateClient();
+        var userName = $"usr_{Guid.CreateVersion7().ToString("N")[..12]}";
+        var email = $"{userName}@example.com";
+
+        using var register = await client.PostAsync(
+            "/api/auth/register",
+            Json($$"""{"email":"{{email}}","userName":"{{userName}}","password":"Passw0rd!","displayName":"User"}"""));
+        Assert.Equal(HttpStatusCode.OK, register.StatusCode);
+        Assert.True(register.Headers.CacheControl?.NoStore);
+        using var registerDoc = await ReadAsync(register);
+        var accessToken = registerDoc.RootElement.GetProperty("accessToken").GetString()!;
+        var refreshToken = registerDoc.RootElement.GetProperty("refreshToken").GetString()!;
+
+        using var meRequest = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");
+        meRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var me = await client.SendAsync(meRequest);
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        using var meDoc = await ReadAsync(me);
+        Assert.Equal(userName, meDoc.RootElement.GetProperty("userName").GetString());
+
+        using var refresh = await client.PostAsync("/api/auth/refresh", Json($$"""{"refreshToken":"{{refreshToken}}"}"""));
+        Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
+        using var refreshDoc = await ReadAsync(refresh);
+        var rotatedRefresh = refreshDoc.RootElement.GetProperty("refreshToken").GetString()!;
+        Assert.NotEqual(refreshToken, rotatedRefresh);
+
+        using var logout = await client.PostAsync("/api/auth/logout", Json($$"""{"refreshToken":"{{rotatedRefresh}}"}"""));
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+
+        using var refreshAfterLogout = await client.PostAsync("/api/auth/refresh", Json($$"""{"refreshToken":"{{rotatedRefresh}}"}"""));
+        Assert.Equal(HttpStatusCode.Unauthorized, refreshAfterLogout.StatusCode);
+
+        using var login = await client.PostAsync("/api/auth/login", Json($$"""{"identifier":"{{userName}}","password":"Passw0rd!"}"""));
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+    }
+
+    [Fact]
+    public async Task Cors_headers_are_emitted_for_configured_origins_and_omitted_for_others()
+    {
+        using var factory = new ApiFactory().WithWebHostBuilder(builder =>
+            builder.UseSetting("Cors:AllowedOrigins:0", "http://localhost:4200"));
+        using var client = factory.CreateClient();
+
+        using var allowed = new HttpRequestMessage(HttpMethod.Options, "/api/notebooks/public");
+        allowed.Headers.Add("Origin", "http://localhost:4200");
+        allowed.Headers.Add("Access-Control-Request-Method", "GET");
+        using var allowedResponse = await client.SendAsync(allowed);
+        Assert.Equal("http://localhost:4200", allowedResponse.Headers.GetValues("Access-Control-Allow-Origin").Single());
+
+        using var blocked = new HttpRequestMessage(HttpMethod.Options, "/api/notebooks/public");
+        blocked.Headers.Add("Origin", "https://evil.example.com");
+        blocked.Headers.Add("Access-Control-Request-Method", "GET");
+        using var blockedResponse = await client.SendAsync(blocked);
+        Assert.False(blockedResponse.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
+    [Fact]
+    public void Empty_forwarded_headers_known_networks_fails_startup()
+    {
+        using var factory = new ApiFactory().WithWebHostBuilder(builder =>
+            builder.UseSetting("ForwardedHeaders:KnownNetworks:0", "invalid-cidr"));
+
+        Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+    }
+
+    [Fact]
+    public void Production_startup_rejects_missing_cors_and_wildcard_hosts()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Production");
+            builder.UseSetting("Jwt:SigningKey", ApiFactory.SigningKey);
+            builder.UseSetting("AccessCodeEncryption:Key", ApiFactory.AccessCodeEncryptionKey);
+            builder.UseSetting("ConnectionStrings:SharpNote", "Server=(localdb)\\MSSQLLocalDB;Database=SharpNoteTests;Trusted_Connection=True");
+            builder.UseSetting("AllowedHosts", "*");
+        });
+
+        Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
+    }
+
+    [Fact]
+    public async Task GlobalExceptionHandler_marks_client_disconnects_as_499()
+    {
+        using var factory = new ApiFactory();
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        var context = new DefaultHttpContext
+        {
+            RequestServices = factory.Services,
+            RequestAborted = cts.Token,
+        };
+        context.Response.Body = new MemoryStream();
+
+        var handled = await new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance)
+            .TryHandleAsync(context, new OperationCanceledException(cts.Token), CancellationToken.None);
+
+        Assert.True(handled);
+        Assert.Equal(499, context.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task OpenApi_document_applies_bearer_security_only_to_protected_operations()
+    {
+        using var factory = new ApiFactory().WithWebHostBuilder(builder => builder.UseEnvironment("Development"));
+        using var client = factory.CreateClient();
+
+        using var response = await client.GetAsync("/openapi/v1.json");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var doc = await ReadAsync(response);
+        var paths = doc.RootElement.GetProperty("paths");
+
+        var meGet = paths.GetProperty("/api/auth/me").GetProperty("get");
+        var meSecurity = meGet.GetProperty("security");
+        Assert.Contains(meSecurity.EnumerateArray(), entry => entry.TryGetProperty("Bearer", out _));
+
+        var loginPost = paths.GetProperty("/api/auth/login").GetProperty("post");
+        Assert.False(loginPost.TryGetProperty("security", out _));
+
+        var publicGet = paths.GetProperty("/api/notebooks/public").GetProperty("get");
+        Assert.False(publicGet.TryGetProperty("security", out _));
+    }
+
+    private static StringContent Json(string json) => new(json, Encoding.UTF8, "application/json");
+
+    private static async Task<JsonDocument> ReadAsync(HttpResponseMessage response)
+        => JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+}
