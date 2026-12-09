@@ -4,7 +4,7 @@ using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Tests.Fakes;
 
-internal sealed class FakeNotebookRepository : INotebookRepository
+internal sealed class FakeNotebookRepository : INotebookRepository, INotebookReadStore
 {
     private readonly List<Notebook> _pending = [];
     private readonly Dictionary<Guid, (string UserName, string DisplayName)> _owners = [];

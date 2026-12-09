@@ -123,34 +123,23 @@ public class NotebookRoleTests
     }
 
     private Task<Result<NotebookResponse>> Get(Guid notebookId) =>
-        new GetNotebookQueryHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks).Handle(
-            new GetNotebookQuery(notebookId),
+        new GetNotebookQueryHandler(_scenario.AccessResolver).Handle(new GetNotebookQuery(notebookId), CancellationToken.None);
+
+    private Task<Result<NotebookResponse>> Rename(Guid notebookId, string slug) =>
+        new RenameNotebookCommandHandler(_scenario.AccessResolver, _scenario.Notebooks, _scenario.UnitOfWork, _scenario.Clock).Handle(
+            new RenameNotebookCommand(notebookId, slug),
             CancellationToken.None
         );
 
-    private Task<Result<NotebookResponse>> Rename(Guid notebookId, string slug) =>
-        new RenameNotebookCommandHandler(
-            _scenario.CurrentUser,
-            _scenario.Users,
-            _scenario.Notebooks,
-            _scenario.UnitOfWork,
-            _scenario.Clock
-        ).Handle(new RenameNotebookCommand(notebookId, slug), CancellationToken.None);
-
     private Task<Result<NotebookResponse>> Update(Guid notebookId, string title, string? description) =>
-        new UpdateNotebookCommandHandler(
-            _scenario.CurrentUser,
-            _scenario.Users,
-            _scenario.Notebooks,
-            _scenario.UnitOfWork,
-            _scenario.Clock
-        ).Handle(new UpdateNotebookCommand(notebookId, title, description), CancellationToken.None);
+        new UpdateNotebookCommandHandler(_scenario.AccessResolver, _scenario.UnitOfWork, _scenario.Clock).Handle(
+            new UpdateNotebookCommand(notebookId, title, description),
+            CancellationToken.None
+        );
 
     private Task<Result<NotebookResponse>> ChangeVisibility(Guid notebookId, string visibility) =>
         new ChangeNotebookVisibilityCommandHandler(
-            _scenario.CurrentUser,
-            _scenario.Users,
-            _scenario.Notebooks,
+            _scenario.AccessResolver,
             _scenario.Access,
             _scenario.UnitOfWork,
             _scenario.Clock
@@ -158,9 +147,8 @@ public class NotebookRoleTests
 
     private Task<Result<NotebookShareResponse>> ShareWith(Guid notebookId, string userName, string role) =>
         new ShareNotebookCommandHandler(
-            _scenario.CurrentUser,
+            _scenario.AccessResolver,
             _scenario.Users,
-            _scenario.Notebooks,
             _scenario.Shares,
             _scenario.UnitOfWork,
             _scenario.Clock
@@ -168,9 +156,7 @@ public class NotebookRoleTests
 
     private Task<Result> Trash(Guid notebookId) =>
         new TrashNotebookCommandHandler(
-            _scenario.CurrentUser,
-            _scenario.Users,
-            _scenario.Notebooks,
+            _scenario.AccessResolver,
             _scenario.Shares,
             _scenario.Access,
             _scenario.UnitOfWork,
@@ -178,16 +164,13 @@ public class NotebookRoleTests
         ).Handle(new TrashNotebookCommand(notebookId), CancellationToken.None);
 
     private Task<Result<NotebookResponse>> Restore(Guid notebookId) =>
-        new RestoreNotebookCommandHandler(
-            _scenario.CurrentUser,
-            _scenario.Users,
-            _scenario.Notebooks,
-            _scenario.UnitOfWork,
-            _scenario.Clock
-        ).Handle(new RestoreNotebookCommand(notebookId), CancellationToken.None);
+        new RestoreNotebookCommandHandler(_scenario.AccessResolver, _scenario.UnitOfWork, _scenario.Clock).Handle(
+            new RestoreNotebookCommand(notebookId),
+            CancellationToken.None
+        );
 
     private Task<Result> Delete(Guid notebookId) =>
-        new DeleteNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.UnitOfWork).Handle(
+        new DeleteNotebookCommandHandler(_scenario.AccessResolver, _scenario.Notebooks, _scenario.UnitOfWork).Handle(
             new DeleteNotebookCommand(notebookId),
             CancellationToken.None
         );

@@ -1,18 +1,13 @@
-using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.Abstractions;
-using SharpNote.Application.Notebooks.Shared;
-using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.GetNotebookAccessCode;
 
 public sealed class GetNotebookAccessCodeQueryHandler(
-    ICurrentUserAccessor currentUser,
-    IUserRepository users,
-    INotebookRepository notebooks,
+    INotebookAccessResolver accessResolver,
     INotebookAccessRepository access,
-    IAccessSecretService secrets
+    IAccessCodeProtector protector
 ) : IQueryHandler<GetNotebookAccessCodeQuery, Result<NotebookAccessCodeStatusResponse>>
 {
     public async Task<Result<NotebookAccessCodeStatusResponse>> Handle(
@@ -20,31 +15,25 @@ public sealed class GetNotebookAccessCodeQueryHandler(
         CancellationToken cancellationToken
     )
     {
-        var notebookAccess = await NotebookAccessResolver.RequireManageAsync(
-            currentUser,
-            users,
-            notebooks,
-            query.NotebookId,
-            cancellationToken
-        );
+        var notebookAccess = await accessResolver.RequireManageAsync(query.NotebookId, cancellationToken);
         if (!notebookAccess.IsSuccess)
         {
-            return Result.Failure<NotebookAccessCodeStatusResponse>(notebookAccess.Error!);
+            return notebookAccess.Error;
         }
 
         var notebook = notebookAccess.Value!.Notebook;
         if (notebook.IsTrashed)
         {
-            return Result.Failure<NotebookAccessCodeStatusResponse>(NotebookErrors.NotFound);
+            return NotebookErrors.NotFound;
         }
 
-        if (notebook.Visibility != NotebookVisibility.Private)
+        if (!notebook.SupportsAccessCode)
         {
             return Result.Success(NotebookAccessCodeStatusResponse.NotIssued);
         }
 
         var accessCode = await access.FindAccessCodeAsync(notebook.Id, cancellationToken);
-        if (accessCode is null || !accessCode.Enabled || !secrets.TryUnprotect(notebook.Id, accessCode.ProtectedCode, out var code))
+        if (accessCode is null || !accessCode.Enabled || !protector.TryUnprotect(notebook.Id, accessCode.ProtectedCode, out var code))
         {
             return Result.Success(NotebookAccessCodeStatusResponse.NotIssued);
         }

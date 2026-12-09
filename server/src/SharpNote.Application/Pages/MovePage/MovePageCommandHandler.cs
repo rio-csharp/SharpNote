@@ -1,10 +1,8 @@
-using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
-using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.Pages.Abstractions;
 using SharpNote.Application.Pages.Shared;
 using SharpNote.Domain.Pages;
@@ -12,9 +10,7 @@ using SharpNote.Domain.Pages;
 namespace SharpNote.Application.Pages.MovePage;
 
 public sealed class MovePageCommandHandler(
-    ICurrentUserAccessor currentUser,
-    IUserRepository users,
-    INotebookRepository notebooks,
+    IPageAccessResolver accessResolver,
     IPageRepository pages,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider
@@ -23,29 +19,21 @@ public sealed class MovePageCommandHandler(
     public async Task<Result<PageResponse>> Handle(MovePageCommand command, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var grant = await PageAccessResolver.RequireWritePageAsync(
-            currentUser,
-            users,
-            notebooks,
-            pages,
-            command.PageId,
-            cancellationToken,
-            lockForUpdate: true
-        );
+        var grant = await accessResolver.RequireWritePageAsync(command.PageId, cancellationToken, lockForUpdate: true);
         if (!grant.IsSuccess)
         {
-            return Result.Failure<PageResponse>(grant.Error!);
+            return grant.Error;
         }
 
         var page = grant.Value!.Page;
         if (page.IsTrashed)
         {
-            return Result.Failure<PageResponse>(PageErrors.InTrash);
+            return PageErrors.InTrash;
         }
 
         if (command.ParentId == page.Id)
         {
-            return Result.Failure<PageResponse>(PageErrors.CycleDetected);
+            return PageErrors.CycleDetected;
         }
 
         if (command.ParentId is { } targetParentId)
@@ -54,19 +42,19 @@ public sealed class MovePageCommandHandler(
             var byId = activePages.ToDictionary(candidate => candidate.Id);
             if (!byId.ContainsKey(targetParentId))
             {
-                return Result.Failure<PageResponse>(PageErrors.ParentNotFound);
+                return PageErrors.ParentNotFound;
             }
 
             if (PageHierarchy.IsDescendant(page.Id, targetParentId, byId))
             {
-                return Result.Failure<PageResponse>(PageErrors.CycleDetected);
+                return PageErrors.CycleDetected;
             }
 
             var targetParentDepth = PageHierarchy.DepthOf(targetParentId, byId);
             var movingSubtreeHeight = PageHierarchy.SubtreeHeight(page.Id, activePages);
             if (targetParentDepth + movingSubtreeHeight > Page.MaxDepth)
             {
-                return Result.Failure<PageResponse>(PageErrors.MaxDepthExceeded);
+                return PageErrors.MaxDepthExceeded;
             }
         }
 
@@ -80,7 +68,7 @@ public sealed class MovePageCommandHandler(
             var foundIndex = siblings.FindIndex(candidate => candidate.Id == afterPageId);
             if (foundIndex < 0)
             {
-                return Result.Failure<PageResponse>(PageErrors.AfterPageNotFound);
+                return PageErrors.AfterPageNotFound;
             }
 
             insertIndex = foundIndex + 1;
@@ -95,7 +83,7 @@ public sealed class MovePageCommandHandler(
         }
         catch (ConcurrencyConflictException)
         {
-            return Result.Failure<PageResponse>(CommonErrors.ConcurrencyConflict);
+            return CommonErrors.ConcurrencyConflict;
         }
 
         await transaction.CommitAsync(cancellationToken);

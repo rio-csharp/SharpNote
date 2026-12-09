@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using SharpNote.Domain.Notebooks;
-using SharpNote.Infrastructure.Notebooks;
 using SharpNote.Infrastructure.Persistence;
 
 namespace SharpNote.Infrastructure.Tests.Persistence;
@@ -50,7 +49,7 @@ public class NotebookModelTests
         var property = EntityOf<NotebookAccessCode>().FindProperty(nameof(NotebookAccessCode.ProtectedCode))!;
 
         Assert.Equal("Code", property.GetColumnName());
-        Assert.Equal($"nvarchar({AccessCodeProtector.MaxProtectedLength})", property.GetColumnType());
+        Assert.Equal($"nvarchar({NotebookAccessCode.MaxProtectedCodeLength})", property.GetColumnType());
     }
 
     [Fact]

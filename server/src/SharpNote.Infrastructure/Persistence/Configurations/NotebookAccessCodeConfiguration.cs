@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SharpNote.Domain.Notebooks;
-using SharpNote.Infrastructure.Notebooks;
 
 namespace SharpNote.Infrastructure.Persistence.Configurations;
 
@@ -27,7 +26,7 @@ internal sealed class NotebookAccessCodeConfiguration : IEntityTypeConfiguration
         builder
             .Property(accessCode => accessCode.ProtectedCode)
             .HasColumnName("Code")
-            .HasMaxLength(AccessCodeProtector.MaxProtectedLength)
+            .HasMaxLength(NotebookAccessCode.MaxProtectedCodeLength)
             .IsRequired();
 
         builder.Property(accessCode => accessCode.Enabled).IsRequired();

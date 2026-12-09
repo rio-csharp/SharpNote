@@ -39,20 +39,7 @@ internal static class PageHierarchy
 
     public static int SubtreeHeight(Guid rootId, IReadOnlyList<Page> pages)
     {
-        var childrenByParent = new Dictionary<Guid, List<Guid>>();
-        foreach (var page in pages)
-        {
-            if (page.ParentId is { } parentId)
-            {
-                if (!childrenByParent.TryGetValue(parentId, out var children))
-                {
-                    children = [];
-                    childrenByParent[parentId] = children;
-                }
-
-                children.Add(page.Id);
-            }
-        }
+        var childrenByParent = GroupByParent(pages);
 
         var maxHeight = 0;
         var visited = new HashSet<Guid>();
@@ -72,15 +59,65 @@ internal static class PageHierarchy
                 maxHeight = depth;
             }
 
-            if (childrenByParent.TryGetValue(id, out var children))
+            foreach (var child in childrenByParent[id])
             {
-                foreach (var childId in children)
-                {
-                    stack.Push((childId, depth + 1));
-                }
+                stack.Push((child.Id, depth + 1));
             }
         }
 
         return maxHeight;
     }
+
+    public static IReadOnlyList<Page> CollectSubtree(Page root, IReadOnlyList<Page> pages)
+    {
+        var childrenByParent = GroupByParent(pages);
+        var result = new List<Page>();
+        var visited = new HashSet<Guid>();
+        var queue = new Queue<Page>();
+        queue.Enqueue(root);
+
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (!visited.Add(current.Id))
+            {
+                continue;
+            }
+
+            result.Add(current);
+
+            foreach (var child in childrenByParent[current.Id])
+            {
+                queue.Enqueue(child);
+            }
+        }
+
+        return result;
+    }
+
+    public static IReadOnlyList<PageTreeNodeResponse> BuildTree(IReadOnlyList<Page> pages)
+    {
+        var activeIds = pages.Select(page => page.Id).ToHashSet();
+        var childrenByParent = pages
+            .Where(page => page.ParentId is { } parentId && activeIds.Contains(parentId))
+            .ToLookup(page => page.ParentId!.Value);
+        var roots = pages.Where(page => page.ParentId is not { } parentId || !activeIds.Contains(parentId));
+
+        return roots.Select(root => ToNode(root, childrenByParent)).ToList();
+    }
+
+    private static ILookup<Guid, Page> GroupByParent(IReadOnlyList<Page> pages) =>
+        pages.Where(page => page.ParentId.HasValue).ToLookup(page => page.ParentId!.Value);
+
+    private static PageTreeNodeResponse ToNode(Page page, ILookup<Guid, Page> childrenByParent) =>
+        new(
+            page.Id,
+            page.ParentId,
+            PageKindNames.ToName(page.Kind),
+            page.Title,
+            page.Slug,
+            page.SortKey,
+            page.IsArchived,
+            childrenByParent[page.Id].Select(child => ToNode(child, childrenByParent)).ToList()
+        );
 }

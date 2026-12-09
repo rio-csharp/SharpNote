@@ -14,9 +14,8 @@ namespace SharpNote.Application.Notebooks.RevokeNotebookShare;
 /// so the endpoint cannot be used to probe which accounts exist.
 /// </remarks>
 public sealed class RevokeNotebookShareCommandHandler(
-    ICurrentUserAccessor currentUser,
+    INotebookAccessResolver accessResolver,
     IUserRepository users,
-    INotebookRepository notebooks,
     INotebookShareRepository shares,
     IUnitOfWork unitOfWork
 ) : ICommandHandler<RevokeNotebookShareCommand, Result>
@@ -24,23 +23,16 @@ public sealed class RevokeNotebookShareCommandHandler(
     public async Task<Result> Handle(RevokeNotebookShareCommand command, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var access = await NotebookAccessResolver.RequireManageAsync(
-            currentUser,
-            users,
-            notebooks,
-            command.NotebookId,
-            cancellationToken,
-            lockForUpdate: true
-        );
+        var access = await accessResolver.RequireManageAsync(command.NotebookId, cancellationToken, lockForUpdate: true);
         if (!access.IsSuccess)
         {
-            return Result.Failure(access.Error!);
+            return access.Error;
         }
 
         var notebook = access.Value!.Notebook;
         if (notebook.IsTrashed)
         {
-            return Result.Failure(NotebookErrors.InTrash);
+            return NotebookErrors.InTrash;
         }
 
         var identifier = AuthInput.NormalizeIdentifier(command.Recipient);
@@ -63,7 +55,6 @@ public sealed class RevokeNotebookShareCommandHandler(
         }
         catch (ConcurrencyConflictException)
         {
-            // Another request deleted the same row between the lookup and the delete, which is the same end state.
             return Result.Success();
         }
 

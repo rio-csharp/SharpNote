@@ -65,11 +65,8 @@ public class RestoreNotebookCommandHandlerTests
     }
 
     private Task<Result<NotebookResponse>> Handle(Guid notebookId) =>
-        new RestoreNotebookCommandHandler(
-            _scenario.CurrentUser,
-            _scenario.Users,
-            _scenario.Notebooks,
-            _scenario.UnitOfWork,
-            TimeProvider.System
-        ).Handle(new RestoreNotebookCommand(notebookId), CancellationToken.None);
+        new RestoreNotebookCommandHandler(_scenario.AccessResolver, _scenario.UnitOfWork, TimeProvider.System).Handle(
+            new RestoreNotebookCommand(notebookId),
+            CancellationToken.None
+        );
 }

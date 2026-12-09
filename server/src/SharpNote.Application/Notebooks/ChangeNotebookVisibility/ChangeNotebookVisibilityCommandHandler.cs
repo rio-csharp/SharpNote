@@ -1,20 +1,15 @@
-using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.Abstractions;
-using SharpNote.Application.Notebooks.Shared;
-using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.ChangeNotebookVisibility;
 
 public sealed class ChangeNotebookVisibilityCommandHandler(
-    ICurrentUserAccessor currentUser,
-    IUserRepository users,
-    INotebookRepository notebooks,
-    INotebookAccessRepository accessCodes,
+    INotebookAccessResolver accessResolver,
+    INotebookAccessRepository accessRepository,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider
 ) : ICommandHandler<ChangeNotebookVisibilityCommand, Result<NotebookResponse>>
@@ -23,34 +18,27 @@ public sealed class ChangeNotebookVisibilityCommandHandler(
     {
         if (!NotebookVisibilityNames.TryParse(command.Visibility, out var visibility))
         {
-            return Result.Failure<NotebookResponse>(NotebookErrors.InvalidVisibility);
+            return NotebookErrors.InvalidVisibility;
         }
 
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var access = await NotebookAccessResolver.RequireManageAsync(
-            currentUser,
-            users,
-            notebooks,
-            command.NotebookId,
-            cancellationToken,
-            lockForUpdate: true
-        );
+        var access = await accessResolver.RequireManageAsync(command.NotebookId, cancellationToken, lockForUpdate: true);
         if (!access.IsSuccess)
         {
-            return Result.Failure<NotebookResponse>(access.Error!);
+            return access.Error;
         }
 
         var notebook = access.Value!.Notebook;
         if (notebook.IsTrashed)
         {
-            return Result.Failure<NotebookResponse>(NotebookErrors.InTrash);
+            return NotebookErrors.InTrash;
         }
 
         notebook.ChangeVisibility(visibility, timeProvider.GetUtcNow());
 
-        if (visibility == NotebookVisibility.Public)
+        if (!notebook.SupportsAccessCode)
         {
-            await accessCodes.DeleteAccessCodeAsync(notebook.Id, cancellationToken);
+            await accessRepository.DeleteAccessCodeAsync(notebook.Id, cancellationToken);
         }
 
         try
@@ -59,7 +47,7 @@ public sealed class ChangeNotebookVisibilityCommandHandler(
         }
         catch (ConcurrencyConflictException)
         {
-            return Result.Failure<NotebookResponse>(CommonErrors.ConcurrencyConflict);
+            return CommonErrors.ConcurrencyConflict;
         }
 
         await transaction.CommitAsync(cancellationToken);

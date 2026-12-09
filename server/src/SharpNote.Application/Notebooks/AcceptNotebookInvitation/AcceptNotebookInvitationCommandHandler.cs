@@ -1,5 +1,4 @@
 using SharpNote.Application.Auth.Abstractions;
-using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Errors;
@@ -11,8 +10,7 @@ using SharpNote.Application.Notebooks.Shared;
 namespace SharpNote.Application.Notebooks.AcceptNotebookInvitation;
 
 public sealed class AcceptNotebookInvitationCommandHandler(
-    ICurrentUserAccessor currentUser,
-    IUserRepository users,
+    ICurrentUserService currentUser,
     INotebookRepository notebooks,
     INotebookShareRepository shares,
     IUnitOfWork unitOfWork
@@ -20,10 +18,10 @@ public sealed class AcceptNotebookInvitationCommandHandler(
 {
     public async Task<Result> Handle(AcceptNotebookInvitationCommand command, CancellationToken cancellationToken)
     {
-        var recipient = await CurrentUserResolver.RequireAsync(currentUser, users, cancellationToken);
+        var recipient = await currentUser.RequireAsync(cancellationToken);
         if (!recipient.IsSuccess)
         {
-            return Result.Failure(recipient.Error!);
+            return recipient.Error;
         }
 
         var user = recipient.Value!;
@@ -31,7 +29,7 @@ public sealed class AcceptNotebookInvitationCommandHandler(
         var notebook = await notebooks.FindForUpdateAsync(command.NotebookId, cancellationToken);
         if (notebook is null || notebook.IsTrashed || notebook.OwnerId == user.Id)
         {
-            return Result.Failure(NotebookErrors.NotFound);
+            return NotebookErrors.NotFound;
         }
 
         var invitation = await shares.FindByIdAsync(notebook.Id, command.InvitationId, cancellationToken);
@@ -45,7 +43,7 @@ public sealed class AcceptNotebookInvitationCommandHandler(
             || !NotebookInvitationRecipient.Identifiers(user).Contains(invitation.RecipientIdentifier, StringComparer.Ordinal)
         )
         {
-            return Result.Failure(NotebookErrors.NotFound);
+            return NotebookErrors.NotFound;
         }
 
         var existing = await shares.FindAsync(notebook.Id, user.Id, cancellationToken);
@@ -55,11 +53,7 @@ public sealed class AcceptNotebookInvitationCommandHandler(
         }
         else
         {
-            if (invitation.Role > existing.Role)
-            {
-                existing.ChangeRole(invitation.Role);
-            }
-
+            existing.MergeRole(invitation.Role);
             shares.Remove(invitation);
         }
 
@@ -69,7 +63,7 @@ public sealed class AcceptNotebookInvitationCommandHandler(
         }
         catch (Exception exception) when (exception is ConcurrencyConflictException or UniqueConstraintViolationException)
         {
-            return Result.Failure(CommonErrors.ConcurrencyConflict);
+            return CommonErrors.ConcurrencyConflict;
         }
 
         await transaction.CommitAsync(cancellationToken);

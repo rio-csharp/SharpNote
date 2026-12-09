@@ -195,27 +195,23 @@ public class NotebookAccessCodeCommandHandlerTests
 
     private Task<Result<NotebookAccessCodeResponse>> Issue(Guid notebookId) =>
         new IssueNotebookAccessCodeCommandHandler(
-            _scenario.CurrentUser,
-            _scenario.Users,
-            _scenario.Notebooks,
+            _scenario.AccessResolver,
             _scenario.Access,
+            _scenario.Secrets,
             _scenario.Secrets,
             _scenario.UnitOfWork,
             _scenario.Clock
         ).Handle(new IssueNotebookAccessCodeCommand(notebookId), CancellationToken.None);
 
     private Task<Result> Disable(Guid notebookId) =>
-        new DisableNotebookAccessCodeCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.Access).Handle(
+        new DisableNotebookAccessCodeCommandHandler(_scenario.AccessResolver, _scenario.Access).Handle(
             new DisableNotebookAccessCodeCommand(notebookId),
             CancellationToken.None
         );
 
     private Task<Result<NotebookAccessCodeStatusResponse>> Status(Guid notebookId) =>
-        new GetNotebookAccessCodeQueryHandler(
-            _scenario.CurrentUser,
-            _scenario.Users,
-            _scenario.Notebooks,
-            _scenario.Access,
-            _scenario.Secrets
-        ).Handle(new GetNotebookAccessCodeQuery(notebookId), CancellationToken.None);
+        new GetNotebookAccessCodeQueryHandler(_scenario.AccessResolver, _scenario.Access, _scenario.Secrets).Handle(
+            new GetNotebookAccessCodeQuery(notebookId),
+            CancellationToken.None
+        );
 }

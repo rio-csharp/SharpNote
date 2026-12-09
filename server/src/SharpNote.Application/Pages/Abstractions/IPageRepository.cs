@@ -6,9 +6,7 @@ public interface IPageRepository
 {
     Task<Guid?> FindNotebookIdAsync(Guid pageId, CancellationToken cancellationToken);
 
-    Task<Page?> FindByIdAsync(Guid pageId, CancellationToken cancellationToken);
-
-    Task<Page?> FindBySlugAsync(Guid notebookId, string slug, CancellationToken cancellationToken);
+    Task<Page?> FindTrackedByIdAsync(Guid pageId, CancellationToken cancellationToken);
 
     Task<bool> SlugExistsAsync(Guid notebookId, string slug, CancellationToken cancellationToken);
 
@@ -19,10 +17,6 @@ public interface IPageRepository
     Task<IReadOnlyList<Page>> ListActiveSiblingsAsync(Guid notebookId, Guid? parentId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Page>> ListByTrashedRootAsync(Guid notebookId, Guid trashedRootId, CancellationToken cancellationToken);
-
-    Task<IReadOnlyList<Page>> ListTrashRootsAsync(Guid notebookId, int skip, int take, CancellationToken cancellationToken);
-
-    Task<int> CountTrashRootsAsync(Guid notebookId, CancellationToken cancellationToken);
 
     void Add(Page page);
 

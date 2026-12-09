@@ -5,7 +5,7 @@ using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Tests.Fakes;
 
-internal sealed class FakeNotebookShareRepository : INotebookShareRepository
+internal sealed class FakeNotebookShareRepository : INotebookShareRepository, INotebookShareReadStore
 {
     private readonly List<NotebookShare> _pending = [];
     private readonly List<SharedNotebook> _incoming = [];

@@ -1,5 +1,6 @@
 using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Profile;
+using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common;
 using SharpNote.Application.Tests.Fakes;
 using SharpNote.Domain.Identity;
@@ -45,5 +46,8 @@ public class GetCurrentUserQueryHandlerTests
     }
 
     private Task<Result<UserProfileResponse>> Handle() =>
-        new GetCurrentUserQueryHandler(_currentUser, _users).Handle(new GetCurrentUserQuery(), CancellationToken.None);
+        new GetCurrentUserQueryHandler(new CurrentUserService(_currentUser, _users)).Handle(
+            new GetCurrentUserQuery(),
+            CancellationToken.None
+        );
 }

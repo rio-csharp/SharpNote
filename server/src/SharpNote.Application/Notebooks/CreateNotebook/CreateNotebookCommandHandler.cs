@@ -1,5 +1,4 @@
 using SharpNote.Application.Auth.Abstractions;
-using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Exceptions;
@@ -10,8 +9,7 @@ using SharpNote.Domain.Notebooks;
 namespace SharpNote.Application.Notebooks.CreateNotebook;
 
 public sealed class CreateNotebookCommandHandler(
-    ICurrentUserAccessor currentUser,
-    IUserRepository users,
+    ICurrentUserService currentUser,
     INotebookRepository notebooks,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider
@@ -19,24 +17,23 @@ public sealed class CreateNotebookCommandHandler(
 {
     public async Task<Result<NotebookResponse>> Handle(CreateNotebookCommand command, CancellationToken cancellationToken)
     {
-        var owner = await CurrentUserResolver.RequireAsync(currentUser, users, cancellationToken);
+        var owner = await currentUser.RequireAsync(cancellationToken);
         if (!owner.IsSuccess)
         {
-            return Result.Failure<NotebookResponse>(owner.Error!);
+            return owner.Error;
         }
 
         var visibility = NotebookVisibility.Private;
         if (command.Visibility is not null && !NotebookVisibilityNames.TryParse(command.Visibility, out visibility))
         {
-            return Result.Failure<NotebookResponse>(NotebookErrors.InvalidVisibility);
+            return NotebookErrors.InvalidVisibility;
         }
 
         var slug = NotebookInput.NormalizeSlug(command.Slug);
 
-        // The check spares a save most of the time; the unique index below is the real judge.
         if (await notebooks.SlugExistsAsync(owner.Value!.Id, slug, cancellationToken))
         {
-            return Result.Failure<NotebookResponse>(NotebookErrors.SlugTaken);
+            return NotebookErrors.SlugTaken;
         }
 
         var notebook = Notebook.Create(
@@ -56,8 +53,7 @@ public sealed class CreateNotebookCommandHandler(
         }
         catch (UniqueConstraintViolationException)
         {
-            // Another request took this slug between the check and the insert; nothing was written.
-            return Result.Failure<NotebookResponse>(NotebookErrors.SlugTaken);
+            return NotebookErrors.SlugTaken;
         }
 
         return Result.Success(NotebookResponse.From(notebook, owner.Value.UserName, owner.Value.DisplayName));

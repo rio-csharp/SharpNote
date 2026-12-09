@@ -1,10 +1,8 @@
-using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
-using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.Pages.Abstractions;
 using SharpNote.Application.Pages.Shared;
 using SharpNote.Domain.Pages;
@@ -12,10 +10,9 @@ using SharpNote.Domain.Pages;
 namespace SharpNote.Application.Pages.CreatePage;
 
 public sealed class CreatePageCommandHandler(
-    ICurrentUserAccessor currentUser,
-    IUserRepository users,
-    INotebookRepository notebooks,
+    IPageAccessResolver accessResolver,
     IPageRepository pages,
+    IPageSlugAllocator slugAllocator,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider
 ) : ICommandHandler<CreatePageCommand, Result<PageResponse>>
@@ -23,23 +20,16 @@ public sealed class CreatePageCommandHandler(
     public async Task<Result<PageResponse>> Handle(CreatePageCommand command, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var grant = await PageAccessResolver.RequireWriteNotebookAsync(
-            currentUser,
-            users,
-            notebooks,
-            command.NotebookId,
-            cancellationToken,
-            lockForUpdate: true
-        );
+        var grant = await accessResolver.RequireWriteNotebookAsync(command.NotebookId, cancellationToken, lockForUpdate: true);
         if (!grant.IsSuccess)
         {
-            return Result.Failure<PageResponse>(grant.Error!);
+            return grant.Error;
         }
 
         var kind = PageKind.Document;
         if (command.Kind is not null && !PageKindNames.TryParse(command.Kind, out kind))
         {
-            return Result.Failure<PageResponse>(PageErrors.InvalidKind);
+            return PageErrors.InvalidKind;
         }
 
         if (command.ParentId is { } parentId)
@@ -48,12 +38,12 @@ public sealed class CreatePageCommandHandler(
             var byId = activePages.ToDictionary(candidate => candidate.Id);
             if (!byId.ContainsKey(parentId))
             {
-                return Result.Failure<PageResponse>(PageErrors.ParentNotFound);
+                return PageErrors.ParentNotFound;
             }
 
             if (PageHierarchy.DepthOf(parentId, byId) + 1 > Page.MaxDepth)
             {
-                return Result.Failure<PageResponse>(PageErrors.MaxDepthExceeded);
+                return PageErrors.MaxDepthExceeded;
             }
         }
 
@@ -73,7 +63,7 @@ public sealed class CreatePageCommandHandler(
 
             if (foundIndex < 0)
             {
-                return Result.Failure<PageResponse>(PageErrors.AfterPageNotFound);
+                return PageErrors.AfterPageNotFound;
             }
 
             insertIndex = foundIndex + 1;
@@ -83,11 +73,11 @@ public sealed class CreatePageCommandHandler(
         var explicitSlug = command.Slug is not null;
         var slug = explicitSlug
             ? PageInput.NormalizeSlug(command.Slug)
-            : await AllocateAutoSlugAsync(command.NotebookId, PageSlug.FromTitle(title), cancellationToken);
+            : await slugAllocator.AllocateAsync(command.NotebookId, title, cancellationToken);
 
         if (explicitSlug && await pages.SlugExistsAsync(command.NotebookId, slug, cancellationToken))
         {
-            return Result.Failure<PageResponse>(PageErrors.SlugTaken);
+            return PageErrors.SlugTaken;
         }
 
         var sortKey = PageSortKeys.KeyForInsert(siblings, insertIndex);
@@ -100,38 +90,15 @@ public sealed class CreatePageCommandHandler(
         }
         catch (UniqueConstraintViolationException)
         {
-            return Result.Failure<PageResponse>(PageErrors.SlugTaken);
+            return PageErrors.SlugTaken;
         }
         catch (ConcurrencyConflictException)
         {
-            return Result.Failure<PageResponse>(CommonErrors.ConcurrencyConflict);
+            return CommonErrors.ConcurrencyConflict;
         }
 
         await transaction.CommitAsync(cancellationToken);
 
         return Result.Success(PageResponse.From(page));
-    }
-
-    private async Task<string> AllocateAutoSlugAsync(Guid notebookId, string baseSlug, CancellationToken cancellationToken)
-    {
-        if (!await pages.SlugExistsAsync(notebookId, baseSlug, cancellationToken))
-        {
-            return baseSlug;
-        }
-
-        var existing = (
-            await pages.ListSlugsStartingWithAsync(notebookId, PageSlug.SuffixSearchPrefix(baseSlug), cancellationToken)
-        ).ToHashSet(StringComparer.Ordinal);
-
-        for (var suffix = 2; suffix < int.MaxValue; suffix++)
-        {
-            var candidate = PageSlug.WithSuffix(baseSlug, suffix);
-            if (!existing.Contains(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        throw new InvalidOperationException("Unable to allocate a unique page slug.");
     }
 }

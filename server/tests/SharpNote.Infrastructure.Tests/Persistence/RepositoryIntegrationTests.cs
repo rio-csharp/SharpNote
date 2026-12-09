@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Notebooks;
 using SharpNote.Domain.Identity;
@@ -8,6 +9,32 @@ namespace SharpNote.Infrastructure.Tests.Persistence;
 
 public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<LocalDatabase>
 {
+    [Fact]
+    public async Task Password_rehash_preserves_concurrent_profile_changes()
+    {
+        database.SkipIfUnavailable();
+
+        var user = User.Create("rehash", "rehash@example.com", "Original", "legacy", DateTimeOffset.UtcNow);
+        await using var profile = database.CreateContext();
+        profile.Users.Add(user);
+        await profile.SaveChangesAsync();
+
+        await using var login = database.CreateContext();
+        var users = new UserRepository(login);
+        var snapshot = (await users.FindByEmailAsync(user.Email, CancellationToken.None))!;
+        await profile
+            .Users.Where(candidate => candidate.Id == user.Id)
+            .ExecuteUpdateAsync(update => update.SetProperty(u => u.DisplayName, "Edited"));
+
+        snapshot.ChangePasswordHash("upgraded");
+        users.UpdatePasswordHash(snapshot);
+        await login.SaveChangesAsync();
+
+        var saved = await profile.Users.AsNoTracking().SingleAsync(candidate => candidate.Id == user.Id);
+        Assert.Equal("Edited", saved.DisplayName);
+        Assert.Equal("upgraded", saved.PasswordHash);
+    }
+
     [Fact]
     public async Task Repositories_and_unit_of_work_persist_query_and_translate_database_conflicts()
     {
@@ -67,14 +94,16 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
         await using (var read = database.CreateContext())
         {
             var notebooks = new NotebookRepository(read);
+            var notebookReadStore = new NotebookReadStore(read);
             var shares = new NotebookShareRepository(read);
+            var shareReadStore = new NotebookShareReadStore(read);
             var access = new NotebookAccessRepository(read);
 
             Assert.True(await notebooks.SlugExistsAsync(owner.Id, notebook.Slug, CancellationToken.None));
-            Assert.NotNull(await notebooks.FindBySlugAsync(owner.Id, notebook.Slug, CancellationToken.None));
-            Assert.Equal(1, await notebooks.CountOwnedAsync(owner.Id, NotebookListScope.Active, "My", CancellationToken.None));
+            Assert.NotNull(await notebookReadStore.FindBySlugAsync(owner.Id, notebook.Slug, CancellationToken.None));
+            Assert.Equal(1, await notebookReadStore.CountOwnedAsync(owner.Id, NotebookListScope.Active, "My", CancellationToken.None));
             Assert.Single(
-                await notebooks.ListOwnedAsync(
+                await notebookReadStore.ListOwnedAsync(
                     owner.Id,
                     NotebookListScope.Active,
                     "My",
@@ -85,18 +114,24 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
                 )
             );
 
-            var pending = await shares.ListPendingInvitationsAsync(reader.Id, [reader.UserName, reader.Email], CancellationToken.None);
+            var pending = await shareReadStore.ListPendingInvitationsAsync(
+                reader.Id,
+                [reader.UserName, reader.Email],
+                CancellationToken.None
+            );
             Assert.Single(pending);
-            Assert.False(await shares.IsSharedWithAsync(notebook.Id, reader.Id, CancellationToken.None));
+            Assert.False(await shareReadStore.IsSharedWithAsync(notebook.Id, reader.Id, CancellationToken.None));
 
             var trackedShare = await shares.FindByIdAsync(notebook.Id, share.Id, CancellationToken.None);
             trackedShare!.Claim(reader.Id);
             await read.SaveChangesAsync();
 
-            Assert.True(await shares.IsSharedWithAsync(notebook.Id, reader.Id, CancellationToken.None));
+            Assert.True(await shareReadStore.IsSharedWithAsync(notebook.Id, reader.Id, CancellationToken.None));
             Assert.NotNull(await shares.FindAsync(notebook.Id, reader.Id, CancellationToken.None));
-            Assert.Equal(1, await shares.CountSharedWithAsync(reader.Id, null, CancellationToken.None));
-            Assert.Single(await shares.ListSharedWithAsync(reader.Id, null, NotebookSort.UpdatedDesc, 0, 10, CancellationToken.None));
+            Assert.Equal(1, await shareReadStore.CountSharedWithAsync(reader.Id, null, CancellationToken.None));
+            Assert.Single(
+                await shareReadStore.ListSharedWithAsync(reader.Id, null, NotebookSort.UpdatedDesc, 0, 10, CancellationToken.None)
+            );
             Assert.NotNull(await notebooks.FindAccessibleAsync(reader.Id, notebook.Id, CancellationToken.None));
             Assert.NotNull(await access.FindAccessCodeAsync(notebook.Id, CancellationToken.None));
         }

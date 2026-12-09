@@ -12,9 +12,8 @@ using SharpNote.Domain.Notebooks;
 namespace SharpNote.Application.Notebooks.ShareNotebook;
 
 public sealed class ShareNotebookCommandHandler(
-    ICurrentUserAccessor currentUser,
+    INotebookAccessResolver accessResolver,
     IUserRepository users,
-    INotebookRepository notebooks,
     INotebookShareRepository shares,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider
@@ -24,34 +23,27 @@ public sealed class ShareNotebookCommandHandler(
     {
         if (!NotebookRoleNames.TryParse(command.Role, out var role))
         {
-            return Result.Failure<NotebookShareResponse>(NotebookErrors.InvalidRole);
+            return NotebookErrors.InvalidRole;
         }
 
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var access = await NotebookAccessResolver.RequireManageAsync(
-            currentUser,
-            users,
-            notebooks,
-            command.NotebookId,
-            cancellationToken,
-            lockForUpdate: true
-        );
+        var access = await accessResolver.RequireManageAsync(command.NotebookId, cancellationToken, lockForUpdate: true);
         if (!access.IsSuccess)
         {
-            return Result.Failure<NotebookShareResponse>(access.Error!);
+            return access.Error;
         }
 
         var notebook = access.Value!.Notebook;
         if (notebook.IsTrashed)
         {
-            return Result.Failure<NotebookShareResponse>(NotebookErrors.InTrash);
+            return NotebookErrors.InTrash;
         }
 
         var identifier = AuthInput.NormalizeIdentifier(command.Recipient);
         var recipient = await RecipientAccounts.FindAsync(users, identifier, cancellationToken);
         if (recipient is not null && recipient.Id == notebook.OwnerId)
         {
-            return Result.Failure<NotebookShareResponse>(NotebookErrors.ShareOwner);
+            return NotebookErrors.ShareOwner;
         }
 
         var existing = await FindExistingAsync(notebook.Id, identifier, recipient?.Id, cancellationToken);
@@ -86,10 +78,9 @@ public sealed class ShareNotebookCommandHandler(
         {
             unitOfWork.DiscardChanges();
 
-            // Another request inserted the same grant between the lookup and the commit, so the first grant wins.
             return await FindExistingAsync(notebookId, identifier, recipientId, cancellationToken) is { } concurrent
                 ? await ApplyRoleAsync(concurrent, role, cancellationToken)
-                : Result.Failure<NotebookShareResponse>(CommonErrors.ConcurrencyConflict);
+                : CommonErrors.ConcurrencyConflict;
         }
 
         return Result.Success(Respond(share));
@@ -120,7 +111,7 @@ public sealed class ShareNotebookCommandHandler(
             }
             catch (ConcurrencyConflictException)
             {
-                return Result.Failure<NotebookShareResponse>(CommonErrors.ConcurrencyConflict);
+                return CommonErrors.ConcurrencyConflict;
             }
         }
 

@@ -363,25 +363,21 @@ public class NotebookShareCommandHandlerTests
 
     private Task<Result<NotebookShareResponse>> Share(Guid notebookId, string userName, string role = NotebookRoleNames.Read) =>
         new ShareNotebookCommandHandler(
-            _scenario.CurrentUser,
+            _scenario.AccessResolver,
             _scenario.Users,
-            _scenario.Notebooks,
             _scenario.Shares,
             _scenario.UnitOfWork,
             _scenario.Clock
         ).Handle(new ShareNotebookCommand(notebookId, userName, role), CancellationToken.None);
 
     private Task<Result> Revoke(Guid notebookId, string userName) =>
-        new RevokeNotebookShareCommandHandler(
-            _scenario.CurrentUser,
-            _scenario.Users,
-            _scenario.Notebooks,
-            _scenario.Shares,
-            _scenario.UnitOfWork
-        ).Handle(new RevokeNotebookShareCommand(notebookId, userName), CancellationToken.None);
+        new RevokeNotebookShareCommandHandler(_scenario.AccessResolver, _scenario.Users, _scenario.Shares, _scenario.UnitOfWork).Handle(
+            new RevokeNotebookShareCommand(notebookId, userName),
+            CancellationToken.None
+        );
 
     private Task<Result<IReadOnlyList<NotebookShareResponse>>> ListShares(Guid notebookId) =>
-        new ListNotebookSharesQueryHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.Shares).Handle(
+        new ListNotebookSharesQueryHandler(_scenario.AccessResolver, _scenario.Shares).Handle(
             new ListNotebookSharesQuery(notebookId),
             CancellationToken.None
         );
@@ -392,7 +388,7 @@ public class NotebookShareCommandHandlerTests
         string? search = null,
         string? sort = null
     ) =>
-        new ListSharedNotebooksQueryHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Shares).Handle(
+        new ListSharedNotebooksQueryHandler(_scenario.CurrentUserService, _scenario.Shares).Handle(
             new ListSharedNotebooksQuery(page, pageSize, search, sort),
             CancellationToken.None
         );

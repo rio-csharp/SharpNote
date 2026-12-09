@@ -1,24 +1,18 @@
-using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.Abstractions;
-using SharpNote.Application.Notebooks.Shared;
 using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.IssueNotebookAccessCode;
 
-/// <remarks>
-/// Setting and rotating are the same operation: the previous code is replaced with a new one.
-/// </remarks>
 public sealed class IssueNotebookAccessCodeCommandHandler(
-    ICurrentUserAccessor currentUser,
-    IUserRepository users,
-    INotebookRepository notebooks,
+    INotebookAccessResolver accessResolver,
     INotebookAccessRepository access,
-    IAccessSecretService secrets,
+    IAccessCodeGenerator codeGenerator,
+    IAccessCodeProtector protector,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider
 ) : ICommandHandler<IssueNotebookAccessCodeCommand, Result<NotebookAccessCodeResponse>>
@@ -29,32 +23,25 @@ public sealed class IssueNotebookAccessCodeCommandHandler(
     )
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var notebookAccess = await NotebookAccessResolver.RequireManageAsync(
-            currentUser,
-            users,
-            notebooks,
-            command.NotebookId,
-            cancellationToken,
-            lockForUpdate: true
-        );
+        var notebookAccess = await accessResolver.RequireManageAsync(command.NotebookId, cancellationToken, lockForUpdate: true);
         if (!notebookAccess.IsSuccess)
         {
-            return Result.Failure<NotebookAccessCodeResponse>(notebookAccess.Error!);
+            return notebookAccess.Error;
         }
 
         var notebook = notebookAccess.Value!.Notebook;
         if (notebook.IsTrashed)
         {
-            return Result.Failure<NotebookAccessCodeResponse>(NotebookErrors.InTrash);
+            return NotebookErrors.InTrash;
         }
 
-        if (notebook.Visibility != NotebookVisibility.Private)
+        if (!notebook.SupportsAccessCode)
         {
-            return Result.Failure<NotebookAccessCodeResponse>(NotebookErrors.PublicAccessCodeNotAllowed);
+            return NotebookErrors.PublicAccessCodeNotAllowed;
         }
 
-        var code = secrets.IssueCode();
-        var protectedCode = secrets.Protect(notebook.Id, code);
+        var code = codeGenerator.Generate();
+        var protectedCode = protector.Protect(notebook.Id, code);
         var nowUtc = timeProvider.GetUtcNow();
         var current = await access.FindAccessCodeAsync(notebook.Id, cancellationToken);
 
@@ -73,8 +60,7 @@ public sealed class IssueNotebookAccessCodeCommandHandler(
         }
         catch (Exception exception) when (exception is UniqueConstraintViolationException or ConcurrencyConflictException)
         {
-            // Another request issued or rotated the code first, so this plaintext would never have opened anything.
-            return Result.Failure<NotebookAccessCodeResponse>(CommonErrors.ConcurrencyConflict);
+            return CommonErrors.ConcurrencyConflict;
         }
 
         await transaction.CommitAsync(cancellationToken);

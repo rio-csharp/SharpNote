@@ -85,9 +85,7 @@ public class ChangeNotebookVisibilityCommandHandlerTests
 
     private Task<Result<NotebookResponse>> Handle(Guid notebookId, string visibility) =>
         new ChangeNotebookVisibilityCommandHandler(
-            _scenario.CurrentUser,
-            _scenario.Users,
-            _scenario.Notebooks,
+            _scenario.AccessResolver,
             _scenario.Access,
             _scenario.UnitOfWork,
             TimeProvider.System
