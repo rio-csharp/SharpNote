@@ -14,7 +14,7 @@ using SharpNote.Infrastructure.Auth;
 
 namespace SharpNote.Host.Hosting;
 
-public static class ServiceCollectionExtensions
+internal static class ServiceCollectionExtensions
 {
     extension(IServiceCollection services)
     {

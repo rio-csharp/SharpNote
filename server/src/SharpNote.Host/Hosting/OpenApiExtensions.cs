@@ -8,13 +8,16 @@ namespace SharpNote.Host.Hosting;
 
 internal static class OpenApiExtensions
 {
-    public static IServiceCollection AddSharpNoteOpenApi(this IServiceCollection services) =>
-        services.AddOpenApi(options =>
-        {
-            options.AddDocumentTransformer(AddBearerSecurityScheme);
-            options.AddOperationTransformer(AddBearerSecurityRequirement);
-            options.AddSchemaTransformer(DescribeProblemExtensions);
-        });
+    extension(IServiceCollection services)
+    {
+        public IServiceCollection AddSharpNoteOpenApi() =>
+            services.AddOpenApi(options =>
+            {
+                options.AddDocumentTransformer(AddBearerSecurityScheme);
+                options.AddOperationTransformer(AddBearerSecurityRequirement);
+                options.AddSchemaTransformer(DescribeProblemExtensions);
+            });
+    }
 
     private static Task AddBearerSecurityScheme(
         OpenApiDocument document,

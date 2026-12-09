@@ -12,20 +12,23 @@ internal static class RateLimiterExtensions
     public const string AuthPolicy = "auth";
     public const string NotebookAccessCodePolicy = "notebook-access-code";
 
-    public static IServiceCollection AddSharpNoteRateLimiter(this IServiceCollection services) =>
-        services.AddRateLimiter(options =>
-        {
-            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.OnRejected = OnRejectedAsync;
+    extension(IServiceCollection services)
+    {
+        public IServiceCollection AddSharpNoteRateLimiter() =>
+            services.AddRateLimiter(options =>
+            {
+                options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+                options.OnRejected = OnRejectedAsync;
 
-            options.AddPolicy(AuthPolicy, FixedWindowPartition);
-            options.AddPolicy(NotebookAccessCodePolicy, context =>
-                HttpMethods.IsGet(context.Request.Method)
-                && string.IsNullOrWhiteSpace(context.Request.Headers[NotebooksController.CodeHeaderName].ToString())
-                    ? RateLimitPartition.GetNoLimiter("no-access-code")
-                    : FixedWindowPartition(context)
-            );
-        });
+                options.AddPolicy(AuthPolicy, FixedWindowPartition);
+                options.AddPolicy(NotebookAccessCodePolicy, context =>
+                    HttpMethods.IsGet(context.Request.Method)
+                    && string.IsNullOrWhiteSpace(context.Request.Headers[NotebooksController.CodeHeaderName].ToString())
+                        ? RateLimitPartition.GetNoLimiter("no-access-code")
+                        : FixedWindowPartition(context)
+                );
+            });
+    }
 
     private static RateLimitPartition<string> FixedWindowPartition(HttpContext context) =>
         RateLimitPartition.GetFixedWindowLimiter(IpPartitionKey(context), _ => new FixedWindowRateLimiterOptions

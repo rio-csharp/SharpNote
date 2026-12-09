@@ -6,52 +6,58 @@ namespace SharpNote.Host.Logging;
 
 internal static class HostLoggingExtensions
 {
-    public static WebApplicationBuilder AddHostLogging(this WebApplicationBuilder builder)
+    extension(WebApplicationBuilder builder)
     {
-        builder.Host.UseSerilog(
-            (context, services, configuration) =>
-                configuration
-                    .ReadFrom.Configuration(context.Configuration)
-                    .ReadFrom.Services(services)
-                    .Enrich.FromLogContext()
-                    .Enrich.WithSpan()
-                    .Enrich.WithProperty("Application", "SharpNote")
-        );
+        public WebApplicationBuilder AddHostLogging()
+        {
+            builder.Host.UseSerilog(
+                (context, services, configuration) =>
+                    configuration
+                        .ReadFrom.Configuration(context.Configuration)
+                        .ReadFrom.Services(services)
+                        .Enrich.FromLogContext()
+                        .Enrich.WithSpan()
+                        .Enrich.WithProperty("Application", "SharpNote")
+            );
 
-        return builder;
+            return builder;
+        }
     }
 
-    public static WebApplication UseHostRequestLogging(this WebApplication app)
+    extension(WebApplication app)
     {
-        app.UseSerilogRequestLogging(options =>
+        public WebApplication UseHostRequestLogging()
         {
-            options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";
-
-            options.GetLevel = (httpContext, _, exception) =>
+            app.UseSerilogRequestLogging(options =>
             {
-                if (exception is not null)
-                {
-                    return LogEventLevel.Error;
-                }
+                options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";
 
-                return httpContext.Response.StatusCode switch
+                options.GetLevel = (httpContext, _, exception) =>
                 {
-                    499 => LogEventLevel.Debug,
-                    >= StatusCodes.Status500InternalServerError => LogEventLevel.Error,
-                    >= StatusCodes.Status400BadRequest => LogEventLevel.Warning,
-                    _ => LogEventLevel.Information,
+                    if (exception is not null)
+                    {
+                        return LogEventLevel.Error;
+                    }
+
+                    return httpContext.Response.StatusCode switch
+                    {
+                        499 => LogEventLevel.Debug,
+                        >= StatusCodes.Status500InternalServerError => LogEventLevel.Error,
+                        >= StatusCodes.Status400BadRequest => LogEventLevel.Warning,
+                        _ => LogEventLevel.Information,
+                    };
                 };
-            };
 
-            options.EnrichDiagnosticContext = (diagnosticContext, httpContext) =>
-            {
-                diagnosticContext.Set("RequestHost", httpContext.Request.Host.Value);
-                diagnosticContext.Set("RequestScheme", httpContext.Request.Scheme);
-                diagnosticContext.Set("RemoteIpAddress", httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
-                diagnosticContext.Set("UserAgent", httpContext.Request.Headers.UserAgent.ToString());
-            };
-        });
+                options.EnrichDiagnosticContext = (diagnosticContext, httpContext) =>
+                {
+                    diagnosticContext.Set("RequestHost", httpContext.Request.Host.Value);
+                    diagnosticContext.Set("RequestScheme", httpContext.Request.Scheme);
+                    diagnosticContext.Set("RemoteIpAddress", httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+                    diagnosticContext.Set("UserAgent", httpContext.Request.Headers.UserAgent.ToString());
+                };
+            });
 
-        return app;
+            return app;
+        }
     }
 }
