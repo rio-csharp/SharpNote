@@ -46,7 +46,7 @@
   --color-brand-3: light-dark(#c4279b, #ff6fd8);
 }
 
-/* Referenced only from styles.scss, so Tailwind would prune these otherwise. */
+/* Referenced only from styles.css, so Tailwind would prune these otherwise. */
 @theme static {
   --color-aurora-cyan: light-dark(
     color-mix(in oklab, #00d4ff 22%, transparent),

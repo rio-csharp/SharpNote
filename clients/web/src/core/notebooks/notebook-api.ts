@@ -146,7 +146,7 @@ export const notebookApi = {
   },
 
   revokeShare(id: string, recipient: string): Promise<void> {
-    return httpClient.delete<void>(`${BASE_URL}/${id}/shares/${encodeURIComponent(recipient)}`);
+    return httpClient.post<void>(`${BASE_URL}/${id}/shares/revoke`, { recipient });
   },
 
   accessCodeStatus(id: string, signal?: AbortSignal): Promise<AccessCodeStatus> {

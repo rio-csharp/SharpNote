@@ -26,7 +26,7 @@ npm start      # http://localhost:4200
 
 ## Checks
 
-`npm run ci` runs lint, build (`tsc --noEmit && vite build`) and tests (`vitest run`) in that order;
+`npm run ci` runs lint, build (`tsc -b --noEmit && vite build`) and tests (`vitest run`) in that order;
 all three must pass before a commit.
 
 ## Layout
@@ -37,14 +37,15 @@ one way, and `eslint.config.js` enforces it: a feature may import core, core may
 feature, and features may not import each other. Shared code is promoted to `core/` rather than
 reached across.
 
-All three stores persist under `sharpnote.*` keys in `localStorage`: `sharpnote.session` (tokens, plus
-a revision that orders writes between tabs), `sharpnote.theme`, and `sharpnote.locale`.
+All three stores persist under `sharpnote.*` keys in `localStorage`: `sharpnote.session` (refresh
+token only; access tokens stay in memory), `sharpnote.theme`, and `sharpnote.locale`.
 
 ## Constraints the code cannot show you
 
 - **No external assets.** Nothing in `index.html` points at a CDN — no webfont, stylesheet, script or
   Google-hosted icon font. Fonts come from the system stack; anything else ships from `public/` and has
-  to be freely licensed.
+  to be freely licensed. `index.html` loads `/theme-init.js` synchronously before React boots so the
+  initial theme applies without a flash and remains compatible with a strict `Content-Security-Policy`.
 - **Tailwind is the whole styling layer.** There is no component library: the tokens and the shared
   `.btn` / `.text-input` classes live in `src/tailwind.css`, and pages compose utilities. `src/styles.css`
   loads after it and holds only document-level rules (the page background, the aurora wash, modal
@@ -65,13 +66,3 @@ Reads `http://localhost:5080/openapi/v1.json` (the document is only served in De
 `src/core/api/`. That folder is generated: never edit it, and re-run the command whenever backend DTOs
 change — nothing checks it for you. Lint ignores it, and every import goes through the `@core/api`
 barrel so the generated file names never leak into the rest of the app.
-
-## Not doing yet
-
-An Nx workspace (`apps/` + `libs/`) buys nothing with one app and one developer; the path aliases in
-`tsconfig.json` and the import rules in `eslint.config.js` keep the tree movable until then. Revisit
-when a second entry point, a second developer, ~10 features, or a component shared by three of them
-appears.
-
-`index.html` sets the theme before React boots. A future `Content-Security-Policy` has to allow
-that inline script (hash or nonce), otherwise the page paints light and then flips.
