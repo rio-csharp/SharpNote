@@ -7,11 +7,18 @@ public sealed class Notebook : Entity
     public const int MaxTitleLength = 120;
     public const int MaxDescriptionLength = 2000;
 
-    private Notebook() : base(Guid.Empty)
-    {
-    }
+    private Notebook()
+        : base(Guid.Empty) { }
 
-    private Notebook(Guid id, Guid ownerId, string slug, string title, string? description, NotebookVisibility visibility, DateTimeOffset createdAtUtc)
+    private Notebook(
+        Guid id,
+        Guid ownerId,
+        string slug,
+        string title,
+        string? description,
+        NotebookVisibility visibility,
+        DateTimeOffset createdAtUtc
+    )
         : base(id)
     {
         OwnerId = ownerId;
@@ -43,7 +50,14 @@ public sealed class Notebook : Entity
 
     public bool IsPubliclyReadable => !IsTrashed && Visibility == NotebookVisibility.Public;
 
-    public static Notebook Create(Guid ownerId, string title, string? description, string slug, DateTimeOffset createdAtUtc, NotebookVisibility visibility = NotebookVisibility.Private)
+    public static Notebook Create(
+        Guid ownerId,
+        string title,
+        string? description,
+        string slug,
+        DateTimeOffset createdAtUtc,
+        NotebookVisibility visibility = NotebookVisibility.Private
+    )
     {
         if (ownerId == Guid.Empty)
         {
@@ -62,7 +76,8 @@ public sealed class Notebook : Entity
             ValidateTitle(title),
             NormalizeDescription(description),
             visibility,
-            createdAtUtc);
+            createdAtUtc
+        );
     }
 
     public void UpdateMetadata(string title, string? description, DateTimeOffset updatedAtUtc)
@@ -179,7 +194,8 @@ public sealed class Notebook : Entity
         {
             throw new ArgumentException(
                 $"A notebook slug must be at most {NotebookSlug.MaxLength} lowercase letters, digits and single dashes.",
-                nameof(slug));
+                nameof(slug)
+            );
         }
 
         return slug;

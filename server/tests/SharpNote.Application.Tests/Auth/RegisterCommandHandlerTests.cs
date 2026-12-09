@@ -19,11 +19,12 @@ public class RegisterCommandHandlerTests
     private readonly FakeRefreshTokenService _refreshTokens = new();
     private readonly FakeRegistrationPolicy _registration = new();
 
-    public RegisterCommandHandlerTests() => _unitOfWork.OnSave = () =>
-    {
-        _users.Commit();
-        _shares.Commit();
-    };
+    public RegisterCommandHandlerTests() =>
+        _unitOfWork.OnSave = () =>
+        {
+            _users.Commit();
+            _shares.Commit();
+        };
 
     [Fact]
     public async Task Valid_command_creates_the_user_and_returns_a_session()
@@ -131,8 +132,15 @@ public class RegisterCommandHandlerTests
     {
         _registration.AllowsNewUsers = false;
 
-        var result = await new RegisterCommandHandler(_users, _unitOfWork, TimeProvider.System, _registration, _passwordHasher, _accessTokens, _refreshTokens)
-            .Handle(new RegisterCommand("tom@example.com", "tom", "Passw0rd!", "Tom"), CancellationToken.None);
+        var result = await new RegisterCommandHandler(
+            _users,
+            _unitOfWork,
+            TimeProvider.System,
+            _registration,
+            _passwordHasher,
+            _accessTokens,
+            _refreshTokens
+        ).Handle(new RegisterCommand("tom@example.com", "tom", "Passw0rd!", "Tom"), CancellationToken.None);
 
         Assert.Equal(AuthErrors.RegistrationDisabled, result.Error);
         Assert.Empty(_users.Users);
@@ -145,7 +153,14 @@ public class RegisterCommandHandlerTests
         _unitOfWork.SaveFailure = new UniqueConstraintViolationException(new InvalidOperationException());
     }
 
-    private Task<Result<AuthSessionResponse>> Handle(string email, string userName, string password, string displayName)
-        => new RegisterCommandHandler(_users, _unitOfWork, TimeProvider.System, _registration, _passwordHasher, _accessTokens, _refreshTokens)
-            .Handle(new RegisterCommand(email, userName, password, displayName), CancellationToken.None);
+    private Task<Result<AuthSessionResponse>> Handle(string email, string userName, string password, string displayName) =>
+        new RegisterCommandHandler(
+            _users,
+            _unitOfWork,
+            TimeProvider.System,
+            _registration,
+            _passwordHasher,
+            _accessTokens,
+            _refreshTokens
+        ).Handle(new RegisterCommand(email, userName, password, displayName), CancellationToken.None);
 }

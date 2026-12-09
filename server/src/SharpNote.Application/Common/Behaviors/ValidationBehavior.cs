@@ -1,10 +1,10 @@
+using System.Collections.Concurrent;
+using System.Linq.Expressions;
+using System.Reflection;
 using FluentValidation;
 using FluentValidation.Results;
 using MediatR;
 using SharpNote.Application.Common.Errors;
-using System.Collections.Concurrent;
-using System.Linq.Expressions;
-using System.Reflection;
 
 namespace SharpNote.Application.Common.Behaviors;
 
@@ -26,8 +26,7 @@ public sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidat
         }
 
         var context = new ValidationContext<TRequest>(request);
-        var results = await Task.WhenAll(
-            validators.Select(validator => validator.ValidateAsync(context, cancellationToken)));
+        var results = await Task.WhenAll(validators.Select(validator => validator.ValidateAsync(context, cancellationToken)));
 
         var failures = results.SelectMany(result => result.Errors).ToList();
         if (failures.Count != 0)
@@ -47,7 +46,8 @@ public sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidat
 
         return Error.Validation(
             "validation_error",
-            string.Join("; ", failures.Select(failure => $"{failure.PropertyName}: {failure.ErrorMessage}")));
+            string.Join("; ", failures.Select(failure => $"{failure.PropertyName}: {failure.ErrorMessage}"))
+        );
     }
 
     private static TResponse CreateFailure(Error error)
@@ -62,7 +62,8 @@ public sealed class ValidationBehavior<TRequest, TResponse>(IEnumerable<IValidat
         if (!responseType.IsGenericType || responseType.GetGenericTypeDefinition() != typeof(Result<>))
         {
             throw new InvalidOperationException(
-                $"Validation failures can only be returned for Result responses, but {responseType} was requested.");
+                $"Validation failures can only be returned for Result responses, but {responseType} was requested."
+            );
         }
 
         var factory = FailureFactories.GetOrAdd(responseType, static type =>

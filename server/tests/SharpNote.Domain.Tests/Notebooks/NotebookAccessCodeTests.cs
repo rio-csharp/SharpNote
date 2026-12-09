@@ -22,14 +22,14 @@ public class NotebookAccessCodeTests
     }
 
     [Fact]
-    public void A_code_needs_a_notebook()
-        => Assert.Throws<ArgumentException>(() => NotebookAccessCode.Issue(Guid.Empty, ProtectedCode, Now));
+    public void A_code_needs_a_notebook() =>
+        Assert.Throws<ArgumentException>(() => NotebookAccessCode.Issue(Guid.Empty, ProtectedCode, Now));
 
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public void A_code_requires_a_protected_value(string value)
-        => Assert.Throws<ArgumentException>(() => NotebookAccessCode.Issue(NotebookId, value, Now));
+    public void A_code_requires_a_protected_value(string value) =>
+        Assert.Throws<ArgumentException>(() => NotebookAccessCode.Issue(NotebookId, value, Now));
 
     [Fact]
     public void Rotating_replaces_the_code_and_keeps_the_creation_stamp()

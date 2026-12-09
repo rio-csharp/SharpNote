@@ -18,19 +18,21 @@ public class TransitiveDependencyAuditTests
 
         Assert.True(
             IsVulnerable(declared),
-            $"'{Consumer}' now declares {Package} {declared}, which already contains the fix. " +
-            $"Remove the direct {Package} reference from SharpNote.Infrastructure.csproj and delete this test.");
+            $"'{Consumer}' now declares {Package} {declared}, which already contains the fix. "
+                + $"Remove the direct {Package} reference from SharpNote.Infrastructure.csproj and delete this test."
+        );
     }
 
     // Patched releases per the advisories: 8.0.2, 9.0.21, 10.0.13 and 11.0.0-rc.2.
-    private static bool IsVulnerable(Version version) => version.Major switch
-    {
-        <= 7 => true,
-        8 => version < new Version(8, 0, 2),
-        9 => version < new Version(9, 0, 21),
-        10 => version < new Version(10, 0, 13),
-        _ => false,
-    };
+    private static bool IsVulnerable(Version version) =>
+        version.Major switch
+        {
+            <= 7 => true,
+            8 => version < new Version(8, 0, 2),
+            9 => version < new Version(9, 0, 21),
+            10 => version < new Version(10, 0, 13),
+            _ => false,
+        };
 
     private static Version DeclaredVersionOf(string package, string consumer)
     {
@@ -59,12 +61,10 @@ public class TransitiveDependencyAuditTests
             }
         }
 
-        throw new InvalidOperationException(
-            $"'{consumer}' no longer depends on '{package}'. Update or delete this test.");
+        throw new InvalidOperationException($"'{consumer}' no longer depends on '{package}'. Update or delete this test.");
     }
 
-    private static Version ParseMinimumVersion(string range)
-        => Version.Parse(range.Trim('[', ']', '(', ')', ' ').Split(',')[0]);
+    private static Version ParseMinimumVersion(string range) => Version.Parse(range.Trim('[', ']', '(', ')', ' ').Split(',')[0]);
 
     private static JsonDocument ReadAssets()
     {

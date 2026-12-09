@@ -17,12 +17,19 @@ public class NotebookCrudEndpointTests(NotebookSharingDatabase database) : IClas
 
         using var reg = await client.PostAsync(
             "/api/auth/register",
-            Json($$"""{"email":"{{userName}}@example.com","userName":"{{userName}}","password":"Passw0rd!","displayName":"User"}"""));
+            Json($$"""{"email":"{{userName}}@example.com","userName":"{{userName}}","password":"Passw0rd!","displayName":"User"}""")
+        );
         Assert.Equal(HttpStatusCode.OK, reg.StatusCode);
         using var regDoc = await ReadAsync(reg);
         var token = regDoc.RootElement.GetProperty("accessToken").GetString()!;
 
-        using var create = await SendAsync(client, HttpMethod.Post, "/api/notebooks", token, """{"title":"First","description":"Note","slug":"first-note","visibility":"private"}""");
+        using var create = await SendAsync(
+            client,
+            HttpMethod.Post,
+            "/api/notebooks",
+            token,
+            """{"title":"First","description":"Note","slug":"first-note","visibility":"private"}"""
+        );
         Assert.Equal(HttpStatusCode.Created, create.StatusCode);
         using var createdDoc = await ReadAsync(create);
         var id = createdDoc.RootElement.GetProperty("id").GetGuid();
@@ -35,7 +42,13 @@ public class NotebookCrudEndpointTests(NotebookSharingDatabase database) : IClas
         using var listDoc = await ReadAsync(list);
         Assert.Equal(1, listDoc.RootElement.GetProperty("totalCount").GetInt32());
 
-        using var update = await SendAsync(client, HttpMethod.Put, $"/api/notebooks/{id}", token, """{"title":"Renamed","description":null}""");
+        using var update = await SendAsync(
+            client,
+            HttpMethod.Put,
+            $"/api/notebooks/{id}",
+            token,
+            """{"title":"Renamed","description":null}"""
+        );
         Assert.Equal(HttpStatusCode.OK, update.StatusCode);
 
         using var rename = await SendAsync(client, HttpMethod.Put, $"/api/notebooks/{id}/slug", token, """{"slug":"renamed-note"}""");
@@ -75,6 +88,6 @@ public class NotebookCrudEndpointTests(NotebookSharingDatabase database) : IClas
 
     private static StringContent Json(string json) => new(json, Encoding.UTF8, "application/json");
 
-    private static async Task<JsonDocument> ReadAsync(HttpResponseMessage response)
-        => JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    private static async Task<JsonDocument> ReadAsync(HttpResponseMessage response) =>
+        JsonDocument.Parse(await response.Content.ReadAsStringAsync());
 }

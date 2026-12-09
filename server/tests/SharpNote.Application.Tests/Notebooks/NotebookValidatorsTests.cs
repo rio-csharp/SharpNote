@@ -32,8 +32,7 @@ public class NotebookValidatorsTests
     private readonly RevokeNotebookShareCommandValidator _revoke = new();
 
     [Fact]
-    public void A_create_command_needs_a_title()
-        => Assert.False(_create.Validate(new CreateNotebookCommand("  ", null, "notes")).IsValid);
+    public void A_create_command_needs_a_title() => Assert.False(_create.Validate(new CreateNotebookCommand("  ", null, "notes")).IsValid);
 
     [Fact]
     public void A_create_command_rejects_an_overlong_title_and_description()
@@ -46,8 +45,8 @@ public class NotebookValidatorsTests
     }
 
     [Fact]
-    public void A_create_command_accepts_a_missing_description()
-        => Assert.True(_create.Validate(new CreateNotebookCommand("Notes", null, "notes")).IsValid);
+    public void A_create_command_accepts_a_missing_description() =>
+        Assert.True(_create.Validate(new CreateNotebookCommand("Notes", null, "notes")).IsValid);
 
     [Fact]
     public void A_create_command_validates_optional_visibility()
@@ -58,39 +57,41 @@ public class NotebookValidatorsTests
     }
 
     [Fact]
-    public void An_update_command_needs_a_title()
-        => Assert.False(_update.Validate(new UpdateNotebookCommand(Guid.CreateVersion7(), "", null)).IsValid);
+    public void An_update_command_needs_a_title() =>
+        Assert.False(_update.Validate(new UpdateNotebookCommand(Guid.CreateVersion7(), "", null)).IsValid);
 
     [Theory]
     [InlineData("my-notes")]
     [InlineData("  NOTES  ")]
     [InlineData("2026-report")]
-    public void A_slug_is_accepted_with_any_case_or_padding(string slug)
-        => Assert.True(_rename.Validate(new RenameNotebookCommand(Guid.CreateVersion7(), slug)).IsValid);
+    public void A_slug_is_accepted_with_any_case_or_padding(string slug) =>
+        Assert.True(_rename.Validate(new RenameNotebookCommand(Guid.CreateVersion7(), slug)).IsValid);
 
     [Theory]
     [InlineData("")]
     [InlineData("my notes")]
     [InlineData("notes_2")]
     [InlineData("notes/2")]
-    public void An_unusable_slug_is_rejected(string slug)
-        => Assert.False(_rename.Validate(new RenameNotebookCommand(Guid.CreateVersion7(), slug)).IsValid);
+    public void An_unusable_slug_is_rejected(string slug) =>
+        Assert.False(_rename.Validate(new RenameNotebookCommand(Guid.CreateVersion7(), slug)).IsValid);
 
     [Fact]
-    public void An_overlong_slug_is_rejected()
-        => Assert.False(_rename.Validate(new RenameNotebookCommand(Guid.CreateVersion7(), new string('a', NotebookSlug.MaxLength + 1))).IsValid);
+    public void An_overlong_slug_is_rejected() =>
+        Assert.False(
+            _rename.Validate(new RenameNotebookCommand(Guid.CreateVersion7(), new string('a', NotebookSlug.MaxLength + 1))).IsValid
+        );
 
     [Theory]
     [InlineData("private")]
     [InlineData("PUBLIC")]
-    public void A_known_visibility_is_accepted(string visibility)
-        => Assert.True(_visibility.Validate(new ChangeNotebookVisibilityCommand(Guid.CreateVersion7(), visibility)).IsValid);
+    public void A_known_visibility_is_accepted(string visibility) =>
+        Assert.True(_visibility.Validate(new ChangeNotebookVisibilityCommand(Guid.CreateVersion7(), visibility)).IsValid);
 
     [Theory]
     [InlineData("unlisted")]
     [InlineData("")]
-    public void An_unknown_visibility_is_rejected(string visibility)
-        => Assert.False(_visibility.Validate(new ChangeNotebookVisibilityCommand(Guid.CreateVersion7(), visibility)).IsValid);
+    public void An_unknown_visibility_is_rejected(string visibility) =>
+        Assert.False(_visibility.Validate(new ChangeNotebookVisibilityCommand(Guid.CreateVersion7(), visibility)).IsValid);
 
     [Theory]
     [InlineData(0, 20)]
@@ -116,7 +117,17 @@ public class NotebookValidatorsTests
     public void Verifying_an_access_code_needs_the_code()
     {
         Assert.False(_verifyCode.Validate(new VerifyNotebookAccessCodeCommand("tom", "notes", "  ")).IsValid);
-        Assert.False(_verifyCode.Validate(new VerifyNotebookAccessCodeCommand("tom", "notes", new string('A', VerifyNotebookAccessCodeCommandValidator.MaxCodeLength + 1))).IsValid);
+        Assert.False(
+            _verifyCode
+                .Validate(
+                    new VerifyNotebookAccessCodeCommand(
+                        "tom",
+                        "notes",
+                        new string('A', VerifyNotebookAccessCodeCommandValidator.MaxCodeLength + 1)
+                    )
+                )
+                .IsValid
+        );
         Assert.True(_verifyCode.Validate(new VerifyNotebookAccessCodeCommand("tom", "notes", "ABCD-EFGH-JKMN-PQRS")).IsValid);
     }
 
@@ -127,7 +138,17 @@ public class NotebookValidatorsTests
         Assert.False(_share.Validate(new ShareNotebookCommand(Guid.Empty, "sam", NotebookRoleNames.Read)).IsValid);
         Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "sam", "admin")).IsValid);
         Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "bad recipient", NotebookRoleNames.Read)).IsValid);
-        Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), new string('a', NotebookShare.MaxRecipientIdentifierLength + 1), NotebookRoleNames.Read)).IsValid);
+        Assert.False(
+            _share
+                .Validate(
+                    new ShareNotebookCommand(
+                        Guid.CreateVersion7(),
+                        new string('a', NotebookShare.MaxRecipientIdentifierLength + 1),
+                        NotebookRoleNames.Read
+                    )
+                )
+                .IsValid
+        );
         Assert.True(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "sam", NotebookRoleNames.Read)).IsValid);
         Assert.True(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "sam@example.com", NotebookRoleNames.Read)).IsValid);
     }
@@ -136,7 +157,13 @@ public class NotebookValidatorsTests
     public void By_url_and_public_queries_validate_parameters_and_code_length()
     {
         Assert.False(_publicByUrl.Validate(new GetPublicNotebookQuery(new string('a', User.MaxUserNameLength + 1), "notes")).IsValid);
-        Assert.False(_byUrl.Validate(new GetNotebookByUrlQuery("tom", "notes", new string('A', VerifyNotebookAccessCodeCommandValidator.MaxCodeLength + 1))).IsValid);
+        Assert.False(
+            _byUrl
+                .Validate(
+                    new GetNotebookByUrlQuery("tom", "notes", new string('A', VerifyNotebookAccessCodeCommandValidator.MaxCodeLength + 1))
+                )
+                .IsValid
+        );
         Assert.True(_byUrl.Validate(new GetNotebookByUrlQuery("tom", "notes", "ABCD-EFGH-JKMN-PQRS")).IsValid);
     }
 

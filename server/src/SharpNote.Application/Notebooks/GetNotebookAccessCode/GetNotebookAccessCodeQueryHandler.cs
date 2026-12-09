@@ -7,12 +7,26 @@ using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.GetNotebookAccessCode;
 
-public sealed class GetNotebookAccessCodeQueryHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookAccessRepository access, IAccessSecretService secrets)
-    : IQueryHandler<GetNotebookAccessCodeQuery, Result<NotebookAccessCodeStatusResponse>>
+public sealed class GetNotebookAccessCodeQueryHandler(
+    ICurrentUserAccessor currentUser,
+    IUserRepository users,
+    INotebookRepository notebooks,
+    INotebookAccessRepository access,
+    IAccessSecretService secrets
+) : IQueryHandler<GetNotebookAccessCodeQuery, Result<NotebookAccessCodeStatusResponse>>
 {
-    public async Task<Result<NotebookAccessCodeStatusResponse>> Handle(GetNotebookAccessCodeQuery query, CancellationToken cancellationToken)
+    public async Task<Result<NotebookAccessCodeStatusResponse>> Handle(
+        GetNotebookAccessCodeQuery query,
+        CancellationToken cancellationToken
+    )
     {
-        var notebookAccess = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, query.NotebookId, cancellationToken);
+        var notebookAccess = await NotebookAccessResolver.RequireManageAsync(
+            currentUser,
+            users,
+            notebooks,
+            query.NotebookId,
+            cancellationToken
+        );
         if (!notebookAccess.IsSuccess)
         {
             return Result.Failure<NotebookAccessCodeStatusResponse>(notebookAccess.Error!);

@@ -8,15 +8,19 @@ namespace SharpNote.Host.Hosting;
 
 internal static class OpenApiExtensions
 {
-    public static IServiceCollection AddSharpNoteOpenApi(this IServiceCollection services)
-        => services.AddOpenApi(options =>
+    public static IServiceCollection AddSharpNoteOpenApi(this IServiceCollection services) =>
+        services.AddOpenApi(options =>
         {
             options.AddDocumentTransformer(AddBearerSecurityScheme);
             options.AddOperationTransformer(AddBearerSecurityRequirement);
             options.AddSchemaTransformer(DescribeProblemExtensions);
         });
 
-    private static Task AddBearerSecurityScheme(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
+    private static Task AddBearerSecurityScheme(
+        OpenApiDocument document,
+        OpenApiDocumentTransformerContext context,
+        CancellationToken cancellationToken
+    )
     {
         document.Components ??= new OpenApiComponents();
         document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
@@ -32,7 +36,11 @@ internal static class OpenApiExtensions
         return Task.CompletedTask;
     }
 
-    private static Task AddBearerSecurityRequirement(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
+    private static Task AddBearerSecurityRequirement(
+        OpenApiOperation operation,
+        OpenApiOperationTransformerContext context,
+        CancellationToken cancellationToken
+    )
     {
         if (context.Description.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any())
         {
@@ -40,17 +48,23 @@ internal static class OpenApiExtensions
         }
 
         operation.Security ??= [];
-        operation.Security.Add(new OpenApiSecurityRequirement
-        {
-            [new OpenApiSecuritySchemeReference(JwtBearerDefaults.AuthenticationScheme, context.Document)] = [],
-        });
+        operation.Security.Add(
+            new OpenApiSecurityRequirement
+            {
+                [new OpenApiSecuritySchemeReference(JwtBearerDefaults.AuthenticationScheme, context.Document)] = [],
+            }
+        );
 
         return Task.CompletedTask;
     }
 
     // ProblemDetails.Extensions is serialized but invisible to the schema. Every error response
     // must carry code and traceId, so they are documented once here.
-    private static Task DescribeProblemExtensions(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
+    private static Task DescribeProblemExtensions(
+        OpenApiSchema schema,
+        OpenApiSchemaTransformerContext context,
+        CancellationToken cancellationToken
+    )
     {
         if (context.JsonTypeInfo.Type == typeof(ProblemDetails))
         {

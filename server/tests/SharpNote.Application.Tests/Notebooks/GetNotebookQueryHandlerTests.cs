@@ -55,7 +55,9 @@ public class GetNotebookQueryHandlerTests
         Assert.Equal(AuthErrors.InvalidToken, result.Error);
     }
 
-    private Task<Result<NotebookResponse>> Handle(Guid notebookId)
-        => new GetNotebookQueryHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks)
-            .Handle(new GetNotebookQuery(notebookId), CancellationToken.None);
+    private Task<Result<NotebookResponse>> Handle(Guid notebookId) =>
+        new GetNotebookQueryHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks).Handle(
+            new GetNotebookQuery(notebookId),
+            CancellationToken.None
+        );
 }

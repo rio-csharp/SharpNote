@@ -44,7 +44,6 @@ public class GetCurrentUserQueryHandlerTests
         Assert.Equal(AuthErrors.InvalidToken, result.Error);
     }
 
-    private Task<Result<UserProfileResponse>> Handle()
-        => new GetCurrentUserQueryHandler(_currentUser, _users)
-            .Handle(new GetCurrentUserQuery(), CancellationToken.None);
+    private Task<Result<UserProfileResponse>> Handle() =>
+        new GetCurrentUserQueryHandler(_currentUser, _users).Handle(new GetCurrentUserQuery(), CancellationToken.None);
 }

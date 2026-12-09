@@ -23,7 +23,8 @@ public class ValidationBehaviorTests
                 nextCalled = true;
                 return Task.FromResult(Result.Success(new TestResponse()));
             },
-            CancellationToken.None);
+            CancellationToken.None
+        );
 
         Assert.False(nextCalled);
         Assert.Equal("validation_error", result.Error!.Code);
@@ -47,7 +48,8 @@ public class ValidationBehaviorTests
                 nextCalled = true;
                 return Task.FromResult(Result.Success());
             },
-            CancellationToken.None);
+            CancellationToken.None
+        );
 
         Assert.False(nextCalled);
         Assert.Equal("validation_error", result.Error!.Code);
@@ -69,7 +71,8 @@ public class ValidationBehaviorTests
                 nextCalled = true;
                 return Task.FromResult(Result.Success(new TestResponse()));
             },
-            CancellationToken.None);
+            CancellationToken.None
+        );
 
         Assert.True(nextCalled);
         Assert.True(result.IsSuccess);

@@ -119,7 +119,12 @@ public class RenameNotebookCommandHandlerTests
         Assert.Equal(NotebookErrors.NotFound, result.Error);
     }
 
-    private Task<Result<NotebookResponse>> Handle(Guid notebookId, string slug)
-        => new RenameNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.UnitOfWork, TimeProvider.System)
-            .Handle(new RenameNotebookCommand(notebookId, slug), CancellationToken.None);
+    private Task<Result<NotebookResponse>> Handle(Guid notebookId, string slug) =>
+        new RenameNotebookCommandHandler(
+            _scenario.CurrentUser,
+            _scenario.Users,
+            _scenario.Notebooks,
+            _scenario.UnitOfWork,
+            TimeProvider.System
+        ).Handle(new RenameNotebookCommand(notebookId, slug), CancellationToken.None);
 }

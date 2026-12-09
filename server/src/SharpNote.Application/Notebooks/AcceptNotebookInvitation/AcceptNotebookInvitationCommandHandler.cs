@@ -10,8 +10,13 @@ using SharpNote.Application.Notebooks.Shared;
 
 namespace SharpNote.Application.Notebooks.AcceptNotebookInvitation;
 
-public sealed class AcceptNotebookInvitationCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookShareRepository shares, IUnitOfWork unitOfWork)
-    : ICommandHandler<AcceptNotebookInvitationCommand, Result>
+public sealed class AcceptNotebookInvitationCommandHandler(
+    ICurrentUserAccessor currentUser,
+    IUserRepository users,
+    INotebookRepository notebooks,
+    INotebookShareRepository shares,
+    IUnitOfWork unitOfWork
+) : ICommandHandler<AcceptNotebookInvitationCommand, Result>
 {
     public async Task<Result> Handle(AcceptNotebookInvitationCommand command, CancellationToken cancellationToken)
     {
@@ -35,7 +40,10 @@ public sealed class AcceptNotebookInvitationCommandHandler(ICurrentUserAccessor 
             return Result.Success();
         }
 
-        if (invitation is not { IsPending: true } || !NotebookInvitationRecipient.Identifiers(user).Contains(invitation.RecipientIdentifier, StringComparer.Ordinal))
+        if (
+            invitation is not { IsPending: true }
+            || !NotebookInvitationRecipient.Identifiers(user).Contains(invitation.RecipientIdentifier, StringComparer.Ordinal)
+        )
         {
             return Result.Failure(NotebookErrors.NotFound);
         }

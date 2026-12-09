@@ -14,10 +14,8 @@ public sealed class AccessCodeEncryptionOptions
 
     public Dictionary<string, string> PreviousKeys { get; set; } = [];
 
-    public static bool IsValidKeyId(string? keyId)
-        => !string.IsNullOrWhiteSpace(keyId)
-            && keyId.Length <= MaxKeyIdLength
-            && !keyId.Contains(':');
+    public static bool IsValidKeyId(string? keyId) =>
+        !string.IsNullOrWhiteSpace(keyId) && keyId.Length <= MaxKeyIdLength && !keyId.Contains(':');
 
     public static bool TryReadKey(string? key, out byte[] bytes)
     {

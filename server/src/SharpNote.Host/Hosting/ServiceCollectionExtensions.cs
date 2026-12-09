@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Authorization;
@@ -10,7 +11,6 @@ using SharpNote.Host.Authentication;
 using SharpNote.Host.ErrorHandling;
 using SharpNote.Infrastructure;
 using SharpNote.Infrastructure.Auth;
-using System.Diagnostics;
 
 namespace SharpNote.Host.Hosting;
 
@@ -30,15 +30,18 @@ public static class ServiceCollectionExtensions
             services.AddControllers(options => options.Filters.Add(new AuthorizeFilter()));
 
             services.Configure<ApiBehaviorOptions>(options =>
-                options.InvalidModelStateResponseFactory = context =>
-                    new BadRequestObjectResult(ApiProblemDetails.ForError(ModelStateErrors.ToValidationError(context.ModelState), context.HttpContext))
-                    {
-                        ContentTypes = { "application/problem+json" },
-                    });
+                options.InvalidModelStateResponseFactory = context => new BadRequestObjectResult(
+                    ApiProblemDetails.ForError(ModelStateErrors.ToValidationError(context.ModelState), context.HttpContext)
+                )
+                {
+                    ContentTypes = { "application/problem+json" },
+                }
+            );
 
             services.AddProblemDetails(options =>
                 options.CustomizeProblemDetails = context =>
-                    context.ProblemDetails.Extensions.TryAdd("traceId", Activity.Current?.Id ?? context.HttpContext.TraceIdentifier));
+                    context.ProblemDetails.Extensions.TryAdd("traceId", Activity.Current?.Id ?? context.HttpContext.TraceIdentifier)
+            );
 
             services.AddExceptionHandler<GlobalExceptionHandler>();
 
@@ -48,28 +51,33 @@ public static class ServiceCollectionExtensions
             services.AddSharpNoteHealthChecks(configuration);
 
             services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
-            services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
-                .Configure<IOptions<JwtOptions>>((options, jwt) =>
-                {
-                    options.MapInboundClaims = false;
-                    options.TokenValidationParameters = JwtValidation.CreateParameters(jwt.Value);
-                    options.Events = new JwtBearerEvents
+            services
+                .AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+                .Configure<IOptions<JwtOptions>>(
+                    (options, jwt) =>
                     {
-                        OnChallenge = async context =>
+                        options.MapInboundClaims = false;
+                        options.TokenValidationParameters = JwtValidation.CreateParameters(jwt.Value);
+                        options.Events = new JwtBearerEvents
                         {
-                            context.HandleResponse();
-                            context.HttpContext.Response.Headers[HeaderNames.WWWAuthenticate] = JwtBearerDefaults.AuthenticationScheme;
+                            OnChallenge = async context =>
+                            {
+                                context.HandleResponse();
+                                context.HttpContext.Response.Headers[HeaderNames.WWWAuthenticate] = JwtBearerDefaults.AuthenticationScheme;
 
-                            await ProblemDetailsWriting.WriteAsync(
-                                context.HttpContext,
-                                ApiProblemDetails.ForUnauthorized(UnauthorizedCodeFor(context.AuthenticateFailure), context.HttpContext));
-                        },
-                        OnForbidden = async context =>
-                            await ProblemDetailsWriting.WriteAsync(
-                                context.HttpContext,
-                                ApiProblemDetails.ForStatusCode(StatusCodes.Status403Forbidden, context.HttpContext)),
-                    };
-                });
+                                await ProblemDetailsWriting.WriteAsync(
+                                    context.HttpContext,
+                                    ApiProblemDetails.ForUnauthorized(UnauthorizedCodeFor(context.AuthenticateFailure), context.HttpContext)
+                                );
+                            },
+                            OnForbidden = async context =>
+                                await ProblemDetailsWriting.WriteAsync(
+                                    context.HttpContext,
+                                    ApiProblemDetails.ForStatusCode(StatusCodes.Status403Forbidden, context.HttpContext)
+                                ),
+                        };
+                    }
+                );
 
             services.AddAuthorization();
 
@@ -83,10 +91,11 @@ public static class ServiceCollectionExtensions
         }
     }
 
-    private static string UnauthorizedCodeFor(Exception? failure) => failure switch
-    {
-        SecurityTokenExpiredException or SecurityTokenInvalidLifetimeException => "token_expired",
-        null => "missing_token",
-        _ => "invalid_token",
-    };
+    private static string UnauthorizedCodeFor(Exception? failure) =>
+        failure switch
+        {
+            SecurityTokenExpiredException or SecurityTokenInvalidLifetimeException => "token_expired",
+            null => "missing_token",
+            _ => "invalid_token",
+        };
 }

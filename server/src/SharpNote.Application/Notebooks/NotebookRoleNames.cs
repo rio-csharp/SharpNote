@@ -8,12 +8,13 @@ public static class NotebookRoleNames
     public const string Write = "write";
     public const string Manage = "manage";
 
-    public static string ToName(NotebookRole role) => role switch
-    {
-        NotebookRole.Write => Write,
-        NotebookRole.Manage => Manage,
-        _ => Read,
-    };
+    public static string ToName(NotebookRole role) =>
+        role switch
+        {
+            NotebookRole.Write => Write,
+            NotebookRole.Manage => Manage,
+            _ => Read,
+        };
 
     public static bool TryParse(string? value, out NotebookRole role)
     {

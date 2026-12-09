@@ -1,3 +1,4 @@
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,7 +9,6 @@ using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Infrastructure.Auth;
 using SharpNote.Infrastructure.Notebooks;
 using SharpNote.Infrastructure.Persistence;
-using System.Text;
 
 namespace SharpNote.Infrastructure;
 
@@ -24,28 +24,44 @@ public static class DependencyInjection
 
         services.AddDbContext<SharpNoteDbContext>(options => options.UseSqlServer(connectionString));
 
-        services.AddOptions<JwtOptions>()
+        services
+            .AddOptions<JwtOptions>()
             .Bind(configuration.GetRequiredSection(JwtOptions.SectionName))
             .Validate(options => !string.IsNullOrWhiteSpace(options.Issuer), "'Jwt:Issuer' is required.")
             .Validate(options => !string.IsNullOrWhiteSpace(options.Audience), "'Jwt:Audience' is required.")
             .Validate(
-                options => !string.IsNullOrEmpty(options.SigningKey) && Encoding.UTF8.GetByteCount(options.SigningKey) >= JwtOptions.MinimumSigningKeyLength,
-                $"'Jwt:SigningKey' must be at least {JwtOptions.MinimumSigningKeyLength} bytes long.")
+                options =>
+                    !string.IsNullOrEmpty(options.SigningKey)
+                    && Encoding.UTF8.GetByteCount(options.SigningKey) >= JwtOptions.MinimumSigningKeyLength,
+                $"'Jwt:SigningKey' must be at least {JwtOptions.MinimumSigningKeyLength} bytes long."
+            )
             .Validate(options => options.AccessTokenLifetimeMinutes > 0, "'Jwt:AccessTokenLifetimeMinutes' must be positive.")
             .ValidateOnStart();
 
-        services.AddOptions<AuthOptions>()
+        services
+            .AddOptions<AuthOptions>()
             .Bind(configuration.GetRequiredSection(AuthOptions.SectionName))
             .Validate(options => options.RefreshTokenLifetimeDays > 0, "'Auth:RefreshTokenLifetimeDays' must be positive.")
             .ValidateOnStart();
 
-        services.AddOptions<AccessCodeEncryptionOptions>()
+        services
+            .AddOptions<AccessCodeEncryptionOptions>()
             .Bind(configuration.GetRequiredSection(AccessCodeEncryptionOptions.SectionName))
-            .Validate(options => AccessCodeEncryptionOptions.IsValidKeyId(options.KeyId), $"'{AccessCodeEncryptionOptions.SectionName}:KeyId' is invalid.")
-            .Validate(options => AccessCodeEncryptionOptions.TryReadKey(options.Key, out _), $"'{AccessCodeEncryptionOptions.SectionName}:Key' must be a base64-encoded {AccessCodeEncryptionOptions.KeyLength}-byte key.")
             .Validate(
-                options => options.PreviousKeys.All(entry => AccessCodeEncryptionOptions.IsValidKeyId(entry.Key) && AccessCodeEncryptionOptions.TryReadKey(entry.Value, out _)),
-                $"'{AccessCodeEncryptionOptions.SectionName}:PreviousKeys' contains an invalid entry.")
+                options => AccessCodeEncryptionOptions.IsValidKeyId(options.KeyId),
+                $"'{AccessCodeEncryptionOptions.SectionName}:KeyId' is invalid."
+            )
+            .Validate(
+                options => AccessCodeEncryptionOptions.TryReadKey(options.Key, out _),
+                $"'{AccessCodeEncryptionOptions.SectionName}:Key' must be a base64-encoded {AccessCodeEncryptionOptions.KeyLength}-byte key."
+            )
+            .Validate(
+                options =>
+                    options.PreviousKeys.All(entry =>
+                        AccessCodeEncryptionOptions.IsValidKeyId(entry.Key) && AccessCodeEncryptionOptions.TryReadKey(entry.Value, out _)
+                    ),
+                $"'{AccessCodeEncryptionOptions.SectionName}:PreviousKeys' contains an invalid entry."
+            )
             .ValidateOnStart();
 
         services.AddSingleton<AccessCodeProtector>();

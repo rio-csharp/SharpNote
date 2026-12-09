@@ -22,7 +22,11 @@ public class NotebookAccessCodeConcurrencyTests(LocalDatabase database) : IClass
         var owner = User.Create($"o_{suffix}", $"o_{suffix}@example.com", "Owner", "hash", now);
         var notebook = Notebook.Create(owner.Id, "Notes", null, $"notes-{suffix}", now, NotebookVisibility.Private);
         var protector = TestAccessCodeProtector.Create();
-        var accessCode = NotebookAccessCode.Issue(notebook.Id, protector.Protect(notebook.Id, AccessCode.Parse("0123-4567-89AB-CDEF")), now);
+        var accessCode = NotebookAccessCode.Issue(
+            notebook.Id,
+            protector.Protect(notebook.Id, AccessCode.Parse("0123-4567-89AB-CDEF")),
+            now
+        );
 
         await using (var seedContext = database.CreateContext())
         {
@@ -48,7 +52,8 @@ public class NotebookAccessCodeConcurrencyTests(LocalDatabase database) : IClass
             new NotebookAccessRepository(context),
             new AccessSecretService(protector),
             racingUnitOfWork,
-            TimeProvider.System);
+            TimeProvider.System
+        );
 
         var result = await handler.Handle(new IssueNotebookAccessCodeCommand(notebook.Id), CancellationToken.None);
 

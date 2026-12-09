@@ -68,8 +68,8 @@ public class NotebookShareCommandHandlerTests
         var firstGrant = DateTimeOffset.UnixEpoch;
 
         // The hook runs after this save is decided, so the racing grant lands after the handler's own lookup.
-        _scenario.UnitOfWork.OnSave = () => _scenario.Shares.Seed(
-            NotebookShare.Create(notebook.Id, reader.UserName, reader.Id, NotebookRole.Read, firstGrant));
+        _scenario.UnitOfWork.OnSave = () =>
+            _scenario.Shares.Seed(NotebookShare.Create(notebook.Id, reader.UserName, reader.Id, NotebookRole.Read, firstGrant));
         _scenario.UnitOfWork.SaveFailure = new UniqueConstraintViolationException(new InvalidOperationException());
 
         var result = await Share(notebook.Id, "sam");
@@ -91,8 +91,7 @@ public class NotebookShareCommandHandlerTests
 
         _scenario.UnitOfWork.OnSave = () =>
         {
-            _scenario.Shares.Seed(
-                NotebookShare.Create(notebook.Id, reader.UserName, reader.Id, NotebookRole.Read, firstGrant));
+            _scenario.Shares.Seed(NotebookShare.Create(notebook.Id, reader.UserName, reader.Id, NotebookRole.Read, firstGrant));
             _scenario.UnitOfWork.SaveFailure = null;
             _scenario.UnitOfWork.OnSave = null;
         };
@@ -362,37 +361,39 @@ public class NotebookShareCommandHandlerTests
         Assert.Equal(SharpNote.Application.Auth.AuthErrors.InvalidToken, (await ListShared(1, NotebookPaging.DefaultPageSize)).Error);
     }
 
-    private Task<Result<NotebookShareResponse>> Share(Guid notebookId, string userName, string role = NotebookRoleNames.Read)
-        => new ShareNotebookCommandHandler(
-                _scenario.CurrentUser,
-                _scenario.Users,
-                _scenario.Notebooks,
-                _scenario.Shares,
-                _scenario.UnitOfWork,
-                _scenario.Clock)
-            .Handle(new ShareNotebookCommand(notebookId, userName, role), CancellationToken.None);
+    private Task<Result<NotebookShareResponse>> Share(Guid notebookId, string userName, string role = NotebookRoleNames.Read) =>
+        new ShareNotebookCommandHandler(
+            _scenario.CurrentUser,
+            _scenario.Users,
+            _scenario.Notebooks,
+            _scenario.Shares,
+            _scenario.UnitOfWork,
+            _scenario.Clock
+        ).Handle(new ShareNotebookCommand(notebookId, userName, role), CancellationToken.None);
 
-    private Task<Result> Revoke(Guid notebookId, string userName)
-        => new RevokeNotebookShareCommandHandler(
-                _scenario.CurrentUser,
-                _scenario.Users,
-                _scenario.Notebooks,
-                _scenario.Shares,
-                _scenario.UnitOfWork)
-            .Handle(new RevokeNotebookShareCommand(notebookId, userName), CancellationToken.None);
+    private Task<Result> Revoke(Guid notebookId, string userName) =>
+        new RevokeNotebookShareCommandHandler(
+            _scenario.CurrentUser,
+            _scenario.Users,
+            _scenario.Notebooks,
+            _scenario.Shares,
+            _scenario.UnitOfWork
+        ).Handle(new RevokeNotebookShareCommand(notebookId, userName), CancellationToken.None);
 
-    private Task<Result<IReadOnlyList<NotebookShareResponse>>> ListShares(Guid notebookId)
-        => new ListNotebookSharesQueryHandler(
-                _scenario.CurrentUser,
-                _scenario.Users,
-                _scenario.Notebooks,
-                _scenario.Shares)
-            .Handle(new ListNotebookSharesQuery(notebookId), CancellationToken.None);
+    private Task<Result<IReadOnlyList<NotebookShareResponse>>> ListShares(Guid notebookId) =>
+        new ListNotebookSharesQueryHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.Shares).Handle(
+            new ListNotebookSharesQuery(notebookId),
+            CancellationToken.None
+        );
 
-    private Task<Result<PagedResponse<NotebookSummaryResponse>>> ListShared(int page, int pageSize, string? search = null, string? sort = null)
-        => new ListSharedNotebooksQueryHandler(
-                _scenario.CurrentUser,
-                _scenario.Users,
-                _scenario.Shares)
-            .Handle(new ListSharedNotebooksQuery(page, pageSize, search, sort), CancellationToken.None);
+    private Task<Result<PagedResponse<NotebookSummaryResponse>>> ListShared(
+        int page,
+        int pageSize,
+        string? search = null,
+        string? sort = null
+    ) =>
+        new ListSharedNotebooksQueryHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Shares).Handle(
+            new ListSharedNotebooksQuery(page, pageSize, search, sort),
+            CancellationToken.None
+        );
 }

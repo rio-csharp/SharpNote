@@ -69,7 +69,14 @@ public class ListPublicNotebooksQueryHandlerTests
         Assert.Equal(2, result.Value.TotalCount);
     }
 
-    private Task<Result<PagedResponse<NotebookSummaryResponse>>> Handle(int page, int pageSize, string? search = null, string? sort = null)
-        => new ListPublicNotebooksQueryHandler(_scenario.Notebooks)
-            .Handle(new ListPublicNotebooksQuery(page, pageSize, search, sort), CancellationToken.None);
+    private Task<Result<PagedResponse<NotebookSummaryResponse>>> Handle(
+        int page,
+        int pageSize,
+        string? search = null,
+        string? sort = null
+    ) =>
+        new ListPublicNotebooksQueryHandler(_scenario.Notebooks).Handle(
+            new ListPublicNotebooksQuery(page, pageSize, search, sort),
+            CancellationToken.None
+        );
 }

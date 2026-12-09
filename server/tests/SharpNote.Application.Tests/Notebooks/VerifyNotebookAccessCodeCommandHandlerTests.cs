@@ -1,8 +1,8 @@
 using SharpNote.Application.Common;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.VerifyNotebookAccessCode;
-using SharpNote.Domain.Notebooks;
 using SharpNote.Application.Tests.Fakes;
+using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Tests.Notebooks;
 
@@ -29,8 +29,8 @@ public class VerifyNotebookAccessCodeCommandHandlerTests
     }
 
     [Fact]
-    public async Task A_wrong_code_is_not_found()
-        => Assert.Equal(NotebookErrors.NotFound, (await Handle("tom", "my-notes", "ZZZZ-ZZZZ-ZZZZ-ZZZZ")).Error);
+    public async Task A_wrong_code_is_not_found() =>
+        Assert.Equal(NotebookErrors.NotFound, (await Handle("tom", "my-notes", "ZZZZ-ZZZZ-ZZZZ-ZZZZ")).Error);
 
     [Fact]
     public async Task A_malformed_code_is_not_found()
@@ -87,11 +87,9 @@ public class VerifyNotebookAccessCodeCommandHandlerTests
         Assert.Equal(0, _scenario.UnitOfWork.SaveChangesCount);
     }
 
-    private Task<Result> Handle(string userName, string slug, string code)
-        => new VerifyNotebookAccessCodeCommandHandler(
-                _scenario.Users,
-                _scenario.Notebooks,
-                _scenario.Access,
-                _scenario.Secrets)
-            .Handle(new VerifyNotebookAccessCodeCommand(userName, slug, code), CancellationToken.None);
+    private Task<Result> Handle(string userName, string slug, string code) =>
+        new VerifyNotebookAccessCodeCommandHandler(_scenario.Users, _scenario.Notebooks, _scenario.Access, _scenario.Secrets).Handle(
+            new VerifyNotebookAccessCodeCommand(userName, slug, code),
+            CancellationToken.None
+        );
 }

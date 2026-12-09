@@ -73,7 +73,9 @@ public class GetPublicNotebookQueryHandlerTests
         Assert.Equal(NotebookErrors.NotFound, result.Error);
     }
 
-    private Task<Result<NotebookResponse>> Handle(string userName, string slug)
-        => new GetPublicNotebookQueryHandler(_scenario.Users, _scenario.Notebooks)
-            .Handle(new GetPublicNotebookQuery(userName, slug), CancellationToken.None);
+    private Task<Result<NotebookResponse>> Handle(string userName, string slug) =>
+        new GetPublicNotebookQueryHandler(_scenario.Users, _scenario.Notebooks).Handle(
+            new GetPublicNotebookQuery(userName, slug),
+            CancellationToken.None
+        );
 }

@@ -1,5 +1,5 @@
-using SharpNote.Application.Common;
 using SharpNote.Application.Auth.Logout;
+using SharpNote.Application.Common;
 using SharpNote.Application.Tests.Fakes;
 
 namespace SharpNote.Application.Tests.Auth;
@@ -28,7 +28,6 @@ public class LogoutCommandHandlerTests
         Assert.Equal(["unknown"], _refreshTokens.Revoked);
     }
 
-    private Task<Result> Handle(string token)
-        => new LogoutCommandHandler(_unitOfWork, _refreshTokens)
-            .Handle(new LogoutCommand(token), CancellationToken.None);
+    private Task<Result> Handle(string token) =>
+        new LogoutCommandHandler(_unitOfWork, _refreshTokens).Handle(new LogoutCommand(token), CancellationToken.None);
 }

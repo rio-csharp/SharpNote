@@ -1,3 +1,7 @@
+using System.Net;
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -6,10 +10,6 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Host.ErrorHandling;
-using System.Net;
-using System.Security.Claims;
-using System.Text;
-using System.Text.Json;
 
 namespace SharpNote.Host.Tests;
 
@@ -25,7 +25,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("AccessCodeEncryption:Key", AccessCodeEncryptionKey);
         builder.UseSetting(
             "ConnectionStrings:SharpNote",
-            "Server=(localdb)\\MSSQLLocalDB;Database=SharpNoteTests;Trusted_Connection=True;TrustServerCertificate=True");
+            "Server=(localdb)\\MSSQLLocalDB;Database=SharpNoteTests;Trusted_Connection=True;TrustServerCertificate=True"
+        );
         // The default environment is Development, whose appsettings file enables registration.
         // Tests must not depend on that, so the value is pinned to the appsettings.json default.
         builder.UseSetting("Auth:RegistrationEnabled", bool.FalseString);
@@ -120,7 +121,8 @@ public class ErrorContractTests(ApiFactory factory) : IClassFixture<ApiFactory>
         using var content = new StringContent(
             """{"email":"tom@example.com","userName":"tom","password":"Passw0rd!","displayName":"Tom"}""",
             Encoding.UTF8,
-            "application/json");
+            "application/json"
+        );
 
         using var response = await _client.PostAsync("/api/auth/register", content);
 
@@ -155,24 +157,18 @@ public class ErrorContractTests(ApiFactory factory) : IClassFixture<ApiFactory>
     public async Task A_concurrency_conflict_that_reaches_the_handler_is_a_server_error()
     {
         // No feature lets one escape, so reaching this handler means a handler forgot to translate it.
-        var context = new DefaultHttpContext
-        {
-            RequestServices = _services,
-        };
+        var context = new DefaultHttpContext { RequestServices = _services };
         context.Response.Body = new MemoryStream();
 
-        var handled = await CreateHandler().TryHandleAsync(
-            context,
-            new ConcurrencyConflictException(new InvalidOperationException()),
-            CancellationToken.None);
+        var handled = await CreateHandler()
+            .TryHandleAsync(context, new ConcurrencyConflictException(new InvalidOperationException()), CancellationToken.None);
 
         Assert.True(handled);
         Assert.Equal(StatusCodes.Status500InternalServerError, context.Response.StatusCode);
         Assert.Equal("unexpected_error", await ContextCodeAsync(context));
     }
 
-    private static GlobalExceptionHandler CreateHandler()
-        => new(NullLogger<GlobalExceptionHandler>.Instance);
+    private static GlobalExceptionHandler CreateHandler() => new(NullLogger<GlobalExceptionHandler>.Instance);
 
     private static async Task<string?> ContextCodeAsync(HttpContext context)
     {
@@ -187,22 +183,23 @@ public class ErrorContractTests(ApiFactory factory) : IClassFixture<ApiFactory>
         return problem.GetProperty("code").GetString();
     }
 
-    private static string ExpiredToken()
-        => Token(Guid.CreateVersion7().ToString(), DateTime.UtcNow.AddHours(-1));
+    private static string ExpiredToken() => Token(Guid.CreateVersion7().ToString(), DateTime.UtcNow.AddHours(-1));
 
     private static string Token(string subject, DateTime expires)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(ApiFactory.SigningKey));
 
-        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
-        {
-            Issuer = "SharpNote",
-            Audience = "SharpNote",
-            Subject = new ClaimsIdentity([new Claim("sub", subject)]),
-            IssuedAt = expires.AddHours(-1),
-            Expires = expires,
-            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),
-        });
+        return new JsonWebTokenHandler().CreateToken(
+            new SecurityTokenDescriptor
+            {
+                Issuer = "SharpNote",
+                Audience = "SharpNote",
+                Subject = new ClaimsIdentity([new Claim("sub", subject)]),
+                IssuedAt = expires.AddHours(-1),
+                Expires = expires,
+                SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),
+            }
+        );
     }
 
     private static async Task<string?> CodeAsync(HttpResponseMessage response)

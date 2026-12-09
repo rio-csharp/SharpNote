@@ -1,7 +1,7 @@
+using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
 using SharpNote.Application.Common.Errors;
-using System.Diagnostics;
 
 namespace SharpNote.Host.ErrorHandling;
 
@@ -26,11 +26,7 @@ internal static class ApiProblemDetails
             Type = $"urn:sharpnote:error:{code}",
             Status = statusCode,
             Title = ReasonPhrases.GetReasonPhrase(statusCode),
-            Extensions =
-            {
-                ["code"] = code,
-                ["traceId"] = Activity.Current?.Id ?? httpContext.TraceIdentifier,
-            },
+            Extensions = { ["code"] = code, ["traceId"] = Activity.Current?.Id ?? httpContext.TraceIdentifier },
         };
     }
 
@@ -43,27 +39,29 @@ internal static class ApiProblemDetails
         return problem;
     }
 
-    public static string CodeFor(int statusCode) => statusCode switch
-    {
-        StatusCodes.Status400BadRequest => "invalid_request",
-        StatusCodes.Status401Unauthorized => "unauthorized",
-        StatusCodes.Status403Forbidden => "forbidden",
-        StatusCodes.Status404NotFound => "not_found",
-        StatusCodes.Status405MethodNotAllowed => "method_not_allowed",
-        StatusCodes.Status409Conflict => "conflict",
-        StatusCodes.Status415UnsupportedMediaType => "unsupported_media_type",
-        StatusCodes.Status429TooManyRequests => "too_many_requests",
-        _ => "unexpected_error",
-    };
+    public static string CodeFor(int statusCode) =>
+        statusCode switch
+        {
+            StatusCodes.Status400BadRequest => "invalid_request",
+            StatusCodes.Status401Unauthorized => "unauthorized",
+            StatusCodes.Status403Forbidden => "forbidden",
+            StatusCodes.Status404NotFound => "not_found",
+            StatusCodes.Status405MethodNotAllowed => "method_not_allowed",
+            StatusCodes.Status409Conflict => "conflict",
+            StatusCodes.Status415UnsupportedMediaType => "unsupported_media_type",
+            StatusCodes.Status429TooManyRequests => "too_many_requests",
+            _ => "unexpected_error",
+        };
 
-    private static int StatusCodeFor(ErrorKind kind) => kind switch
-    {
-        ErrorKind.Validation => StatusCodes.Status400BadRequest,
-        ErrorKind.Unauthorized => StatusCodes.Status401Unauthorized,
-        ErrorKind.Forbidden => StatusCodes.Status403Forbidden,
-        ErrorKind.NotFound => StatusCodes.Status404NotFound,
-        ErrorKind.Conflict => StatusCodes.Status409Conflict,
-        ErrorKind.RateLimited => StatusCodes.Status429TooManyRequests,
-        _ => StatusCodes.Status500InternalServerError,
-    };
+    private static int StatusCodeFor(ErrorKind kind) =>
+        kind switch
+        {
+            ErrorKind.Validation => StatusCodes.Status400BadRequest,
+            ErrorKind.Unauthorized => StatusCodes.Status401Unauthorized,
+            ErrorKind.Forbidden => StatusCodes.Status403Forbidden,
+            ErrorKind.NotFound => StatusCodes.Status404NotFound,
+            ErrorKind.Conflict => StatusCodes.Status409Conflict,
+            ErrorKind.RateLimited => StatusCodes.Status429TooManyRequests,
+            _ => StatusCodes.Status500InternalServerError,
+        };
 }

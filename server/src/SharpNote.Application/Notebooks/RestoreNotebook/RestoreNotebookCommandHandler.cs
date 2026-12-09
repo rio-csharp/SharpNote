@@ -9,8 +9,13 @@ using SharpNote.Application.Notebooks.Shared;
 
 namespace SharpNote.Application.Notebooks.RestoreNotebook;
 
-public sealed class RestoreNotebookCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, IUnitOfWork unitOfWork, TimeProvider timeProvider)
-    : ICommandHandler<RestoreNotebookCommand, Result<NotebookResponse>>
+public sealed class RestoreNotebookCommandHandler(
+    ICurrentUserAccessor currentUser,
+    IUserRepository users,
+    INotebookRepository notebooks,
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider
+) : ICommandHandler<RestoreNotebookCommand, Result<NotebookResponse>>
 {
     public async Task<Result<NotebookResponse>> Handle(RestoreNotebookCommand command, CancellationToken cancellationToken)
     {

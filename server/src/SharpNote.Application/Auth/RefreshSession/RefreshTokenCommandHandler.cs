@@ -6,8 +6,12 @@ using SharpNote.Application.Common.Messaging;
 
 namespace SharpNote.Application.Auth.RefreshSession;
 
-public sealed class RefreshTokenCommandHandler(IUserRepository users, IUnitOfWork unitOfWork, IAccessTokenGenerator accessTokens, IRefreshTokenService refreshTokens)
-    : ICommandHandler<RefreshTokenCommand, Result<AuthSessionResponse>>
+public sealed class RefreshTokenCommandHandler(
+    IUserRepository users,
+    IUnitOfWork unitOfWork,
+    IAccessTokenGenerator accessTokens,
+    IRefreshTokenService refreshTokens
+) : ICommandHandler<RefreshTokenCommand, Result<AuthSessionResponse>>
 {
     public async Task<Result<AuthSessionResponse>> Handle(RefreshTokenCommand command, CancellationToken cancellationToken)
     {
@@ -15,9 +19,7 @@ public sealed class RefreshTokenCommandHandler(IUserRepository users, IUnitOfWor
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
 
         var consumption = await refreshTokens.ConsumeAsync(command.RefreshToken, cancellationToken);
-        var user = consumption.UserId is { } userId
-            ? await users.FindByIdAsync(userId, cancellationToken)
-            : null;
+        var user = consumption.UserId is { } userId ? await users.FindByIdAsync(userId, cancellationToken) : null;
 
         if (user is null || consumption.FamilyId is not { } familyId)
         {

@@ -4,7 +4,11 @@ using SharpNote.Infrastructure.Persistence;
 
 namespace SharpNote.Host.HealthChecks;
 
-internal sealed class DatabaseHealthCheck(IServiceScopeFactory scopeFactory, IOptions<HealthCheckSettings> settings, TimeProvider timeProvider) : IHealthCheck
+internal sealed class DatabaseHealthCheck(
+    IServiceScopeFactory scopeFactory,
+    IOptions<HealthCheckSettings> settings,
+    TimeProvider timeProvider
+) : IHealthCheck
 {
     public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken)
     {

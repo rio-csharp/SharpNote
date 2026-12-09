@@ -7,12 +7,20 @@ public sealed class NotebookShare : Entity
 {
     public const int MaxRecipientIdentifierLength = User.MaxEmailLength;
 
-    private NotebookShare() : base(Guid.Empty)
+    private NotebookShare()
+        : base(Guid.Empty)
     {
         RecipientIdentifier = string.Empty;
     }
 
-    private NotebookShare(Guid id, Guid notebookId, string recipientIdentifier, Guid? recipientId, NotebookRole role, DateTimeOffset grantedAtUtc)
+    private NotebookShare(
+        Guid id,
+        Guid notebookId,
+        string recipientIdentifier,
+        Guid? recipientId,
+        NotebookRole role,
+        DateTimeOffset grantedAtUtc
+    )
         : base(id)
     {
         NotebookId = notebookId;
@@ -34,7 +42,13 @@ public sealed class NotebookShare : Entity
 
     public bool IsPending => RecipientId is null;
 
-    public static NotebookShare Create(Guid notebookId, string recipientIdentifier, Guid? recipientId, NotebookRole role, DateTimeOffset grantedAtUtc)
+    public static NotebookShare Create(
+        Guid notebookId,
+        string recipientIdentifier,
+        Guid? recipientId,
+        NotebookRole role,
+        DateTimeOffset grantedAtUtc
+    )
     {
         if (notebookId == Guid.Empty)
         {
@@ -43,13 +57,19 @@ public sealed class NotebookShare : Entity
 
         if (string.IsNullOrWhiteSpace(recipientIdentifier))
         {
-            throw new ArgumentException($"The recipient of a share is required and cannot exceed {MaxRecipientIdentifierLength} characters.", nameof(recipientIdentifier));
+            throw new ArgumentException(
+                $"The recipient of a share is required and cannot exceed {MaxRecipientIdentifierLength} characters.",
+                nameof(recipientIdentifier)
+            );
         }
 
         var normalizedIdentifier = recipientIdentifier.Trim().ToLowerInvariant();
         if (normalizedIdentifier.Length > MaxRecipientIdentifierLength)
         {
-            throw new ArgumentException($"The recipient of a share is required and cannot exceed {MaxRecipientIdentifierLength} characters.", nameof(recipientIdentifier));
+            throw new ArgumentException(
+                $"The recipient of a share is required and cannot exceed {MaxRecipientIdentifierLength} characters.",
+                nameof(recipientIdentifier)
+            );
         }
 
         if (recipientId == Guid.Empty)

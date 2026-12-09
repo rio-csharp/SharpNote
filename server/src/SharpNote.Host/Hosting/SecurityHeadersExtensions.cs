@@ -6,34 +6,37 @@ internal static class SecurityHeadersExtensions
 {
     public static WebApplication UseSharpNoteSecurityHeaders(this WebApplication app)
     {
-        app.Use(async (httpContext, next) =>
-        {
-            var path = httpContext.Request.Path;
-            var isApiOrHealth = path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
-                || path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase);
-
-            httpContext.Response.OnStarting(() =>
+        app.Use(
+            async (httpContext, next) =>
             {
-                var headers = httpContext.Response.Headers;
-                headers.TryAdd(HeaderNames.XContentTypeOptions, "nosniff");
-                headers.TryAdd("Referrer-Policy", "no-referrer");
-                headers.TryAdd(HeaderNames.XFrameOptions, "DENY");
+                var path = httpContext.Request.Path;
+                var isApiOrHealth =
+                    path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+                    || path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase);
 
-                if (!path.StartsWithSegments("/openapi", StringComparison.OrdinalIgnoreCase))
+                httpContext.Response.OnStarting(() =>
                 {
-                    headers.TryAdd(HeaderNames.ContentSecurityPolicy, "default-src 'none'; frame-ancestors 'none'");
-                }
+                    var headers = httpContext.Response.Headers;
+                    headers.TryAdd(HeaderNames.XContentTypeOptions, "nosniff");
+                    headers.TryAdd("Referrer-Policy", "no-referrer");
+                    headers.TryAdd(HeaderNames.XFrameOptions, "DENY");
 
-                if (isApiOrHealth)
-                {
-                    headers[HeaderNames.CacheControl] = "no-store";
-                }
+                    if (!path.StartsWithSegments("/openapi", StringComparison.OrdinalIgnoreCase))
+                    {
+                        headers.TryAdd(HeaderNames.ContentSecurityPolicy, "default-src 'none'; frame-ancestors 'none'");
+                    }
 
-                return Task.CompletedTask;
-            });
+                    if (isApiOrHealth)
+                    {
+                        headers[HeaderNames.CacheControl] = "no-store";
+                    }
 
-            await next(httpContext);
-        });
+                    return Task.CompletedTask;
+                });
+
+                await next(httpContext);
+            }
+        );
 
         return app;
     }

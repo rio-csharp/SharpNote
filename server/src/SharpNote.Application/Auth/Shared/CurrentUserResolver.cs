@@ -6,7 +6,11 @@ namespace SharpNote.Application.Auth.Shared;
 
 public static class CurrentUserResolver
 {
-    public static async Task<Result<User>> RequireAsync(ICurrentUserAccessor currentUser, IUserRepository users, CancellationToken cancellationToken)
+    public static async Task<Result<User>> RequireAsync(
+        ICurrentUserAccessor currentUser,
+        IUserRepository users,
+        CancellationToken cancellationToken
+    )
     {
         if (currentUser.UserId is not { } userId)
         {
@@ -15,8 +19,6 @@ public static class CurrentUserResolver
 
         var user = await users.FindByIdAsync(userId, cancellationToken);
 
-        return user is null
-            ? Result.Failure<User>(AuthErrors.UserNotFound)
-            : Result.Success(user);
+        return user is null ? Result.Failure<User>(AuthErrors.UserNotFound) : Result.Success(user);
     }
 }

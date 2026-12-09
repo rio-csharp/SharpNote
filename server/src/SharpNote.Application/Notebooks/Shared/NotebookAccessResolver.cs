@@ -11,25 +11,66 @@ public sealed record NotebookGrant(User Actor, Notebook Notebook, string OwnerUs
 
 public static class NotebookAccessResolver
 {
-    public static Task<Result<NotebookGrant>> RequireReadAsync(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, Guid notebookId, CancellationToken cancellationToken)
-        => RequireAsync(currentUser, users, notebooks, notebookId, NotebookRole.Read, cancellationToken);
+    public static Task<Result<NotebookGrant>> RequireReadAsync(
+        ICurrentUserAccessor currentUser,
+        IUserRepository users,
+        INotebookRepository notebooks,
+        Guid notebookId,
+        CancellationToken cancellationToken
+    ) => RequireAsync(currentUser, users, notebooks, notebookId, NotebookRole.Read, cancellationToken);
 
-    public static Task<Result<NotebookGrant>> RequireWriteAsync(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, Guid notebookId, CancellationToken cancellationToken)
-        => RequireAsync(currentUser, users, notebooks, notebookId, NotebookRole.Write, cancellationToken);
+    public static Task<Result<NotebookGrant>> RequireWriteAsync(
+        ICurrentUserAccessor currentUser,
+        IUserRepository users,
+        INotebookRepository notebooks,
+        Guid notebookId,
+        CancellationToken cancellationToken
+    ) => RequireAsync(currentUser, users, notebooks, notebookId, NotebookRole.Write, cancellationToken);
 
     /// <remarks>
     /// With <paramref name="lockForUpdate"/> enabled, the caller must start a transaction first and keep it open through the write.
     /// </remarks>
-    public static Task<Result<NotebookGrant>> RequireManageAsync(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, Guid notebookId, CancellationToken cancellationToken, bool lockForUpdate = false)
-        => RequireAsync(currentUser, users, notebooks, notebookId, NotebookRole.Manage, cancellationToken, lockForUpdate: lockForUpdate);
+    public static Task<Result<NotebookGrant>> RequireManageAsync(
+        ICurrentUserAccessor currentUser,
+        IUserRepository users,
+        INotebookRepository notebooks,
+        Guid notebookId,
+        CancellationToken cancellationToken,
+        bool lockForUpdate = false
+    ) => RequireAsync(currentUser, users, notebooks, notebookId, NotebookRole.Manage, cancellationToken, lockForUpdate: lockForUpdate);
 
     /// <remarks>
     /// With <paramref name="lockForUpdate"/> enabled, the caller must start a transaction first and keep it open through the write.
     /// </remarks>
-    public static Task<Result<NotebookGrant>> RequireOwnerAsync(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, Guid notebookId, CancellationToken cancellationToken, bool lockForUpdate = false)
-        => RequireAsync(currentUser, users, notebooks, notebookId, NotebookRole.Manage, cancellationToken, lockForUpdate: lockForUpdate, ownerOnly: true);
+    public static Task<Result<NotebookGrant>> RequireOwnerAsync(
+        ICurrentUserAccessor currentUser,
+        IUserRepository users,
+        INotebookRepository notebooks,
+        Guid notebookId,
+        CancellationToken cancellationToken,
+        bool lockForUpdate = false
+    ) =>
+        RequireAsync(
+            currentUser,
+            users,
+            notebooks,
+            notebookId,
+            NotebookRole.Manage,
+            cancellationToken,
+            lockForUpdate: lockForUpdate,
+            ownerOnly: true
+        );
 
-    private static async Task<Result<NotebookGrant>> RequireAsync(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, Guid notebookId, NotebookRole requiredRole, CancellationToken cancellationToken, bool lockForUpdate = false, bool ownerOnly = false)
+    private static async Task<Result<NotebookGrant>> RequireAsync(
+        ICurrentUserAccessor currentUser,
+        IUserRepository users,
+        INotebookRepository notebooks,
+        Guid notebookId,
+        NotebookRole requiredRole,
+        CancellationToken cancellationToken,
+        bool lockForUpdate = false,
+        bool ownerOnly = false
+    )
     {
         var actor = await CurrentUserResolver.RequireAsync(currentUser, users, cancellationToken);
         if (!actor.IsSuccess)

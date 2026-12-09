@@ -4,8 +4,11 @@ using Microsoft.Extensions.Logging;
 
 namespace SharpNote.Infrastructure.Auth;
 
-internal sealed class RefreshTokenCleanupService(IServiceScopeFactory scopeFactory, TimeProvider timeProvider, ILogger<RefreshTokenCleanupService> logger)
-    : BackgroundService
+internal sealed class RefreshTokenCleanupService(
+    IServiceScopeFactory scopeFactory,
+    TimeProvider timeProvider,
+    ILogger<RefreshTokenCleanupService> logger
+) : BackgroundService
 {
     private const int BatchSize = 1000;
     private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
@@ -25,8 +28,7 @@ internal sealed class RefreshTokenCleanupService(IServiceScopeFactory scopeFacto
                 do
                 {
                     deleted = await service.DeleteExpiredAsync(timeProvider.GetUtcNow(), BatchSize, stoppingToken);
-                }
-                while (deleted == BatchSize && !stoppingToken.IsCancellationRequested);
+                } while (deleted == BatchSize && !stoppingToken.IsCancellationRequested);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

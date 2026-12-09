@@ -8,9 +8,8 @@ public sealed class User : Entity
     public const int MaxUserNameLength = 32;
     public const int MaxDisplayNameLength = 40;
 
-    private User() : base(Guid.Empty)
-    {
-    }
+    private User()
+        : base(Guid.Empty) { }
 
     private User(Guid id, string userName, string email, string displayName, string passwordHash, DateTimeOffset createdAtUtc)
         : base(id)

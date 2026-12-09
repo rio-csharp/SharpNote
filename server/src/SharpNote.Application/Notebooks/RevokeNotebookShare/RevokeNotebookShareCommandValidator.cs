@@ -9,8 +9,6 @@ public sealed class RevokeNotebookShareCommandValidator : AbstractValidator<Revo
     {
         RuleFor(command => command.NotebookId).NotEmpty();
 
-        RuleFor(command => command.Recipient)
-            .NotEmpty()
-            .MaximumLength(NotebookShare.MaxRecipientIdentifierLength);
+        RuleFor(command => command.Recipient).NotEmpty().MaximumLength(NotebookShare.MaxRecipientIdentifierLength);
     }
 }

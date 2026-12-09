@@ -13,13 +13,30 @@ namespace SharpNote.Application.Notebooks.IssueNotebookAccessCode;
 /// <remarks>
 /// Setting and rotating are the same operation: the previous code is replaced with a new one.
 /// </remarks>
-public sealed class IssueNotebookAccessCodeCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookAccessRepository access, IAccessSecretService secrets, IUnitOfWork unitOfWork, TimeProvider timeProvider)
-    : ICommandHandler<IssueNotebookAccessCodeCommand, Result<NotebookAccessCodeResponse>>
+public sealed class IssueNotebookAccessCodeCommandHandler(
+    ICurrentUserAccessor currentUser,
+    IUserRepository users,
+    INotebookRepository notebooks,
+    INotebookAccessRepository access,
+    IAccessSecretService secrets,
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider
+) : ICommandHandler<IssueNotebookAccessCodeCommand, Result<NotebookAccessCodeResponse>>
 {
-    public async Task<Result<NotebookAccessCodeResponse>> Handle(IssueNotebookAccessCodeCommand command, CancellationToken cancellationToken)
+    public async Task<Result<NotebookAccessCodeResponse>> Handle(
+        IssueNotebookAccessCodeCommand command,
+        CancellationToken cancellationToken
+    )
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var notebookAccess = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken, lockForUpdate: true);
+        var notebookAccess = await NotebookAccessResolver.RequireManageAsync(
+            currentUser,
+            users,
+            notebooks,
+            command.NotebookId,
+            cancellationToken,
+            lockForUpdate: true
+        );
         if (!notebookAccess.IsSuccess)
         {
             return Result.Failure<NotebookAccessCodeResponse>(notebookAccess.Error!);

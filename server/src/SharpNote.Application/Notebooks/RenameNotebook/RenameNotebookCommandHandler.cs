@@ -9,8 +9,13 @@ using SharpNote.Application.Notebooks.Shared;
 
 namespace SharpNote.Application.Notebooks.RenameNotebook;
 
-public sealed class RenameNotebookCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, IUnitOfWork unitOfWork, TimeProvider timeProvider)
-    : ICommandHandler<RenameNotebookCommand, Result<NotebookResponse>>
+public sealed class RenameNotebookCommandHandler(
+    ICurrentUserAccessor currentUser,
+    IUserRepository users,
+    INotebookRepository notebooks,
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider
+) : ICommandHandler<RenameNotebookCommand, Result<NotebookResponse>>
 {
     public async Task<Result<NotebookResponse>> Handle(RenameNotebookCommand command, CancellationToken cancellationToken)
     {

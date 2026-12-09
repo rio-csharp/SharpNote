@@ -6,12 +6,22 @@ using SharpNote.Application.Notebooks.Shared;
 
 namespace SharpNote.Application.Notebooks.DisableNotebookAccessCode;
 
-public sealed class DisableNotebookAccessCodeCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookAccessRepository access)
-    : ICommandHandler<DisableNotebookAccessCodeCommand, Result>
+public sealed class DisableNotebookAccessCodeCommandHandler(
+    ICurrentUserAccessor currentUser,
+    IUserRepository users,
+    INotebookRepository notebooks,
+    INotebookAccessRepository access
+) : ICommandHandler<DisableNotebookAccessCodeCommand, Result>
 {
     public async Task<Result> Handle(DisableNotebookAccessCodeCommand command, CancellationToken cancellationToken)
     {
-        var notebookAccess = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken);
+        var notebookAccess = await NotebookAccessResolver.RequireManageAsync(
+            currentUser,
+            users,
+            notebooks,
+            command.NotebookId,
+            cancellationToken
+        );
         if (!notebookAccess.IsSuccess)
         {
             return Result.Failure(notebookAccess.Error!);

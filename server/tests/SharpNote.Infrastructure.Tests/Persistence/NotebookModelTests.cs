@@ -39,12 +39,10 @@ public class NotebookModelTests
     }
 
     [Fact]
-    public void The_catalog_index_covers_public_ordering()
-        => Assert.NotNull(FindIndex("Visibility", "TrashedAtUtc", "UpdatedAtUtc"));
+    public void The_catalog_index_covers_public_ordering() => Assert.NotNull(FindIndex("Visibility", "TrashedAtUtc", "UpdatedAtUtc"));
 
     [Fact]
-    public void The_trash_index_covers_the_owner_listing()
-        => Assert.NotNull(FindIndex("OwnerId", "TrashedAtUtc"));
+    public void The_trash_index_covers_the_owner_listing() => Assert.NotNull(FindIndex("OwnerId", "TrashedAtUtc"));
 
     [Fact]
     public void An_access_code_is_stored_encrypted_in_a_bounded_column()
@@ -59,25 +57,26 @@ public class NotebookModelTests
     public void Primary_keys_are_non_clustered_with_identity_cluster_indexes()
     {
         var userKey = EntityOf<SharpNote.Domain.Identity.User>().FindPrimaryKey()!;
-        var clusterIndex = EntityOf<SharpNote.Domain.Identity.User>().FindIndex(EntityOf<SharpNote.Domain.Identity.User>().FindProperty("ClusterId")!)!;
+        var clusterIndex = EntityOf<SharpNote.Domain.Identity.User>()
+            .FindIndex(EntityOf<SharpNote.Domain.Identity.User>().FindProperty("ClusterId")!)!;
 
         Assert.False(userKey.IsClustered());
         Assert.True(clusterIndex.IsUnique);
         Assert.True(clusterIndex.IsClustered());
     }
 
-    private static IIndex? FindIndex(params string[] columns)
-        => NotebookEntity()
-            .GetIndexes()
-            .SingleOrDefault(index => index.Properties.Select(property => property.Name).SequenceEqual(columns));
+    private static IIndex? FindIndex(params string[] columns) =>
+        NotebookEntity().GetIndexes().SingleOrDefault(index => index.Properties.Select(property => property.Name).SequenceEqual(columns));
 
     private static IEntityType NotebookEntity() => EntityOf<Notebook>();
 
     private static IEntityType EntityOf<T>()
     {
-        using var context = new SharpNoteDbContext(new DbContextOptionsBuilder<SharpNoteDbContext>()
-            .UseSqlServer("Server=localhost;Database=SharpNoteModel;Trusted_Connection=True;TrustServerCertificate=True")
-            .Options);
+        using var context = new SharpNoteDbContext(
+            new DbContextOptionsBuilder<SharpNoteDbContext>()
+                .UseSqlServer("Server=localhost;Database=SharpNoteModel;Trusted_Connection=True;TrustServerCertificate=True")
+                .Options
+        );
 
         return context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(T))!;
     }

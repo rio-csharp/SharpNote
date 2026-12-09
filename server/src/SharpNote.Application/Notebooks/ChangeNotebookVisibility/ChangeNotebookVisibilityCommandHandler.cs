@@ -10,8 +10,14 @@ using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.ChangeNotebookVisibility;
 
-public sealed class ChangeNotebookVisibilityCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookAccessRepository accessCodes, IUnitOfWork unitOfWork, TimeProvider timeProvider)
-    : ICommandHandler<ChangeNotebookVisibilityCommand, Result<NotebookResponse>>
+public sealed class ChangeNotebookVisibilityCommandHandler(
+    ICurrentUserAccessor currentUser,
+    IUserRepository users,
+    INotebookRepository notebooks,
+    INotebookAccessRepository accessCodes,
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider
+) : ICommandHandler<ChangeNotebookVisibilityCommand, Result<NotebookResponse>>
 {
     public async Task<Result<NotebookResponse>> Handle(ChangeNotebookVisibilityCommand command, CancellationToken cancellationToken)
     {
@@ -21,7 +27,14 @@ public sealed class ChangeNotebookVisibilityCommandHandler(ICurrentUserAccessor 
         }
 
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var access = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken, lockForUpdate: true);
+        var access = await NotebookAccessResolver.RequireManageAsync(
+            currentUser,
+            users,
+            notebooks,
+            command.NotebookId,
+            cancellationToken,
+            lockForUpdate: true
+        );
         if (!access.IsSuccess)
         {
             return Result.Failure<NotebookResponse>(access.Error!);

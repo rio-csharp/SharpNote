@@ -1,5 +1,5 @@
-using Microsoft.AspNetCore.Diagnostics;
 using System.Net.Sockets;
+using Microsoft.AspNetCore.Diagnostics;
 
 namespace SharpNote.Host.ErrorHandling;
 
@@ -24,11 +24,17 @@ internal sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> log
             return true;
         }
 
-        logger.LogError(exception, "Unhandled exception while processing {Method} {Path}", httpContext.Request.Method, httpContext.Request.Path);
+        logger.LogError(
+            exception,
+            "Unhandled exception while processing {Method} {Path}",
+            httpContext.Request.Method,
+            httpContext.Request.Path
+        );
 
         await ProblemDetailsWriting.WriteAsync(
             httpContext,
-            ApiProblemDetails.ForStatusCode(StatusCodes.Status500InternalServerError, httpContext));
+            ApiProblemDetails.ForStatusCode(StatusCodes.Status500InternalServerError, httpContext)
+        );
 
         return true;
     }

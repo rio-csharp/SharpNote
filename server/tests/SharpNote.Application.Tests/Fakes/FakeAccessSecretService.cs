@@ -23,8 +23,7 @@ internal sealed class FakeAccessSecretService : IAccessSecretService
     public bool TryUnprotect(Guid notebookId, string protectedCode, out AccessCode code)
     {
         var prefix = $"fake:{notebookId:N}:";
-        if (protectedCode.StartsWith(prefix, StringComparison.Ordinal)
-            && AccessCode.TryParse(protectedCode[prefix.Length..], out code))
+        if (protectedCode.StartsWith(prefix, StringComparison.Ordinal) && AccessCode.TryParse(protectedCode[prefix.Length..], out code))
         {
             return true;
         }

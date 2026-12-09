@@ -18,11 +18,12 @@ public static class NotebookAccessNames
 
     public const string AccessCode = "access-code";
 
-    public static string ToName(NotebookAccessKind access) => access switch
-    {
-        NotebookAccessKind.Owner => Owner,
-        NotebookAccessKind.Shared => Shared,
-        NotebookAccessKind.AccessCode => AccessCode,
-        _ => Public,
-    };
+    public static string ToName(NotebookAccessKind access) =>
+        access switch
+        {
+            NotebookAccessKind.Owner => Owner,
+            NotebookAccessKind.Shared => Shared,
+            NotebookAccessKind.AccessCode => AccessCode,
+            _ => Public,
+        };
 }

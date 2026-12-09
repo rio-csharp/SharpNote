@@ -136,11 +136,11 @@ public class GetNotebookByUrlQueryHandlerTests
         _scenario.AddAccessCode(notebook);
 
         var disabled = await new DisableNotebookAccessCodeCommandHandler(
-                _scenario.CurrentUser,
-                _scenario.Users,
-                _scenario.Notebooks,
-                _scenario.Access)
-            .Handle(new DisableNotebookAccessCodeCommand(notebook.Id), CancellationToken.None);
+            _scenario.CurrentUser,
+            _scenario.Users,
+            _scenario.Notebooks,
+            _scenario.Access
+        ).Handle(new DisableNotebookAccessCodeCommand(notebook.Id), CancellationToken.None);
 
         _scenario.CurrentUser.UserId = null;
 
@@ -243,24 +243,24 @@ public class GetNotebookByUrlQueryHandlerTests
         Assert.Equal(AuthErrors.UserNotFound, result.Error);
     }
 
-    private Task<Result<NotebookReadResponse>> Handle(string userName, string slug, string? code = null)
-        => new GetNotebookByUrlQueryHandler(
-                _scenario.CurrentUser,
-                _scenario.Users,
-                _scenario.Notebooks,
-                _scenario.Shares,
-                _scenario.Access,
-                _scenario.Secrets)
-            .Handle(new GetNotebookByUrlQuery(userName, slug, code), CancellationToken.None);
+    private Task<Result<NotebookReadResponse>> Handle(string userName, string slug, string? code = null) =>
+        new GetNotebookByUrlQueryHandler(
+            _scenario.CurrentUser,
+            _scenario.Users,
+            _scenario.Notebooks,
+            _scenario.Shares,
+            _scenario.Access,
+            _scenario.Secrets
+        ).Handle(new GetNotebookByUrlQuery(userName, slug, code), CancellationToken.None);
 
-    private Task<Result<NotebookAccessCodeResponse>> Issue(Guid notebookId)
-        => new IssueNotebookAccessCodeCommandHandler(
-                _scenario.CurrentUser,
-                _scenario.Users,
-                _scenario.Notebooks,
-                _scenario.Access,
-                _scenario.Secrets,
-                _scenario.UnitOfWork,
-                _scenario.Clock)
-            .Handle(new IssueNotebookAccessCodeCommand(notebookId), CancellationToken.None);
+    private Task<Result<NotebookAccessCodeResponse>> Issue(Guid notebookId) =>
+        new IssueNotebookAccessCodeCommandHandler(
+            _scenario.CurrentUser,
+            _scenario.Users,
+            _scenario.Notebooks,
+            _scenario.Access,
+            _scenario.Secrets,
+            _scenario.UnitOfWork,
+            _scenario.Clock
+        ).Handle(new IssueNotebookAccessCodeCommand(notebookId), CancellationToken.None);
 }

@@ -1,3 +1,8 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -10,11 +15,6 @@ using Microsoft.IdentityModel.Tokens;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
 using SharpNote.Infrastructure.Persistence;
-using System.Net;
-using System.Net.Http.Headers;
-using System.Security.Claims;
-using System.Text;
-using System.Text.Json;
 using Xunit.Sdk;
 
 namespace SharpNote.Host.Tests;
@@ -30,8 +30,8 @@ public sealed class NotebookSharingDatabase : IAsyncLifetime
 
     private Exception? _failure;
 
-    public SharpNoteDbContext CreateContext()
-        => new(new DbContextOptionsBuilder<SharpNoteDbContext>().UseSqlServer(_connectionString).Options);
+    public SharpNoteDbContext CreateContext() =>
+        new(new DbContextOptionsBuilder<SharpNoteDbContext>().UseSqlServer(_connectionString).Options);
 
     public Task InitializeAsync()
     {
@@ -60,9 +60,7 @@ public sealed class NotebookSharingDatabase : IAsyncLifetime
             await using var context = CreateContext();
             await context.Database.EnsureDeletedAsync();
         }
-        catch (SqlException)
-        {
-        }
+        catch (SqlException) { }
     }
 
     public void SkipIfUnavailable()
@@ -234,7 +232,8 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
             HttpMethod.Post,
             $"/api/notebooks/{notebookId}/shares",
             ownerId,
-            $$"""{"recipient":"{{invitedIdentifier}}","role":"read"}""");
+            $$"""{"recipient":"{{invitedIdentifier}}","role":"read"}"""
+        );
         Assert.Equal(HttpStatusCode.OK, shared.StatusCode);
         using var sharedBody = await ReadAsync(shared);
         Assert.Equal(invitedIdentifier, sharedBody.RootElement.GetProperty("recipient").GetString());
@@ -276,23 +275,24 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
         using var incoming = await SendAsync(client, HttpMethod.Get, "/api/notebooks/shared", readerId);
         Assert.Equal(HttpStatusCode.OK, incoming.StatusCode);
         using var incomingBody = await ReadAsync(incoming);
-        Assert.Contains(
-            incomingBody.RootElement.GetProperty("items").EnumerateArray(),
-            item => item.GetProperty("id").GetGuid() == notebookId && item.GetProperty("role").GetString() == "read");
+        Assert.Contains(incomingBody.RootElement.GetProperty("items").EnumerateArray(), item =>
+            item.GetProperty("id").GetGuid() == notebookId && item.GetProperty("role").GetString() == "read"
+        );
 
         using var ownerShares = await SendAsync(client, HttpMethod.Get, $"/api/notebooks/{notebookId}/shares", ownerId);
         Assert.Equal(HttpStatusCode.OK, ownerShares.StatusCode);
         using var ownerSharesBody = await ReadAsync(ownerShares);
-        Assert.Contains(
-            ownerSharesBody.RootElement.EnumerateArray(),
-            share => share.GetProperty("recipient").GetString() == invitedIdentifier && !share.GetProperty("isPending").GetBoolean());
+        Assert.Contains(ownerSharesBody.RootElement.EnumerateArray(), share =>
+            share.GetProperty("recipient").GetString() == invitedIdentifier && !share.GetProperty("isPending").GetBoolean()
+        );
 
         using var revoke = await SendAsync(
             client,
             HttpMethod.Post,
             $"/api/notebooks/{notebookId}/shares/revoke",
             ownerId,
-            $$"""{"recipient":"{{invitedIdentifier}}"}""");
+            $$"""{"recipient":"{{invitedIdentifier}}"}"""
+        );
         Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
 
         using var afterRevoke = await SendAsync(client, HttpMethod.Get, $"/api/notebooks/by-url/{ownerName}/{slug}", readerId);
@@ -311,11 +311,22 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
         var readerName = Unique("reader").Replace("-", "_");
         var email = $"{readerName}@example.com";
 
-        using var shared = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/shares", ownerId, $$"""{"recipient":"{{email}}","role":"write"}""");
+        using var shared = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"{notebookUrl}/shares",
+            ownerId,
+            $$"""{"recipient":"{{email}}","role":"write"}"""
+        );
         Assert.Equal(HttpStatusCode.OK, shared.StatusCode);
 
-        using var registered = await SendAsync(client, HttpMethod.Post, "/api/auth/register", null,
-            $$"""{"email":"{{email}}","userName":"{{readerName}}","password":"Passw0rd!","displayName":"Reader"}""");
+        using var registered = await SendAsync(
+            client,
+            HttpMethod.Post,
+            "/api/auth/register",
+            null,
+            $$"""{"email":"{{email}}","userName":"{{readerName}}","password":"Passw0rd!","displayName":"Reader"}"""
+        );
         Assert.True(registered.IsSuccessStatusCode, await registered.Content.ReadAsStringAsync());
         using var registration = await ReadAsync(registered);
         var readerId = registration.RootElement.GetProperty("user").GetProperty("id").GetGuid();
@@ -326,7 +337,8 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
             HttpMethod.Post,
             $"{notebookUrl}/shares/revoke",
             ownerId,
-            $$"""{"recipient":"{{email}}"}""");
+            $$"""{"recipient":"{{email}}"}"""
+        );
         Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
         using var accepted = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/invitations/{invitationId}/accept", readerId);
         Assert.Equal(HttpStatusCode.NotFound, accepted.StatusCode);
@@ -343,21 +355,39 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
         var notebookId = CreateNotebook(ownerId, Unique("notes"));
         var notebookUrl = $"/api/notebooks/{notebookId}";
 
-        using var readInvite = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/shares", ownerId, $$"""{"recipient":"{{readerName}}","role":"read"}""");
-        using var writeInvite = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/shares", ownerId, $$"""{"recipient":"{{readerName}}@example.com","role":"write"}""");
+        using var readInvite = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"{notebookUrl}/shares",
+            ownerId,
+            $$"""{"recipient":"{{readerName}}","role":"read"}"""
+        );
+        using var writeInvite = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"{notebookUrl}/shares",
+            ownerId,
+            $$"""{"recipient":"{{readerName}}@example.com","role":"write"}"""
+        );
         Assert.Equal(HttpStatusCode.OK, readInvite.StatusCode);
         Assert.Equal(HttpStatusCode.OK, writeInvite.StatusCode);
 
         using var invitations = await SendAsync(client, HttpMethod.Get, "/api/notebooks/shared/invitations", readerId);
         Assert.Equal(HttpStatusCode.OK, invitations.StatusCode);
         using var pending = await ReadAsync(invitations);
-        var invitationIds = pending.RootElement.EnumerateArray().ToDictionary(
-            item => item.GetProperty("role").GetString()!, item => item.GetProperty("id").GetGuid());
+        var invitationIds = pending
+            .RootElement.EnumerateArray()
+            .ToDictionary(item => item.GetProperty("role").GetString()!, item => item.GetProperty("id").GetGuid());
         Assert.Equal(2, invitationIds.Count);
 
         foreach (var role in new[] { "read", "write" })
         {
-            using var accepted = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/invitations/{invitationIds[role]}/accept", readerId);
+            using var accepted = await SendAsync(
+                client,
+                HttpMethod.Post,
+                $"{notebookUrl}/invitations/{invitationIds[role]}/accept",
+                readerId
+            );
             Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
             using var shared = await SendAsync(client, HttpMethod.Get, "/api/notebooks/shared", readerId);
             Assert.Equal(HttpStatusCode.OK, shared.StatusCode);
@@ -384,7 +414,8 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
             HttpMethod.Put,
             $"/api/notebooks/{notebookId}/visibility",
             ownerId,
-            """{"visibility":"public"}""");
+            """{"visibility":"public"}"""
+        );
         Assert.Equal(HttpStatusCode.OK, published.StatusCode);
 
         Assert.Contains(slug, await PublicSlugsAsync(client));
@@ -467,7 +498,8 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
             HttpMethod.Put,
             $"/api/notebooks/{notebookId}/slug",
             ownerId,
-            $$"""{"slug":"{{newSlug}}"}""");
+            $$"""{"slug":"{{newSlug}}"}"""
+        );
         Assert.Equal(HttpStatusCode.OK, renamed.StatusCode);
 
         using var old = await client.GetAsync($"/api/notebooks/by-url/{ownerName}/{oldSlug}");
@@ -496,7 +528,8 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
             HttpMethod.Post,
             $"/api/notebooks/{notebookId}/shares",
             strangerId,
-            $$"""{"recipient":"{{Unique("someone")}}","role":"read"}""");
+            $$"""{"recipient":"{{Unique("someone")}}","role":"read"}"""
+        );
         Assert.Equal(HttpStatusCode.NotFound, share.StatusCode);
 
         using var shares = await SendAsync(client, HttpMethod.Get, $"/api/notebooks/{notebookId}/shares", strangerId);
@@ -517,14 +550,26 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
         var notebookId = CreateNotebook(ownerId, slug);
         var code = await IssueAsync(client, notebookId, ownerId);
 
-        using var published = await SendAsync(client, HttpMethod.Put, $"/api/notebooks/{notebookId}/visibility", ownerId, """{"visibility":"public"}""");
+        using var published = await SendAsync(
+            client,
+            HttpMethod.Put,
+            $"/api/notebooks/{notebookId}/visibility",
+            ownerId,
+            """{"visibility":"public"}"""
+        );
         Assert.Equal(HttpStatusCode.OK, published.StatusCode);
 
         using var issueWhilePublic = await SendAsync(client, HttpMethod.Post, $"/api/notebooks/{notebookId}/access-code", ownerId);
         Assert.Equal(HttpStatusCode.Conflict, issueWhilePublic.StatusCode);
         Assert.Equal("notebook_public_access_code_not_allowed", await CodeAsync(issueWhilePublic));
 
-        using var reverted = await SendAsync(client, HttpMethod.Put, $"/api/notebooks/{notebookId}/visibility", ownerId, """{"visibility":"private"}""");
+        using var reverted = await SendAsync(
+            client,
+            HttpMethod.Put,
+            $"/api/notebooks/{notebookId}/visibility",
+            ownerId,
+            """{"visibility":"private"}"""
+        );
         Assert.Equal(HttpStatusCode.OK, reverted.StatusCode);
 
         using var oldCode = await GetByUrlAsync(client, ownerName, slug, code);
@@ -545,20 +590,37 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
         var byUrl = $"/api/notebooks/by-url/{ownerName}/{slug}";
         var code = await IssueAsync(client, notebookId, ownerId);
 
-        using var share = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/shares", ownerId, $$"""{"recipient":"{{readerName}}","role":"read"}""");
+        using var share = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"{notebookUrl}/shares",
+            ownerId,
+            $$"""{"recipient":"{{readerName}}","role":"read"}"""
+        );
         Assert.Equal(HttpStatusCode.OK, share.StatusCode);
         var invitationId = await InvitationIdAsync(client, readerId);
         using var accepted = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/invitations/{invitationId}/accept", readerId);
         Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
 
         var (pendingName, pendingId) = NewUser("pending");
-        using var pending = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/shares", ownerId, $$"""{"recipient":"{{pendingName}}","role":"read"}""");
+        using var pending = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"{notebookUrl}/shares",
+            ownerId,
+            $$"""{"recipient":"{{pendingName}}","role":"read"}"""
+        );
         Assert.Equal(HttpStatusCode.OK, pending.StatusCode);
         var pendingInvitationId = await InvitationIdAsync(client, pendingId);
 
         using var trashed = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/trash", ownerId);
         Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
-        using var trashedInvitation = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/invitations/{pendingInvitationId}/accept", pendingId);
+        using var trashedInvitation = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"{notebookUrl}/invitations/{pendingInvitationId}/accept",
+            pendingId
+        );
         Assert.Equal(HttpStatusCode.NotFound, trashedInvitation.StatusCode);
 
         using var trashedCode = await SendAsync(client, HttpMethod.Get, $"{notebookUrl}/access-code", ownerId);
@@ -678,8 +740,8 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
         using var withoutCode = await client.GetAsync($"/api/notebooks/by-url/{ownerName}/{slug}");
         Assert.Equal(HttpStatusCode.NotFound, withoutCode.StatusCode);
 
-        Task<HttpResponseMessage> SendCodeAsync(bool useGet, string accessCode)
-            => useGet ? GetByUrlAsync(client, ownerName, slug, accessCode) : PostCodeAsync(client, ownerName, slug, accessCode);
+        Task<HttpResponseMessage> SendCodeAsync(bool useGet, string accessCode) =>
+            useGet ? GetByUrlAsync(client, ownerName, slug, accessCode) : PostCodeAsync(client, ownerName, slug, accessCode);
     }
 
     private static string Unique(string prefix) => $"{prefix}-{Guid.CreateVersion7().ToString("N")[..12]}";
@@ -725,9 +787,7 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
 
         using var body = await ReadAsync(response);
 
-        return body.RootElement.GetProperty("items").EnumerateArray()
-            .Select(item => item.GetProperty("slug").GetString()!)
-            .ToList();
+        return body.RootElement.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("slug").GetString()!).ToList();
     }
 
     private static async Task<Guid> InvitationIdAsync(HttpClient client, Guid userId)
@@ -757,16 +817,24 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
             : new VerifyResult(await CodeAsync(response), response.StatusCode);
     }
 
-    private static Task<HttpResponseMessage> PostCodeAsync(HttpClient client, string userName, string slug, string code)
-        => SendAsync(client, HttpMethod.Post, $"/api/notebooks/by-url/{userName}/{slug}/access-code", null, $$"""{"code":"{{code}}"}""");
+    private static Task<HttpResponseMessage> PostCodeAsync(HttpClient client, string userName, string slug, string code) =>
+        SendAsync(client, HttpMethod.Post, $"/api/notebooks/by-url/{userName}/{slug}/access-code", null, $$"""{"code":"{{code}}"}""");
 
-    private static Task<HttpResponseMessage> GetByUrlAsync(HttpClient client, string userName, string slug, string? code)
-        => client.SendAsync(new HttpRequestMessage(HttpMethod.Get, $"/api/notebooks/by-url/{userName}/{slug}")
-        {
-            Headers = { { "X-Notebook-Code", code ?? string.Empty } },
-        });
+    private static Task<HttpResponseMessage> GetByUrlAsync(HttpClient client, string userName, string slug, string? code) =>
+        client.SendAsync(
+            new HttpRequestMessage(HttpMethod.Get, $"/api/notebooks/by-url/{userName}/{slug}")
+            {
+                Headers = { { "X-Notebook-Code", code ?? string.Empty } },
+            }
+        );
 
-    private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string url, Guid? asUser, string? json = null)
+    private static async Task<HttpResponseMessage> SendAsync(
+        HttpClient client,
+        HttpMethod method,
+        string url,
+        Guid? asUser,
+        string? json = null
+    )
     {
         using var request = new HttpRequestMessage(method, url);
 
@@ -783,8 +851,8 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
         return await client.SendAsync(request);
     }
 
-    private static async Task<JsonDocument> ReadAsync(HttpResponseMessage response)
-        => JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    private static async Task<JsonDocument> ReadAsync(HttpResponseMessage response) =>
+        JsonDocument.Parse(await response.Content.ReadAsStringAsync());
 
     private static async Task<string?> CodeAsync(HttpResponseMessage response)
     {
@@ -797,15 +865,17 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(ApiFactory.SigningKey));
 
-        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
-        {
-            Issuer = "SharpNote",
-            Audience = "SharpNote",
-            Subject = new ClaimsIdentity([new Claim("sub", userId.ToString())]),
-            IssuedAt = DateTime.UtcNow.AddMinutes(-1),
-            Expires = DateTime.UtcNow.AddMinutes(10),
-            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),
-        });
+        return new JsonWebTokenHandler().CreateToken(
+            new SecurityTokenDescriptor
+            {
+                Issuer = "SharpNote",
+                Audience = "SharpNote",
+                Subject = new ClaimsIdentity([new Claim("sub", userId.ToString())]),
+                IssuedAt = DateTime.UtcNow.AddMinutes(-1),
+                Expires = DateTime.UtcNow.AddMinutes(10),
+                SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),
+            }
+        );
     }
 
     private sealed record VerifyResult(string? Error, HttpStatusCode Status);

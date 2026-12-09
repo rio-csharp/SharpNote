@@ -4,9 +4,8 @@ namespace SharpNote.Domain.Identity;
 
 public sealed class RefreshToken : Entity
 {
-    private RefreshToken() : base(Guid.Empty)
-    {
-    }
+    private RefreshToken()
+        : base(Guid.Empty) { }
 
     private RefreshToken(Guid id, Guid userId, Guid familyId, string tokenHash, DateTimeOffset createdAtUtc, DateTimeOffset expiresAtUtc)
         : base(id)
@@ -52,7 +51,13 @@ public sealed class RefreshToken : Entity
         return new RefreshToken(Guid.CreateVersion7(), userId, Guid.CreateVersion7(), tokenHash, createdAtUtc, expiresAtUtc);
     }
 
-    public static RefreshToken CreateInFamily(Guid userId, Guid familyId, string tokenHash, DateTimeOffset createdAtUtc, DateTimeOffset expiresAtUtc)
+    public static RefreshToken CreateInFamily(
+        Guid userId,
+        Guid familyId,
+        string tokenHash,
+        DateTimeOffset createdAtUtc,
+        DateTimeOffset expiresAtUtc
+    )
     {
         Validate(userId, tokenHash, createdAtUtc, expiresAtUtc);
 

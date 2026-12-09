@@ -1,6 +1,6 @@
+using System.Net;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
-using System.Net;
 using IPNetwork = System.Net.IPNetwork;
 
 namespace SharpNote.Host.Hosting;
@@ -19,32 +19,38 @@ internal static class ForwardedHeadersExtensions
 {
     public static IServiceCollection AddSharpNoteForwardedHeaders(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddOptions<ForwardedHeadersSettings>()
+        services
+            .AddOptions<ForwardedHeadersSettings>()
             .Bind(configuration.GetRequiredSection(ForwardedHeadersSettings.SectionName))
             .Validate(settings => settings.ForwardLimit > 0, "ForwardedHeaders:ForwardLimit must be greater than zero.")
             .Validate(
                 settings => settings.KnownNetworks is { Length: > 0 },
-                "ForwardedHeaders:KnownNetworks must contain at least one CIDR range.")
+                "ForwardedHeaders:KnownNetworks must contain at least one CIDR range."
+            )
             .Validate(
                 settings => settings.KnownNetworks.All(network => IPNetwork.TryParse(network, out _)),
-                "ForwardedHeaders:KnownNetworks entries must be valid CIDR ranges (e.g. \"10.0.0.0/8\").")
+                "ForwardedHeaders:KnownNetworks entries must be valid CIDR ranges (e.g. \"10.0.0.0/8\")."
+            )
             .ValidateOnStart();
 
-        services.AddOptions<ForwardedHeadersOptions>()
-            .Configure<IOptions<ForwardedHeadersSettings>>((options, settingsAccessor) =>
-            {
-                var settings = settingsAccessor.Value;
-
-                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-                options.ForwardLimit = settings.ForwardLimit;
-                options.KnownIPNetworks.Clear();
-                options.KnownProxies.Clear();
-
-                foreach (var network in settings.KnownNetworks)
+        services
+            .AddOptions<ForwardedHeadersOptions>()
+            .Configure<IOptions<ForwardedHeadersSettings>>(
+                (options, settingsAccessor) =>
                 {
-                    options.KnownIPNetworks.Add(IPNetwork.Parse(network));
+                    var settings = settingsAccessor.Value;
+
+                    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+                    options.ForwardLimit = settings.ForwardLimit;
+                    options.KnownIPNetworks.Clear();
+                    options.KnownProxies.Clear();
+
+                    foreach (var network in settings.KnownNetworks)
+                    {
+                        options.KnownIPNetworks.Add(IPNetwork.Parse(network));
+                    }
                 }
-            });
+            );
 
         return services;
     }
@@ -58,12 +64,13 @@ internal static class ForwardedHeadersExtensions
         {
             app.Logger.LogWarning(
                 "ForwardedHeaders:KnownNetworks trusts only loopback. Client IPs will resolve to the proxy address, "
-                + "collapsing IP-partitioned rate limits into one shared bucket. Configure the proxy's egress ranges.");
+                    + "collapsing IP-partitioned rate limits into one shared bucket. Configure the proxy's egress ranges."
+            );
         }
 
         return app;
     }
 
-    private static bool IsLoopbackNetwork(string network)
-        => IPNetwork.TryParse(network, out var parsed) && IPAddress.IsLoopback(parsed.BaseAddress);
+    private static bool IsLoopbackNetwork(string network) =>
+        IPNetwork.TryParse(network, out var parsed) && IPAddress.IsLoopback(parsed.BaseAddress);
 }

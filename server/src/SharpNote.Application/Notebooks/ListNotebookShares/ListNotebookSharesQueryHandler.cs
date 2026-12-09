@@ -6,10 +6,17 @@ using SharpNote.Application.Notebooks.Shared;
 
 namespace SharpNote.Application.Notebooks.ListNotebookShares;
 
-public sealed class ListNotebookSharesQueryHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookShareRepository shares)
-    : IQueryHandler<ListNotebookSharesQuery, Result<IReadOnlyList<NotebookShareResponse>>>
+public sealed class ListNotebookSharesQueryHandler(
+    ICurrentUserAccessor currentUser,
+    IUserRepository users,
+    INotebookRepository notebooks,
+    INotebookShareRepository shares
+) : IQueryHandler<ListNotebookSharesQuery, Result<IReadOnlyList<NotebookShareResponse>>>
 {
-    public async Task<Result<IReadOnlyList<NotebookShareResponse>>> Handle(ListNotebookSharesQuery query, CancellationToken cancellationToken)
+    public async Task<Result<IReadOnlyList<NotebookShareResponse>>> Handle(
+        ListNotebookSharesQuery query,
+        CancellationToken cancellationToken
+    )
     {
         var access = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, query.NotebookId, cancellationToken);
         if (!access.IsSuccess)
@@ -26,6 +33,14 @@ public sealed class ListNotebookSharesQueryHandler(ICurrentUserAccessor currentU
         var data = await shares.ListForNotebookAsync(notebook.Id, cancellationToken);
 
         return Result.Success<IReadOnlyList<NotebookShareResponse>>(
-            data.Select(share => new NotebookShareResponse(share.NotebookId, share.Recipient, NotebookRoleNames.ToName(share.Role), share.GrantedAtUtc, share.IsPending)).ToList());
+            data.Select(share => new NotebookShareResponse(
+                    share.NotebookId,
+                    share.Recipient,
+                    NotebookRoleNames.ToName(share.Role),
+                    share.GrantedAtUtc,
+                    share.IsPending
+                ))
+                .ToList()
+        );
     }
 }

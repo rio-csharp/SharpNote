@@ -1,10 +1,10 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Routing;
 using SharpNote.Host.Controllers;
-using System.Net;
-using System.Text;
-using System.Text.Json;
 
 namespace SharpNote.Host.Tests;
 
@@ -87,12 +87,16 @@ public class NotebookEndpointTests(ApiFactory factory) : IClassFixture<ApiFactor
     [InlineData(nameof(NotebooksController.DisableAccessCode), "DELETE", "{id:guid}/access-code")]
     public void Notebook_routes_are_stable(string action, string method, string? template)
     {
-        var attribute = Assert.Single(Action(action).GetCustomAttributes(typeof(HttpMethodAttribute), inherit: true).Cast<HttpMethodAttribute>());
+        var attribute = Assert.Single(
+            Action(action).GetCustomAttributes(typeof(HttpMethodAttribute), inherit: true).Cast<HttpMethodAttribute>()
+        );
 
         Assert.Equal([method], attribute.HttpMethods);
         Assert.Equal(template, attribute.Template);
 
-        var controller = Assert.Single(typeof(NotebooksController).GetCustomAttributes(typeof(RouteAttribute), inherit: true).Cast<RouteAttribute>());
+        var controller = Assert.Single(
+            typeof(NotebooksController).GetCustomAttributes(typeof(RouteAttribute), inherit: true).Cast<RouteAttribute>()
+        );
         Assert.Equal("api/notebooks", controller.Template);
     }
 
@@ -101,8 +105,8 @@ public class NotebookEndpointTests(ApiFactory factory) : IClassFixture<ApiFactor
     [InlineData(nameof(NotebooksController.GetPublic))]
     [InlineData(nameof(NotebooksController.GetByUrl))]
     [InlineData(nameof(NotebooksController.VerifyAccessCode))]
-    public void Anonymous_read_routes_are_open(string action)
-        => Assert.Single(Action(action).GetCustomAttributes(typeof(AllowAnonymousAttribute), inherit: true));
+    public void Anonymous_read_routes_are_open(string action) =>
+        Assert.Single(Action(action).GetCustomAttributes(typeof(AllowAnonymousAttribute), inherit: true));
 
     [Theory]
     [InlineData(nameof(NotebooksController.Create))]
@@ -124,8 +128,8 @@ public class NotebookEndpointTests(ApiFactory factory) : IClassFixture<ApiFactor
     [InlineData(nameof(NotebooksController.GetAccessCode))]
     [InlineData(nameof(NotebooksController.IssueAccessCode))]
     [InlineData(nameof(NotebooksController.DisableAccessCode))]
-    public void Owner_routes_require_authentication(string action)
-        => Assert.Empty(Action(action).GetCustomAttributes(typeof(AllowAnonymousAttribute), inherit: true));
+    public void Owner_routes_require_authentication(string action) =>
+        Assert.Empty(Action(action).GetCustomAttributes(typeof(AllowAnonymousAttribute), inherit: true));
 
     private static System.Reflection.MethodInfo Action(string name) => typeof(NotebooksController).GetMethod(name)!;
 

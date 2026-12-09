@@ -9,13 +9,9 @@ public sealed class GetNotebookByUrlQueryValidator : AbstractValidator<GetNotebo
 {
     public GetNotebookByUrlQueryValidator()
     {
-        RuleFor(query => query.UserName)
-            .NotEmpty()
-            .MaximumLength(User.MaxUserNameLength);
+        RuleFor(query => query.UserName).NotEmpty().MaximumLength(User.MaxUserNameLength);
 
-        RuleFor(query => query.Slug)
-            .NotEmpty()
-            .MaximumLength(NotebookSlug.MaxLength);
+        RuleFor(query => query.Slug).NotEmpty().MaximumLength(NotebookSlug.MaxLength);
 
         RuleFor(query => query.Code)
             .MaximumLength(VerifyNotebookAccessCodeCommandValidator.MaxCodeLength)

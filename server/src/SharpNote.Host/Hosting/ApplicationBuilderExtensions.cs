@@ -25,7 +25,9 @@ public static class ApplicationBuilderExtensions
             app.UseStatusCodePages(async context =>
                 await ProblemDetailsWriting.WriteAsync(
                     context.HttpContext,
-                    ApiProblemDetails.ForStatusCode(context.HttpContext.Response.StatusCode, context.HttpContext)));
+                    ApiProblemDetails.ForStatusCode(context.HttpContext.Response.StatusCode, context.HttpContext)
+                )
+            );
 
             app.UseCors();
             app.UseAuthentication();

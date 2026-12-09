@@ -10,8 +10,8 @@ public class LoginCommandValidatorTests
     [InlineData("", "Passw0rd!")]
     [InlineData("tom", "")]
     [InlineData("", "")]
-    public void Empty_identifier_or_password_is_invalid(string identifier, string password)
-        => Assert.False(_validator.Validate(new LoginCommand(identifier, password)).IsValid);
+    public void Empty_identifier_or_password_is_invalid(string identifier, string password) =>
+        Assert.False(_validator.Validate(new LoginCommand(identifier, password)).IsValid);
 
     [Fact]
     public void Overlong_identifier_or_password_is_invalid()
@@ -26,6 +26,6 @@ public class LoginCommandValidatorTests
     [Theory]
     [InlineData("tom@example.com")]
     [InlineData("tom")]
-    public void Non_empty_credentials_are_valid(string identifier)
-        => Assert.True(_validator.Validate(new LoginCommand(identifier, "Passw0rd!")).IsValid);
+    public void Non_empty_credentials_are_valid(string identifier) =>
+        Assert.True(_validator.Validate(new LoginCommand(identifier, "Passw0rd!")).IsValid);
 }

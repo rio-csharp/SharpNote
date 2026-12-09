@@ -9,8 +9,13 @@ using SharpNote.Application.Notebooks.Shared;
 
 namespace SharpNote.Application.Notebooks.UpdateNotebook;
 
-public sealed class UpdateNotebookCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, IUnitOfWork unitOfWork, TimeProvider timeProvider)
-    : ICommandHandler<UpdateNotebookCommand, Result<NotebookResponse>>
+public sealed class UpdateNotebookCommandHandler(
+    ICurrentUserAccessor currentUser,
+    IUserRepository users,
+    INotebookRepository notebooks,
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider
+) : ICommandHandler<UpdateNotebookCommand, Result<NotebookResponse>>
 {
     public async Task<Result<NotebookResponse>> Handle(UpdateNotebookCommand command, CancellationToken cancellationToken)
     {
@@ -26,7 +31,11 @@ public sealed class UpdateNotebookCommandHandler(ICurrentUserAccessor currentUse
             return Result.Failure<NotebookResponse>(NotebookErrors.InTrash);
         }
 
-        notebook.UpdateMetadata(NotebookInput.NormalizeTitle(command.Title), NotebookInput.NormalizeDescription(command.Description), timeProvider.GetUtcNow());
+        notebook.UpdateMetadata(
+            NotebookInput.NormalizeTitle(command.Title),
+            NotebookInput.NormalizeDescription(command.Description),
+            timeProvider.GetUtcNow()
+        );
 
         try
         {

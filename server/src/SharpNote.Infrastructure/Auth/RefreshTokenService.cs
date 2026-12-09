@@ -1,11 +1,11 @@
+using System.Buffers;
+using System.Buffers.Text;
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Domain.Identity;
 using SharpNote.Infrastructure.Persistence;
-using System.Buffers;
-using System.Buffers.Text;
-using System.Security.Cryptography;
 
 namespace SharpNote.Infrastructure.Auth;
 
@@ -16,11 +16,11 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, IOptions
 
     private static readonly TimeSpan ReuseGrace = TimeSpan.FromSeconds(30);
 
-    public Task<IssuedRefreshToken> StartSessionAsync(Guid userId, CancellationToken cancellationToken)
-        => IssueTokenAsync(userId, familyId: null);
+    public Task<IssuedRefreshToken> StartSessionAsync(Guid userId, CancellationToken cancellationToken) =>
+        IssueTokenAsync(userId, familyId: null);
 
-    public Task<IssuedRefreshToken> RotateSessionAsync(Guid userId, Guid familyId, CancellationToken cancellationToken)
-        => IssueTokenAsync(userId, familyId);
+    public Task<IssuedRefreshToken> RotateSessionAsync(Guid userId, Guid familyId, CancellationToken cancellationToken) =>
+        IssueTokenAsync(userId, familyId);
 
     public async Task<RefreshTokenConsumption> ConsumeAsync(string token, CancellationToken cancellationToken)
     {
@@ -31,8 +31,7 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, IOptions
         }
 
         var stored = await dbContext
-            .RefreshTokens
-            .Where(candidate => candidate.TokenHash == hash)
+            .RefreshTokens.Where(candidate => candidate.TokenHash == hash)
             .Select(candidate => new
             {
                 candidate.UserId,
@@ -74,19 +73,18 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, IOptions
 
         // Single-use rotation: the conditional UPDATE is the race judge, not the read above.
         var consumed = await dbContext
-            .RefreshTokens
-            .Where(candidate => candidate.TokenHash == hash
-                && candidate.RevokedAtUtc == null
-                && candidate.ExpiresAtUtc > nowUtc)
+            .RefreshTokens.Where(candidate =>
+                candidate.TokenHash == hash && candidate.RevokedAtUtc == null && candidate.ExpiresAtUtc > nowUtc
+            )
             .ExecuteUpdateAsync(
-                update => update
-                    .SetProperty(candidate => candidate.RevokedAtUtc, nowUtc)
-                    .SetProperty(candidate => candidate.RevokedReason, RefreshTokenRevocationReason.Rotated),
-                cancellationToken);
+                update =>
+                    update
+                        .SetProperty(candidate => candidate.RevokedAtUtc, nowUtc)
+                        .SetProperty(candidate => candidate.RevokedReason, RefreshTokenRevocationReason.Rotated),
+                cancellationToken
+            );
 
-        return consumed == 1
-            ? new RefreshTokenConsumption(stored.UserId, stored.FamilyId)
-            : new RefreshTokenConsumption(null);
+        return consumed == 1 ? new RefreshTokenConsumption(stored.UserId, stored.FamilyId) : new RefreshTokenConsumption(null);
     }
 
     public async Task RevokeAsync(string token, CancellationToken cancellationToken)
@@ -99,8 +97,7 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, IOptions
 
         var nowUtc = timeProvider.GetUtcNow();
         var familyId = await dbContext
-            .RefreshTokens
-            .Where(candidate => candidate.TokenHash == hash && candidate.ExpiresAtUtc > nowUtc)
+            .RefreshTokens.Where(candidate => candidate.TokenHash == hash && candidate.ExpiresAtUtc > nowUtc)
             .Select(candidate => (Guid?)candidate.FamilyId)
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -110,38 +107,39 @@ internal sealed class RefreshTokenService(SharpNoteDbContext dbContext, IOptions
         }
 
         await dbContext
-            .RefreshTokens
-            .Where(candidate => candidate.FamilyId == familyId.Value
-                && candidate.RevokedAtUtc == null
-                && candidate.ExpiresAtUtc > nowUtc)
+            .RefreshTokens.Where(candidate =>
+                candidate.FamilyId == familyId.Value && candidate.RevokedAtUtc == null && candidate.ExpiresAtUtc > nowUtc
+            )
             .ExecuteUpdateAsync(
-                update => update
-                    .SetProperty(candidate => candidate.RevokedAtUtc, nowUtc)
-                    .SetProperty(candidate => candidate.RevokedReason, RefreshTokenRevocationReason.LoggedOut),
-                cancellationToken);
+                update =>
+                    update
+                        .SetProperty(candidate => candidate.RevokedAtUtc, nowUtc)
+                        .SetProperty(candidate => candidate.RevokedReason, RefreshTokenRevocationReason.LoggedOut),
+                cancellationToken
+            );
     }
 
-    public Task<int> DeleteExpiredAsync(DateTimeOffset nowUtc, int batchSize, CancellationToken cancellationToken)
-        => dbContext
-            .RefreshTokens
-            .Where(candidate => candidate.ExpiresAtUtc <= nowUtc)
+    public Task<int> DeleteExpiredAsync(DateTimeOffset nowUtc, int batchSize, CancellationToken cancellationToken) =>
+        dbContext
+            .RefreshTokens.Where(candidate => candidate.ExpiresAtUtc <= nowUtc)
             .OrderBy(candidate => candidate.ExpiresAtUtc)
             .Take(batchSize)
             .ExecuteDeleteAsync(cancellationToken);
 
     // A row inserted while this statement runs is not revoked. That window is accepted: the only
     // token it can spare belongs to the session that is rotating at that very moment.
-    private Task<int> RevokeFamilyAsync(Guid familyId, DateTimeOffset nowUtc, CancellationToken cancellationToken)
-        => dbContext
-            .RefreshTokens
-            .Where(candidate => candidate.FamilyId == familyId
-                && candidate.RevokedAtUtc == null
-                && candidate.ExpiresAtUtc > nowUtc)
+    private Task<int> RevokeFamilyAsync(Guid familyId, DateTimeOffset nowUtc, CancellationToken cancellationToken) =>
+        dbContext
+            .RefreshTokens.Where(candidate =>
+                candidate.FamilyId == familyId && candidate.RevokedAtUtc == null && candidate.ExpiresAtUtc > nowUtc
+            )
             .ExecuteUpdateAsync(
-                update => update
-                    .SetProperty(candidate => candidate.RevokedAtUtc, nowUtc)
-                    .SetProperty(candidate => candidate.RevokedReason, RefreshTokenRevocationReason.Compromised),
-                cancellationToken);
+                update =>
+                    update
+                        .SetProperty(candidate => candidate.RevokedAtUtc, nowUtc)
+                        .SetProperty(candidate => candidate.RevokedReason, RefreshTokenRevocationReason.Compromised),
+                cancellationToken
+            );
 
     private Task<IssuedRefreshToken> IssueTokenAsync(Guid userId, Guid? familyId)
     {

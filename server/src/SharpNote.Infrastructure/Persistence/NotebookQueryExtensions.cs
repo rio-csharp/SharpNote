@@ -22,6 +22,7 @@ internal static class NotebookQueryExtensions
 
         return notebooks.Where(notebook =>
             EF.Functions.Like(notebook.Title, pattern, "\\")
-            || (notebook.Description != null && EF.Functions.Like(notebook.Description, pattern, "\\")));
+            || (notebook.Description != null && EF.Functions.Like(notebook.Description, pattern, "\\"))
+        );
     }
 }

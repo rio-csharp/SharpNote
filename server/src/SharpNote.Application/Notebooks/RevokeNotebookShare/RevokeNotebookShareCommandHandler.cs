@@ -13,13 +13,25 @@ namespace SharpNote.Application.Notebooks.RevokeNotebookShare;
 /// Revoking is idempotent, and a recipient nobody shared with is answered like a share that was never there,
 /// so the endpoint cannot be used to probe which accounts exist.
 /// </remarks>
-public sealed class RevokeNotebookShareCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookShareRepository shares, IUnitOfWork unitOfWork)
-    : ICommandHandler<RevokeNotebookShareCommand, Result>
+public sealed class RevokeNotebookShareCommandHandler(
+    ICurrentUserAccessor currentUser,
+    IUserRepository users,
+    INotebookRepository notebooks,
+    INotebookShareRepository shares,
+    IUnitOfWork unitOfWork
+) : ICommandHandler<RevokeNotebookShareCommand, Result>
 {
     public async Task<Result> Handle(RevokeNotebookShareCommand command, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var access = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken, lockForUpdate: true);
+        var access = await NotebookAccessResolver.RequireManageAsync(
+            currentUser,
+            users,
+            notebooks,
+            command.NotebookId,
+            cancellationToken,
+            lockForUpdate: true
+        );
         if (!access.IsSuccess)
         {
             return Result.Failure(access.Error!);
