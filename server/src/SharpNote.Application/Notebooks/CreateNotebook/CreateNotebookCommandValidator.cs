@@ -13,7 +13,9 @@ public sealed class CreateNotebookCommandValidator : AbstractValidator<CreateNot
             .WithMessage($"Title must be at most {Notebook.MaxTitleLength} characters.");
 
         RuleFor(command => command.Description)
-            .Must(description => NotebookInput.NormalizeDescription(description) is not { } normalized || normalized.Length <= Notebook.MaxDescriptionLength)
+            .Must(description =>
+                NotebookInput.NormalizeDescription(description) is not { } normalized || normalized.Length <= Notebook.MaxDescriptionLength
+            )
             .WithMessage($"Description must be at most {Notebook.MaxDescriptionLength} characters.");
 
         RuleFor(command => command.Slug)

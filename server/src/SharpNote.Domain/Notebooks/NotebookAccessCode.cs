@@ -6,9 +6,8 @@ public sealed class NotebookAccessCode : Entity
 {
     public const int MaxProtectedCodeLength = 128;
 
-    private NotebookAccessCode() : base(Guid.Empty)
-    {
-    }
+    private NotebookAccessCode()
+        : base(Guid.Empty) { }
 
     private NotebookAccessCode(Guid id, Guid notebookId, string protectedCode, bool enabled, DateTimeOffset createdAtUtc)
         : base(id)
@@ -53,7 +52,10 @@ public sealed class NotebookAccessCode : Entity
 
         if (protectedCode.Length > MaxProtectedCodeLength)
         {
-            throw new ArgumentException($"The protected access code cannot exceed {MaxProtectedCodeLength} characters.", nameof(protectedCode));
+            throw new ArgumentException(
+                $"The protected access code cannot exceed {MaxProtectedCodeLength} characters.",
+                nameof(protectedCode)
+            );
         }
 
         return protectedCode;

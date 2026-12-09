@@ -19,9 +19,9 @@ public class ShareNotebookConcurrencyTests(LocalDatabase database) : IClassFixtu
         var (owner, recipient, notebook) = await SeedAsync();
 
         await using var context = database.CreateContext();
-        var racingUnitOfWork = new RacingUnitOfWork(
-            new UnitOfWork(context),
-            () => InsertCompetingShare(notebook.Id, recipient, NotebookRole.Read));
+        var racingUnitOfWork = new RacingUnitOfWork(new UnitOfWork(context), () =>
+            InsertCompetingShare(notebook.Id, recipient, NotebookRole.Read)
+        );
 
         var handler = new ShareNotebookCommandHandler(
             new StubCurrentUser(owner.Id),
@@ -29,19 +29,21 @@ public class ShareNotebookConcurrencyTests(LocalDatabase database) : IClassFixtu
             new NotebookRepository(context),
             new NotebookShareRepository(context),
             racingUnitOfWork,
-            new FixedTimeProvider(BaseTime.AddMinutes(5)));
+            new FixedTimeProvider(BaseTime.AddMinutes(5))
+        );
 
         var result = await handler.Handle(
             new ShareNotebookCommand(notebook.Id, recipient.UserName, NotebookRoleNames.Write),
-            CancellationToken.None);
+            CancellationToken.None
+        );
 
         Assert.True(result.IsSuccess);
         Assert.Equal(NotebookRoleNames.Write, result.Value!.Role);
         Assert.Equal(BaseTime, result.Value.GrantedAtUtc);
 
         await using var verifyContext = database.CreateContext();
-        var persisted = await verifyContext.NotebookShares
-            .AsNoTracking()
+        var persisted = await verifyContext
+            .NotebookShares.AsNoTracking()
             .Where(share => share.NotebookId == notebook.Id && share.RecipientId == recipient.Id)
             .ToListAsync();
 
@@ -55,9 +57,9 @@ public class ShareNotebookConcurrencyTests(LocalDatabase database) : IClassFixtu
         var (owner, recipient, notebook) = await SeedAsync();
 
         await using var context = database.CreateContext();
-        var racingUnitOfWork = new RacingUnitOfWork(
-            new UnitOfWork(context),
-            () => InsertCompetingShare(notebook.Id, recipient, NotebookRole.Read));
+        var racingUnitOfWork = new RacingUnitOfWork(new UnitOfWork(context), () =>
+            InsertCompetingShare(notebook.Id, recipient, NotebookRole.Read)
+        );
 
         var handler = new ShareNotebookCommandHandler(
             new StubCurrentUser(owner.Id),
@@ -65,19 +67,21 @@ public class ShareNotebookConcurrencyTests(LocalDatabase database) : IClassFixtu
             new NotebookRepository(context),
             new NotebookShareRepository(context),
             racingUnitOfWork,
-            new FixedTimeProvider(BaseTime.AddMinutes(5)));
+            new FixedTimeProvider(BaseTime.AddMinutes(5))
+        );
 
         var result = await handler.Handle(
             new ShareNotebookCommand(notebook.Id, recipient.UserName, NotebookRoleNames.Read),
-            CancellationToken.None);
+            CancellationToken.None
+        );
 
         Assert.True(result.IsSuccess);
         Assert.Equal(NotebookRoleNames.Read, result.Value!.Role);
         Assert.Equal(BaseTime, result.Value.GrantedAtUtc);
 
         await using var verifyContext = database.CreateContext();
-        var persisted = await verifyContext.NotebookShares
-            .AsNoTracking()
+        var persisted = await verifyContext
+            .NotebookShares.AsNoTracking()
             .Where(share => share.NotebookId == notebook.Id && share.RecipientId == recipient.Id)
             .ToListAsync();
 
@@ -105,8 +109,7 @@ public class ShareNotebookConcurrencyTests(LocalDatabase database) : IClassFixtu
     private void InsertCompetingShare(Guid notebookId, User recipient, NotebookRole role)
     {
         using var racingContext = database.CreateContext();
-        racingContext.NotebookShares.Add(
-            NotebookShare.Create(notebookId, recipient.UserName, recipient.Id, role, BaseTime));
+        racingContext.NotebookShares.Add(NotebookShare.Create(notebookId, recipient.UserName, recipient.Id, role, BaseTime));
         racingContext.SaveChanges();
     }
 

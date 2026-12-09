@@ -12,22 +12,18 @@ internal static class ResultExtensions
     {
         var result = await operation;
 
-        return result.Error is { } error
-            ? controller.ToProblem(error)
-            : controller.Ok(result.Value);
+        return result.Error is { } error ? controller.ToProblem(error) : controller.Ok(result.Value);
     }
 
     public static async Task<IActionResult> ToActionResult(this Task<Result> operation, ControllerBase controller)
     {
         var result = await operation;
 
-        return result.Error is { } error
-            ? controller.ToProblem(error)
-            : controller.NoContent();
+        return result.Error is { } error ? controller.ToProblem(error) : controller.NoContent();
     }
 
-    public static ObjectResult ToProblem(this ControllerBase controller, Error error)
-        => ToProblem(controller, ApiProblemDetails.ForError(error, controller.HttpContext));
+    public static ObjectResult ToProblem(this ControllerBase controller, Error error) =>
+        ToProblem(controller, ApiProblemDetails.ForError(error, controller.HttpContext));
 
     private static ObjectResult ToProblem(ControllerBase controller, ProblemDetails problem)
     {
@@ -36,10 +32,6 @@ internal static class ResultExtensions
             controller.Response.Headers[HeaderNames.WWWAuthenticate] = JwtBearerDefaults.AuthenticationScheme;
         }
 
-        return new ObjectResult(problem)
-        {
-            StatusCode = problem.Status,
-            ContentTypes = { "application/problem+json" },
-        };
+        return new ObjectResult(problem) { StatusCode = problem.Status, ContentTypes = { "application/problem+json" } };
     }
 }

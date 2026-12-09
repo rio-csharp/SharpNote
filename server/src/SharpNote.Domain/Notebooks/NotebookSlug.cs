@@ -10,8 +10,6 @@ public static class NotebookSlug
 
     public static string Normalize(string? value) => value?.Trim().ToLowerInvariant() ?? string.Empty;
 
-    public static bool IsValid(string? value)
-        => !string.IsNullOrWhiteSpace(value)
-            && value.Length <= MaxLength
-            && Regex.IsMatch(value, ValidPattern, RegexOptions.CultureInvariant);
+    public static bool IsValid(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && value.Length <= MaxLength && Regex.IsMatch(value, ValidPattern, RegexOptions.CultureInvariant);
 }

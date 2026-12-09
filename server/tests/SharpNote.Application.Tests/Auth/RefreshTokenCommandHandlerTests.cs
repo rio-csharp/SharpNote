@@ -60,7 +60,9 @@ public class RefreshTokenCommandHandlerTests
         Assert.True(_unitOfWork.Transactions.Single().Committed);
     }
 
-    private Task<Result<AuthSessionResponse>> Handle(string token)
-        => new RefreshTokenCommandHandler(_users, _unitOfWork, _accessTokens, _refreshTokens)
-            .Handle(new RefreshTokenCommand(token), CancellationToken.None);
+    private Task<Result<AuthSessionResponse>> Handle(string token) =>
+        new RefreshTokenCommandHandler(_users, _unitOfWork, _accessTokens, _refreshTokens).Handle(
+            new RefreshTokenCommand(token),
+            CancellationToken.None
+        );
 }

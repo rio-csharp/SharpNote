@@ -25,31 +25,18 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.HasIndex("ClusterId").IsUnique().IsClustered();
 
-        builder.Property(user => user.UserName)
-            .HasMaxLength(User.MaxUserNameLength)
-            .IsRequired();
+        builder.Property(user => user.UserName).HasMaxLength(User.MaxUserNameLength).IsRequired();
 
-        builder.Property(user => user.Email)
-            .HasMaxLength(User.MaxEmailLength)
-            .IsRequired();
+        builder.Property(user => user.Email).HasMaxLength(User.MaxEmailLength).IsRequired();
 
-        builder.Property(user => user.DisplayName)
-            .HasMaxLength(User.MaxDisplayNameLength)
-            .IsRequired();
+        builder.Property(user => user.DisplayName).HasMaxLength(User.MaxDisplayNameLength).IsRequired();
 
-        builder.Property(user => user.PasswordHash)
-            .HasMaxLength(256)
-            .IsRequired();
+        builder.Property(user => user.PasswordHash).HasMaxLength(256).IsRequired();
 
-        builder.Property(user => user.CreatedAtUtc)
-            .IsRequired();
+        builder.Property(user => user.CreatedAtUtc).IsRequired();
 
-        builder.HasIndex(user => user.Email)
-            .IsUnique()
-            .HasDatabaseName(UserIndexNames.Email);
+        builder.HasIndex(user => user.Email).IsUnique().HasDatabaseName(UserIndexNames.Email);
 
-        builder.HasIndex(user => user.UserName)
-            .IsUnique()
-            .HasDatabaseName(UserIndexNames.UserName);
+        builder.HasIndex(user => user.UserName).IsUnique().HasDatabaseName(UserIndexNames.UserName);
     }
 }

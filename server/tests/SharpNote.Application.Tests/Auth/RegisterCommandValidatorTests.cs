@@ -16,9 +16,8 @@ public class RegisterCommandValidatorTests
     [InlineData("tom@example.com", "tom!", "Passw0rd!", "Tom")]
     [InlineData("tom@example.com", "tom", "short", "Tom")]
     [InlineData("tom@example.com", "tom", "Passw0rd!", "")]
-    public void Invalid_input_is_rejected(string email, string userName, string password, string displayName)
-        => Assert.False(
-            _validator.Validate(new RegisterCommand(email, userName, password, displayName)).IsValid);
+    public void Invalid_input_is_rejected(string email, string userName, string password, string displayName) =>
+        Assert.False(_validator.Validate(new RegisterCommand(email, userName, password, displayName)).IsValid);
 
     private static RegisterCommand Valid() => new("tom@example.com", "tom", "Passw0rd!", "Tom");
 }

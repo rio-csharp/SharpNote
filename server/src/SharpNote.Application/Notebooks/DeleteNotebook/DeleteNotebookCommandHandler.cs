@@ -8,8 +8,12 @@ using SharpNote.Application.Notebooks.Shared;
 
 namespace SharpNote.Application.Notebooks.DeleteNotebook;
 
-public sealed class DeleteNotebookCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, IUnitOfWork unitOfWork)
-    : ICommandHandler<DeleteNotebookCommand, Result>
+public sealed class DeleteNotebookCommandHandler(
+    ICurrentUserAccessor currentUser,
+    IUserRepository users,
+    INotebookRepository notebooks,
+    IUnitOfWork unitOfWork
+) : ICommandHandler<DeleteNotebookCommand, Result>
 {
     public async Task<Result> Handle(DeleteNotebookCommand command, CancellationToken cancellationToken)
     {

@@ -1,6 +1,6 @@
+using System.Security.Cryptography;
 using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Domain.Notebooks;
-using System.Security.Cryptography;
 
 namespace SharpNote.Infrastructure.Notebooks;
 
@@ -20,6 +20,6 @@ internal sealed class AccessSecretService(AccessCodeProtector protector) : IAcce
 
     public string Protect(Guid notebookId, AccessCode code) => protector.Protect(notebookId, code);
 
-    public bool TryUnprotect(Guid notebookId, string protectedCode, out AccessCode code)
-        => protector.TryUnprotect(notebookId, protectedCode, out code);
+    public bool TryUnprotect(Guid notebookId, string protectedCode, out AccessCode code) =>
+        protector.TryUnprotect(notebookId, protectedCode, out code);
 }

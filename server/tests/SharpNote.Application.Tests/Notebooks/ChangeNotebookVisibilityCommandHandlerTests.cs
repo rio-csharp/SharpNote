@@ -83,7 +83,13 @@ public class ChangeNotebookVisibilityCommandHandlerTests
         Assert.Equal(CommonErrors.ConcurrencyConflict, result.Error);
     }
 
-    private Task<Result<NotebookResponse>> Handle(Guid notebookId, string visibility)
-        => new ChangeNotebookVisibilityCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.Access, _scenario.UnitOfWork, TimeProvider.System)
-            .Handle(new ChangeNotebookVisibilityCommand(notebookId, visibility), CancellationToken.None);
+    private Task<Result<NotebookResponse>> Handle(Guid notebookId, string visibility) =>
+        new ChangeNotebookVisibilityCommandHandler(
+            _scenario.CurrentUser,
+            _scenario.Users,
+            _scenario.Notebooks,
+            _scenario.Access,
+            _scenario.UnitOfWork,
+            TimeProvider.System
+        ).Handle(new ChangeNotebookVisibilityCommand(notebookId, visibility), CancellationToken.None);
 }

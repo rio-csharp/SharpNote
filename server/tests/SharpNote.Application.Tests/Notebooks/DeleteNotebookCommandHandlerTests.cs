@@ -69,7 +69,9 @@ public class DeleteNotebookCommandHandlerTests
         Assert.True(result.IsSuccess);
     }
 
-    private Task<Result> Handle(Guid notebookId)
-        => new DeleteNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.UnitOfWork)
-            .Handle(new DeleteNotebookCommand(notebookId), CancellationToken.None);
+    private Task<Result> Handle(Guid notebookId) =>
+        new DeleteNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.UnitOfWork).Handle(
+            new DeleteNotebookCommand(notebookId),
+            CancellationToken.None
+        );
 }

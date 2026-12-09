@@ -112,7 +112,15 @@ public class ListNotebooksQueryHandlerTests
         Assert.Equal(NotebookErrors.InvalidSort, result.Error);
     }
 
-    private Task<Result<PagedResponse<NotebookSummaryResponse>>> Handle(NotebookListScope scope, int page, int pageSize, string? search = null, string? sort = null)
-        => new ListNotebooksQueryHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks)
-            .Handle(new ListNotebooksQuery(scope, page, pageSize, search, sort), CancellationToken.None);
+    private Task<Result<PagedResponse<NotebookSummaryResponse>>> Handle(
+        NotebookListScope scope,
+        int page,
+        int pageSize,
+        string? search = null,
+        string? sort = null
+    ) =>
+        new ListNotebooksQueryHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks).Handle(
+            new ListNotebooksQuery(scope, page, pageSize, search, sort),
+            CancellationToken.None
+        );
 }

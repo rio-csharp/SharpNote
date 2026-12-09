@@ -80,12 +80,9 @@ public class LoginCommandHandlerTests
         Assert.Equal(1, _unitOfWork.SaveChangesCount);
     }
 
-    private Task<Result<AuthSessionResponse>> Handle(string identifier, string password)
-        => new LoginCommandHandler(
-                _users,
-                _unitOfWork,
-                _passwordHasher,
-                _accessTokens,
-                _refreshTokens)
-            .Handle(new LoginCommand(identifier, password), CancellationToken.None);
+    private Task<Result<AuthSessionResponse>> Handle(string identifier, string password) =>
+        new LoginCommandHandler(_users, _unitOfWork, _passwordHasher, _accessTokens, _refreshTokens).Handle(
+            new LoginCommand(identifier, password),
+            CancellationToken.None
+        );
 }

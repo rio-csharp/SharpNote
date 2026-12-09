@@ -30,21 +30,13 @@ internal sealed class NotebookConfiguration : IEntityTypeConfiguration<Notebook>
 
         builder.Property(notebook => notebook.OwnerId).IsRequired();
 
-        builder.Property(notebook => notebook.Slug)
-            .HasMaxLength(NotebookSlug.MaxLength)
-            .IsRequired();
+        builder.Property(notebook => notebook.Slug).HasMaxLength(NotebookSlug.MaxLength).IsRequired();
 
-        builder.Property(notebook => notebook.Title)
-            .HasMaxLength(Notebook.MaxTitleLength)
-            .IsRequired();
+        builder.Property(notebook => notebook.Title).HasMaxLength(Notebook.MaxTitleLength).IsRequired();
 
-        builder.Property(notebook => notebook.Description)
-            .HasMaxLength(Notebook.MaxDescriptionLength);
+        builder.Property(notebook => notebook.Description).HasMaxLength(Notebook.MaxDescriptionLength);
 
-        builder.Property(notebook => notebook.Visibility)
-            .HasConversion<string>()
-            .HasMaxLength(16)
-            .IsRequired();
+        builder.Property(notebook => notebook.Visibility).HasConversion<string>().HasMaxLength(16).IsRequired();
 
         builder.Property(notebook => notebook.CreatedAtUtc).IsRequired();
 
@@ -54,19 +46,19 @@ internal sealed class NotebookConfiguration : IEntityTypeConfiguration<Notebook>
         builder.Property<byte[]>("RowVersion").IsRowVersion();
 
         // Trashed notebooks keep their row, so the slug stays reserved until the notebook is purged.
-        builder.HasIndex(notebook => new { notebook.OwnerId, notebook.Slug })
-            .IsUnique()
-            .HasDatabaseName(NotebookIndexNames.OwnerSlug);
+        builder.HasIndex(notebook => new { notebook.OwnerId, notebook.Slug }).IsUnique().HasDatabaseName(NotebookIndexNames.OwnerSlug);
 
-        builder.HasIndex(notebook => new { notebook.OwnerId, notebook.TrashedAtUtc })
-            .HasDatabaseName(NotebookIndexNames.Trash);
+        builder.HasIndex(notebook => new { notebook.OwnerId, notebook.TrashedAtUtc }).HasDatabaseName(NotebookIndexNames.Trash);
 
-        builder.HasIndex(notebook => new { notebook.Visibility, notebook.TrashedAtUtc, notebook.UpdatedAtUtc })
+        builder
+            .HasIndex(notebook => new
+            {
+                notebook.Visibility,
+                notebook.TrashedAtUtc,
+                notebook.UpdatedAtUtc,
+            })
             .HasDatabaseName(NotebookIndexNames.Catalog);
 
-        builder.HasOne<User>()
-            .WithMany()
-            .HasForeignKey(notebook => notebook.OwnerId)
-            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<User>().WithMany().HasForeignKey(notebook => notebook.OwnerId).OnDelete(DeleteBehavior.Cascade);
     }
 }

@@ -45,7 +45,11 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
         var notebook = Notebook.Create(owner.Id, "My Notes", "Desc", $"slug-{suffix}", now, NotebookVisibility.Private);
         var share = NotebookShare.Create(notebook.Id, reader.UserName, null, NotebookRole.Write, now);
         var protector = TestAccessCodeProtector.Create();
-        var accessCode = NotebookAccessCode.Issue(notebook.Id, protector.Protect(notebook.Id, AccessCode.Parse("ABCD-EFGH-JKMN-PQRS")), now);
+        var accessCode = NotebookAccessCode.Issue(
+            notebook.Id,
+            protector.Protect(notebook.Id, AccessCode.Parse("ABCD-EFGH-JKMN-PQRS")),
+            now
+        );
 
         await using (var write = database.CreateContext())
         {
@@ -69,7 +73,17 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
             Assert.True(await notebooks.SlugExistsAsync(owner.Id, notebook.Slug, CancellationToken.None));
             Assert.NotNull(await notebooks.FindBySlugAsync(owner.Id, notebook.Slug, CancellationToken.None));
             Assert.Equal(1, await notebooks.CountOwnedAsync(owner.Id, NotebookListScope.Active, "My", CancellationToken.None));
-            Assert.Single(await notebooks.ListOwnedAsync(owner.Id, NotebookListScope.Active, "My", NotebookSort.TitleAsc, 0, 10, CancellationToken.None));
+            Assert.Single(
+                await notebooks.ListOwnedAsync(
+                    owner.Id,
+                    NotebookListScope.Active,
+                    "My",
+                    NotebookSort.TitleAsc,
+                    0,
+                    10,
+                    CancellationToken.None
+                )
+            );
 
             var pending = await shares.ListPendingInvitationsAsync(reader.Id, [reader.UserName, reader.Email], CancellationToken.None);
             Assert.Single(pending);

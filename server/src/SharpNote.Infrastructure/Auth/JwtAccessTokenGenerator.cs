@@ -1,11 +1,11 @@
+using System.Security.Claims;
+using System.Text;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Domain.Identity;
-using System.Security.Claims;
-using System.Text;
 
 namespace SharpNote.Infrastructure.Auth;
 
@@ -17,7 +17,8 @@ internal sealed class JwtAccessTokenGenerator(IOptions<JwtOptions> options, Time
 
     private readonly SigningCredentials _signingCredentials = new(
         new SymmetricSecurityKey(Encoding.UTF8.GetBytes(options.Value.SigningKey)),
-        SecurityAlgorithms.HmacSha256);
+        SecurityAlgorithms.HmacSha256
+    );
 
     public AccessToken Generate(User user)
     {

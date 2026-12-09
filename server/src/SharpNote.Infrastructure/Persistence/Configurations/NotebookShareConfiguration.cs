@@ -30,43 +30,34 @@ internal sealed class NotebookShareConfiguration : IEntityTypeConfiguration<Note
 
         builder.HasIndex("ClusterId").IsUnique().IsClustered();
 
-        builder.Property(share => share.RecipientIdentifier)
-            .HasMaxLength(NotebookShare.MaxRecipientIdentifierLength)
-            .IsRequired();
+        builder.Property(share => share.RecipientIdentifier).HasMaxLength(NotebookShare.MaxRecipientIdentifierLength).IsRequired();
 
         builder.Property(share => share.GrantedAtUtc).IsRequired();
 
-        builder.Property(share => share.Role)
-            .HasConversion<string>()
-            .HasMaxLength(16)
-            .IsRequired();
+        builder.Property(share => share.Role).HasConversion<string>().HasMaxLength(16).IsRequired();
 
-        builder.HasIndex(share => new { share.NotebookId, share.RecipientIdentifier })
+        builder
+            .HasIndex(share => new { share.NotebookId, share.RecipientIdentifier })
             .IsUnique()
             .HasDatabaseName(NotebookShareIndexNames.NotebookIdentifier);
 
-        builder.HasIndex(share => new { share.NotebookId, share.RecipientId })
+        builder
+            .HasIndex(share => new { share.NotebookId, share.RecipientId })
             .IsUnique()
             .HasFilter("[RecipientId] IS NOT NULL")
             .HasDatabaseName(NotebookShareIndexNames.NotebookRecipient);
 
-        builder.HasIndex(share => new { share.RecipientId, share.GrantedAtUtc })
-            .HasDatabaseName(NotebookShareIndexNames.RecipientGranted);
+        builder.HasIndex(share => new { share.RecipientId, share.GrantedAtUtc }).HasDatabaseName(NotebookShareIndexNames.RecipientGranted);
 
-        builder.HasIndex(share => share.RecipientIdentifier)
+        builder
+            .HasIndex(share => share.RecipientIdentifier)
             .HasFilter("[RecipientId] IS NULL")
             .HasDatabaseName(NotebookShareIndexNames.PendingIdentifier);
 
-        builder.HasOne<Notebook>()
-            .WithMany()
-            .HasForeignKey(share => share.NotebookId)
-            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Notebook>().WithMany().HasForeignKey(share => share.NotebookId).OnDelete(DeleteBehavior.Cascade);
 
         // A second cascade path from Users would make SQL Server reject the schema, so the recipient link
         // does not cascade. Closing an account must remove its shares first, which no flow does today.
-        builder.HasOne<User>()
-            .WithMany()
-            .HasForeignKey(share => share.RecipientId)
-            .OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<User>().WithMany().HasForeignKey(share => share.RecipientId).OnDelete(DeleteBehavior.NoAction);
     }
 }

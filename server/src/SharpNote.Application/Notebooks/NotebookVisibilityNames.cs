@@ -7,8 +7,7 @@ public static class NotebookVisibilityNames
     public const string Private = "private";
     public const string Public = "public";
 
-    public static string ToName(NotebookVisibility visibility)
-        => visibility == NotebookVisibility.Public ? Public : Private;
+    public static string ToName(NotebookVisibility visibility) => visibility == NotebookVisibility.Public ? Public : Private;
 
     public static bool TryParse(string? value, out NotebookVisibility visibility)
     {

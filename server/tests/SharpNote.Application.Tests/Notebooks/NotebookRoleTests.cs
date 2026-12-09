@@ -122,35 +122,73 @@ public class NotebookRoleTests
         Assert.Equal(NotebookErrors.InvalidRole, (await ShareWith(notebook.Id, "sam", "owner")).Error);
     }
 
-    private Task<Result<NotebookResponse>> Get(Guid notebookId)
-        => new GetNotebookQueryHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks)
-            .Handle(new GetNotebookQuery(notebookId), CancellationToken.None);
+    private Task<Result<NotebookResponse>> Get(Guid notebookId) =>
+        new GetNotebookQueryHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks).Handle(
+            new GetNotebookQuery(notebookId),
+            CancellationToken.None
+        );
 
-    private Task<Result<NotebookResponse>> Rename(Guid notebookId, string slug)
-        => new RenameNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.UnitOfWork, _scenario.Clock)
-            .Handle(new RenameNotebookCommand(notebookId, slug), CancellationToken.None);
+    private Task<Result<NotebookResponse>> Rename(Guid notebookId, string slug) =>
+        new RenameNotebookCommandHandler(
+            _scenario.CurrentUser,
+            _scenario.Users,
+            _scenario.Notebooks,
+            _scenario.UnitOfWork,
+            _scenario.Clock
+        ).Handle(new RenameNotebookCommand(notebookId, slug), CancellationToken.None);
 
-    private Task<Result<NotebookResponse>> Update(Guid notebookId, string title, string? description)
-        => new UpdateNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.UnitOfWork, _scenario.Clock)
-            .Handle(new UpdateNotebookCommand(notebookId, title, description), CancellationToken.None);
+    private Task<Result<NotebookResponse>> Update(Guid notebookId, string title, string? description) =>
+        new UpdateNotebookCommandHandler(
+            _scenario.CurrentUser,
+            _scenario.Users,
+            _scenario.Notebooks,
+            _scenario.UnitOfWork,
+            _scenario.Clock
+        ).Handle(new UpdateNotebookCommand(notebookId, title, description), CancellationToken.None);
 
-    private Task<Result<NotebookResponse>> ChangeVisibility(Guid notebookId, string visibility)
-        => new ChangeNotebookVisibilityCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.Access, _scenario.UnitOfWork, _scenario.Clock)
-            .Handle(new ChangeNotebookVisibilityCommand(notebookId, visibility), CancellationToken.None);
+    private Task<Result<NotebookResponse>> ChangeVisibility(Guid notebookId, string visibility) =>
+        new ChangeNotebookVisibilityCommandHandler(
+            _scenario.CurrentUser,
+            _scenario.Users,
+            _scenario.Notebooks,
+            _scenario.Access,
+            _scenario.UnitOfWork,
+            _scenario.Clock
+        ).Handle(new ChangeNotebookVisibilityCommand(notebookId, visibility), CancellationToken.None);
 
-    private Task<Result<NotebookShareResponse>> ShareWith(Guid notebookId, string userName, string role)
-        => new ShareNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.Shares, _scenario.UnitOfWork, _scenario.Clock)
-            .Handle(new ShareNotebookCommand(notebookId, userName, role), CancellationToken.None);
+    private Task<Result<NotebookShareResponse>> ShareWith(Guid notebookId, string userName, string role) =>
+        new ShareNotebookCommandHandler(
+            _scenario.CurrentUser,
+            _scenario.Users,
+            _scenario.Notebooks,
+            _scenario.Shares,
+            _scenario.UnitOfWork,
+            _scenario.Clock
+        ).Handle(new ShareNotebookCommand(notebookId, userName, role), CancellationToken.None);
 
-    private Task<Result> Trash(Guid notebookId)
-        => new TrashNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.Shares, _scenario.Access, _scenario.UnitOfWork, _scenario.Clock)
-            .Handle(new TrashNotebookCommand(notebookId), CancellationToken.None);
+    private Task<Result> Trash(Guid notebookId) =>
+        new TrashNotebookCommandHandler(
+            _scenario.CurrentUser,
+            _scenario.Users,
+            _scenario.Notebooks,
+            _scenario.Shares,
+            _scenario.Access,
+            _scenario.UnitOfWork,
+            _scenario.Clock
+        ).Handle(new TrashNotebookCommand(notebookId), CancellationToken.None);
 
-    private Task<Result<NotebookResponse>> Restore(Guid notebookId)
-        => new RestoreNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.UnitOfWork, _scenario.Clock)
-            .Handle(new RestoreNotebookCommand(notebookId), CancellationToken.None);
+    private Task<Result<NotebookResponse>> Restore(Guid notebookId) =>
+        new RestoreNotebookCommandHandler(
+            _scenario.CurrentUser,
+            _scenario.Users,
+            _scenario.Notebooks,
+            _scenario.UnitOfWork,
+            _scenario.Clock
+        ).Handle(new RestoreNotebookCommand(notebookId), CancellationToken.None);
 
-    private Task<Result> Delete(Guid notebookId)
-        => new DeleteNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.UnitOfWork)
-            .Handle(new DeleteNotebookCommand(notebookId), CancellationToken.None);
+    private Task<Result> Delete(Guid notebookId) =>
+        new DeleteNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.UnitOfWork).Handle(
+            new DeleteNotebookCommand(notebookId),
+            CancellationToken.None
+        );
 }

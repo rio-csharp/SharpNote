@@ -64,7 +64,12 @@ public class RestoreNotebookCommandHandlerTests
         Assert.Equal(CommonErrors.ConcurrencyConflict, result.Error);
     }
 
-    private Task<Result<NotebookResponse>> Handle(Guid notebookId)
-        => new RestoreNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.UnitOfWork, TimeProvider.System)
-            .Handle(new RestoreNotebookCommand(notebookId), CancellationToken.None);
+    private Task<Result<NotebookResponse>> Handle(Guid notebookId) =>
+        new RestoreNotebookCommandHandler(
+            _scenario.CurrentUser,
+            _scenario.Users,
+            _scenario.Notebooks,
+            _scenario.UnitOfWork,
+            TimeProvider.System
+        ).Handle(new RestoreNotebookCommand(notebookId), CancellationToken.None);
 }

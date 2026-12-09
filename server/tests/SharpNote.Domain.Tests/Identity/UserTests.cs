@@ -38,9 +38,15 @@ public class UserTests
     [Fact]
     public void Create_rejects_overlong_fields()
     {
-        Assert.Throws<ArgumentException>(() => User.Create(new string('a', User.MaxUserNameLength + 1), "tom@example.com", "Tom", "hash", DateTimeOffset.UnixEpoch));
-        Assert.Throws<ArgumentException>(() => User.Create("tom", new string('a', User.MaxEmailLength + 1), "Tom", "hash", DateTimeOffset.UnixEpoch));
-        Assert.Throws<ArgumentException>(() => User.Create("tom", "tom@example.com", new string('a', User.MaxDisplayNameLength + 1), "hash", DateTimeOffset.UnixEpoch));
+        Assert.Throws<ArgumentException>(() =>
+            User.Create(new string('a', User.MaxUserNameLength + 1), "tom@example.com", "Tom", "hash", DateTimeOffset.UnixEpoch)
+        );
+        Assert.Throws<ArgumentException>(() =>
+            User.Create("tom", new string('a', User.MaxEmailLength + 1), "Tom", "hash", DateTimeOffset.UnixEpoch)
+        );
+        Assert.Throws<ArgumentException>(() =>
+            User.Create("tom", "tom@example.com", new string('a', User.MaxDisplayNameLength + 1), "hash", DateTimeOffset.UnixEpoch)
+        );
     }
 
     [Fact]

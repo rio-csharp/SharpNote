@@ -1,14 +1,15 @@
+using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Options;
 using SharpNote.Host.Hosting;
-using System.Net;
 
 namespace SharpNote.Host.Tests;
 
 public class HealthCheckTests
 {
-    private const string UnreachableDatabase = "Server=127.0.0.1,1;Database=SharpNote;User Id=nobody;Password=nobody;Connect Timeout=1;TrustServerCertificate=True";
+    private const string UnreachableDatabase =
+        "Server=127.0.0.1,1;Database=SharpNote;User Id=nobody;Password=nobody;Connect Timeout=1;TrustServerCertificate=True";
 
     [Fact]
     public async Task Liveness_does_not_touch_the_database()
@@ -85,8 +86,8 @@ public class HealthCheckTests
 
     private sealed class HealthApiFactory(string connectionString, string readyTimeoutSeconds = "5") : WebApplicationFactory<Program>
     {
-        protected override void ConfigureWebHost(IWebHostBuilder builder)
-            => builder
+        protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+            builder
                 .UseSetting("Jwt:SigningKey", ApiFactory.SigningKey)
                 .UseSetting("AccessCodeEncryption:Key", ApiFactory.AccessCodeEncryptionKey)
                 .UseSetting("ConnectionStrings:SharpNote", connectionString)

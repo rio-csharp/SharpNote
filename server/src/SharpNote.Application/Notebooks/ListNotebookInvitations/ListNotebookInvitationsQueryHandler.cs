@@ -7,10 +7,16 @@ using SharpNote.Application.Notebooks.Shared;
 
 namespace SharpNote.Application.Notebooks.ListNotebookInvitations;
 
-public sealed class ListNotebookInvitationsQueryHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookShareRepository shares)
-    : IQueryHandler<ListNotebookInvitationsQuery, Result<IReadOnlyList<NotebookInvitationResponse>>>
+public sealed class ListNotebookInvitationsQueryHandler(
+    ICurrentUserAccessor currentUser,
+    IUserRepository users,
+    INotebookShareRepository shares
+) : IQueryHandler<ListNotebookInvitationsQuery, Result<IReadOnlyList<NotebookInvitationResponse>>>
 {
-    public async Task<Result<IReadOnlyList<NotebookInvitationResponse>>> Handle(ListNotebookInvitationsQuery query, CancellationToken cancellationToken)
+    public async Task<Result<IReadOnlyList<NotebookInvitationResponse>>> Handle(
+        ListNotebookInvitationsQuery query,
+        CancellationToken cancellationToken
+    )
     {
         var recipient = await CurrentUserResolver.RequireAsync(currentUser, users, cancellationToken);
         if (!recipient.IsSuccess)
@@ -19,9 +25,23 @@ public sealed class ListNotebookInvitationsQueryHandler(ICurrentUserAccessor cur
         }
 
         var user = recipient.Value!;
-        var invitations = await shares.ListPendingInvitationsAsync(user.Id, NotebookInvitationRecipient.Identifiers(user), cancellationToken);
+        var invitations = await shares.ListPendingInvitationsAsync(
+            user.Id,
+            NotebookInvitationRecipient.Identifiers(user),
+            cancellationToken
+        );
 
-        return Result.Success<IReadOnlyList<NotebookInvitationResponse>>(invitations.Select(invitation => new NotebookInvitationResponse(
-            invitation.Id, invitation.NotebookId, invitation.Title, invitation.OwnerUserName, invitation.OwnerDisplayName, NotebookRoleNames.ToName(invitation.Role))).ToList());
+        return Result.Success<IReadOnlyList<NotebookInvitationResponse>>(
+            invitations
+                .Select(invitation => new NotebookInvitationResponse(
+                    invitation.Id,
+                    invitation.NotebookId,
+                    invitation.Title,
+                    invitation.OwnerUserName,
+                    invitation.OwnerDisplayName,
+                    NotebookRoleNames.ToName(invitation.Role)
+                ))
+                .ToList()
+        );
     }
 }

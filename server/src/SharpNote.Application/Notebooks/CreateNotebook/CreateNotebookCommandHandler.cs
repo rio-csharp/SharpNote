@@ -9,8 +9,13 @@ using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.CreateNotebook;
 
-public sealed class CreateNotebookCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, IUnitOfWork unitOfWork, TimeProvider timeProvider)
-    : ICommandHandler<CreateNotebookCommand, Result<NotebookResponse>>
+public sealed class CreateNotebookCommandHandler(
+    ICurrentUserAccessor currentUser,
+    IUserRepository users,
+    INotebookRepository notebooks,
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider
+) : ICommandHandler<CreateNotebookCommand, Result<NotebookResponse>>
 {
     public async Task<Result<NotebookResponse>> Handle(CreateNotebookCommand command, CancellationToken cancellationToken)
     {
@@ -40,7 +45,8 @@ public sealed class CreateNotebookCommandHandler(ICurrentUserAccessor currentUse
             NotebookInput.NormalizeDescription(command.Description),
             slug,
             timeProvider.GetUtcNow(),
-            visibility);
+            visibility
+        );
 
         notebooks.Add(notebook);
 

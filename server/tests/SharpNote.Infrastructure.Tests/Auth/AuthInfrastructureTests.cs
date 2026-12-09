@@ -1,3 +1,5 @@
+using System.Security.Claims;
+using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -6,8 +8,6 @@ using Microsoft.IdentityModel.Tokens;
 using SharpNote.Domain.Identity;
 using SharpNote.Infrastructure.Auth;
 using SharpNote.Infrastructure.Tests.Persistence;
-using System.Security.Claims;
-using System.Text;
 
 namespace SharpNote.Infrastructure.Tests.Auth;
 
@@ -68,18 +68,22 @@ public class AuthInfrastructureTests(LocalDatabase database) : IClassFixture<Loc
         };
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(settings.SigningKey));
         var now = DateTime.UtcNow;
-        var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
-        {
-            Issuer = settings.Issuer,
-            Audience = settings.Audience,
-            Subject = new ClaimsIdentity([new Claim("sub", Guid.CreateVersion7().ToString())]),
-            IssuedAt = now,
-            Expires = now.AddMinutes(5),
-            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha512),
-        });
+        var token = new JsonWebTokenHandler().CreateToken(
+            new SecurityTokenDescriptor
+            {
+                Issuer = settings.Issuer,
+                Audience = settings.Audience,
+                Subject = new ClaimsIdentity([new Claim("sub", Guid.CreateVersion7().ToString())]),
+                IssuedAt = now,
+                Expires = now.AddMinutes(5),
+                SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha512),
+            }
+        );
 
-        var result = await new JsonWebTokenHandler { MapInboundClaims = false }
-            .ValidateTokenAsync(token, JwtValidation.CreateParameters(settings));
+        var result = await new JsonWebTokenHandler { MapInboundClaims = false }.ValidateTokenAsync(
+            token,
+            JwtValidation.CreateParameters(settings)
+        );
 
         Assert.False(result.IsValid);
     }
@@ -96,7 +100,11 @@ public class AuthInfrastructureTests(LocalDatabase database) : IClassFixture<Loc
         await using (var setup = database.CreateContext())
         {
             setup.Users.Add(user);
-            var service = new RefreshTokenService(setup, Options.Create(new AuthOptions { RefreshTokenLifetimeDays = 30 }), new FixedTimeProvider(now));
+            var service = new RefreshTokenService(
+                setup,
+                Options.Create(new AuthOptions { RefreshTokenLifetimeDays = 30 }),
+                new FixedTimeProvider(now)
+            );
             var initial = await service.StartSessionAsync(user.Id, CancellationToken.None);
             await setup.SaveChangesAsync();
 
@@ -113,7 +121,11 @@ public class AuthInfrastructureTests(LocalDatabase database) : IClassFixture<Loc
 
         await using (var cleanupContext = database.CreateContext())
         {
-            var service = new RefreshTokenService(cleanupContext, Options.Create(new AuthOptions { RefreshTokenLifetimeDays = 30 }), new FixedTimeProvider(now.AddDays(31)));
+            var service = new RefreshTokenService(
+                cleanupContext,
+                Options.Create(new AuthOptions { RefreshTokenLifetimeDays = 30 }),
+                new FixedTimeProvider(now.AddDays(31))
+            );
             var deleted = await service.DeleteExpiredAsync(now.AddDays(31), 100, CancellationToken.None);
             Assert.True(deleted >= 2);
             Assert.False(await cleanupContext.RefreshTokens.AnyAsync(token => token.UserId == user.Id));

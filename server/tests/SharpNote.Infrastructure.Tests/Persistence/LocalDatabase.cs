@@ -18,8 +18,8 @@ public sealed class LocalDatabase : IAsyncLifetime
 
     public Exception? Failure { get; private set; }
 
-    public SharpNoteDbContext CreateContext()
-        => new(new DbContextOptionsBuilder<SharpNoteDbContext>().UseSqlServer(_connectionString).Options);
+    public SharpNoteDbContext CreateContext() =>
+        new(new DbContextOptionsBuilder<SharpNoteDbContext>().UseSqlServer(_connectionString).Options);
 
     public async Task InitializeAsync()
     {
@@ -47,9 +47,7 @@ public sealed class LocalDatabase : IAsyncLifetime
             await using var context = CreateContext();
             await context.Database.EnsureDeletedAsync();
         }
-        catch (SqlException)
-        {
-        }
+        catch (SqlException) { }
     }
 
     public void SkipIfUnavailable()

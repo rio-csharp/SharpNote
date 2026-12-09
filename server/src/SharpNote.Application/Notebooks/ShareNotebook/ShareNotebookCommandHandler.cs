@@ -11,8 +11,14 @@ using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.ShareNotebook;
 
-public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookShareRepository shares, IUnitOfWork unitOfWork, TimeProvider timeProvider)
-    : ICommandHandler<ShareNotebookCommand, Result<NotebookShareResponse>>
+public sealed class ShareNotebookCommandHandler(
+    ICurrentUserAccessor currentUser,
+    IUserRepository users,
+    INotebookRepository notebooks,
+    INotebookShareRepository shares,
+    IUnitOfWork unitOfWork,
+    TimeProvider timeProvider
+) : ICommandHandler<ShareNotebookCommand, Result<NotebookShareResponse>>
 {
     public async Task<Result<NotebookShareResponse>> Handle(ShareNotebookCommand command, CancellationToken cancellationToken)
     {
@@ -22,7 +28,14 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
         }
 
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var access = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken, lockForUpdate: true);
+        var access = await NotebookAccessResolver.RequireManageAsync(
+            currentUser,
+            users,
+            notebooks,
+            command.NotebookId,
+            cancellationToken,
+            lockForUpdate: true
+        );
         if (!access.IsSuccess)
         {
             return Result.Failure<NotebookShareResponse>(access.Error!);
@@ -54,7 +67,13 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
         return result;
     }
 
-    private async Task<Result<NotebookShareResponse>> CreateShareAsync(Guid notebookId, string identifier, Guid? recipientId, NotebookRole role, CancellationToken cancellationToken)
+    private async Task<Result<NotebookShareResponse>> CreateShareAsync(
+        Guid notebookId,
+        string identifier,
+        Guid? recipientId,
+        NotebookRole role,
+        CancellationToken cancellationToken
+    )
     {
         var share = NotebookShare.Create(notebookId, identifier, recipientId: null, role, timeProvider.GetUtcNow());
         shares.Add(share);
@@ -76,11 +95,20 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
         return Result.Success(Respond(share));
     }
 
-    private async Task<NotebookShare?> FindExistingAsync(Guid notebookId, string identifier, Guid? recipientId, CancellationToken cancellationToken)
-        => await shares.FindByIdentifierAsync(notebookId, identifier, cancellationToken)
-            ?? (recipientId is { } id ? await shares.FindAsync(notebookId, id, cancellationToken) : null);
+    private async Task<NotebookShare?> FindExistingAsync(
+        Guid notebookId,
+        string identifier,
+        Guid? recipientId,
+        CancellationToken cancellationToken
+    ) =>
+        await shares.FindByIdentifierAsync(notebookId, identifier, cancellationToken)
+        ?? (recipientId is { } id ? await shares.FindAsync(notebookId, id, cancellationToken) : null);
 
-    private async Task<Result<NotebookShareResponse>> ApplyRoleAsync(NotebookShare share, NotebookRole role, CancellationToken cancellationToken)
+    private async Task<Result<NotebookShareResponse>> ApplyRoleAsync(
+        NotebookShare share,
+        NotebookRole role,
+        CancellationToken cancellationToken
+    )
     {
         if (share.Role != role)
         {
@@ -99,6 +127,6 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
         return Result.Success(Respond(share));
     }
 
-    private static NotebookShareResponse Respond(NotebookShare share)
-        => new(share.NotebookId, share.RecipientIdentifier, NotebookRoleNames.ToName(share.Role), share.GrantedAtUtc, share.IsPending);
+    private static NotebookShareResponse Respond(NotebookShare share) =>
+        new(share.NotebookId, share.RecipientIdentifier, NotebookRoleNames.ToName(share.Role), share.GrantedAtUtc, share.IsPending);
 }

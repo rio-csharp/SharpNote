@@ -1,13 +1,13 @@
-using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.IdentityModel.JsonWebTokens;
-using Microsoft.IdentityModel.Tokens;
-using SharpNote.Host.Controllers;
-using SharpNote.Host.Hosting;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+using SharpNote.Host.Controllers;
+using SharpNote.Host.Hosting;
 
 namespace SharpNote.Host.Tests;
 
@@ -86,15 +86,17 @@ public class RateLimitingTests
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(ApiFactory.SigningKey));
         var now = DateTime.UtcNow;
 
-        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
-        {
-            Issuer = "SharpNote",
-            Audience = "SharpNote",
-            Subject = new ClaimsIdentity([new Claim("sub", subject.ToString())]),
-            IssuedAt = now,
-            Expires = now.AddMinutes(5),
-            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),
-        });
+        return new JsonWebTokenHandler().CreateToken(
+            new SecurityTokenDescriptor
+            {
+                Issuer = "SharpNote",
+                Audience = "SharpNote",
+                Subject = new ClaimsIdentity([new Claim("sub", subject.ToString())]),
+                IssuedAt = now,
+                Expires = now.AddMinutes(5),
+                SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),
+            }
+        );
     }
 
     private static StringContent InvalidBody() => new("{}", Encoding.UTF8, "application/json");

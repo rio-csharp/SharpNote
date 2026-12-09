@@ -85,7 +85,8 @@ public class CreateNotebookCommandHandlerTests
     [Fact]
     public async Task A_slug_taken_between_the_check_and_the_insert_is_a_conflict()
     {
-        _scenario.UnitOfWork.OnSave = () => _scenario.Notebooks.Seed(Notebook.Create(_scenario.Owner.Id, "Notes", null, "notes", DateTimeOffset.UnixEpoch));
+        _scenario.UnitOfWork.OnSave = () =>
+            _scenario.Notebooks.Seed(Notebook.Create(_scenario.Owner.Id, "Notes", null, "notes", DateTimeOffset.UnixEpoch));
         _scenario.UnitOfWork.SaveFailure = new UniqueConstraintViolationException(new InvalidOperationException());
 
         var result = await Handle("Notes", slug: "notes");
@@ -135,7 +136,17 @@ public class CreateNotebookCommandHandlerTests
         Assert.Equal(0, _scenario.UnitOfWork.SaveChangesCount);
     }
 
-    private Task<Result<NotebookResponse>> Handle(string title, string? description = null, string slug = "notes", string? visibility = null)
-        => new CreateNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.UnitOfWork, TimeProvider.System)
-            .Handle(new CreateNotebookCommand(title, description, slug, visibility), CancellationToken.None);
+    private Task<Result<NotebookResponse>> Handle(
+        string title,
+        string? description = null,
+        string slug = "notes",
+        string? visibility = null
+    ) =>
+        new CreateNotebookCommandHandler(
+            _scenario.CurrentUser,
+            _scenario.Users,
+            _scenario.Notebooks,
+            _scenario.UnitOfWork,
+            TimeProvider.System
+        ).Handle(new CreateNotebookCommand(title, description, slug, visibility), CancellationToken.None);
 }

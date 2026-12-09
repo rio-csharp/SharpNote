@@ -13,8 +13,6 @@ public sealed class VerifyNotebookAccessCodeCommandValidator : AbstractValidator
 
         RuleFor(command => command.Slug).NotEmpty();
 
-        RuleFor(command => command.Code)
-            .NotEmpty()
-            .MaximumLength(MaxCodeLength);
+        RuleFor(command => command.Code).NotEmpty().MaximumLength(MaxCodeLength);
     }
 }

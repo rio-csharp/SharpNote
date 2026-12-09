@@ -9,14 +9,14 @@ public class NotebookAccessCodeFormatTests
     [InlineData("abcd efgh jkmn pqrs", "ABCDEFGHJKMNPQRS")]
     [InlineData("  ABCDEFGHJKMNPQRS  ", "ABCDEFGHJKMNPQRS")]
     [InlineData("ABCD\tEFGH-JKMN-PQRS", "ABCDEFGHJKMNPQRS")]
-    public void Normalize_keeps_only_the_significant_characters(string value, string expected)
-        => Assert.Equal(expected, NotebookAccessCodeFormat.Normalize(value));
+    public void Normalize_keeps_only_the_significant_characters(string value, string expected) =>
+        Assert.Equal(expected, NotebookAccessCodeFormat.Normalize(value));
 
     [Theory]
     [InlineData("ABCD-EFGH-IJKL-MNOP", "ABCDEFGH1JK1MN0P")]
     [InlineData("1111-1111-1111-1111", "1111111111111111")]
-    public void Normalize_maps_the_ambiguous_letters(string value, string expected)
-        => Assert.Equal(expected, NotebookAccessCodeFormat.Normalize(value));
+    public void Normalize_maps_the_ambiguous_letters(string value, string expected) =>
+        Assert.Equal(expected, NotebookAccessCodeFormat.Normalize(value));
 
     [Fact]
     public void Normalize_tolerates_a_missing_value()
@@ -38,14 +38,13 @@ public class NotebookAccessCodeFormatTests
     [InlineData("SHORT")]
     [InlineData("ABCDEFGHJKMNPQRSX")]
     [InlineData("ABCDEFGHJKMNPQRU")]
-    public void A_code_outside_the_alphabet_or_length_is_not_well_formed(string code)
-        => Assert.False(NotebookAccessCodeFormat.IsWellFormed(NotebookAccessCodeFormat.Normalize(code)));
+    public void A_code_outside_the_alphabet_or_length_is_not_well_formed(string code) =>
+        Assert.False(NotebookAccessCodeFormat.IsWellFormed(NotebookAccessCodeFormat.Normalize(code)));
 
     [Fact]
-    public void Format_groups_the_code_for_reading()
-        => Assert.Equal("ABCD-EFGH-JKMN-PQRS", NotebookAccessCodeFormat.Format("ABCDEFGHJKMNPQRS"));
+    public void Format_groups_the_code_for_reading() =>
+        Assert.Equal("ABCD-EFGH-JKMN-PQRS", NotebookAccessCodeFormat.Format("ABCDEFGHJKMNPQRS"));
 
     [Fact]
-    public void Format_requires_a_code()
-        => Assert.Throws<ArgumentException>(() => NotebookAccessCodeFormat.Format("  "));
+    public void Format_requires_a_code() => Assert.Throws<ArgumentException>(() => NotebookAccessCodeFormat.Format("  "));
 }

@@ -1,9 +1,9 @@
+using System.Globalization;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Net.Http.Headers;
 using SharpNote.Host.Controllers;
 using SharpNote.Host.ErrorHandling;
-using System.Globalization;
-using System.Threading.RateLimiting;
 
 namespace SharpNote.Host.Hosting;
 
@@ -12,8 +12,8 @@ internal static class RateLimiterExtensions
     public const string AuthPolicy = "auth";
     public const string NotebookAccessCodePolicy = "notebook-access-code";
 
-    public static IServiceCollection AddSharpNoteRateLimiter(this IServiceCollection services)
-        => services.AddRateLimiter(options =>
+    public static IServiceCollection AddSharpNoteRateLimiter(this IServiceCollection services) =>
+        services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.OnRejected = OnRejectedAsync;
@@ -21,30 +21,31 @@ internal static class RateLimiterExtensions
             options.AddPolicy(AuthPolicy, FixedWindowPartition);
             options.AddPolicy(NotebookAccessCodePolicy, context =>
                 HttpMethods.IsGet(context.Request.Method)
-                    && string.IsNullOrWhiteSpace(context.Request.Headers[NotebooksController.CodeHeaderName].ToString())
+                && string.IsNullOrWhiteSpace(context.Request.Headers[NotebooksController.CodeHeaderName].ToString())
                     ? RateLimitPartition.GetNoLimiter("no-access-code")
-                    : FixedWindowPartition(context));
+                    : FixedWindowPartition(context)
+            );
         });
 
-    private static RateLimitPartition<string> FixedWindowPartition(HttpContext context)
-        => RateLimitPartition.GetFixedWindowLimiter(
-            IpPartitionKey(context),
-            _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) });
+    private static RateLimitPartition<string> FixedWindowPartition(HttpContext context) =>
+        RateLimitPartition.GetFixedWindowLimiter(IpPartitionKey(context), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+        });
 
-    private static string IpPartitionKey(HttpContext context)
-        => $"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+    private static string IpPartitionKey(HttpContext context) => $"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
 
     private static async ValueTask OnRejectedAsync(OnRejectedContext context, CancellationToken cancellationToken)
     {
-        var logger = context.HttpContext.RequestServices
-            .GetRequiredService<ILoggerFactory>()
-            .CreateLogger("SharpNote.Host.RateLimiting");
+        var logger = context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("SharpNote.Host.RateLimiting");
 
         logger.LogWarning(
             "Rate limit rejected {Method} {Path}. Partition={Partition}",
             context.HttpContext.Request.Method,
             context.HttpContext.Request.Path,
-            IpPartitionKey(context.HttpContext));
+            IpPartitionKey(context.HttpContext)
+        );
 
         if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
         {
@@ -54,6 +55,7 @@ internal static class RateLimiterExtensions
 
         await ProblemDetailsWriting.WriteAsync(
             context.HttpContext,
-            ApiProblemDetails.ForStatusCode(StatusCodes.Status429TooManyRequests, context.HttpContext));
+            ApiProblemDetails.ForStatusCode(StatusCodes.Status429TooManyRequests, context.HttpContext)
+        );
     }
 }

@@ -7,8 +7,13 @@ using SharpNote.Domain.Identity;
 
 namespace SharpNote.Application.Auth.Login;
 
-public sealed class LoginCommandHandler(IUserRepository users, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher, IAccessTokenGenerator accessTokens, IRefreshTokenService refreshTokens)
-    : ICommandHandler<LoginCommand, Result<AuthSessionResponse>>
+public sealed class LoginCommandHandler(
+    IUserRepository users,
+    IUnitOfWork unitOfWork,
+    IPasswordHasher passwordHasher,
+    IAccessTokenGenerator accessTokens,
+    IRefreshTokenService refreshTokens
+) : ICommandHandler<LoginCommand, Result<AuthSessionResponse>>
 {
     private static string? _dummyPasswordHash;
 

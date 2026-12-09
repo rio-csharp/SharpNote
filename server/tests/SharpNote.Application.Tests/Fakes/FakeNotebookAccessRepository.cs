@@ -11,8 +11,8 @@ internal sealed class FakeNotebookAccessRepository : INotebookAccessRepository
 
     public void Seed(NotebookAccessCode accessCode) => _accessCodes.Add(accessCode);
 
-    public Task<NotebookAccessCode?> FindAccessCodeAsync(Guid notebookId, CancellationToken cancellationToken)
-        => Task.FromResult(_accessCodes.FirstOrDefault(accessCode => accessCode.NotebookId == notebookId));
+    public Task<NotebookAccessCode?> FindAccessCodeAsync(Guid notebookId, CancellationToken cancellationToken) =>
+        Task.FromResult(_accessCodes.FirstOrDefault(accessCode => accessCode.NotebookId == notebookId));
 
     public void AddAccessCode(NotebookAccessCode accessCode) => _accessCodes.Add(accessCode);
 

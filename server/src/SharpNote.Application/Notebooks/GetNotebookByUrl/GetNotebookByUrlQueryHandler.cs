@@ -9,8 +9,14 @@ using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.GetNotebookByUrl;
 
-public sealed class GetNotebookByUrlQueryHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookShareRepository shares, INotebookAccessRepository access, IAccessSecretService secrets)
-    : IQueryHandler<GetNotebookByUrlQuery, Result<NotebookReadResponse>>
+public sealed class GetNotebookByUrlQueryHandler(
+    ICurrentUserAccessor currentUser,
+    IUserRepository users,
+    INotebookRepository notebooks,
+    INotebookShareRepository shares,
+    INotebookAccessRepository access,
+    IAccessSecretService secrets
+) : IQueryHandler<GetNotebookByUrlQuery, Result<NotebookReadResponse>>
 {
     public async Task<Result<NotebookReadResponse>> Handle(GetNotebookByUrlQuery query, CancellationToken cancellationToken)
     {
@@ -72,6 +78,6 @@ public sealed class GetNotebookByUrlQueryHandler(ICurrentUserAccessor currentUse
             && code.Matches(presented);
     }
 
-    private static Result<NotebookReadResponse> Read(Notebook notebook, User owner, NotebookAccessKind access)
-        => Result.Success(NotebookReadResponse.From(notebook, owner.UserName, owner.DisplayName, access));
+    private static Result<NotebookReadResponse> Read(Notebook notebook, User owner, NotebookAccessKind access) =>
+        Result.Success(NotebookReadResponse.From(notebook, owner.UserName, owner.DisplayName, access));
 }

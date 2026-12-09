@@ -12,8 +12,6 @@ public sealed class GetCurrentUserQueryHandler(ICurrentUserAccessor currentUser,
     {
         var user = await CurrentUserResolver.RequireAsync(currentUser, users, cancellationToken);
 
-        return user.IsSuccess
-            ? Result.Success(UserProfileResponse.From(user.Value!))
-            : Result.Failure<UserProfileResponse>(user.Error!);
+        return user.IsSuccess ? Result.Success(UserProfileResponse.From(user.Value!)) : Result.Failure<UserProfileResponse>(user.Error!);
     }
 }

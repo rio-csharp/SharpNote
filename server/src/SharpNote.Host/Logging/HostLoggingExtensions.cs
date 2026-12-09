@@ -8,12 +8,15 @@ internal static class HostLoggingExtensions
 {
     public static WebApplicationBuilder AddHostLogging(this WebApplicationBuilder builder)
     {
-        builder.Host.UseSerilog((context, services, configuration) => configuration
-            .ReadFrom.Configuration(context.Configuration)
-            .ReadFrom.Services(services)
-            .Enrich.FromLogContext()
-            .Enrich.WithSpan()
-            .Enrich.WithProperty("Application", "SharpNote"));
+        builder.Host.UseSerilog(
+            (context, services, configuration) =>
+                configuration
+                    .ReadFrom.Configuration(context.Configuration)
+                    .ReadFrom.Services(services)
+                    .Enrich.FromLogContext()
+                    .Enrich.WithSpan()
+                    .Enrich.WithProperty("Application", "SharpNote")
+        );
 
         return builder;
     }
@@ -22,8 +25,7 @@ internal static class HostLoggingExtensions
     {
         app.UseSerilogRequestLogging(options =>
         {
-            options.MessageTemplate =
-                "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";
+            options.MessageTemplate = "HTTP {RequestMethod} {RequestPath} responded {StatusCode} in {Elapsed:0.0000} ms";
 
             options.GetLevel = (httpContext, _, exception) =>
             {

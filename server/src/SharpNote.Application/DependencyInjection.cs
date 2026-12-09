@@ -1,7 +1,7 @@
+using System.Reflection;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using SharpNote.Application.Common.Behaviors;
-using System.Reflection;
 
 namespace SharpNote.Application;
 

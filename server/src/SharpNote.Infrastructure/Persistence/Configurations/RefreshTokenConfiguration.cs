@@ -18,17 +18,13 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
 
         builder.HasIndex("ClusterId").IsUnique().IsClustered();
 
-        builder.Property(token => token.TokenHash)
-            .HasMaxLength(64)
-            .IsRequired();
+        builder.Property(token => token.TokenHash).HasMaxLength(64).IsRequired();
 
         builder.Property(token => token.CreatedAtUtc).IsRequired();
 
         builder.Property(token => token.FamilyId).IsRequired();
 
-        builder.Property(token => token.RevokedReason)
-            .HasConversion<string>()
-            .HasMaxLength(32);
+        builder.Property(token => token.RevokedReason).HasConversion<string>().HasMaxLength(32);
 
         builder.Property(token => token.ExpiresAtUtc).IsRequired();
 
@@ -40,9 +36,6 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
 
         builder.HasIndex(token => token.ExpiresAtUtc);
 
-        builder.HasOne<User>()
-            .WithMany()
-            .HasForeignKey(token => token.UserId)
-            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<User>().WithMany().HasForeignKey(token => token.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }

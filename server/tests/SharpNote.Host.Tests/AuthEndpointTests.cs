@@ -1,13 +1,13 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using SharpNote.Host.ErrorHandling;
-using System.Net;
-using System.Net.Http.Headers;
-using System.Text;
-using System.Text.Json;
 
 namespace SharpNote.Host.Tests;
 
@@ -24,7 +24,8 @@ public class AuthEndpointTests(NotebookSharingDatabase database) : IClassFixture
 
         using var register = await client.PostAsync(
             "/api/auth/register",
-            Json($$"""{"email":"{{email}}","userName":"{{userName}}","password":"Passw0rd!","displayName":"User"}"""));
+            Json($$"""{"email":"{{email}}","userName":"{{userName}}","password":"Passw0rd!","displayName":"User"}""")
+        );
         Assert.Equal(HttpStatusCode.OK, register.StatusCode);
         Assert.True(register.Headers.CacheControl?.NoStore);
         using var registerDoc = await ReadAsync(register);
@@ -58,7 +59,8 @@ public class AuthEndpointTests(NotebookSharingDatabase database) : IClassFixture
     public async Task Cors_headers_are_emitted_for_configured_origins_and_omitted_for_others()
     {
         using var factory = new ApiFactory().WithWebHostBuilder(builder =>
-            builder.UseSetting("Cors:AllowedOrigins:0", "http://localhost:4200"));
+            builder.UseSetting("Cors:AllowedOrigins:0", "http://localhost:4200")
+        );
         using var client = factory.CreateClient();
 
         using var allowed = new HttpRequestMessage(HttpMethod.Options, "/api/notebooks/public");
@@ -78,7 +80,8 @@ public class AuthEndpointTests(NotebookSharingDatabase database) : IClassFixture
     public void Empty_forwarded_headers_known_networks_fails_startup()
     {
         using var factory = new ApiFactory().WithWebHostBuilder(builder =>
-            builder.UseSetting("ForwardedHeaders:KnownNetworks:0", "invalid-cidr"));
+            builder.UseSetting("ForwardedHeaders:KnownNetworks:0", "invalid-cidr")
+        );
 
         Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
     }
@@ -91,7 +94,10 @@ public class AuthEndpointTests(NotebookSharingDatabase database) : IClassFixture
             builder.UseEnvironment("Production");
             builder.UseSetting("Jwt:SigningKey", ApiFactory.SigningKey);
             builder.UseSetting("AccessCodeEncryption:Key", ApiFactory.AccessCodeEncryptionKey);
-            builder.UseSetting("ConnectionStrings:SharpNote", "Server=(localdb)\\MSSQLLocalDB;Database=SharpNoteTests;Trusted_Connection=True");
+            builder.UseSetting(
+                "ConnectionStrings:SharpNote",
+                "Server=(localdb)\\MSSQLLocalDB;Database=SharpNoteTests;Trusted_Connection=True"
+            );
             builder.UseSetting("AllowedHosts", "*");
         });
 
@@ -105,15 +111,14 @@ public class AuthEndpointTests(NotebookSharingDatabase database) : IClassFixture
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
-        var context = new DefaultHttpContext
-        {
-            RequestServices = factory.Services,
-            RequestAborted = cts.Token,
-        };
+        var context = new DefaultHttpContext { RequestServices = factory.Services, RequestAborted = cts.Token };
         context.Response.Body = new MemoryStream();
 
-        var handled = await new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance)
-            .TryHandleAsync(context, new OperationCanceledException(cts.Token), CancellationToken.None);
+        var handled = await new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance).TryHandleAsync(
+            context,
+            new OperationCanceledException(cts.Token),
+            CancellationToken.None
+        );
 
         Assert.True(handled);
         Assert.Equal(499, context.Response.StatusCode);
@@ -144,6 +149,6 @@ public class AuthEndpointTests(NotebookSharingDatabase database) : IClassFixture
 
     private static StringContent Json(string json) => new(json, Encoding.UTF8, "application/json");
 
-    private static async Task<JsonDocument> ReadAsync(HttpResponseMessage response)
-        => JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    private static async Task<JsonDocument> ReadAsync(HttpResponseMessage response) =>
+        JsonDocument.Parse(await response.Content.ReadAsStringAsync());
 }

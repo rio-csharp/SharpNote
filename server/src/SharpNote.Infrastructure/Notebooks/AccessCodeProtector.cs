@@ -1,7 +1,7 @@
-using Microsoft.Extensions.Options;
-using SharpNote.Domain.Notebooks;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Extensions.Options;
+using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Infrastructure.Notebooks;
 
@@ -22,19 +22,20 @@ public sealed class AccessCodeProtector
         var settings = options.Value;
         if (!AccessCodeEncryptionOptions.IsValidKeyId(settings.KeyId))
         {
-            throw new InvalidOperationException($"'{AccessCodeEncryptionOptions.SectionName}:KeyId' must be 1-{AccessCodeEncryptionOptions.MaxKeyIdLength} characters without ':'.");
+            throw new InvalidOperationException(
+                $"'{AccessCodeEncryptionOptions.SectionName}:KeyId' must be 1-{AccessCodeEncryptionOptions.MaxKeyIdLength} characters without ':'."
+            );
         }
 
         if (!AccessCodeEncryptionOptions.TryReadKey(settings.Key, out _activeKey))
         {
-            throw new InvalidOperationException($"'{AccessCodeEncryptionOptions.SectionName}:Key' must be a base64-encoded {AccessCodeEncryptionOptions.KeyLength}-byte key.");
+            throw new InvalidOperationException(
+                $"'{AccessCodeEncryptionOptions.SectionName}:Key' must be a base64-encoded {AccessCodeEncryptionOptions.KeyLength}-byte key."
+            );
         }
 
         _activeKeyId = settings.KeyId;
-        _keys = new Dictionary<string, byte[]>(StringComparer.Ordinal)
-        {
-            [_activeKeyId] = _activeKey,
-        };
+        _keys = new Dictionary<string, byte[]>(StringComparer.Ordinal) { [_activeKeyId] = _activeKey };
 
         foreach (var (keyId, rawKey) in settings.PreviousKeys)
         {

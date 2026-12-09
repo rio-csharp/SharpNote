@@ -39,24 +39,20 @@ public class RefreshTokenTests
     }
 
     [Fact]
-    public void CreateInFamily_rejects_an_empty_family()
-        => Assert.Throws<ArgumentException>(
-            () => RefreshToken.CreateInFamily(Guid.CreateVersion7(), Guid.Empty, "hash", Now, Now.AddDays(1)));
+    public void CreateInFamily_rejects_an_empty_family() =>
+        Assert.Throws<ArgumentException>(() => RefreshToken.CreateInFamily(Guid.CreateVersion7(), Guid.Empty, "hash", Now, Now.AddDays(1)));
 
     [Fact]
-    public void Create_rejects_an_empty_owner()
-        => Assert.Throws<ArgumentException>(
-            () => RefreshToken.Create(Guid.Empty, "hash", Now, Now.AddDays(1)));
+    public void Create_rejects_an_empty_owner() =>
+        Assert.Throws<ArgumentException>(() => RefreshToken.Create(Guid.Empty, "hash", Now, Now.AddDays(1)));
 
     [Fact]
-    public void Create_rejects_a_blank_hash()
-        => Assert.Throws<ArgumentException>(
-            () => RefreshToken.Create(Guid.CreateVersion7(), " ", Now, Now.AddDays(1)));
+    public void Create_rejects_a_blank_hash() =>
+        Assert.Throws<ArgumentException>(() => RefreshToken.Create(Guid.CreateVersion7(), " ", Now, Now.AddDays(1)));
 
     [Fact]
-    public void Create_rejects_an_expiry_that_is_not_after_creation()
-        => Assert.Throws<ArgumentException>(
-            () => RefreshToken.Create(Guid.CreateVersion7(), "hash", Now, Now));
+    public void Create_rejects_an_expiry_that_is_not_after_creation() =>
+        Assert.Throws<ArgumentException>(() => RefreshToken.Create(Guid.CreateVersion7(), "hash", Now, Now));
 
     [Fact]
     public void A_fresh_token_is_active()

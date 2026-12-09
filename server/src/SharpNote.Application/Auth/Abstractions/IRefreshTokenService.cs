@@ -18,8 +18,7 @@ public interface IRefreshTokenService
 
 public sealed record IssuedRefreshToken(string Value, DateTimeOffset ExpiresAtUtc)
 {
-    public override string ToString()
-        => $"IssuedRefreshToken(Value = ***, ExpiresAtUtc = {ExpiresAtUtc:O})";
+    public override string ToString() => $"IssuedRefreshToken(Value = ***, ExpiresAtUtc = {ExpiresAtUtc:O})";
 }
 
 public sealed record RefreshTokenConsumption(Guid? UserId, Guid? FamilyId = null, bool FamilyRevoked = false);

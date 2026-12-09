@@ -32,8 +32,8 @@ public class NotebookTests
     }
 
     [Fact]
-    public void Create_generates_a_version_7_identifier()
-        => Assert.Equal(7, Notebook.Create(OwnerId, "Notes", null, "notes", CreatedAtUtc).Id.Version);
+    public void Create_generates_a_version_7_identifier() =>
+        Assert.Equal(7, Notebook.Create(OwnerId, "Notes", null, "notes", CreatedAtUtc).Id.Version);
 
     [Fact]
     public void Create_drops_a_blank_description()
@@ -43,29 +43,33 @@ public class NotebookTests
     }
 
     [Fact]
-    public void Create_requires_an_owner()
-        => Assert.Throws<ArgumentException>(() => Notebook.Create(Guid.Empty, "Notes", null, "notes", CreatedAtUtc));
+    public void Create_requires_an_owner() =>
+        Assert.Throws<ArgumentException>(() => Notebook.Create(Guid.Empty, "Notes", null, "notes", CreatedAtUtc));
 
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
-    public void Create_rejects_a_blank_title(string title)
-        => Assert.Throws<ArgumentException>(() => Notebook.Create(OwnerId, title, null, "notes", CreatedAtUtc));
+    public void Create_rejects_a_blank_title(string title) =>
+        Assert.Throws<ArgumentException>(() => Notebook.Create(OwnerId, title, null, "notes", CreatedAtUtc));
 
     [Fact]
-    public void Create_rejects_a_title_longer_than_the_maximum_length()
-        => Assert.Throws<ArgumentException>(() => Notebook.Create(OwnerId, new string('a', Notebook.MaxTitleLength + 1), null, "notes", CreatedAtUtc));
+    public void Create_rejects_a_title_longer_than_the_maximum_length() =>
+        Assert.Throws<ArgumentException>(() =>
+            Notebook.Create(OwnerId, new string('a', Notebook.MaxTitleLength + 1), null, "notes", CreatedAtUtc)
+        );
 
     [Fact]
-    public void Create_rejects_a_description_longer_than_the_maximum_length()
-        => Assert.Throws<ArgumentException>(() => Notebook.Create(OwnerId, "Notes", new string('a', Notebook.MaxDescriptionLength + 1), "notes", CreatedAtUtc));
+    public void Create_rejects_a_description_longer_than_the_maximum_length() =>
+        Assert.Throws<ArgumentException>(() =>
+            Notebook.Create(OwnerId, "Notes", new string('a', Notebook.MaxDescriptionLength + 1), "notes", CreatedAtUtc)
+        );
 
     [Theory]
     [InlineData("Notes")]
     [InlineData("notes two")]
     [InlineData("")]
-    public void Create_rejects_an_invalid_slug(string slug)
-        => Assert.Throws<ArgumentException>(() => Notebook.Create(OwnerId, "Notes", null, slug, CreatedAtUtc));
+    public void Create_rejects_an_invalid_slug(string slug) =>
+        Assert.Throws<ArgumentException>(() => Notebook.Create(OwnerId, "Notes", null, slug, CreatedAtUtc));
 
     [Fact]
     public void Update_metadata_replaces_title_and_description()
@@ -146,8 +150,8 @@ public class NotebookTests
     }
 
     [Fact]
-    public void Change_slug_rejects_an_invalid_slug()
-        => Assert.Throws<ArgumentException>(() => CreateNotebook().ChangeSlug("Not Valid", CreatedAtUtc));
+    public void Change_slug_rejects_an_invalid_slug() =>
+        Assert.Throws<ArgumentException>(() => CreateNotebook().ChangeSlug("Not Valid", CreatedAtUtc));
 
     [Fact]
     public void Change_visibility_makes_the_notebook_publicly_readable()
@@ -173,8 +177,8 @@ public class NotebookTests
     }
 
     [Fact]
-    public void Change_visibility_rejects_an_unknown_value()
-        => Assert.Throws<ArgumentOutOfRangeException>(() => CreateNotebook().ChangeVisibility((NotebookVisibility)7, CreatedAtUtc));
+    public void Change_visibility_rejects_an_unknown_value() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => CreateNotebook().ChangeVisibility((NotebookVisibility)7, CreatedAtUtc));
 
     [Fact]
     public void Move_to_trash_keeps_the_slug_but_makes_the_notebook_private()
@@ -230,16 +234,16 @@ public class NotebookTests
     }
 
     [Fact]
-    public void A_trashed_notebook_rejects_metadata_changes()
-        => Assert.Throws<InvalidOperationException>(() => Trashed().UpdateMetadata("Other", null, DateTimeOffset.UnixEpoch));
+    public void A_trashed_notebook_rejects_metadata_changes() =>
+        Assert.Throws<InvalidOperationException>(() => Trashed().UpdateMetadata("Other", null, DateTimeOffset.UnixEpoch));
 
     [Fact]
-    public void A_trashed_notebook_rejects_a_slug_change()
-        => Assert.Throws<InvalidOperationException>(() => Trashed().ChangeSlug("other", DateTimeOffset.UnixEpoch));
+    public void A_trashed_notebook_rejects_a_slug_change() =>
+        Assert.Throws<InvalidOperationException>(() => Trashed().ChangeSlug("other", DateTimeOffset.UnixEpoch));
 
     [Fact]
-    public void A_trashed_notebook_rejects_a_visibility_change()
-        => Assert.Throws<InvalidOperationException>(() => Trashed().ChangeVisibility(NotebookVisibility.Public, DateTimeOffset.UnixEpoch));
+    public void A_trashed_notebook_rejects_a_visibility_change() =>
+        Assert.Throws<InvalidOperationException>(() => Trashed().ChangeVisibility(NotebookVisibility.Public, DateTimeOffset.UnixEpoch));
 
     private static Notebook Trashed()
     {
@@ -249,6 +253,6 @@ public class NotebookTests
         return notebook;
     }
 
-    private static Notebook CreateNotebook(string slug = "notes", string? description = null)
-        => Notebook.Create(OwnerId, "Notes", description, slug, CreatedAtUtc);
+    private static Notebook CreateNotebook(string slug = "notes", string? description = null) =>
+        Notebook.Create(OwnerId, "Notes", description, slug, CreatedAtUtc);
 }

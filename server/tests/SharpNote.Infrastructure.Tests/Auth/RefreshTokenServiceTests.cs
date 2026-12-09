@@ -206,7 +206,11 @@ public class RefreshTokenServiceTests(LocalDatabase database) : IClassFixture<Lo
         return (user.Id, issued.Value);
     }
 
-    private async Task<(RefreshTokenConsumption Consumption, string? NextToken)> RotateAsync(MutableTimeProvider clock, string refreshToken, CancellationToken cancellationToken = default)
+    private async Task<(RefreshTokenConsumption Consumption, string? NextToken)> RotateAsync(
+        MutableTimeProvider clock,
+        string refreshToken,
+        CancellationToken cancellationToken = default
+    )
     {
         await using var context = database.CreateContext();
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -242,15 +246,15 @@ public class RefreshTokenServiceTests(LocalDatabase database) : IClassFixture<Lo
     private async Task<List<RefreshToken>> LoadFamilyAsync(Guid familyId)
     {
         await using var context = database.CreateContext();
-        return await context.RefreshTokens
-            .AsNoTracking()
+        return await context
+            .RefreshTokens.AsNoTracking()
             .Where(token => token.FamilyId == familyId)
             .OrderBy(token => token.CreatedAtUtc)
             .ToListAsync();
     }
 
-    private static RefreshTokenService CreateService(SharpNoteDbContext context, TimeProvider timeProvider)
-        => new(context, Options.Create(new AuthOptions { RefreshTokenLifetimeDays = 30 }), timeProvider);
+    private static RefreshTokenService CreateService(SharpNoteDbContext context, TimeProvider timeProvider) =>
+        new(context, Options.Create(new AuthOptions { RefreshTokenLifetimeDays = 30 }), timeProvider);
 
     private sealed class MutableTimeProvider(DateTimeOffset now) : TimeProvider
     {

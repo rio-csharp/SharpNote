@@ -6,8 +6,6 @@ public sealed class RefreshTokenCommandValidator : AbstractValidator<RefreshToke
 {
     public RefreshTokenCommandValidator()
     {
-        RuleFor(command => command.RefreshToken)
-            .NotEmpty()
-            .MaximumLength(128);
+        RuleFor(command => command.RefreshToken).NotEmpty().MaximumLength(128);
     }
 }
