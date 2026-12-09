@@ -83,6 +83,31 @@ describe('authStore', () => {
     throw new Error(`Nothing was sent to ${url}.`);
   }
 
+  it.each(['login', 'register'] as const)(
+    'discards a late %s after another tab signs in',
+    async (action) => {
+      const attempt =
+        action === 'login'
+          ? authStore.login({ identifier: 'rio', password: 'password' })
+          : authStore.register({
+              email: USER.email,
+              userName: USER.userName,
+              displayName: USER.displayName,
+              password: 'password',
+            });
+      const request = await nextRequest(`/api/auth/${action}`);
+
+      writeElsewhere(REPLACEMENT);
+      request.resolve(jsonResponse(SESSION));
+
+      await expect(attempt).resolves.toBe(false);
+      expect(tokenStorage.refreshToken()).toBe(REPLACEMENT.refreshToken);
+      const revoke = await nextRequest('/api/auth/logout');
+      expect(revoke.body).toEqual({ refreshToken: SESSION.refreshToken });
+      revoke.resolve(jsonResponse(null, 204));
+    },
+  );
+
   it('drops the local session before the server answers', async () => {
     tokenStorage.save(SESSION);
 

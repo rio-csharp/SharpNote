@@ -1,4 +1,4 @@
-import type { LoginRequest, RegisterRequest, UserProfileResponse } from '../api';
+import type { AuthSessionResponse, LoginRequest, RegisterRequest, UserProfileResponse } from '../api';
 import { authApi } from './auth-api';
 import { sessionRefresher } from './session-refresher';
 import { tokenStorage, useTokenStore } from './token-storage';
@@ -15,13 +15,30 @@ async function revoke(refreshToken: string | null): Promise<void> {
   }
 }
 
+async function startSession(issue: () => Promise<AuthSessionResponse>): Promise<boolean> {
+  tokenStorage.syncFromStorage();
+  const generation = tokenStorage.sessionGeneration();
+  const session = await issue();
+  const saved = await tokenStorage.withSessionLock(() => {
+    if (generation !== tokenStorage.sessionGeneration()) {
+      return Promise.resolve(false);
+    }
+    tokenStorage.save(session);
+    return Promise.resolve(true);
+  });
+  if (!saved) {
+    void revoke(session.refreshToken);
+  }
+  return saved;
+}
+
 export const authStore = {
-  async login(request: LoginRequest): Promise<void> {
-    tokenStorage.save(await authApi.login(request));
+  login(request: LoginRequest): Promise<boolean> {
+    return startSession(() => authApi.login(request));
   },
 
-  async register(request: RegisterRequest): Promise<void> {
-    tokenStorage.save(await authApi.register(request));
+  register(request: RegisterRequest): Promise<boolean> {
+    return startSession(() => authApi.register(request));
   },
 
   async refreshProfile(): Promise<void> {

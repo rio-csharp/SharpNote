@@ -37,8 +37,10 @@ export function Register() {
 
   const mutation = useMutation({
     mutationFn: (request: RegisterRequest) => authStore.register(request),
-    onSuccess: () => {
-      void navigate('/', { replace: true });
+    onSuccess: (saved) => {
+      if (saved) {
+        void navigate('/', { replace: true });
+      }
     },
   });
 
