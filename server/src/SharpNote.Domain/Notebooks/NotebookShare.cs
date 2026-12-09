@@ -109,4 +109,17 @@ public sealed class NotebookShare : Entity
 
         Role = role;
     }
+
+    public void MergeRole(NotebookRole role)
+    {
+        if (!Enum.IsDefined(role))
+        {
+            throw new ArgumentOutOfRangeException(nameof(role), role, "The role is not supported.");
+        }
+
+        if (role > Role)
+        {
+            Role = role;
+        }
+    }
 }
