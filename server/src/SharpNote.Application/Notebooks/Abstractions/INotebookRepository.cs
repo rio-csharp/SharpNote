@@ -25,6 +25,8 @@ public interface INotebookRepository
     /// <summary>Locks the notebook without checking access. The caller must start a transaction first.</summary>
     Task<Notebook?> FindForUpdateAsync(Guid notebookId, CancellationToken cancellationToken);
 
+    Task<Notebook?> FindByIdAsync(Guid notebookId, CancellationToken cancellationToken);
+
     Task<Notebook?> FindBySlugAsync(Guid ownerId, string slug, CancellationToken cancellationToken);
 
     Task<bool> SlugExistsAsync(Guid ownerId, string slug, CancellationToken cancellationToken);

@@ -55,6 +55,9 @@ internal sealed class NotebookRepository(SharpNoteDbContext dbContext) : INotebo
     public Task<Notebook?> FindForUpdateAsync(Guid notebookId, CancellationToken cancellationToken) =>
         ForUpdate(notebookId).SingleOrDefaultAsync(cancellationToken);
 
+    public Task<Notebook?> FindByIdAsync(Guid notebookId, CancellationToken cancellationToken) =>
+        dbContext.Notebooks.AsNoTracking().FirstOrDefaultAsync(notebook => notebook.Id == notebookId, cancellationToken);
+
     public Task<Notebook?> FindBySlugAsync(Guid ownerId, string slug, CancellationToken cancellationToken) =>
         dbContext
             .Notebooks.AsNoTracking()

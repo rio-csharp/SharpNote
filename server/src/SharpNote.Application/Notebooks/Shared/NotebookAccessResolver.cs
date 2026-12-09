@@ -24,8 +24,9 @@ public static class NotebookAccessResolver
         IUserRepository users,
         INotebookRepository notebooks,
         Guid notebookId,
-        CancellationToken cancellationToken
-    ) => RequireAsync(currentUser, users, notebooks, notebookId, NotebookRole.Write, cancellationToken);
+        CancellationToken cancellationToken,
+        bool lockForUpdate = false
+    ) => RequireAsync(currentUser, users, notebooks, notebookId, NotebookRole.Write, cancellationToken, lockForUpdate: lockForUpdate);
 
     /// <remarks>
     /// With <paramref name="lockForUpdate"/> enabled, the caller must start a transaction first and keep it open through the write.
