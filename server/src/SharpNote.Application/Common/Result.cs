@@ -2,7 +2,7 @@ using SharpNote.Application.Common.Errors;
 
 namespace SharpNote.Application.Common;
 
-public class Result
+public class Result : IFailureResult<Result>
 {
     protected Result(Error? error) => Error = error;
 
@@ -17,4 +17,6 @@ public class Result
     public static Result Failure(Error error) => new(error);
 
     public static Result<T> Failure<T>(Error error) => new(default, error);
+
+    static Result IFailureResult<Result>.FromError(Error error) => Failure(error);
 }
