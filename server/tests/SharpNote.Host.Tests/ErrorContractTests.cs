@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -168,7 +169,8 @@ public class ErrorContractTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal("unexpected_error", await ContextCodeAsync(context));
     }
 
-    private static GlobalExceptionHandler CreateHandler() => new(NullLogger<GlobalExceptionHandler>.Instance);
+    private GlobalExceptionHandler CreateHandler() =>
+        new(_services.GetRequiredService<IProblemResponseWriter>(), NullLogger<GlobalExceptionHandler>.Instance);
 
     private static async Task<string?> ContextCodeAsync(HttpContext context)
     {

@@ -56,7 +56,8 @@ internal static class RateLimiterExtensions
             context.HttpContext.Response.Headers[HeaderNames.RetryAfter] = seconds.ToString(CultureInfo.InvariantCulture);
         }
 
-        await ProblemDetailsWriting.WriteAsync(
+        var writer = context.HttpContext.RequestServices.GetRequiredService<IProblemResponseWriter>();
+        await writer.WriteAsync(
             context.HttpContext,
             ApiProblemDetails.ForStatusCode(StatusCodes.Status429TooManyRequests, context.HttpContext)
         );
