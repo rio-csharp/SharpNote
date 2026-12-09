@@ -143,8 +143,7 @@ public class CreateNotebookCommandHandlerTests
         string? visibility = null
     ) =>
         new CreateNotebookCommandHandler(
-            _scenario.CurrentUser,
-            _scenario.Users,
+            _scenario.CurrentUserService,
             _scenario.Notebooks,
             _scenario.UnitOfWork,
             TimeProvider.System

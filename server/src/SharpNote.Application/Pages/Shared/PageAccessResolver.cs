@@ -1,11 +1,9 @@
 using SharpNote.Application.Auth.Abstractions;
-using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.Notebooks.Shared;
 using SharpNote.Application.Pages.Abstractions;
-using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
 using SharpNote.Domain.Pages;
 
@@ -13,101 +11,42 @@ namespace SharpNote.Application.Pages.Shared;
 
 public sealed record PageWriteGrant(NotebookGrant NotebookGrant, Page Page);
 
-public static class PageAccessResolver
+internal sealed class PageAccessResolver(
+    ICurrentUserService currentUser,
+    INotebookRepository notebooks,
+    INotebookReadStore notebookReadStore,
+    INotebookAccessResolver notebookAccess,
+    INotebookReadAccessEvaluator readAccessEvaluator,
+    IPageRepository pages,
+    IPageReadStore pageReadStore
+) : IPageAccessResolver
 {
-    public static async Task<Result<Notebook>> RequireReadNotebookAsync(
-        ICurrentUserAccessor currentUser,
-        IUserRepository users,
-        INotebookRepository notebooks,
-        INotebookShareRepository shares,
-        INotebookAccessRepository access,
-        IAccessSecretService secrets,
-        Guid notebookId,
-        string? code,
-        CancellationToken cancellationToken
-    )
+    public async Task<Result<Notebook>> RequireReadNotebookAsync(Guid notebookId, string? code, CancellationToken cancellationToken)
     {
-        User? authenticatedUser = null;
-        if (currentUser.UserId is not null)
+        var user = await currentUser.ResolveOptionalAsync(cancellationToken);
+        if (!user.IsSuccess)
         {
-            var actor = await CurrentUserResolver.RequireAsync(currentUser, users, cancellationToken);
-            if (!actor.IsSuccess)
-            {
-                return Result.Failure<Notebook>(actor.Error!);
-            }
-
-            authenticatedUser = actor.Value!;
+            return user.Error;
         }
 
-        var notebook = await notebooks.FindByIdAsync(notebookId, cancellationToken);
+        var notebook = await notebookReadStore.FindByIdAsync(notebookId, cancellationToken);
         if (notebook is null || notebook.IsTrashed)
         {
-            return Result.Failure<Notebook>(NotebookErrors.NotFound);
+            return NotebookErrors.NotFound;
         }
 
-        return await CanReadNotebookAsync(authenticatedUser, notebook, shares, access, secrets, code, cancellationToken)
+        return await readAccessEvaluator.EvaluateAsync(user.Value, notebook, code, cancellationToken) is not null
             ? Result.Success(notebook)
-            : Result.Failure<Notebook>(NotebookErrors.NotFound);
+            : NotebookErrors.NotFound;
     }
 
-    public static async Task<bool> CanReadNotebookAsync(
-        User? authenticatedUser,
-        Notebook notebook,
-        INotebookShareRepository shares,
-        INotebookAccessRepository access,
-        IAccessSecretService secrets,
-        string? code,
-        CancellationToken cancellationToken
-    )
-    {
-        if (notebook.IsTrashed)
-        {
-            return false;
-        }
-
-        if (authenticatedUser is not null && authenticatedUser.Id == notebook.OwnerId)
-        {
-            return true;
-        }
-
-        if (authenticatedUser is not null && await shares.IsSharedWithAsync(notebook.Id, authenticatedUser.Id, cancellationToken))
-        {
-            return true;
-        }
-
-        if (notebook.IsPubliclyReadable)
-        {
-            return true;
-        }
-
-        if (string.IsNullOrWhiteSpace(code))
-        {
-            return false;
-        }
-
-        var accessCode = await access.FindAccessCodeAsync(notebook.Id, cancellationToken);
-        return accessCode is { Enabled: true }
-            && secrets.TryUnprotect(notebook.Id, accessCode.ProtectedCode, out var storedCode)
-            && storedCode.Matches(code);
-    }
-
-    public static async Task<Result<NotebookGrant>> RequireWriteNotebookAsync(
-        ICurrentUserAccessor currentUser,
-        IUserRepository users,
-        INotebookRepository notebooks,
+    public async Task<Result<NotebookGrant>> RequireWriteNotebookAsync(
         Guid notebookId,
         CancellationToken cancellationToken,
         bool lockForUpdate = false
     )
     {
-        var grant = await NotebookAccessResolver.RequireWriteAsync(
-            currentUser,
-            users,
-            notebooks,
-            notebookId,
-            cancellationToken,
-            lockForUpdate: lockForUpdate
-        );
+        var grant = await notebookAccess.RequireWriteAsync(notebookId, cancellationToken, lockForUpdate: lockForUpdate);
         if (!grant.IsSuccess)
         {
             return grant;
@@ -115,72 +54,51 @@ public static class PageAccessResolver
 
         if (grant.Value!.Notebook.IsTrashed)
         {
-            return Result.Failure<NotebookGrant>(NotebookErrors.InTrash);
+            return NotebookErrors.InTrash;
         }
 
         return grant;
     }
 
-    public static async Task<Result<Page>> RequireReadPageAsync(
-        ICurrentUserAccessor currentUser,
-        IUserRepository users,
-        INotebookRepository notebooks,
-        INotebookShareRepository shares,
-        INotebookAccessRepository access,
-        IAccessSecretService secrets,
-        IPageRepository pages,
-        Guid pageId,
-        string? code,
-        CancellationToken cancellationToken
-    )
+    public async Task<Result<Page>> RequireReadPageAsync(Guid pageId, string? code, CancellationToken cancellationToken)
     {
-        User? authenticatedUser = null;
-        if (currentUser.UserId is not null)
+        var user = await currentUser.ResolveOptionalAsync(cancellationToken);
+        if (!user.IsSuccess)
         {
-            var actor = await CurrentUserResolver.RequireAsync(currentUser, users, cancellationToken);
-            if (!actor.IsSuccess)
-            {
-                return Result.Failure<Page>(actor.Error!);
-            }
-
-            authenticatedUser = actor.Value!;
+            return user.Error;
         }
 
-        var page = await pages.FindByIdAsync(pageId, cancellationToken);
+        var page = await pageReadStore.FindByIdAsync(pageId, cancellationToken);
         if (page is null || page.IsTrashed)
         {
-            return Result.Failure<Page>(PageErrors.NotFound);
+            return PageErrors.NotFound;
         }
 
-        var notebook = await notebooks.FindByIdAsync(page.NotebookId, cancellationToken);
-        if (notebook is null || !await CanReadNotebookAsync(authenticatedUser, notebook, shares, access, secrets, code, cancellationToken))
+        var notebook = await notebookReadStore.FindByIdAsync(page.NotebookId, cancellationToken);
+        if (notebook is null || await readAccessEvaluator.EvaluateAsync(user.Value, notebook, code, cancellationToken) is null)
         {
-            return Result.Failure<Page>(PageErrors.NotFound);
+            return PageErrors.NotFound;
         }
 
         return Result.Success(page);
     }
 
-    public static async Task<Result<PageWriteGrant>> RequireWritePageAsync(
-        ICurrentUserAccessor currentUser,
-        IUserRepository users,
-        INotebookRepository notebooks,
-        IPageRepository pages,
+    public async Task<Result<PageWriteGrant>> RequireWritePageAsync(
         Guid pageId,
         CancellationToken cancellationToken,
         bool lockForUpdate = false
     )
     {
-        var actor = await CurrentUserResolver.RequireAsync(currentUser, users, cancellationToken);
+        var actor = await currentUser.RequireAsync(cancellationToken);
         if (!actor.IsSuccess)
         {
-            return Result.Failure<PageWriteGrant>(actor.Error!);
+            return actor.Error;
         }
 
         var notebookId = await pages.FindNotebookIdAsync(pageId, cancellationToken);
         if (notebookId is null)
         {
-            return Result.Failure<PageWriteGrant>(PageErrors.NotFound);
+            return PageErrors.NotFound;
         }
 
         var access = await notebooks.FindAccessibleAsync(
@@ -191,18 +109,18 @@ public static class PageAccessResolver
         );
         if (access is null || !access.Role.Grants(NotebookRole.Write))
         {
-            return Result.Failure<PageWriteGrant>(PageErrors.NotFound);
+            return PageErrors.NotFound;
         }
 
         if (access.Notebook.IsTrashed)
         {
-            return Result.Failure<PageWriteGrant>(NotebookErrors.InTrash);
+            return NotebookErrors.InTrash;
         }
 
-        var page = await pages.FindByIdAsync(pageId, cancellationToken);
+        var page = await pages.FindTrackedByIdAsync(pageId, cancellationToken);
         if (page is null)
         {
-            return Result.Failure<PageWriteGrant>(PageErrors.NotFound);
+            return PageErrors.NotFound;
         }
 
         return Result.Success(

@@ -1,17 +1,16 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
+using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Infrastructure.Notebooks;
 
-public sealed class AccessCodeProtector
+public sealed class AccessCodeProtector : IAccessCodeProtector
 {
     private const string VersionPrefix = "v1";
     private const int NonceLength = 12;
     private const int TagLength = 16;
-
-    public const int MaxProtectedLength = NotebookAccessCode.MaxProtectedCodeLength;
 
     private readonly string _activeKeyId;
     private readonly byte[] _activeKey;

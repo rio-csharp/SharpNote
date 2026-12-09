@@ -4,6 +4,10 @@ using Microsoft.Extensions.DependencyInjection;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common.Behaviors;
+using SharpNote.Application.Notebooks.Abstractions;
+using SharpNote.Application.Notebooks.Shared;
+using SharpNote.Application.Pages.Abstractions;
+using SharpNote.Application.Pages.Shared;
 
 namespace SharpNote.Application;
 
@@ -21,7 +25,16 @@ public static class DependencyInjection
                 configuration.AddOpenBehavior(typeof(ValidationBehavior<,>));
             });
             services.AddValidatorsFromAssembly(assembly);
+
+            services.AddScoped<ICurrentUserService, CurrentUserService>();
             services.AddScoped<IAuthSessionIssuer, AuthSessionIssuer>();
+
+            services.AddScoped<INotebookAccessResolver, NotebookAccessResolver>();
+            services.AddScoped<INotebookAccessCodeVerifier, NotebookAccessCodeVerifier>();
+            services.AddScoped<INotebookReadAccessEvaluator, NotebookReadAccessEvaluator>();
+
+            services.AddScoped<IPageAccessResolver, PageAccessResolver>();
+            services.AddScoped<IPageSlugAllocator, PageSlugAllocator>();
 
             return services;
         }

@@ -1,10 +1,8 @@
-using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
-using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.Pages.Abstractions;
 using SharpNote.Application.Pages.Shared;
 using SharpNote.Domain.Pages;
@@ -12,9 +10,7 @@ using SharpNote.Domain.Pages;
 namespace SharpNote.Application.Pages.RestorePage;
 
 public sealed class RestorePageCommandHandler(
-    ICurrentUserAccessor currentUser,
-    IUserRepository users,
-    INotebookRepository notebooks,
+    IPageAccessResolver accessResolver,
     IPageRepository pages,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider
@@ -23,18 +19,10 @@ public sealed class RestorePageCommandHandler(
     public async Task<Result<PageResponse>> Handle(RestorePageCommand command, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var grant = await PageAccessResolver.RequireWritePageAsync(
-            currentUser,
-            users,
-            notebooks,
-            pages,
-            command.PageId,
-            cancellationToken,
-            lockForUpdate: true
-        );
+        var grant = await accessResolver.RequireWritePageAsync(command.PageId, cancellationToken, lockForUpdate: true);
         if (!grant.IsSuccess)
         {
-            return Result.Failure<PageResponse>(grant.Error!);
+            return grant.Error;
         }
 
         var page = grant.Value!.Page;
@@ -45,7 +33,7 @@ public sealed class RestorePageCommandHandler(
 
         if (!page.IsTrashRoot)
         {
-            return Result.Failure<PageResponse>(PageErrors.NotTrashRoot);
+            return PageErrors.NotTrashRoot;
         }
 
         var subtree = await pages.ListByTrashedRootAsync(page.NotebookId, page.Id, cancellationToken);
@@ -62,7 +50,7 @@ public sealed class RestorePageCommandHandler(
             }
             else if (PageHierarchy.DepthOf(parentId, activeById) + PageHierarchy.SubtreeHeight(page.Id, subtree) > Page.MaxDepth)
             {
-                return Result.Failure<PageResponse>(PageErrors.MaxDepthExceeded);
+                return PageErrors.MaxDepthExceeded;
             }
         }
 
@@ -93,7 +81,7 @@ public sealed class RestorePageCommandHandler(
         }
         catch (ConcurrencyConflictException)
         {
-            return Result.Failure<PageResponse>(CommonErrors.ConcurrencyConflict);
+            return CommonErrors.ConcurrencyConflict;
         }
 
         await transaction.CommitAsync(cancellationToken);

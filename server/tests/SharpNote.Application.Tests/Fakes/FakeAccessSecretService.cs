@@ -3,7 +3,7 @@ using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Tests.Fakes;
 
-internal sealed class FakeAccessSecretService : IAccessSecretService
+internal sealed class FakeAccessSecretService : IAccessCodeGenerator, IAccessCodeProtector
 {
     public const string DefaultCode = "ABCD-EFGH-JKMN-PQRS";
 
@@ -11,7 +11,7 @@ internal sealed class FakeAccessSecretService : IAccessSecretService
 
     public List<string> IssuedCodes { get; } = [];
 
-    public AccessCode IssueCode()
+    public AccessCode Generate()
     {
         IssuedCodes.Add(NextCode);
 

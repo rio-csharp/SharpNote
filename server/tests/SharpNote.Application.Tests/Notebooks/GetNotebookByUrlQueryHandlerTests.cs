@@ -4,6 +4,8 @@ using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.DisableNotebookAccessCode;
 using SharpNote.Application.Notebooks.GetNotebookByUrl;
 using SharpNote.Application.Notebooks.IssueNotebookAccessCode;
+using SharpNote.Application.Notebooks.RestoreNotebook;
+using SharpNote.Application.Notebooks.TrashNotebook;
 using SharpNote.Application.Tests.Fakes;
 using SharpNote.Domain.Notebooks;
 
@@ -51,10 +53,12 @@ public class GetNotebookByUrlQueryHandlerTests
         Assert.Equal(privateNotebook.Error, missingOwner.Error);
     }
 
-    [Fact]
-    public async Task The_owner_reads_a_private_notebook()
+    [Theory]
+    [InlineData(NotebookVisibility.Private)]
+    [InlineData(NotebookVisibility.Public)]
+    public async Task The_owner_reads_with_owner_access_regardless_of_visibility(NotebookVisibility visibility)
     {
-        _scenario.AddNotebook("my-notes");
+        _scenario.AddNotebook(visibility, "my-notes");
 
         var result = await Handle("tom", "my-notes");
 
@@ -62,15 +66,18 @@ public class GetNotebookByUrlQueryHandlerTests
         Assert.Equal(NotebookAccessNames.Owner, result.Value!.Access);
     }
 
-    [Fact]
-    public async Task A_shared_account_reads_a_private_notebook()
+    [Theory]
+    [InlineData(null)]
+    [InlineData(FakeAccessSecretService.DefaultCode)]
+    public async Task A_shared_account_reads_a_private_notebook_with_shared_access(string? code)
     {
         var notebook = _scenario.AddNotebook("my-notes");
         var reader = _scenario.AddUser("sam");
         _scenario.AddShare(notebook, reader);
+        _scenario.AddAccessCode(notebook);
         _scenario.CurrentUser.UserId = reader.Id;
 
-        var result = await Handle("tom", "my-notes");
+        var result = await Handle("tom", "my-notes", code);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(NotebookAccessNames.Shared, result.Value!.Access);
@@ -135,12 +142,10 @@ public class GetNotebookByUrlQueryHandlerTests
         var notebook = _scenario.AddNotebook("my-notes");
         _scenario.AddAccessCode(notebook);
 
-        var disabled = await new DisableNotebookAccessCodeCommandHandler(
-            _scenario.CurrentUser,
-            _scenario.Users,
-            _scenario.Notebooks,
-            _scenario.Access
-        ).Handle(new DisableNotebookAccessCodeCommand(notebook.Id), CancellationToken.None);
+        var disabled = await new DisableNotebookAccessCodeCommandHandler(_scenario.AccessResolver, _scenario.Access).Handle(
+            new DisableNotebookAccessCodeCommand(notebook.Id),
+            CancellationToken.None
+        );
 
         _scenario.CurrentUser.UserId = null;
 
@@ -160,32 +165,36 @@ public class GetNotebookByUrlQueryHandlerTests
     }
 
     [Fact]
-    public async Task A_share_comes_back_when_the_notebook_is_restored()
+    public async Task A_revoked_share_does_not_return_after_restore()
     {
         var notebook = _scenario.AddNotebook("my-notes");
         var reader = _scenario.AddUser("sam");
         _scenario.AddShare(notebook, reader);
         _scenario.CurrentUser.UserId = reader.Id;
 
-        notebook.MoveToTrash(_scenario.Clock.Now);
-        Assert.Equal(NotebookErrors.NotFound, (await Handle("tom", "my-notes")).Error);
+        Assert.Equal(NotebookAccessNames.Shared, (await Handle("tom", "my-notes")).Value!.Access);
 
-        notebook.Restore(_scenario.Clock.Now);
-        Assert.True((await Handle("tom", "my-notes")).IsSuccess);
+        _scenario.CurrentUser.UserId = _scenario.Owner.Id;
+        Assert.True((await Trash(notebook.Id)).IsSuccess);
+        Assert.True((await Restore(notebook.Id)).IsSuccess);
+        _scenario.CurrentUser.UserId = reader.Id;
+        Assert.Equal(NotebookErrors.NotFound, (await Handle("tom", "my-notes")).Error);
     }
 
     [Fact]
-    public async Task A_code_comes_back_when_the_notebook_is_restored()
+    public async Task A_revoked_access_code_does_not_return_after_restore()
     {
         var notebook = _scenario.AddNotebook("my-notes");
         _scenario.AddAccessCode(notebook);
         _scenario.CurrentUser.UserId = null;
 
-        notebook.MoveToTrash(_scenario.Clock.Now);
-        Assert.Equal(NotebookErrors.NotFound, (await Handle("tom", "my-notes", FakeAccessSecretService.DefaultCode)).Error);
+        Assert.Equal(NotebookAccessNames.AccessCode, (await Handle("tom", "my-notes", FakeAccessSecretService.DefaultCode)).Value!.Access);
 
-        notebook.Restore(_scenario.Clock.Now);
-        Assert.True((await Handle("tom", "my-notes", FakeAccessSecretService.DefaultCode)).IsSuccess);
+        _scenario.CurrentUser.UserId = _scenario.Owner.Id;
+        Assert.True((await Trash(notebook.Id)).IsSuccess);
+        Assert.True((await Restore(notebook.Id)).IsSuccess);
+        _scenario.CurrentUser.UserId = null;
+        Assert.Equal(NotebookErrors.NotFound, (await Handle("tom", "my-notes", FakeAccessSecretService.DefaultCode)).Error);
     }
 
     [Fact]
@@ -245,20 +254,32 @@ public class GetNotebookByUrlQueryHandlerTests
 
     private Task<Result<NotebookReadResponse>> Handle(string userName, string slug, string? code = null) =>
         new GetNotebookByUrlQueryHandler(
-            _scenario.CurrentUser,
+            _scenario.CurrentUserService,
             _scenario.Users,
             _scenario.Notebooks,
+            _scenario.ReadAccessEvaluator
+        ).Handle(new GetNotebookByUrlQuery(userName, slug, code), CancellationToken.None);
+
+    private Task<Result> Trash(Guid notebookId) =>
+        new TrashNotebookCommandHandler(
+            _scenario.AccessResolver,
             _scenario.Shares,
             _scenario.Access,
-            _scenario.Secrets
-        ).Handle(new GetNotebookByUrlQuery(userName, slug, code), CancellationToken.None);
+            _scenario.UnitOfWork,
+            _scenario.Clock
+        ).Handle(new TrashNotebookCommand(notebookId), CancellationToken.None);
+
+    private Task<Result<NotebookResponse>> Restore(Guid notebookId) =>
+        new RestoreNotebookCommandHandler(_scenario.AccessResolver, _scenario.UnitOfWork, _scenario.Clock).Handle(
+            new RestoreNotebookCommand(notebookId),
+            CancellationToken.None
+        );
 
     private Task<Result<NotebookAccessCodeResponse>> Issue(Guid notebookId) =>
         new IssueNotebookAccessCodeCommandHandler(
-            _scenario.CurrentUser,
-            _scenario.Users,
-            _scenario.Notebooks,
+            _scenario.AccessResolver,
             _scenario.Access,
+            _scenario.Secrets,
             _scenario.Secrets,
             _scenario.UnitOfWork,
             _scenario.Clock

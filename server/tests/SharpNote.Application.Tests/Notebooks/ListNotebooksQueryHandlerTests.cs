@@ -119,7 +119,7 @@ public class ListNotebooksQueryHandlerTests
         string? search = null,
         string? sort = null
     ) =>
-        new ListNotebooksQueryHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks).Handle(
+        new ListNotebooksQueryHandler(_scenario.CurrentUserService, _scenario.Notebooks).Handle(
             new ListNotebooksQuery(scope, page, pageSize, search, sort),
             CancellationToken.None
         );

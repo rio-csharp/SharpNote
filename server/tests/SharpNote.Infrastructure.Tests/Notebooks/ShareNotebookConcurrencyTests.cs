@@ -1,6 +1,12 @@
+using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SharpNote.Application;
 using SharpNote.Application.Auth.Abstractions;
+using SharpNote.Application.Common;
+using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Notebooks;
+using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.Notebooks.ShareNotebook;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
@@ -23,14 +29,8 @@ public class ShareNotebookConcurrencyTests(LocalDatabase database) : IClassFixtu
             InsertCompetingShare(notebook.Id, recipient, NotebookRole.Read)
         );
 
-        var handler = new ShareNotebookCommandHandler(
-            new StubCurrentUser(owner.Id),
-            new UserRepository(context),
-            new NotebookRepository(context),
-            new NotebookShareRepository(context),
-            racingUnitOfWork,
-            new FixedTimeProvider(BaseTime.AddMinutes(5))
-        );
+        await using var provider = BuildProvider(context, owner.Id, racingUnitOfWork);
+        var handler = provider.GetRequiredService<IRequestHandler<ShareNotebookCommand, Result<NotebookShareResponse>>>();
 
         var result = await handler.Handle(
             new ShareNotebookCommand(notebook.Id, recipient.UserName, NotebookRoleNames.Write),
@@ -61,14 +61,8 @@ public class ShareNotebookConcurrencyTests(LocalDatabase database) : IClassFixtu
             InsertCompetingShare(notebook.Id, recipient, NotebookRole.Read)
         );
 
-        var handler = new ShareNotebookCommandHandler(
-            new StubCurrentUser(owner.Id),
-            new UserRepository(context),
-            new NotebookRepository(context),
-            new NotebookShareRepository(context),
-            racingUnitOfWork,
-            new FixedTimeProvider(BaseTime.AddMinutes(5))
-        );
+        await using var provider = BuildProvider(context, owner.Id, racingUnitOfWork);
+        var handler = provider.GetRequiredService<IRequestHandler<ShareNotebookCommand, Result<NotebookShareResponse>>>();
 
         var result = await handler.Handle(
             new ShareNotebookCommand(notebook.Id, recipient.UserName, NotebookRoleNames.Read),
@@ -88,6 +82,17 @@ public class ShareNotebookConcurrencyTests(LocalDatabase database) : IClassFixtu
         var share = Assert.Single(persisted);
         Assert.Equal(NotebookRole.Read, share.Role);
     }
+
+    private static ServiceProvider BuildProvider(SharpNoteDbContext context, Guid ownerId, IUnitOfWork unitOfWork) =>
+        new ServiceCollection()
+            .AddSharpNoteApplication()
+            .AddSingleton<ICurrentUserAccessor>(new StubCurrentUser(ownerId))
+            .AddSingleton<IUserRepository>(new UserRepository(context))
+            .AddSingleton<INotebookRepository>(new NotebookRepository(context))
+            .AddSingleton<INotebookShareRepository>(new NotebookShareRepository(context))
+            .AddSingleton(unitOfWork)
+            .AddSingleton<TimeProvider>(new FixedTimeProvider(BaseTime.AddMinutes(5)))
+            .BuildServiceProvider();
 
     private async Task<(User Owner, User Recipient, Notebook Notebook)> SeedAsync()
     {

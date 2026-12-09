@@ -1,20 +1,16 @@
-using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.Abstractions;
-using SharpNote.Application.Notebooks.Shared;
 
 namespace SharpNote.Application.Notebooks.TrashNotebook;
 
 public sealed class TrashNotebookCommandHandler(
-    ICurrentUserAccessor currentUser,
-    IUserRepository users,
-    INotebookRepository notebooks,
+    INotebookAccessResolver accessResolver,
     INotebookShareRepository shares,
-    INotebookAccessRepository accessCodes,
+    INotebookAccessRepository accessRepository,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider
 ) : ICommandHandler<TrashNotebookCommand, Result>
@@ -22,20 +18,12 @@ public sealed class TrashNotebookCommandHandler(
     public async Task<Result> Handle(TrashNotebookCommand command, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var access = await NotebookAccessResolver.RequireOwnerAsync(
-            currentUser,
-            users,
-            notebooks,
-            command.NotebookId,
-            cancellationToken,
-            lockForUpdate: true
-        );
+        var access = await accessResolver.RequireOwnerAsync(command.NotebookId, cancellationToken, lockForUpdate: true);
         if (!access.IsSuccess)
         {
-            return Result.Failure(access.Error!);
+            return access.Error;
         }
 
-        // Idempotent: trashing a notebook that is already in the trash still ends in a successful trash.
         access.Value!.Notebook.MoveToTrash(timeProvider.GetUtcNow());
 
         try
@@ -44,11 +32,11 @@ public sealed class TrashNotebookCommandHandler(
         }
         catch (ConcurrencyConflictException)
         {
-            return Result.Failure(CommonErrors.ConcurrencyConflict);
+            return CommonErrors.ConcurrencyConflict;
         }
 
         await shares.DeleteAllForNotebookAsync(command.NotebookId, cancellationToken);
-        await accessCodes.DeleteAccessCodeAsync(command.NotebookId, cancellationToken);
+        await accessRepository.DeleteAccessCodeAsync(command.NotebookId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         return Result.Success();

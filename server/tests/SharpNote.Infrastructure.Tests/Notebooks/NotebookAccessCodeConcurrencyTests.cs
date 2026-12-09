@@ -1,6 +1,13 @@
+using MediatR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using SharpNote.Application;
 using SharpNote.Application.Auth.Abstractions;
+using SharpNote.Application.Common;
+using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Errors;
+using SharpNote.Application.Notebooks;
+using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.Notebooks.IssueNotebookAccessCode;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
@@ -45,16 +52,19 @@ public class NotebookAccessCodeConcurrencyTests(LocalDatabase database) : IClass
             Assert.Equal(1, racingContext.SaveChanges());
         });
 
-        var handler = new IssueNotebookAccessCodeCommandHandler(
-            new StubCurrentUser(owner.Id),
-            new UserRepository(context),
-            new NotebookRepository(context),
-            new NotebookAccessRepository(context),
-            new AccessSecretService(protector),
-            racingUnitOfWork,
-            TimeProvider.System
-        );
+        await using var provider = new ServiceCollection()
+            .AddSharpNoteApplication()
+            .AddSingleton<ICurrentUserAccessor>(new StubCurrentUser(owner.Id))
+            .AddSingleton<IUserRepository>(new UserRepository(context))
+            .AddSingleton<INotebookRepository>(new NotebookRepository(context))
+            .AddSingleton<INotebookAccessRepository>(new NotebookAccessRepository(context))
+            .AddSingleton<IAccessCodeGenerator>(new AccessCodeGenerator())
+            .AddSingleton<IAccessCodeProtector>(protector)
+            .AddSingleton<IUnitOfWork>(racingUnitOfWork)
+            .AddSingleton(TimeProvider.System)
+            .BuildServiceProvider();
 
+        var handler = provider.GetRequiredService<IRequestHandler<IssueNotebookAccessCodeCommand, Result<NotebookAccessCodeResponse>>>();
         var result = await handler.Handle(new IssueNotebookAccessCodeCommand(notebook.Id), CancellationToken.None);
 
         Assert.Equal(CommonErrors.ConcurrencyConflict, result.Error);

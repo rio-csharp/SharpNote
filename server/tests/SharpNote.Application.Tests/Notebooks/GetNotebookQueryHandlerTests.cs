@@ -56,8 +56,5 @@ public class GetNotebookQueryHandlerTests
     }
 
     private Task<Result<NotebookResponse>> Handle(Guid notebookId) =>
-        new GetNotebookQueryHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks).Handle(
-            new GetNotebookQuery(notebookId),
-            CancellationToken.None
-        );
+        new GetNotebookQueryHandler(_scenario.AccessResolver).Handle(new GetNotebookQuery(notebookId), CancellationToken.None);
 }

@@ -42,7 +42,7 @@ public class AccessCodeProtectorTests
 
     [Fact]
     public void A_protected_code_fits_the_column() =>
-        Assert.True(_protector.Protect(NotebookId, Code).Length <= AccessCodeProtector.MaxProtectedLength);
+        Assert.True(_protector.Protect(NotebookId, Code).Length <= NotebookAccessCode.MaxProtectedCodeLength);
 
     [Fact]
     public void A_protected_code_cannot_be_read_with_another_key()

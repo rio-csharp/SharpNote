@@ -71,9 +71,7 @@ public class TrashNotebookCommandHandlerTests
 
     private Task<Result> Handle(Guid notebookId) =>
         new TrashNotebookCommandHandler(
-            _scenario.CurrentUser,
-            _scenario.Users,
-            _scenario.Notebooks,
+            _scenario.AccessResolver,
             _scenario.Shares,
             _scenario.Access,
             _scenario.UnitOfWork,

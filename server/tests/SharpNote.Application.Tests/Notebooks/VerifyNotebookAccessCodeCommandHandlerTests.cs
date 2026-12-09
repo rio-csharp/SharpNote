@@ -88,7 +88,7 @@ public class VerifyNotebookAccessCodeCommandHandlerTests
     }
 
     private Task<Result> Handle(string userName, string slug, string code) =>
-        new VerifyNotebookAccessCodeCommandHandler(_scenario.Users, _scenario.Notebooks, _scenario.Access, _scenario.Secrets).Handle(
+        new VerifyNotebookAccessCodeCommandHandler(_scenario.Users, _scenario.Notebooks, _scenario.AccessCodeVerifier).Handle(
             new VerifyNotebookAccessCodeCommand(userName, slug, code),
             CancellationToken.None
         );

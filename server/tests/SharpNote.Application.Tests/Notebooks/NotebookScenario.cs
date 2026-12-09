@@ -1,4 +1,7 @@
+using SharpNote.Application.Auth.Abstractions;
+using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Notebooks.Abstractions;
+using SharpNote.Application.Notebooks.Shared;
 using SharpNote.Application.Tests.Fakes;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
@@ -38,6 +41,14 @@ internal sealed class NotebookScenario
     public FakeUnitOfWork UnitOfWork { get; } = new();
 
     public FakeCurrentUserAccessor CurrentUser { get; } = new();
+
+    public ICurrentUserService CurrentUserService => new CurrentUserService(CurrentUser, Users);
+
+    public INotebookAccessResolver AccessResolver => new NotebookAccessResolver(CurrentUserService, Notebooks);
+
+    public INotebookAccessCodeVerifier AccessCodeVerifier => new NotebookAccessCodeVerifier(Access, Secrets);
+
+    public INotebookReadAccessEvaluator ReadAccessEvaluator => new NotebookReadAccessEvaluator(Shares, AccessCodeVerifier);
 
     public User Owner { get; }
 

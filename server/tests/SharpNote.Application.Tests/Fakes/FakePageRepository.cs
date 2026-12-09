@@ -3,7 +3,7 @@ using SharpNote.Domain.Pages;
 
 namespace SharpNote.Application.Tests.Fakes;
 
-internal sealed class FakePageRepository : IPageRepository
+internal sealed class FakePageRepository : IPageRepository, IPageReadStore
 {
     private readonly List<Page> _pendingAdd = [];
     private readonly List<Page> _pendingRemove = [];
@@ -30,6 +30,8 @@ internal sealed class FakePageRepository : IPageRepository
 
     public Task<Page?> FindByIdAsync(Guid pageId, CancellationToken cancellationToken) =>
         Task.FromResult(Pages.FirstOrDefault(page => page.Id == pageId));
+
+    public Task<Page?> FindTrackedByIdAsync(Guid pageId, CancellationToken cancellationToken) => FindByIdAsync(pageId, cancellationToken);
 
     public Task<Page?> FindBySlugAsync(Guid notebookId, string slug, CancellationToken cancellationToken) =>
         Task.FromResult(Pages.FirstOrDefault(page => page.NotebookId == notebookId && page.Slug == slug));

@@ -120,11 +120,8 @@ public class RenameNotebookCommandHandlerTests
     }
 
     private Task<Result<NotebookResponse>> Handle(Guid notebookId, string slug) =>
-        new RenameNotebookCommandHandler(
-            _scenario.CurrentUser,
-            _scenario.Users,
-            _scenario.Notebooks,
-            _scenario.UnitOfWork,
-            TimeProvider.System
-        ).Handle(new RenameNotebookCommand(notebookId, slug), CancellationToken.None);
+        new RenameNotebookCommandHandler(_scenario.AccessResolver, _scenario.Notebooks, _scenario.UnitOfWork, TimeProvider.System).Handle(
+            new RenameNotebookCommand(notebookId, slug),
+            CancellationToken.None
+        );
 }

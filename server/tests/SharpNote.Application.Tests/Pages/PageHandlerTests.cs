@@ -10,6 +10,7 @@ using SharpNote.Application.Pages.GetPageByUrl;
 using SharpNote.Application.Pages.ListTrashedPages;
 using SharpNote.Application.Pages.MovePage;
 using SharpNote.Application.Pages.RestorePage;
+using SharpNote.Application.Pages.Shared;
 using SharpNote.Application.Pages.TrashPage;
 using SharpNote.Application.Pages.UpdatePage;
 using SharpNote.Application.Tests.Fakes;
@@ -21,7 +22,13 @@ namespace SharpNote.Application.Tests.Pages;
 
 public class PageHandlerTests
 {
-    private static (NotebookScenario Scenario, FakePageRepository Pages, Notebook Notebook) Setup()
+    private static (
+        NotebookScenario Scenario,
+        FakePageRepository Pages,
+        PageAccessResolver Access,
+        PageSlugAllocator SlugAllocator,
+        Notebook Notebook
+    ) Setup()
     {
         var scenario = new NotebookScenario();
         var pages = new FakePageRepository();
@@ -31,16 +38,26 @@ public class PageHandlerTests
             previousOnSave?.Invoke();
             pages.Commit();
         };
+        var access = new PageAccessResolver(
+            scenario.CurrentUserService,
+            scenario.Notebooks,
+            scenario.Notebooks,
+            scenario.AccessResolver,
+            scenario.ReadAccessEvaluator,
+            pages,
+            pages
+        );
+        var slugAllocator = new PageSlugAllocator(pages);
         var notebook = scenario.AddNotebook();
 
-        return (scenario, pages, notebook);
+        return (scenario, pages, access, slugAllocator, notebook);
     }
 
     [Fact]
     public async Task CreatePage_supports_folder_and_document_nesting_and_auto_slug_deduplication()
     {
-        var (s, pages, notebook) = Setup();
-        var handler = new CreatePageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
+        var (s, pages, access, slugs, notebook) = Setup();
+        var handler = new CreatePageCommandHandler(access, pages, slugs, s.UnitOfWork, s.Clock);
 
         var folderResult = await handler.Handle(new CreatePageCommand(notebook.Id, "Guides", null, "folder", null, null), default);
         Assert.True(folderResult.IsSuccess);
@@ -67,9 +84,9 @@ public class PageHandlerTests
     [Fact]
     public async Task MovePage_reorders_and_rejects_cycles()
     {
-        var (s, pages, notebook) = Setup();
-        var create = new CreatePageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
-        var move = new MovePageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
+        var (s, pages, access, slugs, notebook) = Setup();
+        var create = new CreatePageCommandHandler(access, pages, slugs, s.UnitOfWork, s.Clock);
+        var move = new MovePageCommandHandler(access, pages, s.UnitOfWork, s.Clock);
 
         var parent = (await create.Handle(new CreatePageCommand(notebook.Id, "Parent", null, "folder", "parent", null), default)).Value!;
         var child = (
@@ -85,7 +102,7 @@ public class PageHandlerTests
         var movedToStart = await move.Handle(new MovePageCommand(sibling.Id, null, null), default);
         Assert.True(movedToStart.IsSuccess);
 
-        var treeHandler = new GetNotebookPageTreeQueryHandler(s.CurrentUser, s.Users, s.Notebooks, s.Shares, s.Access, s.Secrets, pages);
+        var treeHandler = new GetNotebookPageTreeQueryHandler(access, pages);
         var tree = await treeHandler.Handle(new GetNotebookPageTreeQuery(notebook.Id), default);
         Assert.True(tree.IsSuccess);
         Assert.Equal(new[] { sibling.Id, parent.Id }, tree.Value!.Select(node => node.Id).ToArray());
@@ -96,12 +113,12 @@ public class PageHandlerTests
     [Fact]
     public async Task Trash_restore_and_delete_operate_on_subtrees_and_reserve_slugs()
     {
-        var (s, pages, notebook) = Setup();
-        var create = new CreatePageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
-        var trash = new TrashPageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
-        var restore = new RestorePageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
-        var delete = new DeletePageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork);
-        var listTrash = new ListTrashedPagesQueryHandler(s.CurrentUser, s.Users, s.Notebooks, pages);
+        var (s, pages, access, slugs, notebook) = Setup();
+        var create = new CreatePageCommandHandler(access, pages, slugs, s.UnitOfWork, s.Clock);
+        var trash = new TrashPageCommandHandler(access, pages, s.UnitOfWork, s.Clock);
+        var restore = new RestorePageCommandHandler(access, pages, s.UnitOfWork, s.Clock);
+        var delete = new DeletePageCommandHandler(access, pages, s.UnitOfWork);
+        var listTrash = new ListTrashedPagesQueryHandler(access, pages);
 
         var root = (await create.Handle(new CreatePageCommand(notebook.Id, "Root", null, "folder", "root", null), default)).Value!;
         var child = (await create.Handle(new CreatePageCommand(notebook.Id, "Child", root.Id, "document", "child", null), default)).Value!;
@@ -150,14 +167,14 @@ public class PageHandlerTests
     [Fact]
     public async Task Update_change_slug_and_public_read_work_as_expected()
     {
-        var (s, pages, notebook) = Setup();
+        var (s, pages, access, slugs, notebook) = Setup();
         notebook.ChangeVisibility(NotebookVisibility.Public, s.Clock.GetUtcNow());
 
-        var create = new CreatePageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
-        var update = new UpdatePageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
-        var changeSlug = new ChangePageSlugCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
-        var get = new GetPageQueryHandler(s.CurrentUser, s.Users, s.Notebooks, s.Shares, s.Access, s.Secrets, pages);
-        var getByUrl = new GetPageByUrlQueryHandler(s.CurrentUser, s.Users, s.Notebooks, s.Shares, s.Access, s.Secrets, pages);
+        var create = new CreatePageCommandHandler(access, pages, slugs, s.UnitOfWork, s.Clock);
+        var update = new UpdatePageCommandHandler(access, s.UnitOfWork, s.Clock);
+        var changeSlug = new ChangePageSlugCommandHandler(access, pages, s.UnitOfWork, s.Clock);
+        var get = new GetPageQueryHandler(access);
+        var getByUrl = new GetPageByUrlQueryHandler(s.CurrentUserService, s.Users, s.Notebooks, s.ReadAccessEvaluator, pages);
 
         var created = (await create.Handle(new CreatePageCommand(notebook.Id, "Intro", null, "document", "intro", null), default)).Value!;
 
@@ -183,10 +200,10 @@ public class PageHandlerTests
     [Fact]
     public async Task RestorePage_reassigns_sort_key_so_inserting_between_siblings_succeeds()
     {
-        var (s, pages, notebook) = Setup();
-        var create = new CreatePageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
-        var trash = new TrashPageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
-        var restore = new RestorePageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
+        var (s, pages, access, slugs, notebook) = Setup();
+        var create = new CreatePageCommandHandler(access, pages, slugs, s.UnitOfWork, s.Clock);
+        var trash = new TrashPageCommandHandler(access, pages, s.UnitOfWork, s.Clock);
+        var restore = new RestorePageCommandHandler(access, pages, s.UnitOfWork, s.Clock);
 
         var a = (await create.Handle(new CreatePageCommand(notebook.Id, "A", null, "document", "a", null), default)).Value!;
         Assert.True((await trash.Handle(new TrashPageCommand(a.Id), default)).IsSuccess);
@@ -205,9 +222,9 @@ public class PageHandlerTests
     [Fact]
     public async Task CreatePage_and_MovePage_enforce_maximum_depth()
     {
-        var (s, pages, notebook) = Setup();
-        var create = new CreatePageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
-        var move = new MovePageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
+        var (s, pages, access, slugs, notebook) = Setup();
+        var create = new CreatePageCommandHandler(access, pages, slugs, s.UnitOfWork, s.Clock);
+        var move = new MovePageCommandHandler(access, pages, s.UnitOfWork, s.Clock);
 
         Guid? parentId = null;
         var chain = new List<PageResponse>();
@@ -245,10 +262,10 @@ public class PageHandlerTests
     [Fact]
     public async Task DeletePage_returns_conflict_if_page_still_exists_on_concurrency_error()
     {
-        var (s, pages, notebook) = Setup();
-        var create = new CreatePageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
-        var trash = new TrashPageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
-        var delete = new DeletePageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork);
+        var (s, pages, access, slugs, notebook) = Setup();
+        var create = new CreatePageCommandHandler(access, pages, slugs, s.UnitOfWork, s.Clock);
+        var trash = new TrashPageCommandHandler(access, pages, s.UnitOfWork, s.Clock);
+        var delete = new DeletePageCommandHandler(access, pages, s.UnitOfWork);
 
         var page = (await create.Handle(new CreatePageCommand(notebook.Id, "Temp", null, "document", "temp", null), default)).Value!;
         Assert.True((await trash.Handle(new TrashPageCommand(page.Id), default)).IsSuccess);
@@ -268,7 +285,7 @@ public class PageHandlerTests
     [Fact]
     public async Task CreatePage_allocates_sequential_slug_beyond_hundred_and_for_max_length_titles()
     {
-        var (s, pages, notebook) = Setup();
+        var (s, pages, access, slugs, notebook) = Setup();
         var now = s.Clock.GetUtcNow();
         pages.Seed(Page.Create(notebook.Id, null, PageKind.Document, "中文", PageSlug.Fallback, "a", now));
         for (var suffix = 2; suffix <= 105; suffix++)
@@ -278,7 +295,7 @@ public class PageHandlerTests
             );
         }
 
-        var handler = new CreatePageCommandHandler(s.CurrentUser, s.Users, s.Notebooks, pages, s.UnitOfWork, s.Clock);
+        var handler = new CreatePageCommandHandler(access, pages, slugs, s.UnitOfWork, s.Clock);
         var created = await handler.Handle(new CreatePageCommand(notebook.Id, "新页面", null, "document", null, null), default);
         Assert.True(created.IsSuccess);
         Assert.Equal("page-106", created.Value!.Slug);
