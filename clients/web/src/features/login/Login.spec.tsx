@@ -1,8 +1,9 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import type { AuthSessionResponse } from '@core/api';
+import { authStore } from '@core/auth/auth-store';
 import { sessionRefresher } from '@core/auth/session-refresher';
 import { tokenStorage } from '@core/auth/token-storage';
 import { resetI18nStoreForTest } from '@core/i18n/translator';
@@ -144,6 +145,25 @@ describe('Login', () => {
         'That username or password is incorrect.',
       );
     });
+  });
+
+  it('does not navigate on behalf of a discarded sign-in', async () => {
+    let finish!: (saved: boolean) => void;
+    const attempt = new Promise<boolean>((resolve) => { finish = resolve; });
+    vi.spyOn(authStore, 'login').mockReturnValue(attempt);
+    const user = userEvent.setup();
+    renderLogin('/login?returnUrl=%2Fnotes');
+
+    await user.type(screen.getByLabelText('Username or email'), 'rio');
+    await user.type(screen.getByLabelText('Password'), 'secret123');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await act(async () => {
+      finish(false);
+      await attempt;
+    });
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled());
+    expect(screen.queryByTestId('location')).not.toBeInTheDocument();
   });
 
   it('returns to the url it was sent from', async () => {

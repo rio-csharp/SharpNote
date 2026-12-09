@@ -41,8 +41,10 @@ export function Login() {
 
   const mutation = useMutation({
     mutationFn: (request: LoginRequest) => authStore.login(request),
-    onSuccess: () => {
-      void navigate(destination, { replace: true });
+    onSuccess: (saved) => {
+      if (saved) {
+        void navigate(destination, { replace: true });
+      }
     },
   });
 
