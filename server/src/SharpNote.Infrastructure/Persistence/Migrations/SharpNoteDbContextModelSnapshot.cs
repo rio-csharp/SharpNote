@@ -309,6 +309,76 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                     b.ToTable("NotebookShares", (string)null);
                 });
 
+            modelBuilder.Entity("SharpNote.Domain.Pages.Page", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<Guid>("NotebookId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<string>("SortKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("TrashedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("TrashedRootId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NotebookId", "Slug")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Pages_NotebookId_Slug");
+
+                    b.HasIndex("NotebookId", "TrashedAtUtc")
+                        .HasDatabaseName("IX_Pages_NotebookId_TrashedAtUtc");
+
+                    b.HasIndex("NotebookId", "TrashedRootId")
+                        .HasDatabaseName("IX_Pages_NotebookId_TrashedRootId");
+
+                    b.HasIndex("NotebookId", "ParentId", "SortKey")
+                        .HasDatabaseName("IX_Pages_NotebookId_ParentId_SortKey");
+
+                    b.ToTable("Pages", (string)null);
+                });
+
             modelBuilder.Entity("SharpNote.Domain.Identity.RefreshToken", b =>
                 {
                     b.HasOne("SharpNote.Domain.Identity.User", null)
@@ -348,6 +418,15 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("RecipientId")
                         .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("SharpNote.Domain.Pages.Page", b =>
+                {
+                    b.HasOne("SharpNote.Domain.Notebooks.Notebook", null)
+                        .WithMany()
+                        .HasForeignKey("NotebookId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

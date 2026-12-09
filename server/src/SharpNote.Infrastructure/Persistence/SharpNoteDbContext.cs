@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
+using SharpNote.Domain.Pages;
 
 namespace SharpNote.Infrastructure.Persistence;
 
@@ -17,6 +18,8 @@ public sealed class SharpNoteDbContext(DbContextOptions<SharpNoteDbContext> opti
     public DbSet<NotebookShare> NotebookShares => Set<NotebookShare>();
 
     public DbSet<NotebookAccessCode> NotebookAccessCodes => Set<NotebookAccessCode>();
+
+    public DbSet<Page> Pages => Set<Page>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(SharpNoteDbContext).Assembly);
