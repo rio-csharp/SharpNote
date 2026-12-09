@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 
 namespace SharpNote.Domain.Notebooks;
@@ -11,6 +12,8 @@ public static class NotebookAccessCodeFormat
 
     // Crockford's base32 alphabet leaves out I, L, O and U, so a code survives being read aloud and typed back.
     public const string Alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+    private static readonly SearchValues<char> AlphabetValues = SearchValues.Create(Alphabet);
 
     public static string Normalize(string? value)
     {
@@ -42,23 +45,8 @@ public static class NotebookAccessCodeFormat
         return builder.ToString();
     }
 
-    public static bool IsWellFormed(string? normalized)
-    {
-        if (normalized is not { Length: Length })
-        {
-            return false;
-        }
-
-        foreach (var character in normalized)
-        {
-            if (!Alphabet.Contains(character))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
+    public static bool IsWellFormed(string? normalized) =>
+        normalized is { Length: Length } && !normalized.AsSpan().ContainsAnyExcept(AlphabetValues);
 
     public static string Format(string code)
     {

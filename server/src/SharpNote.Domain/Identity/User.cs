@@ -5,6 +5,7 @@ namespace SharpNote.Domain.Identity;
 public sealed class User : Entity
 {
     public const int MaxEmailLength = 256;
+    public const int MinUserNameLength = 3;
     public const int MaxUserNameLength = 32;
     public const int MaxDisplayNameLength = 40;
 

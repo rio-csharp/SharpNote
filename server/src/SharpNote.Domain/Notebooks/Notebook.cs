@@ -50,6 +50,8 @@ public sealed class Notebook : Entity
 
     public bool IsPubliclyReadable => !IsTrashed && Visibility == NotebookVisibility.Public;
 
+    public bool SupportsAccessCode => Visibility == NotebookVisibility.Private;
+
     public static Notebook Create(
         Guid ownerId,
         string title,

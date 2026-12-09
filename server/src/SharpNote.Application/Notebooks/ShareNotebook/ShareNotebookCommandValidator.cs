@@ -13,7 +13,7 @@ public sealed partial class ShareNotebookCommandValidator : AbstractValidator<Sh
 
         RuleFor(command => command.Recipient)
             .NotEmpty()
-            .Must(IsValidRecipient)
+            .Must(IsValidShareRecipient)
             .WithMessage(
                 $"The recipient must be a valid username or email address of at most {NotebookShare.MaxRecipientIdentifierLength} characters."
             );
@@ -25,7 +25,7 @@ public sealed partial class ShareNotebookCommandValidator : AbstractValidator<Sh
             .WithMessage(NotebookErrors.InvalidRole.Message);
     }
 
-    private static bool IsValidRecipient(string? value)
+    private static bool IsValidShareRecipient(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -40,7 +40,7 @@ public sealed partial class ShareNotebookCommandValidator : AbstractValidator<Sh
 
         return trimmed.Contains('@')
             ? EmailPattern().IsMatch(trimmed)
-            : trimmed.Length is >= 3 and <= User.MaxUserNameLength && UserNamePattern().IsMatch(trimmed);
+            : trimmed.Length is >= User.MinUserNameLength and <= User.MaxUserNameLength && UserNamePattern().IsMatch(trimmed);
     }
 
     [GeneratedRegex(@"^[^\s@]+@[^\s@]+\.[^\s@]+\z")]

@@ -13,7 +13,7 @@ public sealed class RegisterCommandValidator : AbstractValidator<RegisterCommand
             .MaximumLength(User.MaxEmailLength)
             .OverridePropertyName(nameof(RegisterCommand.Email));
 
-        RuleFor(command => command.UserName).NotEmpty().Length(3, User.MaxUserNameLength).Matches(@"^[A-Za-z0-9_]+\z");
+        RuleFor(command => command.UserName).NotEmpty().Length(User.MinUserNameLength, User.MaxUserNameLength).Matches(@"^[A-Za-z0-9_]+\z");
 
         RuleFor(command => command.DisplayName == null ? null : command.DisplayName.Trim())
             .NotEmpty()

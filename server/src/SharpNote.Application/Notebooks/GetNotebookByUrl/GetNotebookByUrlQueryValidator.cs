@@ -1,5 +1,4 @@
 using FluentValidation;
-using SharpNote.Application.Notebooks.VerifyNotebookAccessCode;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
 
@@ -13,8 +12,6 @@ public sealed class GetNotebookByUrlQueryValidator : AbstractValidator<GetNotebo
 
         RuleFor(query => query.Slug).NotEmpty().MaximumLength(NotebookSlug.MaxLength);
 
-        RuleFor(query => query.Code)
-            .MaximumLength(VerifyNotebookAccessCodeCommandValidator.MaxCodeLength)
-            .When(query => query.Code is not null);
+        RuleFor(query => query.Code).MaximumLength(NotebookInput.MaxAccessCodeLength).When(query => query.Code is not null);
     }
 }
