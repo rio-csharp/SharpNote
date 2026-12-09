@@ -21,9 +21,10 @@ public static class NotebookAccessNames
     public static string ToName(NotebookAccessKind access) =>
         access switch
         {
+            NotebookAccessKind.Public => Public,
             NotebookAccessKind.Owner => Owner,
             NotebookAccessKind.Shared => Shared,
             NotebookAccessKind.AccessCode => AccessCode,
-            _ => Public,
+            _ => throw new ArgumentOutOfRangeException(nameof(access), access, "Unsupported notebook access kind."),
         };
 }

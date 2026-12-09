@@ -8,20 +8,33 @@ public static class NotebookSortNames
 
     public static bool TryParse(string? value, out NotebookSort sort)
     {
-        switch (value?.Trim().ToLowerInvariant())
+        NotebookSort? parsed = value?.Trim().ToLowerInvariant() switch
         {
-            case UpdatedDesc:
-                sort = NotebookSort.UpdatedDesc;
-                return true;
-            case CreatedDesc:
-                sort = NotebookSort.CreatedDesc;
-                return true;
-            case TitleAsc:
-                sort = NotebookSort.TitleAsc;
-                return true;
-            default:
-                sort = NotebookSort.UpdatedDesc;
-                return false;
+            UpdatedDesc => NotebookSort.UpdatedDesc,
+            CreatedDesc => NotebookSort.CreatedDesc,
+            TitleAsc => NotebookSort.TitleAsc,
+            _ => null,
+        };
+
+        sort = parsed ?? default;
+        return parsed.HasValue;
+    }
+
+    public static bool TryParseOptional(string? value, out NotebookSort? sort)
+    {
+        if (value is null)
+        {
+            sort = null;
+            return true;
         }
+
+        if (TryParse(value, out var parsed))
+        {
+            sort = parsed;
+            return true;
+        }
+
+        sort = null;
+        return false;
     }
 }
