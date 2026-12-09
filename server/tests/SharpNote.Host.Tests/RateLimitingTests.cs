@@ -1,7 +1,11 @@
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 using SharpNote.Host.Controllers;
 using SharpNote.Host.Hosting;
 using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 
@@ -54,6 +58,43 @@ public class RateLimitingTests
         using var body = JsonDocument.Parse(await rejected.Content.ReadAsStringAsync());
         Assert.Equal("too_many_requests", body.RootElement.GetProperty("code").GetString());
         Assert.Equal(429, body.RootElement.GetProperty("status").GetInt32());
+    }
+
+    [Fact]
+    public async Task Rotating_bearer_tokens_does_not_bypass_the_ip_rate_limit_on_auth_endpoints()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+
+        for (var attempt = 1; attempt <= 10; attempt++)
+        {
+            using var allowed = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login") { Content = InvalidBody() };
+            allowed.Headers.Authorization = new AuthenticationHeaderValue("Bearer", TokenFor(Guid.CreateVersion7()));
+            using var response = await client.SendAsync(allowed);
+            Assert.NotEqual(HttpStatusCode.TooManyRequests, response.StatusCode);
+        }
+
+        using var eleventh = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login") { Content = InvalidBody() };
+        eleventh.Headers.Authorization = new AuthenticationHeaderValue("Bearer", TokenFor(Guid.CreateVersion7()));
+        using var rejected = await client.SendAsync(eleventh);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+    }
+
+    private static string TokenFor(Guid subject)
+    {
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(ApiFactory.SigningKey));
+        var now = DateTime.UtcNow;
+
+        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = "SharpNote",
+            Audience = "SharpNote",
+            Subject = new ClaimsIdentity([new Claim("sub", subject.ToString())]),
+            IssuedAt = now,
+            Expires = now.AddMinutes(5),
+            SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),
+        });
     }
 
     private static StringContent InvalidBody() => new("{}", Encoding.UTF8, "application/json");

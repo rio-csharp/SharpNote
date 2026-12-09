@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Net.Http.Headers;
-using SharpNote.Application.Auth;
 using SharpNote.Host.Controllers;
 using SharpNote.Host.ErrorHandling;
+using System.Globalization;
 using System.Threading.RateLimiting;
 
 namespace SharpNote.Host.Hosting;
@@ -28,17 +28,11 @@ internal static class RateLimiterExtensions
 
     private static RateLimitPartition<string> FixedWindowPartition(HttpContext context)
         => RateLimitPartition.GetFixedWindowLimiter(
-            PartitionKey(context),
+            IpPartitionKey(context),
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) });
 
-    private static string PartitionKey(HttpContext context)
-    {
-        var subject = context.User.FindFirst(AuthClaims.Subject)?.Value;
-
-        return string.IsNullOrWhiteSpace(subject)
-            ? $"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}"
-            : $"user:{subject}";
-    }
+    private static string IpPartitionKey(HttpContext context)
+        => $"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
 
     private static async ValueTask OnRejectedAsync(OnRejectedContext context, CancellationToken cancellationToken)
     {
@@ -50,11 +44,12 @@ internal static class RateLimiterExtensions
             "Rate limit rejected {Method} {Path}. Partition={Partition}",
             context.HttpContext.Request.Method,
             context.HttpContext.Request.Path,
-            PartitionKey(context.HttpContext));
+            IpPartitionKey(context.HttpContext));
 
         if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
         {
-            context.HttpContext.Response.Headers[HeaderNames.RetryAfter] = ((int)retryAfter.TotalSeconds).ToString();
+            var seconds = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            context.HttpContext.Response.Headers[HeaderNames.RetryAfter] = seconds.ToString(CultureInfo.InvariantCulture);
         }
 
         await ProblemDetailsWriting.WriteAsync(

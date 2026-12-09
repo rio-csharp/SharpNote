@@ -85,16 +85,11 @@ public class HealthCheckTests
 
     private sealed class HealthApiFactory(string connectionString, string readyTimeoutSeconds = "5") : WebApplicationFactory<Program>
     {
-        // Program.cs reads the connection string while building the service collection, which happens
-        // before the host factory's own configuration callbacks run, so it has to come from the environment.
-        static HealthApiFactory()
-        {
-            Environment.SetEnvironmentVariable("Jwt__SigningKey", "integration-test-signing-key-long-enough-to-pass");
-            Environment.SetEnvironmentVariable("AccessCodeEncryption__Key", ApiFactory.AccessCodeEncryptionKey);
-        }
-
         protected override void ConfigureWebHost(IWebHostBuilder builder)
-            => builder.UseSetting("ConnectionStrings:SharpNote", connectionString)
+            => builder
+                .UseSetting("Jwt:SigningKey", ApiFactory.SigningKey)
+                .UseSetting("AccessCodeEncryption:Key", ApiFactory.AccessCodeEncryptionKey)
+                .UseSetting("ConnectionStrings:SharpNote", connectionString)
                 .UseSetting("HealthChecks:ReadyTimeoutSeconds", readyTimeoutSeconds);
     }
 }

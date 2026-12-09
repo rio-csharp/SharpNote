@@ -23,6 +23,9 @@ internal static class ForwardedHeadersExtensions
             .Bind(configuration.GetRequiredSection(ForwardedHeadersSettings.SectionName))
             .Validate(settings => settings.ForwardLimit > 0, "ForwardedHeaders:ForwardLimit must be greater than zero.")
             .Validate(
+                settings => settings.KnownNetworks is { Length: > 0 },
+                "ForwardedHeaders:KnownNetworks must contain at least one CIDR range.")
+            .Validate(
                 settings => settings.KnownNetworks.All(network => IPNetwork.TryParse(network, out _)),
                 "ForwardedHeaders:KnownNetworks entries must be valid CIDR ranges (e.g. \"10.0.0.0/8\").")
             .ValidateOnStart();

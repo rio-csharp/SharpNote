@@ -19,17 +19,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public const string AccessCodeEncryptionKey = "qxyCpllCGjdGSsXYl79eq3cDUMTIraYgJe0IkF9xGwk=";
 
-    public ApiFactory()
-    {
-        Environment.SetEnvironmentVariable("Jwt__SigningKey", SigningKey);
-        Environment.SetEnvironmentVariable("AccessCodeEncryption__Key", AccessCodeEncryptionKey);
-        Environment.SetEnvironmentVariable(
-            "ConnectionStrings__SharpNote",
-            "Server=(localdb)\\MSSQLLocalDB;Database=SharpNoteTests;Trusted_Connection=True;TrustServerCertificate=True");
-    }
-
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseSetting("Jwt:SigningKey", SigningKey);
+        builder.UseSetting("AccessCodeEncryption:Key", AccessCodeEncryptionKey);
+        builder.UseSetting(
+            "ConnectionStrings:SharpNote",
+            "Server=(localdb)\\MSSQLLocalDB;Database=SharpNoteTests;Trusted_Connection=True;TrustServerCertificate=True");
         // The default environment is Development, whose appsettings file enables registration.
         // Tests must not depend on that, so the value is pinned to the appsettings.json default.
         builder.UseSetting("Auth:RegistrationEnabled", bool.FalseString);
@@ -79,6 +75,9 @@ public class ErrorContractTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal("missing_token", await CodeAsync(response));
         Assert.Equal("Bearer", response.Headers.WwwAuthenticate.ToString());
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Contains("nosniff", response.Headers.GetValues("X-Content-Type-Options"));
+        Assert.Contains("no-referrer", response.Headers.GetValues("Referrer-Policy"));
     }
 
     [Fact]
@@ -137,6 +136,19 @@ public class ErrorContractTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("validation_error", await CodeAsync(response));
+    }
+
+    [Fact]
+    public async Task Malformed_json_does_not_leak_internal_serializer_details()
+    {
+        using var content = new StringContent("{not-json", Encoding.UTF8, "application/json");
+        using var response = await _client.PostAsync("/api/auth/login", content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var detail = document.RootElement.GetProperty("detail").GetString() ?? string.Empty;
+        Assert.DoesNotContain("System.", detail);
+        Assert.DoesNotContain("Path:", detail);
     }
 
     [Fact]
