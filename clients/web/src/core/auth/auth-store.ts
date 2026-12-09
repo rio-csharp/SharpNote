@@ -34,6 +34,11 @@ export const authStore = {
     const generation = tokenStorage.sessionGeneration();
 
     try {
+      if (tokenStorage.accessToken() === null) {
+        await sessionRefresher.refresh();
+        return;
+      }
+
       const profile = await authApi.me();
 
       tokenStorage.syncFromStorage();
@@ -61,10 +66,14 @@ export const authStore = {
 export function useAuth(): {
   user: UserProfileResponse | null;
   isAuthenticated: boolean;
+  sessionId: string | null;
 } {
-  const session = useTokenStore((state) => state.session);
+  const user = useTokenStore((state) => state.user);
+  const hasRefreshSession = useTokenStore((state) => state.hasRefreshSession);
+  const sessionId = useTokenStore((state) => state.sessionId);
   return {
-    user: session?.user ?? null,
-    isAuthenticated: session !== null,
+    user,
+    isAuthenticated: user !== null || hasRefreshSession,
+    sessionId,
   };
 }

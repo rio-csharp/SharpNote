@@ -100,18 +100,58 @@ describe('App', () => {
     renderApp(['/protected']);
     expect(screen.getByTestId('location')).toHaveTextContent('/login?returnUrl=%2Fprotected');
 
-    localStorage.setItem('sharpnote.session', JSON.stringify(SESSION));
-    tokenStorage.resetForTest();
+    tokenStorage.save(SESSION);
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(SESSION.user));
 
     renderApp(['/login']);
     expect(screen.getAllByTestId('location')[1]).toHaveTextContent('/');
   });
 
-  it('keeps sign out in the account menu until the visitor opens it', async () => {
-    localStorage.setItem('sharpnote.session', JSON.stringify(SESSION));
+  it('hydrates a stored refresh session on reload without flashing sign-in controls', async () => {
+    localStorage.setItem(
+      'sharpnote.session',
+      JSON.stringify({
+        version: 3,
+        revision: 1,
+        sessionId: 'session-1',
+        refresh: {
+          refreshToken: 'refresh',
+          refreshTokenExpiresAtUtc: SESSION.refreshTokenExpiresAtUtc,
+        },
+      }),
+    );
     tokenStorage.resetForTest();
 
+    let resolveRefresh!: (response: Response) => void;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveRefresh = resolve;
+        }),
+    );
+    renderApp(['/notes']);
+
+    expect(
+      screen.queryByRole('link', { name: useI18nStore.getState().t('header.signIn') }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: useI18nStore.getState().t('header.account') }),
+    ).toBeInTheDocument();
+
+    resolveRefresh(jsonResponse(SESSION));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Rio/i })).toBeInTheDocument();
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/auth/refresh',
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
+
+  it('keeps sign out in the account menu until the visitor opens it', async () => {
+    tokenStorage.save(SESSION);
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(SESSION.user));
 
     const user = userEvent.setup();
@@ -123,9 +163,8 @@ describe('App', () => {
     expect(screen.getByRole('menu')).toHaveTextContent(useI18nStore.getState().t('header.signOut'));
   });
 
-  it('leaves a protected page without waiting for the server to revoke the session', async () => {
-    localStorage.setItem('sharpnote.session', JSON.stringify(SESSION));
-    tokenStorage.resetForTest();
+  it('leaves a protected page and clears cached queries without waiting for the server to revoke the session', async () => {
+    tokenStorage.save(SESSION);
 
     let resolveLogout!: (response: Response) => void;
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
@@ -141,8 +180,22 @@ describe('App', () => {
       return Promise.resolve(jsonResponse(null, 404));
     });
 
+    const queryClient = createQueryClient();
+    queryClient.setQueryData(['notebooks', SESSION.user.id], { items: ['cached'] });
+
     const user = userEvent.setup();
-    renderApp(['/notes']);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/notes']}>
+          <Routes>
+            <Route element={<App />}>
+              <Route path="/notes" element={<LocationProbe />} />
+              <Route path="/login" element={<LocationProbe />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
 
     await user.click(screen.getByRole('button', { name: /Rio/i }));
     await user.click(
@@ -153,6 +206,7 @@ describe('App', () => {
       expect(screen.getByTestId('location')).toHaveTextContent('/login');
     });
 
+    expect(queryClient.getQueryData(['notebooks', SESSION.user.id])).toBeUndefined();
     expect(fetchSpy).toHaveBeenCalledWith('/api/auth/logout', expect.anything());
     resolveLogout(jsonResponse(null, 204));
   });

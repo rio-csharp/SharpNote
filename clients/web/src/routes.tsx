@@ -1,6 +1,7 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useAuth } from '@core/auth/auth-store';
+import { translate } from '@core/i18n/translator';
 import { App } from './App';
 
 const Home = lazy(() => import('@features/home/Home').then((module) => ({ default: module.Home })));
@@ -10,6 +11,43 @@ const Login = lazy(() =>
 const Register = lazy(() =>
   import('@features/register/Register').then((module) => ({ default: module.Register })),
 );
+
+interface ErrorBoundaryState {
+  hasError: boolean;
+}
+
+class RouteErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundaryState> {
+  override state: ErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): ErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  override componentDidCatch(_error: Error, _info: ErrorInfo): void {
+    // React captures the error state in getDerivedStateFromError.
+  }
+
+  override render(): ReactNode {
+    if (!this.state.hasError) {
+      return this.props.children;
+    }
+
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-4 text-center">
+        <p className="text-base font-medium text-ink" role="alert">
+          {translate('errorBoundary.title')}
+        </p>
+        <button
+          className="btn btn--tonal"
+          type="button"
+          onClick={() => window.location.reload()}
+        >
+          {translate('errorBoundary.reload')}
+        </button>
+      </div>
+    );
+  }
+}
 
 export function GuestRoute({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth();
@@ -30,29 +68,31 @@ export function AuthRoute({ children }: { children: ReactNode }) {
 
 export function AppRoutes() {
   return (
-    <Suspense fallback={null}>
-      <Routes>
-        <Route element={<App />}>
-          <Route index element={<Home />} />
-          <Route
-            path="/login"
-            element={
-              <GuestRoute>
-                <Login />
-              </GuestRoute>
-            }
-          />
-          <Route
-            path="/register"
-            element={
-              <GuestRoute>
-                <Register />
-              </GuestRoute>
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Routes>
-    </Suspense>
+    <RouteErrorBoundary>
+      <Suspense fallback={null}>
+        <Routes>
+          <Route element={<App />}>
+            <Route index element={<Home />} />
+            <Route
+              path="/login"
+              element={
+                <GuestRoute>
+                  <Login />
+                </GuestRoute>
+              }
+            />
+            <Route
+              path="/register"
+              element={
+                <GuestRoute>
+                  <Register />
+                </GuestRoute>
+              }
+            />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </Suspense>
+    </RouteErrorBoundary>
   );
 }

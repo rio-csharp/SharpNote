@@ -72,8 +72,30 @@ describe('Register', () => {
     await user.click(screen.getByRole('button', { name: 'Create account' }));
 
     await waitFor(() => {
-      expect(screen.getByText('That email is already registered.')).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent('That email is already registered.');
     });
     expect(tokenStorage.isAuthenticated()).toBe(false);
+  });
+
+  it('validates username format and password max length before calling the api', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const user = userEvent.setup();
+    renderRegister();
+
+    await user.type(screen.getByLabelText('Email'), 'rio@example.com');
+    await user.type(screen.getByLabelText('Username'), 'ab');
+    await user.type(screen.getByLabelText('Display name'), 'Rio');
+    await user.type(screen.getByLabelText('Password'), 'a'.repeat(129));
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+
+    expect(screen.getByText('Username must be at least 3 characters')).toBeInTheDocument();
+    expect(screen.getByText('Password must be at most 128 characters')).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    await user.clear(screen.getByLabelText('Username'));
+    await user.type(screen.getByLabelText('Username'), 'bad-name');
+    expect(
+      screen.getByText('Username may only contain letters, digits and underscores'),
+    ).toBeInTheDocument();
   });
 });

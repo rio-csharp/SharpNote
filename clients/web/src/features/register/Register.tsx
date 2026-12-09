@@ -3,14 +3,17 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { RegisterRequest } from '@core/api';
 import { authStore } from '@core/auth/auth-store';
-import { describeProblem, type ProblemDescription } from '@core/http/api-problem';
+import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 
 const MAX_EMAIL_LENGTH = 256;
+const MIN_USER_NAME_LENGTH = 3;
 const MAX_USER_NAME_LENGTH = 32;
 const MAX_DISPLAY_NAME_LENGTH = 40;
 const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 128;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USER_NAME_PATTERN = /^[A-Za-z0-9_]+$/;
 
 export function Register() {
   const t = useTranslator();
@@ -26,7 +29,6 @@ export function Register() {
     displayName: false,
     password: false,
   });
-  const [problem, setProblem] = useState<ProblemDescription | null>(null);
 
   const emailRef = useRef<HTMLInputElement>(null);
   const userNameRef = useRef<HTMLInputElement>(null);
@@ -36,43 +38,49 @@ export function Register() {
   const mutation = useMutation({
     mutationFn: (request: RegisterRequest) => authStore.register(request),
     onSuccess: () => {
-      void navigate('/');
-    },
-    onError: (error) => {
-      setProblem(describeProblem(error, t));
+      void navigate('/', { replace: true });
     },
   });
 
   function validateEmail(value: string): string | null {
-    if (!value) {
+    const trimmed = value.trim();
+    if (!trimmed) {
       return t('register.emailRequired');
     }
 
-    if (!EMAIL_PATTERN.test(value)) {
+    if (!EMAIL_PATTERN.test(trimmed)) {
       return t('register.emailInvalid');
     }
 
-    return value.length > MAX_EMAIL_LENGTH
+    return trimmed.length > MAX_EMAIL_LENGTH
       ? t('register.emailTooLong', { max: MAX_EMAIL_LENGTH })
       : null;
   }
 
   function validateUserName(value: string): string | null {
-    if (!value) {
+    const trimmed = value.trim();
+    if (!trimmed) {
       return t('register.userNameRequired');
     }
 
-    return value.length > MAX_USER_NAME_LENGTH
-      ? t('register.userNameTooLong', { max: MAX_USER_NAME_LENGTH })
-      : null;
+    if (trimmed.length < MIN_USER_NAME_LENGTH) {
+      return t('register.userNameTooShort', { min: MIN_USER_NAME_LENGTH });
+    }
+
+    if (trimmed.length > MAX_USER_NAME_LENGTH) {
+      return t('register.userNameTooLong', { max: MAX_USER_NAME_LENGTH });
+    }
+
+    return USER_NAME_PATTERN.test(trimmed) ? null : t('register.userNameInvalid');
   }
 
   function validateDisplayName(value: string): string | null {
-    if (!value) {
+    const trimmed = value.trim();
+    if (!trimmed) {
       return t('register.displayNameRequired');
     }
 
-    return value.length > MAX_DISPLAY_NAME_LENGTH
+    return trimmed.length > MAX_DISPLAY_NAME_LENGTH
       ? t('register.displayNameTooLong', { max: MAX_DISPLAY_NAME_LENGTH })
       : null;
   }
@@ -82,8 +90,12 @@ export function Register() {
       return t('register.passwordRequired');
     }
 
-    return value.length < MIN_PASSWORD_LENGTH
-      ? t('register.passwordTooShort', { min: MIN_PASSWORD_LENGTH })
+    if (value.length < MIN_PASSWORD_LENGTH) {
+      return t('register.passwordTooShort', { min: MIN_PASSWORD_LENGTH });
+    }
+
+    return value.length > MAX_PASSWORD_LENGTH
+      ? t('register.passwordTooLong', { max: MAX_PASSWORD_LENGTH })
       : null;
   }
 
@@ -96,11 +108,12 @@ export function Register() {
   const userNameError = touched.userName ? rawUserNameError : null;
   const displayNameError = touched.displayName ? rawDisplayNameError : null;
   const passwordError = touched.password ? rawPasswordError : null;
+  const problem = mutation.error ? describeProblem(mutation.error, t) : null;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     setTouched({ email: true, userName: true, displayName: true, password: true });
-    setProblem(null);
+    mutation.reset();
 
     if (rawEmailError) {
       emailRef.current?.focus();
@@ -126,7 +139,12 @@ export function Register() {
       return;
     }
 
-    mutation.mutate({ email, userName, displayName, password });
+    mutation.mutate({
+      email: email.trim(),
+      userName: userName.trim(),
+      displayName: displayName.trim(),
+      password,
+    });
   }
 
   return (
@@ -240,7 +258,10 @@ export function Register() {
               </div>
 
               {problem && (
-                <p className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft">
+                <p
+                  className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft"
+                  role="alert"
+                >
                   {problem.message}
                   {problem.trace && (
                     <span className="mt-0.5 block font-mono text-[0.6875rem] opacity-70">

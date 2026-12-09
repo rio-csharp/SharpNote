@@ -2,21 +2,21 @@ import { create } from 'zustand';
 import type { AuthSessionResponse, UserProfileResponse } from '../api';
 
 const STORAGE_KEY = 'sharpnote.session';
-// One lock for the whole session: whoever holds it may spend the refresh token.
 const LOCK_NAME = 'sharpnote.session';
-// A token that expires while a request is in flight is worth renewing up front.
 const ACCESS_TOKEN_SKEW_MS = 30_000;
-const ENVELOPE_VERSION = 2;
+const ENVELOPE_VERSION = 3;
 
-/**
- * What lives under `sharpnote.session`. The revision is a logical clock: every write takes
- * `max(seen) + 1`, so a tab can order writes it did not make and ignore the ones that lost.
- */
+export interface PersistedRefresh {
+  refreshToken: string;
+  refreshTokenExpiresAtUtc: string;
+}
+
 interface PersistedSession {
   version: number;
   revision: number;
   sessionId: string | null;
-  session: AuthSessionResponse | null;
+  refresh: PersistedRefresh | null;
+  legacy?: boolean;
 }
 
 function expired(isoDate: string): boolean {
@@ -25,57 +25,81 @@ function expired(isoDate: string): boolean {
   return Number.isNaN(expiresAt) || expiresAt <= Date.now();
 }
 
-function asSession(value: unknown): AuthSessionResponse | null {
-  const candidate = value as Partial<AuthSessionResponse> | null;
-  const user = candidate?.user as Partial<UserProfileResponse> | undefined;
+function asRefresh(value: unknown): PersistedRefresh | null {
+  const candidate = value as Partial<PersistedRefresh> | null;
 
-  const usable =
-    typeof candidate?.accessToken === 'string' &&
-    typeof candidate.refreshToken === 'string' &&
-    typeof candidate.accessTokenExpiresAtUtc === 'string' &&
-    typeof candidate.refreshTokenExpiresAtUtc === 'string' &&
-    typeof user?.id === 'string' &&
-    typeof user.userName === 'string' &&
-    typeof user.email === 'string' &&
-    typeof user.displayName === 'string' &&
-    typeof user.createdAtUtc === 'string';
+  if (
+    typeof candidate?.refreshToken === 'string' &&
+    typeof candidate.refreshTokenExpiresAtUtc === 'string'
+  ) {
+    return {
+      refreshToken: candidate.refreshToken,
+      refreshTokenExpiresAtUtc: candidate.refreshTokenExpiresAtUtc,
+    };
+  }
 
-  // Anything else is a half-written or pre-1.0 payload: treat it as signed out rather than
-  // as a session with missing tokens, which would trap the visitor on the guest-less shell.
-  return usable ? (candidate as AuthSessionResponse) : null;
+  return null;
 }
 
 function asRevision(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
-function identityOf(session: AuthSessionResponse, sessionId: unknown): string {
-  return typeof sessionId === 'string' ? sessionId : legacySessionId(session);
+function legacySessionId(refresh: PersistedRefresh, userId?: string): string {
+  return `legacy-${hash(`${userId ?? ''}\n${refresh.refreshToken}`)}`;
 }
 
 function asPersisted(value: unknown): PersistedSession {
-  const envelope = value as Partial<PersistedSession> | null;
+  const envelope = value as {
+    version?: unknown;
+    revision?: unknown;
+    sessionId?: unknown;
+    refresh?: unknown;
+    session?: unknown;
+  } | null;
 
   if (envelope?.version === ENVELOPE_VERSION) {
-    const session = envelope.session === null ? null : asSession(envelope.session);
+    const refresh = envelope.refresh === null ? null : asRefresh(envelope.refresh);
 
     return {
       version: ENVELOPE_VERSION,
       revision: asRevision(envelope.revision),
-      sessionId: session === null ? null : identityOf(session, envelope.sessionId),
-      session,
+      sessionId:
+        refresh === null
+          ? null
+          : typeof envelope.sessionId === 'string'
+            ? envelope.sessionId
+            : legacySessionId(refresh),
+      refresh,
     };
   }
 
-  // A payload from before the envelope existed: a bare session, or a half-written object that
-  // must not be trusted. Its identity is derived from its contents so every tab agrees on it.
-  const session = asSession(value);
+  if (envelope?.version === 2) {
+    const legacy = envelope.session as Partial<AuthSessionResponse> | null;
+    const refresh = asRefresh(legacy);
+
+    return {
+      version: ENVELOPE_VERSION,
+      revision: asRevision(envelope.revision),
+      sessionId:
+        refresh === null
+          ? null
+          : typeof envelope.sessionId === 'string'
+            ? envelope.sessionId
+            : legacySessionId(refresh, legacy?.user?.id),
+      refresh,
+    };
+  }
+
+  const raw = value as Partial<AuthSessionResponse> | null;
+  const refresh = asRefresh(raw);
 
   return {
     version: ENVELOPE_VERSION,
     revision: 0,
-    sessionId: session !== null ? legacySessionId(session) : null,
-    session,
+    sessionId: refresh !== null ? legacySessionId(refresh, raw?.user?.id) : null,
+    refresh,
+    legacy: true,
   };
 }
 
@@ -89,7 +113,21 @@ function sameUser(left: UserProfileResponse, right: UserProfileResponse): boolea
   );
 }
 
-function sameSession(left: AuthSessionResponse | null, right: AuthSessionResponse | null): boolean {
+function sameRefresh(left: PersistedRefresh | null, right: PersistedRefresh | null): boolean {
+  if (left === null || right === null) {
+    return left === right;
+  }
+
+  return (
+    left.refreshToken === right.refreshToken &&
+    left.refreshTokenExpiresAtUtc === right.refreshTokenExpiresAtUtc
+  );
+}
+
+function sameSession(
+  left: AuthSessionResponse | null,
+  right: AuthSessionResponse | null,
+): boolean {
   if (left === null || right === null) {
     return left === right;
   }
@@ -103,48 +141,39 @@ function sameSession(left: AuthSessionResponse | null, right: AuthSessionRespons
   );
 }
 
+function issuedBeforeRefresh(incoming: PersistedRefresh, held: PersistedRefresh): boolean {
+  const next = Date.parse(incoming.refreshTokenExpiresAtUtc);
+  const current = Date.parse(held.refreshTokenExpiresAtUtc);
+
+  if (!Number.isNaN(next) && !Number.isNaN(current) && next !== current) {
+    return next < current;
+  }
+
+  return incoming.refreshToken < held.refreshToken;
+}
+
 function issuedBefore(incoming: AuthSessionResponse, held: AuthSessionResponse): boolean {
   const next = Date.parse(incoming.accessTokenExpiresAtUtc);
   const current = Date.parse(held.accessTokenExpiresAtUtc);
 
-  if (Number.isNaN(next) || Number.isNaN(current)) {
-    return false;
-  }
-
-  if (next !== current) {
+  if (!Number.isNaN(next) && !Number.isNaN(current) && next !== current) {
     return next < current;
   }
 
-  const nextRefresh = Date.parse(incoming.refreshTokenExpiresAtUtc);
-  const currentRefresh = Date.parse(held.refreshTokenExpiresAtUtc);
-
-  return (
-    !Number.isNaN(nextRefresh) && !Number.isNaN(currentRefresh) && nextRefresh < currentRefresh
-  );
+  return issuedBeforeRefresh(incoming, held);
 }
 
-function newestTokens(held: AuthSessionResponse, other: AuthSessionResponse): AuthSessionResponse {
-  return issuedBefore(other, held)
-    ? held
+function newerRefresh(held: PersistedRefresh, other: PersistedRefresh): PersistedRefresh {
+  return issuedBeforeRefresh(other, held) ? held : other;
+}
+
+function toPersistedRefresh(session: AuthSessionResponse | null): PersistedRefresh | null {
+  return session === null
+    ? null
     : {
-        ...held,
-        accessToken: other.accessToken,
-        accessTokenExpiresAtUtc: other.accessTokenExpiresAtUtc,
-        refreshToken: other.refreshToken,
-        refreshTokenExpiresAtUtc: other.refreshTokenExpiresAtUtc,
+        refreshToken: session.refreshToken,
+        refreshTokenExpiresAtUtc: session.refreshTokenExpiresAtUtc,
       };
-}
-
-function newerProfile(held: UserProfileResponse, other: UserProfileResponse): UserProfileResponse {
-  return JSON.stringify(other) > JSON.stringify(held) ? other : held;
-}
-
-/**
- * Combines two writes made from the same starting point. Both tabs must reach the same answer here,
- * otherwise each would answer the other's write with a fresh one and never settle.
- */
-function mergeWrites(held: AuthSessionResponse, other: AuthSessionResponse): AuthSessionResponse {
-  return { ...newestTokens(held, other), user: newerProfile(held.user, other.user) };
 }
 
 function hash(value: string): string {
@@ -158,10 +187,6 @@ function hash(value: string): string {
   return (result >>> 0).toString(16);
 }
 
-function legacySessionId(session: AuthSessionResponse): string {
-  return `legacy-${hash(`${session.user.id}\n${session.refreshToken}`)}`;
-}
-
 function newSessionId(): string {
   return (
     globalThis.crypto?.randomUUID?.() ??
@@ -171,14 +196,21 @@ function newSessionId(): string {
 
 export interface TokenStoreState {
   session: AuthSessionResponse | null;
+  user: UserProfileResponse | null;
+  hasRefreshSession: boolean;
+  sessionId: string | null;
 }
 
 export const useTokenStore = create<TokenStoreState>(() => ({
   session: null,
+  user: null,
+  hasRefreshSession: false,
+  sessionId: null,
 }));
 
 class TokenStorageImpl {
   private sessionId: string | null = null;
+  private refresh: PersistedRefresh | null = null;
   private revision = 0;
   private generation = 0;
   private stored = true;
@@ -197,16 +229,26 @@ class TokenStorageImpl {
     return useTokenStore.getState().session;
   }
 
-  private setState(session: AuthSessionResponse | null): void {
-    useTokenStore.setState({ session });
+  private setState(
+    session: AuthSessionResponse | null,
+    refresh: PersistedRefresh | null,
+    user: UserProfileResponse | null = session?.user ?? null,
+  ): void {
+    this.refresh = refresh;
+    useTokenStore.setState({
+      session,
+      user: session === null && (this.sessionId === null || refresh === null) ? null : user,
+      hasRefreshSession: refresh !== null,
+      sessionId: this.sessionId,
+    });
   }
 
   user(): UserProfileResponse | null {
-    return this.state()?.user ?? null;
+    return useTokenStore.getState().user;
   }
 
   isAuthenticated(): boolean {
-    return this.state() !== null;
+    return this.state() !== null || this.refresh !== null;
   }
 
   accessToken(): string | null {
@@ -214,14 +256,13 @@ class TokenStorageImpl {
   }
 
   refreshToken(): string | null {
-    return this.state()?.refreshToken ?? null;
+    return this.state()?.refreshToken ?? this.refresh?.refreshToken ?? null;
   }
 
   sessionGeneration(): number {
     return this.generation;
   }
 
-  /** Starts a session: a login or registration. Never a renewal. */
   save(session: AuthSessionResponse): void {
     const held = this.state();
     const own =
@@ -231,25 +272,29 @@ class TokenStorageImpl {
       return;
     }
 
-    this.commit(session, own ? this.sessionId : newSessionId());
+    this.commit(session, toPersistedRefresh(session), own ? this.sessionId : newSessionId());
   }
 
   saveRefresh(session: AuthSessionResponse): AuthSessionResponse | null {
     const held = this.state();
 
-    if (held === null || this.sessionId === null) {
+    if (this.refresh === null || this.sessionId === null) {
       return null;
     }
 
-    if (sameSession(held, session)) {
-      return held;
+    if (held !== null) {
+      if (sameSession(held, session)) {
+        return held;
+      }
+
+      if (session.user.id !== held.user.id || issuedBefore(session, held)) {
+        return held;
+      }
+    } else if (issuedBeforeRefresh(session, this.refresh)) {
+      return null;
     }
 
-    if (session.user.id !== held.user.id || issuedBefore(session, held)) {
-      return held;
-    }
-
-    this.commit(session, this.sessionId);
+    this.commit(session, toPersistedRefresh(session), this.sessionId);
 
     return session;
   }
@@ -265,15 +310,15 @@ class TokenStorageImpl {
       return;
     }
 
-    this.commit({ ...held, user }, this.sessionId);
+    this.commit({ ...held, user }, this.refresh, this.sessionId);
   }
 
   clear(): void {
-    if (this.sessionId === null && this.state() === null) {
+    if (this.sessionId === null && this.state() === null && this.refresh === null) {
       return;
     }
 
-    this.commit(null, null);
+    this.commit(null, null, null);
   }
 
   syncFromStorage(): void {
@@ -292,7 +337,7 @@ class TokenStorageImpl {
       return;
     }
 
-    if (persisted.revision === 0 && this.revision > 0) {
+    if (persisted.legacy && this.revision > 0) {
       this.adopt(persisted);
       this.persist();
       return;
@@ -309,14 +354,16 @@ class TokenStorageImpl {
         return;
       }
 
-      if (sameSession(persisted.session, this.state())) {
+      if (sameRefresh(persisted.refresh, this.refresh)) {
         return;
       }
 
-      const held = this.state();
-
-      if (held !== null && persisted.session !== null) {
-        this.commit(mergeWrites(held, persisted.session), this.sessionId);
+      if (this.refresh !== null && persisted.refresh !== null) {
+        const merged = newerRefresh(this.refresh, persisted.refresh);
+        const held = this.state();
+        const nextSession =
+          held !== null && merged.refreshToken === held.refreshToken ? held : null;
+        this.commit(nextSession, merged, this.sessionId);
         return;
       }
     }
@@ -333,33 +380,37 @@ class TokenStorageImpl {
       return action();
     }
 
-    const renewed: T = await locks.request(LOCK_NAME, async () => {
+    return locks.request(LOCK_NAME, async () => {
       this.syncFromStorage();
 
       return action();
     });
-
-    return renewed;
   }
 
   accessTokenNeedsRefresh(): boolean {
-    const expiresAt = Date.parse(this.state()?.accessTokenExpiresAtUtc ?? '');
+    const session = this.state();
+    if (session === null) {
+      return true;
+    }
+
+    const expiresAt = Date.parse(session.accessTokenExpiresAtUtc);
 
     return Number.isNaN(expiresAt) || expiresAt - ACCESS_TOKEN_SKEW_MS <= Date.now();
   }
 
   refreshTokenExpired(): boolean {
-    const expiresAt = this.state()?.refreshTokenExpiresAtUtc;
+    const expiresAt = this.refresh?.refreshTokenExpiresAtUtc;
 
     return expiresAt === undefined || expired(expiresAt);
   }
 
   resetForTest(): void {
     this.sessionId = null;
+    this.refresh = null;
     this.revision = 0;
     this.generation = 0;
     this.stored = true;
-    this.setState(null);
+    this.setState(null, null);
     this.restore();
   }
 
@@ -377,18 +428,22 @@ class TokenStorageImpl {
 
     this.revision = persisted.revision;
     this.sessionId = persisted.sessionId;
-    this.setState(persisted.session);
+    this.setState(null, persisted.refresh);
 
-    if (persisted.session !== null && expired(persisted.session.refreshTokenExpiresAtUtc)) {
+    if (persisted.refresh !== null && expired(persisted.refresh.refreshTokenExpiresAtUtc)) {
       this.clear();
     }
   }
 
-  private commit(session: AuthSessionResponse | null, sessionId: string | null): void {
+  private commit(
+    session: AuthSessionResponse | null,
+    refresh: PersistedRefresh | null,
+    sessionId: string | null,
+  ): void {
     const replaced = sessionId !== this.sessionId;
 
     this.sessionId = sessionId;
-    this.setState(session);
+    this.setState(session, refresh);
 
     if (replaced) {
       this.generation += 1;
@@ -403,7 +458,7 @@ class TokenStorageImpl {
       version: ENVELOPE_VERSION,
       revision: this.revision,
       sessionId: this.sessionId,
-      session: this.state(),
+      refresh: this.refresh,
     });
   }
 
@@ -435,9 +490,16 @@ class TokenStorageImpl {
 
   private adopt(persisted: PersistedSession): void {
     const replaced = persisted.sessionId !== this.sessionId;
+    const held = this.state();
+    const keepSession =
+      !replaced &&
+      held !== null &&
+      persisted.refresh !== null &&
+      held.refreshToken === persisted.refresh.refreshToken;
+    const preservedUser = !replaced ? (held?.user ?? useTokenStore.getState().user) : null;
 
     this.sessionId = persisted.sessionId;
-    this.setState(persisted.session);
+    this.setState(keepSession ? held : null, persisted.refresh, preservedUser);
     this.revision = persisted.revision;
     this.stored = true;
 
@@ -453,24 +515,30 @@ class TokenStorageImpl {
 
     this.revision = 0;
 
-    if (this.sessionId === null && this.state() === null) {
+    if (this.sessionId === null && this.state() === null && this.refresh === null) {
       return;
     }
 
     this.sessionId = null;
-    this.setState(null);
+    this.setState(null, null);
     this.generation += 1;
   }
 
   private recover(persisted: PersistedSession): void {
-    const held = this.state();
+    const heldRefresh = this.refresh;
+    const heldSession = this.state();
 
-    if (held !== null && persisted.session !== null && persisted.sessionId === this.sessionId) {
-      this.commit(newestTokens(held, persisted.session), this.sessionId);
+    if (heldRefresh !== null && persisted.refresh !== null && persisted.sessionId === this.sessionId) {
+      const merged = newerRefresh(heldRefresh, persisted.refresh);
+      const nextSession =
+        heldSession !== null && merged.refreshToken === heldSession.refreshToken
+          ? heldSession
+          : null;
+      this.commit(nextSession, merged, this.sessionId);
       return;
     }
 
-    this.commit(held, this.sessionId);
+    this.commit(heldSession, heldRefresh, this.sessionId);
   }
 
   private read(): PersistedSession | 'unavailable' | null {
@@ -489,7 +557,7 @@ class TokenStorageImpl {
     try {
       return asPersisted(JSON.parse(raw));
     } catch {
-      return { version: ENVELOPE_VERSION, revision: 0, sessionId: null, session: null };
+      return { version: ENVELOPE_VERSION, revision: 0, sessionId: null, refresh: null };
     }
   }
 

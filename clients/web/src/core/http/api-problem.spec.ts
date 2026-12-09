@@ -43,6 +43,13 @@ describe('describeProblem', () => {
     );
   });
 
+  it('never leaks raw 5xx server details', () => {
+    expect(
+      describeProblem(problem(502, { code: 'unknown_server_code', detail: 'Internal stack' }), translate)
+        .message,
+    ).toBe('Request failed (HTTP 502).');
+  });
+
   it('reports a network failure as such', () => {
     expect(describeProblem(problem(0, null), translate).message).toBe(
       'Cannot reach the server. Is it running?',

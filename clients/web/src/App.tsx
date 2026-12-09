@@ -9,7 +9,7 @@ import { isPublicPath } from '@core/routing/public-route';
 import { useThemeStore } from '@core/theme/theme-store';
 
 export function App() {
-  const { user } = useAuth();
+  const { user, isAuthenticated } = useAuth();
   const isDark = useThemeStore((state) => state.isDark);
   const toggleTheme = useThemeStore((state) => state.toggle);
   const locale = useI18nStore((state) => state.locale);
@@ -21,6 +21,10 @@ export function App() {
 
   const [menuOpen, setMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const previousAuthRef = useRef<{ isAuthenticated: boolean; userId: string | null }>({
+    isAuthenticated,
+    userId: user?.id ?? null,
+  });
 
   const currentUrl = location.pathname + location.search + location.hash;
   const isGuestPage =
@@ -33,8 +37,29 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    const previous = previousAuthRef.current;
+    const currentUserId = user?.id ?? null;
+
+    if (previous.isAuthenticated && !isAuthenticated) {
+      queryClient.clear();
+    } else if (
+      previous.userId !== null &&
+      currentUserId !== null &&
+      previous.userId !== currentUserId
+    ) {
+      queryClient.clear();
+    } else if (!previous.isAuthenticated && isAuthenticated) {
+      void queryClient.invalidateQueries();
+    }
+
+    previousAuthRef.current = { isAuthenticated, userId: currentUserId };
+  }, [isAuthenticated, user?.id, queryClient]);
+
+  useEffect(() => {
     setSessionExpiredHandler((returnUrl) => {
-      void navigate(`/login?returnUrl=${encodeURIComponent(returnUrl)}&reason=expired`);
+      void navigate(`/login?returnUrl=${encodeURIComponent(returnUrl)}&reason=expired`, {
+        replace: true,
+      });
     });
 
     return () => setSessionExpiredHandler(null);
@@ -81,11 +106,11 @@ export function App() {
     const leavingProtectedPage = !isPublicPath(location.pathname);
 
     setMenuOpen(false);
-    queryClient.removeQueries({ queryKey: ['notebooks'] });
+    queryClient.clear();
     void authStore.logout();
 
     if (leavingProtectedPage) {
-      void navigate('/login');
+      void navigate('/login', { replace: true });
     }
   }
 
@@ -151,7 +176,7 @@ export function App() {
             {t('language.switch')}
           </button>
 
-          {user ? (
+          {isAuthenticated ? (
             <div ref={accountMenuRef} className="relative">
               <button
                 className="btn btn--text max-w-40 text-ink"
@@ -160,7 +185,7 @@ export function App() {
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((open) => !open)}
               >
-                <span className="truncate">{user.displayName}</span>
+                <span className="truncate">{user?.displayName ?? t('header.account')}</span>
                 <svg
                   className={`h-4 w-4 shrink-0 transition-transform duration-150 ${menuOpen ? 'rotate-180' : ''}`}
                   viewBox="0 0 24 24"

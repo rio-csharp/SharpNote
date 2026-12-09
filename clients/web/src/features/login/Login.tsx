@@ -3,8 +3,26 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import type { LoginRequest } from '@core/api';
 import { authStore } from '@core/auth/auth-store';
-import { describeProblem, type ProblemDescription } from '@core/http/api-problem';
+import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
+
+function safeDestination(raw: string | null): string {
+  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) {
+    return '/';
+  }
+
+  const path = raw.split(/[?#]/)[0] ?? '/';
+  if (
+    path === '/login' ||
+    path.startsWith('/login/') ||
+    path === '/register' ||
+    path.startsWith('/register/')
+  ) {
+    return '/';
+  }
+
+  return raw;
+}
 
 export function Login() {
   const t = useTranslator();
@@ -14,36 +32,32 @@ export function Login() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState({ identifier: false, password: false });
-  const [problem, setProblem] = useState<ProblemDescription | null>(null);
 
   const identifierRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
   const expired = searchParams.get('reason') === 'expired';
-  const rawReturnUrl = searchParams.get('returnUrl') ?? '/';
-  // `//host` is protocol-relative, so a leading slash alone does not keep the redirect in-app.
-  const destination =
-    rawReturnUrl.startsWith('/') && !rawReturnUrl.startsWith('//') ? rawReturnUrl : '/';
+  const destination = safeDestination(searchParams.get('returnUrl'));
 
   const mutation = useMutation({
     mutationFn: (request: LoginRequest) => authStore.login(request),
     onSuccess: () => {
-      void navigate(destination);
-    },
-    onError: (error) => {
-      setProblem(describeProblem(error, t));
+      void navigate(destination, { replace: true });
     },
   });
 
-  const identifierError = touched.identifier && !identifier ? t('login.identifierRequired') : null;
+  const trimmedIdentifier = identifier.trim();
+  const identifierError =
+    touched.identifier && !trimmedIdentifier ? t('login.identifierRequired') : null;
   const passwordError = touched.password && !password ? t('login.passwordRequired') : null;
+  const problem = mutation.error ? describeProblem(mutation.error, t) : null;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     setTouched({ identifier: true, password: true });
-    setProblem(null);
+    mutation.reset();
 
-    if (!identifier) {
+    if (!trimmedIdentifier) {
       identifierRef.current?.focus();
       return;
     }
@@ -57,7 +71,7 @@ export function Login() {
       return;
     }
 
-    mutation.mutate({ identifier, password });
+    mutation.mutate({ identifier: trimmedIdentifier, password });
   }
 
   return (
@@ -129,7 +143,10 @@ export function Login() {
               </div>
 
               {problem && (
-                <p className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft">
+                <p
+                  className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft"
+                  role="alert"
+                >
                   {problem.message}
                   {problem.trace && (
                     <span className="mt-0.5 block font-mono text-[0.6875rem] opacity-70">
