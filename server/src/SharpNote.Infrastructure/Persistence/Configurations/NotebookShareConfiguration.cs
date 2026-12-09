@@ -22,7 +22,13 @@ internal sealed class NotebookShareConfiguration : IEntityTypeConfiguration<Note
     {
         builder.ToTable("NotebookShares");
 
-        builder.HasKey(share => share.Id);
+        builder.Property<long>("ClusterId").UseIdentityColumn();
+
+        builder.HasKey(share => share.Id).IsClustered(false);
+
+        builder.Property(share => share.Id).ValueGeneratedNever();
+
+        builder.HasIndex("ClusterId").IsUnique().IsClustered();
 
         builder.Property(share => share.RecipientIdentifier)
             .HasMaxLength(NotebookShare.MaxRecipientIdentifierLength)

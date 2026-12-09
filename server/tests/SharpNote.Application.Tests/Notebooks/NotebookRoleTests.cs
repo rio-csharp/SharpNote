@@ -1,9 +1,12 @@
 using SharpNote.Application.Common;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.ChangeNotebookVisibility;
+using SharpNote.Application.Notebooks.DeleteNotebook;
 using SharpNote.Application.Notebooks.GetNotebook;
 using SharpNote.Application.Notebooks.RenameNotebook;
+using SharpNote.Application.Notebooks.RestoreNotebook;
 using SharpNote.Application.Notebooks.ShareNotebook;
+using SharpNote.Application.Notebooks.TrashNotebook;
 using SharpNote.Application.Notebooks.UpdateNotebook;
 using SharpNote.Domain.Notebooks;
 
@@ -52,6 +55,22 @@ public class NotebookRoleTests
         Assert.True((await Rename(notebook.Id, "renamed")).IsSuccess);
         Assert.True((await ChangeVisibility(notebook.Id, NotebookVisibilityNames.Public)).IsSuccess);
         Assert.True((await ShareWith(notebook.Id, reader.UserName, NotebookRoleNames.Write)).IsSuccess);
+    }
+
+    [Fact]
+    public async Task A_manager_cannot_trash_restore_or_delete_another_owners_notebook()
+    {
+        var notebook = _scenario.AddNotebook();
+        var manager = _scenario.AddUser("sam");
+        _scenario.AddShare(notebook, manager, NotebookRole.Manage);
+        _scenario.CurrentUser.UserId = manager.Id;
+
+        Assert.Equal(NotebookErrors.NotFound, (await Trash(notebook.Id)).Error);
+        Assert.False(notebook.IsTrashed);
+
+        notebook.MoveToTrash(DateTimeOffset.UnixEpoch);
+        Assert.Equal(NotebookErrors.NotFound, (await Restore(notebook.Id)).Error);
+        Assert.Equal(NotebookErrors.NotFound, (await Delete(notebook.Id)).Error);
     }
 
     [Fact]
@@ -116,10 +135,22 @@ public class NotebookRoleTests
             .Handle(new UpdateNotebookCommand(notebookId, title, description), CancellationToken.None);
 
     private Task<Result<NotebookResponse>> ChangeVisibility(Guid notebookId, string visibility)
-        => new ChangeNotebookVisibilityCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.UnitOfWork, _scenario.Clock)
+        => new ChangeNotebookVisibilityCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.Access, _scenario.UnitOfWork, _scenario.Clock)
             .Handle(new ChangeNotebookVisibilityCommand(notebookId, visibility), CancellationToken.None);
 
     private Task<Result<NotebookShareResponse>> ShareWith(Guid notebookId, string userName, string role)
         => new ShareNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.Shares, _scenario.UnitOfWork, _scenario.Clock)
             .Handle(new ShareNotebookCommand(notebookId, userName, role), CancellationToken.None);
+
+    private Task<Result> Trash(Guid notebookId)
+        => new TrashNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.Shares, _scenario.Access, _scenario.UnitOfWork, _scenario.Clock)
+            .Handle(new TrashNotebookCommand(notebookId), CancellationToken.None);
+
+    private Task<Result<NotebookResponse>> Restore(Guid notebookId)
+        => new RestoreNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.UnitOfWork, _scenario.Clock)
+            .Handle(new RestoreNotebookCommand(notebookId), CancellationToken.None);
+
+    private Task<Result> Delete(Guid notebookId)
+        => new DeleteNotebookCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.UnitOfWork)
+            .Handle(new DeleteNotebookCommand(notebookId), CancellationToken.None);
 }

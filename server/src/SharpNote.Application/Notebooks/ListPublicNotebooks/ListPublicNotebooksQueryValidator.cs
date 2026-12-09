@@ -15,11 +15,13 @@ public sealed class ListPublicNotebooksQueryValidator : AbstractValidator<ListPu
             .LessThanOrEqualTo(NotebookPaging.MaxPageSize);
 
         RuleFor(query => query.Search)
-            .MaximumLength(NotebookInput.MaxSearchLength)
+            .Must(search => NotebookInput.NormalizeSearch(search) is not { } normalized || normalized.Length <= NotebookInput.MaxSearchLength)
+            .WithMessage($"Search must be at most {NotebookInput.MaxSearchLength} characters.")
             .When(query => query.Search is not null);
 
         RuleFor(query => query.Sort)
             .Must(sort => sort is null || NotebookSortNames.TryParse(sort, out _))
-            .WithMessage("The sort must be one of 'updated_desc', 'created_desc' or 'title_asc'.");
+            .WithErrorCode(NotebookErrors.InvalidSort.Code)
+            .WithMessage(NotebookErrors.InvalidSort.Message);
     }
 }

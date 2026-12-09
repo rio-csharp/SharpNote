@@ -15,7 +15,7 @@ public sealed class TrashNotebookCommandHandler(ICurrentUserAccessor currentUser
     public async Task<Result> Handle(TrashNotebookCommand command, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var access = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken, lockForUpdate: true);
+        var access = await NotebookAccessResolver.RequireOwnerAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken, lockForUpdate: true);
         if (!access.IsSuccess)
         {
             return Result.Failure(access.Error!);

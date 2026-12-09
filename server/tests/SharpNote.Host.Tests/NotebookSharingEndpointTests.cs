@@ -5,12 +5,10 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
-using SharpNote.Infrastructure.Notebooks;
 using SharpNote.Infrastructure.Persistence;
 using System.Net;
 using System.Net.Http.Headers;
@@ -33,7 +31,7 @@ public sealed class NotebookSharingDatabase : IAsyncLifetime
     private Exception? _failure;
 
     public SharpNoteDbContext CreateContext()
-        => new(new DbContextOptionsBuilder<SharpNoteDbContext>().UseSqlServer(_connectionString).Options, new AccessCodeProtector(Options.Create(new AccessCodeEncryptionOptions { Key = ApiFactory.AccessCodeEncryptionKey })));
+        => new(new DbContextOptionsBuilder<SharpNoteDbContext>().UseSqlServer(_connectionString).Options);
 
     public Task InitializeAsync()
     {
@@ -289,7 +287,12 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
             ownerSharesBody.RootElement.EnumerateArray(),
             share => share.GetProperty("recipient").GetString() == invitedIdentifier && !share.GetProperty("isPending").GetBoolean());
 
-        using var revoke = await SendAsync(client, HttpMethod.Delete, $"/api/notebooks/{notebookId}/shares/{Uri.EscapeDataString(invitedIdentifier)}", ownerId);
+        using var revoke = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"/api/notebooks/{notebookId}/shares/revoke",
+            ownerId,
+            $$"""{"recipient":"{{invitedIdentifier}}"}""");
         Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
 
         using var afterRevoke = await SendAsync(client, HttpMethod.Get, $"/api/notebooks/by-url/{ownerName}/{slug}", readerId);
@@ -318,7 +321,12 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
         var readerId = registration.RootElement.GetProperty("user").GetProperty("id").GetGuid();
         var invitationId = await InvitationIdAsync(client, readerId);
 
-        using var revoked = await SendAsync(client, HttpMethod.Delete, $"{notebookUrl}/shares/{Uri.EscapeDataString(email)}", ownerId);
+        using var revoked = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"{notebookUrl}/shares/revoke",
+            ownerId,
+            $$"""{"recipient":"{{email}}"}""");
         Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
         using var accepted = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/invitations/{invitationId}/accept", readerId);
         Assert.Equal(HttpStatusCode.NotFound, accepted.StatusCode);
@@ -420,22 +428,26 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
         using var factory = database.NewHost();
         using var client = factory.CreateClient();
         var (ownerName, ownerId) = NewUser("owner");
-        var slug = Unique("notes");
-        var notebookId = CreateNotebook(ownerId, slug, isPublic: true);
+        var privateSlug = Unique("private");
+        var publicSlug = Unique("public");
+        var privateId = CreateNotebook(ownerId, privateSlug);
+        var publicId = CreateNotebook(ownerId, publicSlug, isPublic: true);
 
-        var code = await IssueAsync(client, notebookId, ownerId);
-        var grant = await VerifyAsync(client, ownerName, slug, code);
+        var code = await IssueAsync(client, privateId, ownerId);
+        await VerifyAsync(client, ownerName, privateSlug, code);
 
-        using var trashed = await SendAsync(client, HttpMethod.Post, $"/api/notebooks/{notebookId}/trash", ownerId);
-        Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
+        using var trashedPrivate = await SendAsync(client, HttpMethod.Post, $"/api/notebooks/{privateId}/trash", ownerId);
+        using var trashedPublic = await SendAsync(client, HttpMethod.Post, $"/api/notebooks/{publicId}/trash", ownerId);
+        Assert.Equal(HttpStatusCode.NoContent, trashedPrivate.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, trashedPublic.StatusCode);
 
-        using var viaCode = await GetByUrlAsync(client, ownerName, slug, code);
+        using var viaCode = await GetByUrlAsync(client, ownerName, privateSlug, code);
         Assert.Equal(HttpStatusCode.NotFound, viaCode.StatusCode);
 
-        using var viaPublicRoute = await client.GetAsync($"/api/notebooks/public/{ownerName}/{slug}");
+        using var viaPublicRoute = await client.GetAsync($"/api/notebooks/public/{ownerName}/{publicSlug}");
         Assert.Equal(HttpStatusCode.NotFound, viaPublicRoute.StatusCode);
 
-        using var viaCanonicalRoute = await client.GetAsync($"/api/notebooks/by-url/{ownerName}/{slug}");
+        using var viaCanonicalRoute = await client.GetAsync($"/api/notebooks/by-url/{ownerName}/{publicSlug}");
         Assert.Equal(HttpStatusCode.NotFound, viaCanonicalRoute.StatusCode);
     }
 
@@ -495,7 +507,32 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
     }
 
     [Fact]
-    public async Task Trashing_revokes_public_access_shares_and_codes_without_restoring_them()
+    public async Task Making_a_notebook_public_clears_its_access_code_and_blocks_issuing_new_ones()
+    {
+        database.SkipIfUnavailable();
+        using var factory = database.NewHost();
+        using var client = factory.CreateClient();
+        var (ownerName, ownerId) = NewUser("owner");
+        var slug = Unique("notes");
+        var notebookId = CreateNotebook(ownerId, slug);
+        var code = await IssueAsync(client, notebookId, ownerId);
+
+        using var published = await SendAsync(client, HttpMethod.Put, $"/api/notebooks/{notebookId}/visibility", ownerId, """{"visibility":"public"}""");
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+
+        using var issueWhilePublic = await SendAsync(client, HttpMethod.Post, $"/api/notebooks/{notebookId}/access-code", ownerId);
+        Assert.Equal(HttpStatusCode.Conflict, issueWhilePublic.StatusCode);
+        Assert.Equal("notebook_public_access_code_not_allowed", await CodeAsync(issueWhilePublic));
+
+        using var reverted = await SendAsync(client, HttpMethod.Put, $"/api/notebooks/{notebookId}/visibility", ownerId, """{"visibility":"private"}""");
+        Assert.Equal(HttpStatusCode.OK, reverted.StatusCode);
+
+        using var oldCode = await GetByUrlAsync(client, ownerName, slug, code);
+        Assert.Equal(HttpStatusCode.NotFound, oldCode.StatusCode);
+    }
+
+    [Fact]
+    public async Task Trashing_revokes_shares_and_codes_without_restoring_them()
     {
         database.SkipIfUnavailable();
         using var factory = database.NewHost();
@@ -503,9 +540,8 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
         var (ownerName, ownerId) = NewUser("owner");
         var (readerName, readerId) = NewUser("reader");
         var slug = Unique("notes");
-        var notebookId = CreateNotebook(ownerId, slug, isPublic: true);
+        var notebookId = CreateNotebook(ownerId, slug);
         var notebookUrl = $"/api/notebooks/{notebookId}";
-        var publicUrl = $"/api/notebooks/public/{ownerName}/{slug}";
         var byUrl = $"/api/notebooks/by-url/{ownerName}/{slug}";
         var code = await IssueAsync(client, notebookId, ownerId);
 
@@ -519,18 +555,14 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
         using var pending = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/shares", ownerId, $$"""{"recipient":"{{pendingName}}","role":"read"}""");
         Assert.Equal(HttpStatusCode.OK, pending.StatusCode);
         var pendingInvitationId = await InvitationIdAsync(client, pendingId);
-        Assert.Contains(slug, await PublicSlugsAsync(client, slug));
 
         using var trashed = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/trash", ownerId);
         Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
-        Assert.DoesNotContain(slug, await PublicSlugsAsync(client, slug));
         using var trashedInvitation = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/invitations/{pendingInvitationId}/accept", pendingId);
         Assert.Equal(HttpStatusCode.NotFound, trashedInvitation.StatusCode);
 
-        using var trashedPublic = await client.GetAsync(publicUrl);
         using var trashedCode = await SendAsync(client, HttpMethod.Get, $"{notebookUrl}/access-code", ownerId);
         using var trashedShares = await SendAsync(client, HttpMethod.Get, $"{notebookUrl}/shares", ownerId);
-        Assert.Equal(HttpStatusCode.NotFound, trashedPublic.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, trashedCode.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, trashedShares.StatusCode);
 
@@ -539,18 +571,44 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
         using var restoredBody = await ReadAsync(restored);
         Assert.Equal("private", restoredBody.RootElement.GetProperty("visibility").GetString());
         Assert.Equal(slug, restoredBody.RootElement.GetProperty("slug").GetString());
-        Assert.DoesNotContain(slug, await PublicSlugsAsync(client, slug));
 
-        using var publicAfterRestore = await client.GetAsync(publicUrl);
         using var formerShare = await SendAsync(client, HttpMethod.Get, byUrl, readerId);
         using var oldCode = await GetByUrlAsync(client, ownerName, slug, code);
-        Assert.Equal(HttpStatusCode.NotFound, publicAfterRestore.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, formerShare.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, oldCode.StatusCode);
 
         await using var context = database.CreateContext();
         Assert.False(await context.NotebookShares.AnyAsync(share => share.NotebookId == notebookId));
         Assert.False(await context.NotebookAccessCodes.AnyAsync(accessCode => accessCode.NotebookId == notebookId));
+    }
+
+    [Fact]
+    public async Task Trashing_a_public_notebook_revokes_public_access_without_restoring_it()
+    {
+        database.SkipIfUnavailable();
+        using var factory = database.NewHost();
+        using var client = factory.CreateClient();
+        var (ownerName, ownerId) = NewUser("owner");
+        var slug = Unique("public");
+        var notebookId = CreateNotebook(ownerId, slug, isPublic: true);
+        var notebookUrl = $"/api/notebooks/{notebookId}";
+        var publicUrl = $"/api/notebooks/public/{ownerName}/{slug}";
+
+        Assert.Contains(slug, await PublicSlugsAsync(client, slug));
+
+        using var trashed = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/trash", ownerId);
+        Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
+        Assert.DoesNotContain(slug, await PublicSlugsAsync(client, slug));
+
+        using var trashedPublic = await client.GetAsync(publicUrl);
+        Assert.Equal(HttpStatusCode.NotFound, trashedPublic.StatusCode);
+
+        using var restored = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/restore", ownerId);
+        Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
+        Assert.DoesNotContain(slug, await PublicSlugsAsync(client, slug));
+
+        using var publicAfterRestore = await client.GetAsync(publicUrl);
+        Assert.Equal(HttpStatusCode.NotFound, publicAfterRestore.StatusCode);
     }
 
     [Fact]

@@ -21,7 +21,8 @@ public class NotebookAccessCodeConcurrencyTests(LocalDatabase database) : IClass
         var suffix = Guid.NewGuid().ToString("N")[..12];
         var owner = User.Create($"o_{suffix}", $"o_{suffix}@example.com", "Owner", "hash", now);
         var notebook = Notebook.Create(owner.Id, "Notes", null, $"notes-{suffix}", now, NotebookVisibility.Private);
-        var accessCode = NotebookAccessCode.Issue(notebook.Id, AccessCode.Parse("0123-4567-89AB-CDEF"), now);
+        var protector = TestAccessCodeProtector.Create();
+        var accessCode = NotebookAccessCode.Issue(notebook.Id, protector.Protect(notebook.Id, AccessCode.Parse("0123-4567-89AB-CDEF")), now);
 
         await using (var seedContext = database.CreateContext())
         {
@@ -30,12 +31,13 @@ public class NotebookAccessCodeConcurrencyTests(LocalDatabase database) : IClass
         }
 
         var committedCode = AccessCode.Parse("ZYXW-VTSR-QPNM-KJHG");
+        var committedProtected = protector.Protect(notebook.Id, committedCode);
         await using var context = database.CreateContext();
         var racingUnitOfWork = new RacingUnitOfWork(new UnitOfWork(context), () =>
         {
             using var racingContext = database.CreateContext();
             var competingCode = racingContext.NotebookAccessCodes.Single(code => code.Id == accessCode.Id);
-            competingCode.Rotate(committedCode, now.AddMinutes(1));
+            competingCode.Rotate(committedProtected, now.AddMinutes(1));
             Assert.Equal(1, racingContext.SaveChanges());
         });
 
@@ -44,7 +46,7 @@ public class NotebookAccessCodeConcurrencyTests(LocalDatabase database) : IClass
             new UserRepository(context),
             new NotebookRepository(context),
             new NotebookAccessRepository(context),
-            new AccessSecretService(),
+            new AccessSecretService(protector),
             racingUnitOfWork,
             TimeProvider.System);
 
@@ -55,7 +57,7 @@ public class NotebookAccessCodeConcurrencyTests(LocalDatabase database) : IClass
 
         await using var verifyContext = database.CreateContext();
         var persisted = await verifyContext.NotebookAccessCodes.SingleAsync(code => code.Id == accessCode.Id);
-        Assert.Equal(committedCode, persisted.Code);
+        Assert.Equal(committedProtected, persisted.ProtectedCode);
     }
 
     private sealed class StubCurrentUser(Guid userId) : ICurrentUserAccessor

@@ -12,6 +12,7 @@ public class RegisterCommandValidatorTests
     [Theory]
     [InlineData("not-an-email", "tom", "Passw0rd!", "Tom")]
     [InlineData("tom@example.com", "to", "Passw0rd!", "Tom")]
+    [InlineData("tom@example.com", "ab\n", "Passw0rd!", "Tom")]
     [InlineData("tom@example.com", "tom!", "Passw0rd!", "Tom")]
     [InlineData("tom@example.com", "tom", "short", "Tom")]
     [InlineData("tom@example.com", "tom", "Passw0rd!", "")]

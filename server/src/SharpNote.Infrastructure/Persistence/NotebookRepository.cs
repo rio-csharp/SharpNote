@@ -19,7 +19,7 @@ internal sealed class NotebookRepository(SharpNoteDbContext dbContext) : INotebo
         var accessible = await (from notebook in dbContext.Notebooks
                                 join owner in dbContext.Users on notebook.OwnerId equals owner.Id
                                 where notebook.Id == notebookId
-                                join share in dbContext.NotebookShares
+                                join share in dbContext.NotebookShares.Where(candidate => candidate.RecipientId != null)
                                     on new { NotebookId = notebook.Id, RecipientId = (Guid?)userId }
                                     equals new { share.NotebookId, share.RecipientId }
                                     into shares
@@ -60,7 +60,7 @@ internal sealed class NotebookRepository(SharpNoteDbContext dbContext) : INotebo
         => dbContext.Notebooks.AnyAsync(notebook => notebook.OwnerId == ownerId && notebook.Slug == slug, cancellationToken);
 
     public async Task<IReadOnlyList<NotebookSummaryData>> ListOwnedAsync(Guid ownerId, NotebookListScope scope, string? search, NotebookSort? sort, int skip, int take, CancellationToken cancellationToken)
-        => await Summaries(Owned(ownerId, scope, search).OrderBySort(sort, scope))
+        => await Summaries(Owned(ownerId, scope, search), sort, scope)
             .Skip(skip)
             .Take(take)
             .ToListAsync(cancellationToken);
@@ -69,7 +69,7 @@ internal sealed class NotebookRepository(SharpNoteDbContext dbContext) : INotebo
         => Owned(ownerId, scope, search).CountAsync(cancellationToken);
 
     public async Task<IReadOnlyList<NotebookSummaryData>> ListPublicAsync(string? search, NotebookSort? sort, int skip, int take, CancellationToken cancellationToken)
-        => await Summaries(Public(search).OrderBySort(sort))
+        => await Summaries(Public(search), sort)
             .Skip(skip)
             .Take(take)
             .ToListAsync(cancellationToken);
@@ -107,16 +107,29 @@ internal sealed class NotebookRepository(SharpNoteDbContext dbContext) : INotebo
 
     public void Remove(Notebook notebook) => dbContext.Notebooks.Remove(notebook);
 
-    private IQueryable<NotebookSummaryData> Summaries(IQueryable<Notebook> notebooks)
-        => from notebook in notebooks
-           join owner in dbContext.Users on notebook.OwnerId equals owner.Id
-           select new NotebookSummaryData(
-               notebook.Id,
-               owner.UserName,
-               owner.DisplayName,
-               notebook.Slug,
-               notebook.Title,
-               notebook.Visibility,
-               notebook.UpdatedAtUtc,
-               notebook.Description);
+    private IQueryable<NotebookSummaryData> Summaries(IQueryable<Notebook> notebooks, NotebookSort? sort, NotebookListScope? scope = null)
+    {
+        var joined = from notebook in notebooks
+                     join owner in dbContext.Users on notebook.OwnerId equals owner.Id
+                     select new { notebook, owner };
+
+        var ordered = sort switch
+        {
+            NotebookSort.CreatedDesc => joined.OrderByDescending(x => x.notebook.CreatedAtUtc).ThenByDescending(x => x.notebook.Id),
+            NotebookSort.TitleAsc => joined.OrderBy(x => x.notebook.Title).ThenBy(x => x.notebook.Id),
+            NotebookSort.UpdatedDesc => joined.OrderByDescending(x => x.notebook.UpdatedAtUtc).ThenByDescending(x => x.notebook.Id),
+            _ when scope == NotebookListScope.Trash => joined.OrderByDescending(x => x.notebook.TrashedAtUtc).ThenByDescending(x => x.notebook.Id),
+            _ => joined.OrderByDescending(x => x.notebook.UpdatedAtUtc).ThenByDescending(x => x.notebook.Id),
+        };
+
+        return ordered.Select(x => new NotebookSummaryData(
+            x.notebook.Id,
+            x.owner.UserName,
+            x.owner.DisplayName,
+            x.notebook.Slug,
+            x.notebook.Title,
+            x.notebook.Visibility,
+            x.notebook.UpdatedAtUtc,
+            x.notebook.Description));
+    }
 }

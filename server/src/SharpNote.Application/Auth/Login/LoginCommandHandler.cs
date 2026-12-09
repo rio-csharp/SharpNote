@@ -18,11 +18,17 @@ public sealed class LoginCommandHandler(IUserRepository users, IUnitOfWork unitO
 
         var user = await FindUserAsync(identifier, cancellationToken);
         var passwordHash = user?.PasswordHash ?? (_dummyPasswordHash ??= passwordHasher.Hash("DummyPassword"));
-        var passwordVerified = passwordHasher.Verify(command.Password, passwordHash);
+        var passwordVerified = passwordHasher.Verify(command.Password, passwordHash, out var needsRehash);
 
         if (user is null || !passwordVerified)
         {
             return Result.Failure<AuthSessionResponse>(AuthErrors.InvalidCredentials);
+        }
+
+        if (needsRehash)
+        {
+            user.ChangePasswordHash(passwordHasher.Hash(command.Password));
+            users.UpdatePasswordHash(user);
         }
 
         var accessToken = accessTokens.Generate(user);

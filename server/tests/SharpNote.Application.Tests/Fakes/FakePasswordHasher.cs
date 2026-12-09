@@ -6,5 +6,15 @@ internal sealed class FakePasswordHasher : IPasswordHasher
 {
     public string Hash(string password) => $"hashed:{password}";
 
-    public bool Verify(string password, string passwordHash) => passwordHash == $"hashed:{password}";
+    public bool Verify(string password, string passwordHash, out bool needsRehash)
+    {
+        if (passwordHash == $"legacy:{password}")
+        {
+            needsRehash = true;
+            return true;
+        }
+
+        needsRehash = false;
+        return passwordHash == $"hashed:{password}";
+    }
 }

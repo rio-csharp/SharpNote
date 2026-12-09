@@ -29,10 +29,11 @@ public sealed class ListSharedNotebooksQueryHandler(ICurrentUserAccessor current
         }
 
         var search = NotebookInput.NormalizeSearch(query.Search);
+        var skip = NotebookPaging.Skip(query.Page, query.PageSize);
         var totalCount = await shares.CountSharedWithAsync(recipient.Value!.Id, search, cancellationToken);
-        var items = totalCount == 0
+        var items = skip >= totalCount
             ? []
-            : await shares.ListSharedWithAsync(recipient.Value.Id, search, sort, NotebookPaging.Skip(query.Page, query.PageSize), query.PageSize, cancellationToken);
+            : await shares.ListSharedWithAsync(recipient.Value.Id, search, sort, skip, query.PageSize, cancellationToken);
 
         return Result.Success(PagedResponse<NotebookSummaryResponse>.From(items, query.Page, query.PageSize, totalCount, NotebookSummaryResponse.From));
     }

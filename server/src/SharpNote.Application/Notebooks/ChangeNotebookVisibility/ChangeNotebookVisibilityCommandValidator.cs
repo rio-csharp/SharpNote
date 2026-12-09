@@ -11,6 +11,7 @@ public sealed class ChangeNotebookVisibilityCommandValidator : AbstractValidator
         RuleFor(command => command.Visibility)
             .NotEmpty()
             .Must(visibility => NotebookVisibilityNames.TryParse(visibility, out _))
-            .WithMessage("The visibility must be either 'private' or 'public'.");
+            .WithErrorCode(NotebookErrors.InvalidVisibility.Code)
+            .WithMessage(NotebookErrors.InvalidVisibility.Message);
     }
 }

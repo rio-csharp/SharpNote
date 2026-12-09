@@ -5,7 +5,7 @@ namespace SharpNote.Infrastructure.Tests.Notebooks;
 
 public class AccessSecretServiceTests
 {
-    private readonly AccessSecretService _secrets = new();
+    private readonly AccessSecretService _secrets = new(TestAccessCodeProtector.Create());
 
     [Fact]
     public void An_issued_code_is_readable_and_well_formed()

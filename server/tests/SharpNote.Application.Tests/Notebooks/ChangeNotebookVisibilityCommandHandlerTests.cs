@@ -12,9 +12,10 @@ public class ChangeNotebookVisibilityCommandHandlerTests
     private readonly NotebookScenario _scenario = new();
 
     [Fact]
-    public async Task The_owner_publishes_a_private_notebook()
+    public async Task The_owner_publishes_a_private_notebook_and_clears_its_access_code()
     {
         var notebook = _scenario.AddNotebook();
+        _scenario.AddAccessCode(notebook);
 
         var result = await Handle(notebook.Id, "public");
 
@@ -22,6 +23,8 @@ public class ChangeNotebookVisibilityCommandHandlerTests
         Assert.Equal("public", result.Value!.Visibility);
         Assert.True(notebook.IsPubliclyReadable);
         Assert.Equal(1, _scenario.UnitOfWork.SaveChangesCount);
+        Assert.Equal([notebook.Id], _scenario.Access.DeletedAccessCodeNotebookIds);
+        Assert.Null(await _scenario.Access.FindAccessCodeAsync(notebook.Id, CancellationToken.None));
     }
 
     [Fact]
@@ -81,6 +84,6 @@ public class ChangeNotebookVisibilityCommandHandlerTests
     }
 
     private Task<Result<NotebookResponse>> Handle(Guid notebookId, string visibility)
-        => new ChangeNotebookVisibilityCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.UnitOfWork, TimeProvider.System)
+        => new ChangeNotebookVisibilityCommandHandler(_scenario.CurrentUser, _scenario.Users, _scenario.Notebooks, _scenario.Access, _scenario.UnitOfWork, TimeProvider.System)
             .Handle(new ChangeNotebookVisibilityCommand(notebookId, visibility), CancellationToken.None);
 }

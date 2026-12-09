@@ -75,7 +75,6 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
             .ToActionResult(this);
 
     [HttpGet("shared/invitations")]
-    [NoStore]
     [ProducesResponseType<IReadOnlyList<NotebookInvitationResponse>>(StatusCodes.Status200OK)]
     public Task<ActionResult<IReadOnlyList<NotebookInvitationResponse>>> ListInvitations(CancellationToken cancellationToken)
         => sender
@@ -93,7 +92,6 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
 
     [HttpGet("public")]
     [AllowAnonymous]
-    [NoStore]
     [ProducesResponseType<PagedResponse<NotebookSummaryResponse>>(StatusCodes.Status200OK)]
     public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> ListPublic([FromQuery] string? search = null, [FromQuery] string? sort = null, [FromQuery] int page = 1, [FromQuery] int pageSize = NotebookPaging.DefaultPageSize, CancellationToken cancellationToken = default)
         => sender
@@ -102,7 +100,6 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
 
     [HttpGet("public/{userName}/{slug}")]
     [AllowAnonymous]
-    [NoStore]
     [ProducesResponseType<NotebookResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public Task<ActionResult<NotebookResponse>> GetPublic(string userName, string slug, CancellationToken cancellationToken)
@@ -112,23 +109,17 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
 
     [HttpGet("by-url/{userName}/{slug}")]
     [AllowAnonymous]
-    [NoStore]
     [EnableRateLimiting(RateLimiterExtensions.NotebookAccessCodePolicy)]
     [ProducesResponseType<NotebookReadResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
-    public Task<ActionResult<NotebookReadResponse>> GetByUrl(string userName, string slug, CancellationToken cancellationToken)
-    {
-        var code = Request.Headers[CodeHeaderName].ToString();
-
-        return sender
+    public Task<ActionResult<NotebookReadResponse>> GetByUrl(string userName, string slug, [FromHeader(Name = CodeHeaderName)] string? code = null, CancellationToken cancellationToken = default)
+        => sender
             .Send(new GetNotebookByUrlQuery(userName, slug, string.IsNullOrWhiteSpace(code) ? null : code), cancellationToken)
             .ToActionResult(this);
-    }
 
     [HttpPost("by-url/{userName}/{slug}/access-code")]
     [AllowAnonymous]
-    [NoStore]
     [EnableRateLimiting(RateLimiterExtensions.NotebookAccessCodePolicy)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -201,7 +192,6 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
             .ToActionResult(this);
 
     [HttpGet("{id:guid}/shares")]
-    [NoStore]
     [ProducesResponseType<IReadOnlyList<NotebookShareResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public Task<ActionResult<IReadOnlyList<NotebookShareResponse>>> ListShares(Guid id, CancellationToken cancellationToken)
@@ -211,7 +201,6 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
 
     [HttpPost("{id:guid}/shares")]
     [ProducesResponseType<NotebookShareResponse>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public Task<ActionResult<NotebookShareResponse>> Share(Guid id, ShareNotebookRequest request, CancellationToken cancellationToken)
@@ -219,17 +208,16 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
             .Send(new ShareNotebookCommand(id, request.Recipient, request.Role), cancellationToken)
             .ToActionResult(this);
 
-    [HttpDelete("{id:guid}/shares/{recipient}")]
+    [HttpPost("{id:guid}/shares/revoke")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public Task<IActionResult> RevokeShare(Guid id, string recipient, CancellationToken cancellationToken)
+    public Task<IActionResult> RevokeShare(Guid id, RevokeNotebookShareRequest request, CancellationToken cancellationToken)
         => sender
-            .Send(new RevokeNotebookShareCommand(id, recipient), cancellationToken)
+            .Send(new RevokeNotebookShareCommand(id, request.Recipient), cancellationToken)
             .ToActionResult(this);
 
     [HttpGet("{id:guid}/access-code")]
-    [NoStore]
     [ProducesResponseType<NotebookAccessCodeStatusResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public Task<ActionResult<NotebookAccessCodeStatusResponse>> GetAccessCode(Guid id, CancellationToken cancellationToken)
@@ -238,7 +226,6 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
             .ToActionResult(this);
 
     [HttpPost("{id:guid}/access-code")]
-    [NoStore]
     [ProducesResponseType<NotebookAccessCodeResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]

@@ -20,7 +20,13 @@ internal sealed class NotebookConfiguration : IEntityTypeConfiguration<Notebook>
     {
         builder.ToTable("Notebooks");
 
-        builder.HasKey(notebook => notebook.Id);
+        builder.Property<long>("ClusterId").UseIdentityColumn();
+
+        builder.HasKey(notebook => notebook.Id).IsClustered(false);
+
+        builder.Property(notebook => notebook.Id).ValueGeneratedNever();
+
+        builder.HasIndex("ClusterId").IsUnique().IsClustered();
 
         builder.Property(notebook => notebook.OwnerId).IsRequired();
 

@@ -11,9 +11,11 @@ public sealed class UpdateNotebookCommandValidator : AbstractValidator<UpdateNot
 
         RuleFor(command => command.Title)
             .NotEmpty()
-            .MaximumLength(Notebook.MaxTitleLength);
+            .Must(title => !string.IsNullOrWhiteSpace(title) && NotebookInput.NormalizeTitle(title).Length <= Notebook.MaxTitleLength)
+            .WithMessage($"Title must be at most {Notebook.MaxTitleLength} characters.");
 
         RuleFor(command => command.Description)
-            .MaximumLength(Notebook.MaxDescriptionLength);
+            .Must(description => NotebookInput.NormalizeDescription(description) is not { } normalized || normalized.Length <= Notebook.MaxDescriptionLength)
+            .WithMessage($"Description must be at most {Notebook.MaxDescriptionLength} characters.");
     }
 }

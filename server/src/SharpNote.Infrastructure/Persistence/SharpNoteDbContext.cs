@@ -3,11 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
-using SharpNote.Infrastructure.Notebooks;
 
 namespace SharpNote.Infrastructure.Persistence;
 
-public sealed class SharpNoteDbContext(DbContextOptions<SharpNoteDbContext> options, AccessCodeProtector accessCodeProtector) : DbContext(options)
+public sealed class SharpNoteDbContext(DbContextOptions<SharpNoteDbContext> options) : DbContext(options)
 {
     public DbSet<User> Users => Set<User>();
 
@@ -20,13 +19,7 @@ public sealed class SharpNoteDbContext(DbContextOptions<SharpNoteDbContext> opti
     public DbSet<NotebookAccessCode> NotebookAccessCodes => Set<NotebookAccessCode>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
-    {
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(SharpNoteDbContext).Assembly);
-
-        modelBuilder.Entity<NotebookAccessCode>()
-            .Property(accessCode => accessCode.Code)
-            .HasConversion(accessCodeProtector.Converter);
-    }
+        => modelBuilder.ApplyConfigurationsFromAssembly(typeof(SharpNoteDbContext).Assembly);
 
     // Every commit path can hit a unique index or a stale row, so the translation happens once, here.
     // All four entry points are covered: a path that committed through an uncovered one would surface

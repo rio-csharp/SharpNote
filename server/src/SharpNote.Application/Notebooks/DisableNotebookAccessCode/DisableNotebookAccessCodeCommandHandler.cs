@@ -6,10 +6,6 @@ using SharpNote.Application.Notebooks.Shared;
 
 namespace SharpNote.Application.Notebooks.DisableNotebookAccessCode;
 
-/// <remarks>
-/// Removing the code row cascades to its grants, so outstanding access ends with the code. The delete is
-/// one statement, which makes a repeated or concurrent disable succeed instead of conflicting.
-/// </remarks>
 public sealed class DisableNotebookAccessCodeCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookAccessRepository access)
     : ICommandHandler<DisableNotebookAccessCodeCommand, Result>
 {

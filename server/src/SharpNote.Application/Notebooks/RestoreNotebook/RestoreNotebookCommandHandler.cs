@@ -14,7 +14,7 @@ public sealed class RestoreNotebookCommandHandler(ICurrentUserAccessor currentUs
 {
     public async Task<Result<NotebookResponse>> Handle(RestoreNotebookCommand command, CancellationToken cancellationToken)
     {
-        var access = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken);
+        var access = await NotebookAccessResolver.RequireOwnerAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken);
         if (!access.IsSuccess)
         {
             return Result.Failure<NotebookResponse>(access.Error!);

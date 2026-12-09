@@ -167,6 +167,20 @@ public class NotebookShareCommandHandlerTests
     }
 
     [Fact]
+    public async Task A_manage_collaborator_cannot_share_with_the_owner_by_email_either()
+    {
+        var notebook = _scenario.AddNotebook();
+        var collaborator = _scenario.AddUser("sam");
+        _scenario.AddShare(notebook, collaborator, NotebookRole.Manage);
+        _scenario.CurrentUser.UserId = collaborator.Id;
+
+        var result = await Share(notebook.Id, "tom@example.com");
+
+        Assert.Equal(NotebookErrors.ShareOwner, result.Error);
+        Assert.Single(_scenario.Shares.Shares);
+    }
+
+    [Fact]
     public async Task Another_account_cannot_share_the_notebook()
     {
         var notebook = _scenario.AddNotebook();

@@ -19,7 +19,7 @@ public sealed class LocalDatabase : IAsyncLifetime
     public Exception? Failure { get; private set; }
 
     public SharpNoteDbContext CreateContext()
-        => new(new DbContextOptionsBuilder<SharpNoteDbContext>().UseSqlServer(_connectionString).Options, TestAccessCodeProtector.Create());
+        => new(new DbContextOptionsBuilder<SharpNoteDbContext>().UseSqlServer(_connectionString).Options);
 
     public async Task InitializeAsync()
     {

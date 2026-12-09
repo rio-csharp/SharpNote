@@ -31,17 +31,23 @@ public sealed class IssueNotebookAccessCodeCommandHandler(ICurrentUserAccessor c
             return Result.Failure<NotebookAccessCodeResponse>(NotebookErrors.InTrash);
         }
 
+        if (notebook.Visibility != NotebookVisibility.Private)
+        {
+            return Result.Failure<NotebookAccessCodeResponse>(NotebookErrors.PublicAccessCodeNotAllowed);
+        }
+
         var code = secrets.IssueCode();
+        var protectedCode = secrets.Protect(notebook.Id, code);
         var nowUtc = timeProvider.GetUtcNow();
         var current = await access.FindAccessCodeAsync(notebook.Id, cancellationToken);
 
         if (current is null)
         {
-            access.AddAccessCode(NotebookAccessCode.Issue(notebook.Id, code, nowUtc));
+            access.AddAccessCode(NotebookAccessCode.Issue(notebook.Id, protectedCode, nowUtc));
         }
         else
         {
-            current.Rotate(code, nowUtc);
+            current.Rotate(protectedCode, nowUtc);
         }
 
         try

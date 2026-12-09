@@ -17,4 +17,19 @@ internal sealed class FakeAccessSecretService : IAccessSecretService
 
         return AccessCode.Parse(NextCode);
     }
+
+    public string Protect(Guid notebookId, AccessCode code) => $"fake:{notebookId:N}:{code.Reveal()}";
+
+    public bool TryUnprotect(Guid notebookId, string protectedCode, out AccessCode code)
+    {
+        var prefix = $"fake:{notebookId:N}:";
+        if (protectedCode.StartsWith(prefix, StringComparison.Ordinal)
+            && AccessCode.TryParse(protectedCode[prefix.Length..], out code))
+        {
+            return true;
+        }
+
+        code = null!;
+        return false;
+    }
 }

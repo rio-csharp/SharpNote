@@ -17,7 +17,13 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
     {
         builder.ToTable("Users");
 
-        builder.HasKey(user => user.Id);
+        builder.Property<long>("ClusterId").UseIdentityColumn();
+
+        builder.HasKey(user => user.Id).IsClustered(false);
+
+        builder.Property(user => user.Id).ValueGeneratedNever();
+
+        builder.HasIndex("ClusterId").IsUnique().IsClustered();
 
         builder.Property(user => user.UserName)
             .HasMaxLength(User.MaxUserNameLength)

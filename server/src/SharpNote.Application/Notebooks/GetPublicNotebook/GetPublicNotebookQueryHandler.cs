@@ -7,10 +7,6 @@ using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.GetPublicNotebook;
 
-/// <remarks>
-/// This is the anonymous read path. Account shares and access codes add further ways to read a private
-/// notebook, and they must join the same decision point rather than bypass it.
-/// </remarks>
 public sealed class GetPublicNotebookQueryHandler(IUserRepository users, INotebookRepository notebooks)
     : IQueryHandler<GetPublicNotebookQuery, Result<NotebookResponse>>
 {

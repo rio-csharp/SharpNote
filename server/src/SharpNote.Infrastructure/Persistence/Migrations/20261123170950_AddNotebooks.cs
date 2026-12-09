@@ -23,11 +23,14 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
                     UpdatedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
                     TrashedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true),
-                    RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: true)
+                    RowVersion = table.Column<byte[]>(type: "rowversion", rowVersion: true, nullable: true),
+                    ClusterId = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1")
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_Notebooks", x => x.Id);
+                    table.PrimaryKey("PK_Notebooks", x => x.Id)
+                        .Annotation("SqlServer:Clustered", false);
                     table.ForeignKey(
                         name: "FK_Notebooks_Users_OwnerId",
                         column: x => x.OwnerId,
@@ -45,11 +48,14 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                     CodeHash = table.Column<string>(type: "nvarchar(64)", maxLength: 64, nullable: false),
                     Enabled = table.Column<bool>(type: "bit", nullable: false),
                     CreatedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
-                    UpdatedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false)
+                    UpdatedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
+                    ClusterId = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1")
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_NotebookAccessCodes", x => x.Id);
+                    table.PrimaryKey("PK_NotebookAccessCodes", x => x.Id)
+                        .Annotation("SqlServer:Clustered", false);
                     table.ForeignKey(
                         name: "FK_NotebookAccessCodes_Notebooks_NotebookId",
                         column: x => x.NotebookId,
@@ -66,11 +72,14 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                     NotebookId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     RecipientId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                     Role = table.Column<string>(type: "nvarchar(16)", maxLength: 16, nullable: false),
-                    GrantedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false)
+                    GrantedAtUtc = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
+                    ClusterId = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1")
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_NotebookShares", x => x.Id);
+                    table.PrimaryKey("PK_NotebookShares", x => x.Id)
+                        .Annotation("SqlServer:Clustered", false);
                     table.ForeignKey(
                         name: "FK_NotebookShares_Notebooks_NotebookId",
                         column: x => x.NotebookId,
@@ -85,10 +94,31 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                 });
 
             migrationBuilder.CreateIndex(
+                name: "IX_NotebookAccessCodes_ClusterId",
+                table: "NotebookAccessCodes",
+                column: "ClusterId",
+                unique: true)
+                .Annotation("SqlServer:Clustered", true);
+
+            migrationBuilder.CreateIndex(
                 name: "IX_NotebookAccessCodes_NotebookId",
                 table: "NotebookAccessCodes",
                 column: "NotebookId",
                 unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Notebooks_ClusterId",
+                table: "Notebooks",
+                column: "ClusterId",
+                unique: true)
+                .Annotation("SqlServer:Clustered", true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_NotebookShares_ClusterId",
+                table: "NotebookShares",
+                column: "ClusterId",
+                unique: true)
+                .Annotation("SqlServer:Clustered", true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Notebooks_OwnerId_Slug",

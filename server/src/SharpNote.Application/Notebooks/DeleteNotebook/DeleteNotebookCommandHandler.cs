@@ -13,7 +13,7 @@ public sealed class DeleteNotebookCommandHandler(ICurrentUserAccessor currentUse
 {
     public async Task<Result> Handle(DeleteNotebookCommand command, CancellationToken cancellationToken)
     {
-        var access = await NotebookAccessResolver.RequireManageAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken);
+        var access = await NotebookAccessResolver.RequireOwnerAsync(currentUser, users, notebooks, command.NotebookId, cancellationToken);
         if (!access.IsSuccess)
         {
             return Result.Failure(access.Error!);
