@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using SharpNote.Application.Common;
 using SharpNote.Application.Notebooks;
+using SharpNote.Application.Notebooks.AcceptNotebookInvitation;
 using SharpNote.Application.Notebooks.ChangeNotebookVisibility;
 using SharpNote.Application.Notebooks.CreateNotebook;
 using SharpNote.Application.Notebooks.DeleteNotebook;
@@ -13,6 +14,7 @@ using SharpNote.Application.Notebooks.GetNotebookAccessCode;
 using SharpNote.Application.Notebooks.GetNotebookByUrl;
 using SharpNote.Application.Notebooks.GetPublicNotebook;
 using SharpNote.Application.Notebooks.IssueNotebookAccessCode;
+using SharpNote.Application.Notebooks.ListNotebookInvitations;
 using SharpNote.Application.Notebooks.ListNotebooks;
 using SharpNote.Application.Notebooks.ListNotebookShares;
 using SharpNote.Application.Notebooks.ListPublicNotebooks;
@@ -70,6 +72,23 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
     public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> ListShared([FromQuery] string? search = null, [FromQuery] string? sort = null, [FromQuery] int page = 1, [FromQuery] int pageSize = NotebookPaging.DefaultPageSize, CancellationToken cancellationToken = default)
         => sender
             .Send(new ListSharedNotebooksQuery(page, pageSize, search, sort), cancellationToken)
+            .ToActionResult(this);
+
+    [HttpGet("shared/invitations")]
+    [NoStore]
+    [ProducesResponseType<IReadOnlyList<NotebookInvitationResponse>>(StatusCodes.Status200OK)]
+    public Task<ActionResult<IReadOnlyList<NotebookInvitationResponse>>> ListInvitations(CancellationToken cancellationToken)
+        => sender
+            .Send(new ListNotebookInvitationsQuery(), cancellationToken)
+            .ToActionResult(this);
+
+    [HttpPost("{id:guid}/invitations/{invitationId:guid}/accept")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> AcceptInvitation(Guid id, Guid invitationId, CancellationToken cancellationToken)
+        => sender
+            .Send(new AcceptNotebookInvitationCommand(id, invitationId), cancellationToken)
             .ToActionResult(this);
 
     [HttpGet("public")]

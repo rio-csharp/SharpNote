@@ -22,15 +22,18 @@ internal sealed class NotebookShareRepository(SharpNoteDbContext dbContext) : IN
             share => share.NotebookId == notebookId && share.RecipientIdentifier == recipientIdentifier,
             cancellationToken);
 
-    public async Task<IReadOnlyList<NotebookShare>> ListPendingAsync(IReadOnlyCollection<string> recipientIdentifiers, CancellationToken cancellationToken)
-    {
-        if (recipientIdentifiers.Count == 0)
-        {
-            return [];
-        }
+    public Task<NotebookShare?> FindByIdAsync(Guid notebookId, Guid shareId, CancellationToken cancellationToken)
+        => dbContext.NotebookShares.FirstOrDefaultAsync(share => share.Id == shareId && share.NotebookId == notebookId, cancellationToken);
 
-        return await dbContext.NotebookShares
-            .Where(share => share.RecipientId == null && recipientIdentifiers.Contains(share.RecipientIdentifier))
+    public async Task<IReadOnlyList<NotebookInvitationData>> ListPendingInvitationsAsync(Guid recipientId, IReadOnlyCollection<string> recipientIdentifiers, CancellationToken cancellationToken)
+    {
+        return await (from share in dbContext.NotebookShares
+                      join notebook in dbContext.Notebooks on share.NotebookId equals notebook.Id
+                      join owner in dbContext.Users on notebook.OwnerId equals owner.Id
+                      where share.RecipientId == null && recipientIdentifiers.Contains(share.RecipientIdentifier)
+                          && notebook.TrashedAtUtc == null && notebook.OwnerId != recipientId
+                      orderby share.GrantedAtUtc descending, share.Id descending
+                      select new NotebookInvitationData(share.Id, notebook.Id, notebook.Title, owner.UserName, owner.DisplayName, share.Role))
             .ToListAsync(cancellationToken);
     }
 
@@ -39,7 +42,7 @@ internal sealed class NotebookShareRepository(SharpNoteDbContext dbContext) : IN
             .Where(share => share.NotebookId == notebookId)
             .OrderByDescending(share => share.GrantedAtUtc)
             .ThenBy(share => share.RecipientIdentifier)
-            .Select(share => new NotebookShareData(share.NotebookId, share.RecipientIdentifier, share.Role, share.GrantedAtUtc))
+            .Select(share => new NotebookShareData(share.NotebookId, share.RecipientIdentifier, share.Role, share.GrantedAtUtc, share.RecipientId == null))
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<NotebookSummaryData>> ListSharedWithAsync(Guid recipientId, string? search, NotebookSort? sort, int skip, int take, CancellationToken cancellationToken)

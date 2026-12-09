@@ -5,12 +5,11 @@ using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
-using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Domain.Identity;
 
 namespace SharpNote.Application.Auth.Register;
 
-public sealed class RegisterCommandHandler(IUserRepository users, INotebookShareRepository shares, IUnitOfWork unitOfWork, TimeProvider timeProvider, IRegistrationPolicy registration, IPasswordHasher passwordHasher, IAccessTokenGenerator accessTokens, IRefreshTokenService refreshTokens)
+public sealed class RegisterCommandHandler(IUserRepository users, IUnitOfWork unitOfWork, TimeProvider timeProvider, IRegistrationPolicy registration, IPasswordHasher passwordHasher, IAccessTokenGenerator accessTokens, IRefreshTokenService refreshTokens)
     : ICommandHandler<RegisterCommand, Result<AuthSessionResponse>>
 {
     public async Task<Result<AuthSessionResponse>> Handle(RegisterCommand command, CancellationToken cancellationToken)
@@ -41,7 +40,6 @@ public sealed class RegisterCommandHandler(IUserRepository users, INotebookShare
             timeProvider.GetUtcNow());
 
         users.Add(user);
-        await ClaimPendingSharesAsync(user, cancellationToken);
 
         var accessToken = accessTokens.Generate(user);
         var refreshToken = await refreshTokens.StartSessionAsync(user.Id, cancellationToken);
@@ -57,26 +55,6 @@ public sealed class RegisterCommandHandler(IUserRepository users, INotebookShare
         }
 
         return Result.Success(AuthSessionResponse.From(user, accessToken, refreshToken));
-    }
-
-    private async Task ClaimPendingSharesAsync(User user, CancellationToken cancellationToken)
-    {
-        var pending = await shares.ListPendingAsync([user.UserName, user.Email], cancellationToken);
-
-        foreach (var group in pending.GroupBy(share => share.NotebookId))
-        {
-            // A user can be invited by both username and email before registering; merge into one grant.
-            var kept = group.OrderBy(share => share.GrantedAtUtc).First();
-            var role = group.Max(share => share.Role);
-
-            kept.Claim(user.Id);
-            kept.ChangeRole(role);
-
-            foreach (var duplicate in group.Where(share => share != kept))
-            {
-                shares.Remove(duplicate);
-            }
-        }
     }
 
     private async Task<Error> ConflictAsync(string email, string userName, CancellationToken cancellationToken)

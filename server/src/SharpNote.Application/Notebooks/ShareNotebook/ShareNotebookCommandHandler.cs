@@ -11,13 +11,6 @@ using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.ShareNotebook;
 
-/// <remarks>
-/// The recipient is a user name or an email address, and sharing with one that no account has yet still
-/// succeeds: the grant waits, and the account that registers with that identifier receives it. The answer
-/// never depends on whether an account exists, so the endpoint cannot be used to learn who is registered.
-/// Sharing again with the same recipient keeps the original grant time but applies the role the request
-/// names, so re-sharing is how a role is raised or lowered.
-/// </remarks>
 public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser, IUserRepository users, INotebookRepository notebooks, INotebookShareRepository shares, IUnitOfWork unitOfWork, TimeProvider timeProvider)
     : ICommandHandler<ShareNotebookCommand, Result<NotebookShareResponse>>
 {
@@ -63,7 +56,7 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
 
     private async Task<Result<NotebookShareResponse>> CreateShareAsync(Guid notebookId, string identifier, Guid? recipientId, NotebookRole role, CancellationToken cancellationToken)
     {
-        var share = NotebookShare.Create(notebookId, identifier, recipientId, role, timeProvider.GetUtcNow());
+        var share = NotebookShare.Create(notebookId, identifier, recipientId: null, role, timeProvider.GetUtcNow());
         shares.Add(share);
 
         try
@@ -107,5 +100,5 @@ public sealed class ShareNotebookCommandHandler(ICurrentUserAccessor currentUser
     }
 
     private static NotebookShareResponse Respond(NotebookShare share, string identifier)
-        => new(share.NotebookId, identifier, NotebookRoleNames.ToName(share.Role), share.GrantedAtUtc);
+        => new(share.NotebookId, identifier, NotebookRoleNames.ToName(share.Role), share.GrantedAtUtc, share.IsPending);
 }
