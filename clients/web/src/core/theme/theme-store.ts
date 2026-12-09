@@ -87,6 +87,10 @@ export const useThemeStore = create<ThemeState>((set, get) => {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event: StorageEvent) => {
+    if (event.storageArea !== null && event.storageArea !== localStorage) {
+      return;
+    }
+
     if (event.key !== STORAGE_KEY && event.key !== null) {
       return;
     }
