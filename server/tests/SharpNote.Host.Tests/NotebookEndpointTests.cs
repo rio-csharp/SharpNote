@@ -62,76 +62,94 @@ public class NotebookEndpointTests(ApiFactory factory) : IClassFixture<ApiFactor
     }
 
     [Theory]
-    [InlineData(nameof(NotebooksController.Create), "POST", null)]
-    [InlineData(nameof(NotebooksController.List), "GET", null)]
-    [InlineData(nameof(NotebooksController.ListTrash), "GET", "trash")]
-    [InlineData(nameof(NotebooksController.ListPublic), "GET", "public")]
-    [InlineData(nameof(NotebooksController.GetPublic), "GET", "public/{userName}/{slug}")]
-    [InlineData(nameof(NotebooksController.Get), "GET", "{id:guid}")]
-    [InlineData(nameof(NotebooksController.Update), "PUT", "{id:guid}")]
-    [InlineData(nameof(NotebooksController.Rename), "PUT", "{id:guid}/slug")]
-    [InlineData(nameof(NotebooksController.ChangeVisibility), "PUT", "{id:guid}/visibility")]
-    [InlineData(nameof(NotebooksController.Trash), "POST", "{id:guid}/trash")]
-    [InlineData(nameof(NotebooksController.Restore), "POST", "{id:guid}/restore")]
-    [InlineData(nameof(NotebooksController.Delete), "DELETE", "{id:guid}")]
-    [InlineData(nameof(NotebooksController.ListShared), "GET", "shared")]
-    [InlineData(nameof(NotebooksController.ListInvitations), "GET", "shared/invitations")]
-    [InlineData(nameof(NotebooksController.AcceptInvitation), "POST", "{id:guid}/invitations/{invitationId:guid}/accept")]
-    [InlineData(nameof(NotebooksController.GetByUrl), "GET", "by-url/{userName}/{slug}")]
-    [InlineData(nameof(NotebooksController.VerifyAccessCode), "POST", "by-url/{userName}/{slug}/access-code")]
-    [InlineData(nameof(NotebooksController.ListShares), "GET", "{id:guid}/shares")]
-    [InlineData(nameof(NotebooksController.Share), "POST", "{id:guid}/shares")]
-    [InlineData(nameof(NotebooksController.RevokeShare), "POST", "{id:guid}/shares/revoke")]
-    [InlineData(nameof(NotebooksController.GetAccessCode), "GET", "{id:guid}/access-code")]
-    [InlineData(nameof(NotebooksController.IssueAccessCode), "POST", "{id:guid}/access-code")]
-    [InlineData(nameof(NotebooksController.DisableAccessCode), "DELETE", "{id:guid}/access-code")]
-    public void Notebook_routes_are_stable(string action, string method, string? template)
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.Create), "POST", null)]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.List), "GET", null)]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.ListTrash), "GET", "trash")]
+    [InlineData(typeof(PublicNotebooksController), nameof(PublicNotebooksController.ListPublic), "GET", "public")]
+    [InlineData(typeof(PublicNotebooksController), nameof(PublicNotebooksController.GetPublic), "GET", "public/{userName}/{slug}")]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.Get), "GET", "{id:guid}")]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.Update), "PUT", "{id:guid}")]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.Rename), "PUT", "{id:guid}/slug")]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.ChangeVisibility), "PUT", "{id:guid}/visibility")]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.Trash), "POST", "{id:guid}/trash")]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.Restore), "POST", "{id:guid}/restore")]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.Delete), "DELETE", "{id:guid}")]
+    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.ListShared), "GET", "shared")]
+    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.ListInvitations), "GET", "shared/invitations")]
+    [InlineData(
+        typeof(NotebookSharesController),
+        nameof(NotebookSharesController.AcceptInvitation),
+        "POST",
+        "{id:guid}/invitations/{invitationId:guid}/accept"
+    )]
+    [InlineData(typeof(PublicNotebooksController), nameof(PublicNotebooksController.GetByUrl), "GET", "by-url/{userName}/{slug}")]
+    [InlineData(
+        typeof(NotebookAccessCodesController),
+        nameof(NotebookAccessCodesController.VerifyAccessCode),
+        "POST",
+        "by-url/{userName}/{slug}/access-code"
+    )]
+    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.ListShares), "GET", "{id:guid}/shares")]
+    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.Share), "POST", "{id:guid}/shares")]
+    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.RevokeShare), "POST", "{id:guid}/shares/revoke")]
+    [InlineData(typeof(NotebookAccessCodesController), nameof(NotebookAccessCodesController.GetAccessCode), "GET", "{id:guid}/access-code")]
+    [InlineData(
+        typeof(NotebookAccessCodesController),
+        nameof(NotebookAccessCodesController.IssueAccessCode),
+        "POST",
+        "{id:guid}/access-code"
+    )]
+    [InlineData(
+        typeof(NotebookAccessCodesController),
+        nameof(NotebookAccessCodesController.DisableAccessCode),
+        "DELETE",
+        "{id:guid}/access-code"
+    )]
+    public void Notebook_routes_are_stable(Type controllerType, string action, string method, string? template)
     {
         var attribute = Assert.Single(
-            Action(action).GetCustomAttributes(typeof(HttpMethodAttribute), inherit: true).Cast<HttpMethodAttribute>()
+            Action(controllerType, action).GetCustomAttributes(typeof(HttpMethodAttribute), inherit: true).Cast<HttpMethodAttribute>()
         );
 
         Assert.Equal([method], attribute.HttpMethods);
         Assert.Equal(template, attribute.Template);
 
-        var controller = Assert.Single(
-            typeof(NotebooksController).GetCustomAttributes(typeof(RouteAttribute), inherit: true).Cast<RouteAttribute>()
-        );
+        var controller = Assert.Single(controllerType.GetCustomAttributes(typeof(RouteAttribute), inherit: true).Cast<RouteAttribute>());
         Assert.Equal("api/notebooks", controller.Template);
     }
 
     [Theory]
-    [InlineData(nameof(NotebooksController.ListPublic))]
-    [InlineData(nameof(NotebooksController.GetPublic))]
-    [InlineData(nameof(NotebooksController.GetByUrl))]
-    [InlineData(nameof(NotebooksController.VerifyAccessCode))]
-    public void Anonymous_read_routes_are_open(string action) =>
-        Assert.Single(Action(action).GetCustomAttributes(typeof(AllowAnonymousAttribute), inherit: true));
+    [InlineData(typeof(PublicNotebooksController), nameof(PublicNotebooksController.ListPublic))]
+    [InlineData(typeof(PublicNotebooksController), nameof(PublicNotebooksController.GetPublic))]
+    [InlineData(typeof(PublicNotebooksController), nameof(PublicNotebooksController.GetByUrl))]
+    [InlineData(typeof(NotebookAccessCodesController), nameof(NotebookAccessCodesController.VerifyAccessCode))]
+    public void Anonymous_read_routes_are_open(Type controllerType, string action) =>
+        Assert.Single(Action(controllerType, action).GetCustomAttributes(typeof(AllowAnonymousAttribute), inherit: true));
 
     [Theory]
-    [InlineData(nameof(NotebooksController.Create))]
-    [InlineData(nameof(NotebooksController.List))]
-    [InlineData(nameof(NotebooksController.ListTrash))]
-    [InlineData(nameof(NotebooksController.Get))]
-    [InlineData(nameof(NotebooksController.Update))]
-    [InlineData(nameof(NotebooksController.Rename))]
-    [InlineData(nameof(NotebooksController.ChangeVisibility))]
-    [InlineData(nameof(NotebooksController.Trash))]
-    [InlineData(nameof(NotebooksController.Restore))]
-    [InlineData(nameof(NotebooksController.Delete))]
-    [InlineData(nameof(NotebooksController.ListShared))]
-    [InlineData(nameof(NotebooksController.ListInvitations))]
-    [InlineData(nameof(NotebooksController.AcceptInvitation))]
-    [InlineData(nameof(NotebooksController.ListShares))]
-    [InlineData(nameof(NotebooksController.Share))]
-    [InlineData(nameof(NotebooksController.RevokeShare))]
-    [InlineData(nameof(NotebooksController.GetAccessCode))]
-    [InlineData(nameof(NotebooksController.IssueAccessCode))]
-    [InlineData(nameof(NotebooksController.DisableAccessCode))]
-    public void Owner_routes_require_authentication(string action) =>
-        Assert.Empty(Action(action).GetCustomAttributes(typeof(AllowAnonymousAttribute), inherit: true));
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.Create))]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.List))]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.ListTrash))]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.Get))]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.Update))]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.Rename))]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.ChangeVisibility))]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.Trash))]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.Restore))]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.Delete))]
+    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.ListShared))]
+    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.ListInvitations))]
+    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.AcceptInvitation))]
+    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.ListShares))]
+    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.Share))]
+    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.RevokeShare))]
+    [InlineData(typeof(NotebookAccessCodesController), nameof(NotebookAccessCodesController.GetAccessCode))]
+    [InlineData(typeof(NotebookAccessCodesController), nameof(NotebookAccessCodesController.IssueAccessCode))]
+    [InlineData(typeof(NotebookAccessCodesController), nameof(NotebookAccessCodesController.DisableAccessCode))]
+    public void Owner_routes_require_authentication(Type controllerType, string action) =>
+        Assert.Empty(Action(controllerType, action).GetCustomAttributes(typeof(AllowAnonymousAttribute), inherit: true));
 
-    private static System.Reflection.MethodInfo Action(string name) => typeof(NotebooksController).GetMethod(name)!;
+    private static System.Reflection.MethodInfo Action(Type controllerType, string name) => controllerType.GetMethod(name)!;
 
     private static async Task<string?> CodeAsync(HttpResponseMessage response)
     {

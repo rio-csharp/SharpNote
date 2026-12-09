@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Options;
-using SharpNote.Host.Controllers;
 
 namespace SharpNote.Host.Hosting;
 
@@ -45,7 +44,7 @@ internal static class CorsExtensions
 
                             policy
                                 .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                                .WithHeaders("Authorization", "Content-Type", NotebooksController.CodeHeaderName);
+                                .WithHeaders("Authorization", "Content-Type", SharpNoteHeaders.NotebookAccessCode);
                         });
                     }
                 );

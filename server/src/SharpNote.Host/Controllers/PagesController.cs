@@ -37,7 +37,7 @@ public sealed class PagesController(ISender sender) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<ActionResult<IReadOnlyList<PageTreeNodeResponse>>> Tree(
         Guid notebookId,
-        [FromHeader(Name = NotebooksController.CodeHeaderName)] string? code = null,
+        [FromHeader(Name = SharpNoteHeaders.NotebookAccessCode)] string? code = null,
         CancellationToken cancellationToken = default
     ) =>
         sender
@@ -81,7 +81,7 @@ public sealed class PagesController(ISender sender) : ControllerBase
         string userName,
         string notebookSlug,
         string pageSlug,
-        [FromHeader(Name = NotebooksController.CodeHeaderName)] string? code = null,
+        [FromHeader(Name = SharpNoteHeaders.NotebookAccessCode)] string? code = null,
         CancellationToken cancellationToken = default
     ) =>
         sender
@@ -96,7 +96,7 @@ public sealed class PagesController(ISender sender) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<ActionResult<PageResponse>> Get(
         Guid id,
-        [FromHeader(Name = NotebooksController.CodeHeaderName)] string? code = null,
+        [FromHeader(Name = SharpNoteHeaders.NotebookAccessCode)] string? code = null,
         CancellationToken cancellationToken = default
     ) => sender.Send(new GetPageQuery(id, string.IsNullOrWhiteSpace(code) ? null : code), cancellationToken).ToActionResult(this);
 
