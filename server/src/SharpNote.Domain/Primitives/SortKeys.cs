@@ -1,0 +1,84 @@
+using System.Text;
+
+namespace SharpNote.Domain.Primitives;
+
+public static class SortKeys
+{
+    private const string Alphabet = "0123456789abcdefghijklmnopqrstuvwxyz";
+
+    public static string First() => Between(null, null);
+
+    public static IReadOnlyList<string> EvenlySpaced(int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+
+        var keys = new string[count];
+        if (count == 0)
+        {
+            return keys;
+        }
+
+        var width = 1;
+        long space = Alphabet.Length;
+        while (space < count + 1)
+        {
+            width++;
+            space *= Alphabet.Length;
+        }
+
+        var stride = Math.Max(1, space / (count + 1));
+        for (var index = 0; index < count; index++)
+        {
+            keys[index] = ToBase36(stride * (index + 1), width);
+        }
+
+        return keys;
+    }
+
+    public static string Between(string? before, string? after)
+    {
+        if (before is not null && after is not null && string.CompareOrdinal(before, after) >= 0)
+        {
+            throw new ArgumentException("The lower bound must sort before the upper bound.");
+        }
+
+        var result = new StringBuilder();
+        for (var position = 0; ; position++)
+        {
+            var low = before is not null && position < before.Length ? IndexOf(before[position]) : 0;
+            var high = after is not null && position < after.Length ? IndexOf(after[position]) : Alphabet.Length;
+
+            if (high - low <= 1)
+            {
+                result.Append(Alphabet[low]);
+                continue;
+            }
+
+            result.Append(Alphabet[(low + high) / 2]);
+            return result.ToString();
+        }
+    }
+
+    private static int IndexOf(char ch)
+    {
+        var index = Alphabet.IndexOf(ch);
+        if (index < 0)
+        {
+            throw new ArgumentException($"Invalid sort key character '{ch}'.");
+        }
+
+        return index;
+    }
+
+    private static string ToBase36(long value, int width)
+    {
+        var characters = new char[width];
+        for (var position = width - 1; position >= 0; position--)
+        {
+            characters[position] = Alphabet[(int)(value % Alphabet.Length)];
+            value /= Alphabet.Length;
+        }
+
+        return new string(characters);
+    }
+}
