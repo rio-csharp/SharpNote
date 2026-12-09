@@ -317,4 +317,282 @@ describe('Home', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByLabelText('Title')).toBeInTheDocument();
   });
+
+  it('shows Access code only for private notebooks and supports card menu keyboard navigation', async () => {
+    tokenStorage.save(SESSION);
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.startsWith('/api/notebooks/public')) {
+        return Promise.resolve(jsonResponse(EMPTY_PAGE));
+      }
+      return Promise.resolve(
+        jsonResponse({
+          ...EMPTY_PAGE,
+          items: [
+            {
+              id: 'nb-private',
+              ownerUserName: 'rio',
+              ownerDisplayName: 'Rio',
+              slug: 'secret-notes',
+              title: 'Secret Notes',
+              visibility: 'private',
+              updatedAtUtc: '2026-01-01T00:00:00Z',
+              description: null,
+              role: null,
+            },
+            {
+              id: 'nb-public',
+              ownerUserName: 'rio',
+              ownerDisplayName: 'Rio',
+              slug: 'open-notes',
+              title: 'Open Notes',
+              visibility: 'public',
+              updatedAtUtc: '2026-01-01T00:00:00Z',
+              description: null,
+              role: null,
+            },
+          ],
+          totalCount: 2,
+          totalPages: 1,
+        }),
+      );
+    });
+
+    const user = userEvent.setup();
+    renderHome();
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'My notebooks' })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('tab', { name: 'My notebooks' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Secret Notes')).toBeInTheDocument();
+    });
+
+    const menuButtons = screen.getAllByRole('button', { name: 'More actions' });
+    await user.click(menuButtons[0]!);
+
+    let menu = screen.getByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Access code' })).toBeInTheDocument();
+
+    const firstItem = within(menu).getByRole('menuitem', { name: 'Edit' });
+    expect(firstItem).toHaveFocus();
+
+    await user.keyboard('{End}');
+    expect(within(menu).getByRole('menuitem', { name: 'Move to trash' })).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    await user.click(menuButtons[1]!);
+    menu = screen.getByRole('menu');
+    expect(within(menu).queryByRole('menuitem', { name: 'Access code' })).not.toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Make private' })).toBeInTheDocument();
+  });
+
+  it('clamps out-of-range pagination back to available pages', async () => {
+    let page2Calls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url.includes('page=2')) {
+        page2Calls += 1;
+        return Promise.resolve(jsonResponse({ items: [], page: 2, pageSize: 12, totalCount: 12, totalPages: 1 }));
+      }
+      return Promise.resolve(
+        jsonResponse({
+          items: [
+            {
+              id: '1',
+              ownerUserName: 'ada',
+              ownerDisplayName: 'Ada',
+              slug: 'ideas',
+              title: 'Ideas',
+              visibility: 'public',
+              updatedAtUtc: '2026-01-01T00:00:00Z',
+              description: null,
+              role: null,
+            },
+          ],
+          page: 1,
+          pageSize: 12,
+          totalCount: 13,
+          totalPages: 2,
+        }),
+      );
+    });
+
+    const user = userEvent.setup();
+    renderHome();
+
+    await waitFor(() => {
+      expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    await waitFor(() => {
+      expect(page2Calls).toBe(1);
+      expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+    });
+    expect(screen.getByText('Ideas')).toBeInTheDocument();
+  });
+
+  it('ignores the slash shortcut when a modal is open or a modifier key is held', async () => {
+    tokenStorage.save(SESSION);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(EMPTY_PAGE));
+
+    const user = userEvent.setup();
+    renderHome();
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('tab')).toHaveLength(4);
+    });
+
+    const search = screen.getByRole('searchbox');
+
+    await user.keyboard('{Control>}/{/Control}');
+    expect(search).not.toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: 'New notebook' }));
+    const titleInput = screen.getByLabelText('Title');
+    expect(titleInput).toHaveFocus();
+
+    await user.keyboard('/');
+    expect(search).not.toHaveFocus();
+  });
+
+  it('preserves the workspace search and open modal when another tab rotates the same session refresh token', async () => {
+    tokenStorage.save(SESSION);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(EMPTY_PAGE));
+
+    const user = userEvent.setup();
+    renderHome();
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('tab')).toHaveLength(4);
+    });
+
+    const search = screen.getByRole('searchbox');
+    await user.type(search, 'draft-search');
+    await user.click(screen.getByRole('button', { name: 'New notebook' }));
+    await user.type(screen.getByLabelText('Title'), 'In progress');
+
+    const stored = JSON.parse(localStorage.getItem('sharpnote.session')!) as {
+      version: number;
+      revision: number;
+      sessionId: string;
+      refresh: { refreshToken: string; refreshTokenExpiresAtUtc: string };
+    };
+    const nextPayload = JSON.stringify({
+      version: 3,
+      revision: stored.revision + 1,
+      sessionId: stored.sessionId,
+      refresh: {
+        refreshToken: 'rotated-refresh',
+        refreshTokenExpiresAtUtc: '2099-12-23T00:00:00+00:00',
+      },
+    });
+
+    act(() => {
+      localStorage.setItem('sharpnote.session', nextPayload);
+      window.dispatchEvent(
+        new StorageEvent('storage', {
+          key: 'sharpnote.session',
+          newValue: nextPayload,
+          storageArea: localStorage,
+        }),
+      );
+    });
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByLabelText('Title')).toHaveValue('In progress');
+    expect(screen.getByRole('searchbox')).toHaveValue('draft-search');
+  });
+
+  it('shows manage actions for manage collaborators in Shared with me, Edit only for write, and no menu for read', async () => {
+    tokenStorage.save(SESSION);
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url === '/api/notebooks/shared/invitations') {
+        return Promise.resolve(jsonResponse([]));
+      }
+      if (url.startsWith('/api/notebooks/shared?')) {
+        return Promise.resolve(
+          jsonResponse({
+            ...EMPTY_PAGE,
+            items: [
+              {
+                id: 's-manage',
+                ownerUserName: 'ada',
+                ownerDisplayName: 'Ada',
+                slug: 'team-doc',
+                title: 'Team Doc',
+                visibility: 'private',
+                updatedAtUtc: '2026-01-01T00:00:00Z',
+                description: null,
+                role: 'manage',
+              },
+              {
+                id: 's-write',
+                ownerUserName: 'ada',
+                ownerDisplayName: 'Ada',
+                slug: 'write-doc',
+                title: 'Write Doc',
+                visibility: 'private',
+                updatedAtUtc: '2026-01-01T00:00:00Z',
+                description: null,
+                role: 'write',
+              },
+              {
+                id: 's-read',
+                ownerUserName: 'ada',
+                ownerDisplayName: 'Ada',
+                slug: 'read-doc',
+                title: 'Read Doc',
+                visibility: 'private',
+                updatedAtUtc: '2026-01-01T00:00:00Z',
+                description: null,
+                role: 'read',
+              },
+            ],
+            totalCount: 3,
+            totalPages: 1,
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse(EMPTY_PAGE));
+    });
+
+    const user = userEvent.setup();
+    renderHome();
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'Shared with me' })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('tab', { name: 'Shared with me' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Team Doc')).toBeInTheDocument();
+    });
+
+    const menuButtons = screen.getAllByRole('button', { name: 'More actions' });
+    expect(menuButtons).toHaveLength(2);
+
+    await user.click(menuButtons[0]!);
+    let menu = screen.getByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Change URL slug' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Share' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Access code' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Make public' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Move to trash' })).not.toBeInTheDocument();
+
+    await user.click(menuButtons[1]!);
+    menu = screen.getByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
+  });
 });

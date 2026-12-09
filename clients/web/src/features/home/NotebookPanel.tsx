@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { describeProblem, type ProblemDescription } from '@core/http/api-problem';
+import { useAuth } from '@core/auth/auth-store';
+import { describeProblem } from '@core/http/api-problem';
 import { useI18nStore, useTranslator, type MessageKey } from '@core/i18n/translator';
 import {
   notebookApi,
+  type AccessCodeStatus,
   type NotebookRole,
   type NotebookShare,
   type NotebookSummary,
@@ -31,6 +33,8 @@ export interface NotebookPanelProps {
 export function NotebookPanel({ notebook, mode, onClose, onChanged }: NotebookPanelProps) {
   const t = useTranslator();
   const locale = useI18nStore((state) => state.locale);
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
   const queryClient = useQueryClient();
 
   const [slug, setSlug] = useState(notebook.slug);
@@ -41,70 +45,80 @@ export function NotebookPanel({ notebook, mode, onClose, onChanged }: NotebookPa
 
   const [issuedCode, setIssuedCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [actionFailure, setActionFailure] = useState<ProblemDescription | null>(null);
+  const [actionError, setActionError] = useState<unknown>(null);
+
+  const sharesKey = ['notebooks', userId, notebook.id, 'shares'] as const;
+  const accessCodeKey = ['notebooks', userId, notebook.id, 'access-code'] as const;
 
   const sharesQuery = useQuery({
-    queryKey: ['notebooks', notebook.id, 'shares'],
+    queryKey: sharesKey,
     queryFn: ({ signal }) => notebookApi.listShares(notebook.id, signal),
     enabled: mode === 'share',
   });
 
   const codeQuery = useQuery({
-    queryKey: ['notebooks', notebook.id, 'access-code'],
+    queryKey: accessCodeKey,
     queryFn: ({ signal }) => notebookApi.accessCodeStatus(notebook.id, signal),
     enabled: mode === 'code',
+    gcTime: 0,
   });
 
   const renameMutation = useMutation({
     mutationFn: (nextSlug: string) => notebookApi.rename(notebook.id, nextSlug),
-    onMutate: () => setActionFailure(null),
+    onMutate: () => setActionError(null),
     onSuccess: () => {
       onChanged();
       onClose();
     },
-    onError: (error) => setActionFailure(describeProblem(error, t)),
+    onError: (error) => setActionError(error),
   });
 
   const addShareMutation = useMutation({
     mutationFn: (payload: { recipient: string; role: NotebookRole }) =>
       notebookApi.share(notebook.id, payload.recipient, payload.role),
-    onMutate: () => setActionFailure(null),
+    onMutate: () => setActionError(null),
     onSuccess: () => {
       setRecipient('');
-      void queryClient.invalidateQueries({ queryKey: ['notebooks', notebook.id, 'shares'] });
+      void queryClient.invalidateQueries({ queryKey: sharesKey });
     },
-    onError: (error) => setActionFailure(describeProblem(error, t)),
+    onError: (error) => setActionError(error),
   });
 
   const revokeShareMutation = useMutation({
     mutationFn: (target: string) => notebookApi.revokeShare(notebook.id, target),
-    onMutate: () => setActionFailure(null),
+    onMutate: () => setActionError(null),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['notebooks', notebook.id, 'shares'] });
+      void queryClient.invalidateQueries({ queryKey: sharesKey });
     },
-    onError: (error) => setActionFailure(describeProblem(error, t)),
+    onError: (error) => setActionError(error),
   });
 
   const issueCodeMutation = useMutation({
     mutationFn: () => notebookApi.issueAccessCode(notebook.id),
-    onMutate: () => setActionFailure(null),
+    onMutate: () => setActionError(null),
     onSuccess: (issued) => {
       setIssuedCode(issued.code);
       setCopied(false);
-      void queryClient.invalidateQueries({ queryKey: ['notebooks', notebook.id, 'access-code'] });
+      void queryClient.invalidateQueries({ queryKey: accessCodeKey });
     },
-    onError: (error) => setActionFailure(describeProblem(error, t)),
+    onError: (error) => setActionError(error),
   });
 
   const disableCodeMutation = useMutation({
     mutationFn: () => notebookApi.disableAccessCode(notebook.id),
-    onMutate: () => setActionFailure(null),
+    onMutate: () => setActionError(null),
     onSuccess: () => {
       setIssuedCode(null);
       setCopied(false);
-      void queryClient.invalidateQueries({ queryKey: ['notebooks', notebook.id, 'access-code'] });
+      queryClient.setQueryData<AccessCodeStatus>(accessCodeKey, {
+        isEnabled: false,
+        code: null,
+        createdAtUtc: null,
+        updatedAtUtc: null,
+      });
+      void queryClient.invalidateQueries({ queryKey: accessCodeKey });
     },
-    onError: (error) => setActionFailure(describeProblem(error, t)),
+    onError: (error) => setActionError(error),
   });
 
   const busy =
@@ -122,7 +136,8 @@ export function NotebookPanel({ notebook, mode, onClose, onChanged }: NotebookPa
 
   const queryError =
     mode === 'share' ? sharesQuery.error : mode === 'code' ? codeQuery.error : null;
-  const failure = actionFailure ?? (queryError ? describeProblem(queryError, t) : null);
+  const activeError = actionError ?? queryError;
+  const failure = activeError ? describeProblem(activeError, t) : null;
 
   function saveSlug(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -197,7 +212,7 @@ export function NotebookPanel({ notebook, mode, onClose, onChanged }: NotebookPa
                 id="panel-slug"
                 className="text-input font-mono"
                 autoComplete="off"
-                autoFocus
+                data-autofocus
                 value={slug}
                 onChange={(event) => setSlug(event.target.value)}
                 aria-invalid={slugSubmitted && !slugValid}
@@ -224,7 +239,7 @@ export function NotebookPanel({ notebook, mode, onClose, onChanged }: NotebookPa
                   id="panel-recipient"
                   className="text-input"
                   autoComplete="off"
-                  autoFocus
+                  data-autofocus
                   value={recipient}
                   onChange={(event) => setRecipient(event.target.value)}
                 />
