@@ -7,17 +7,20 @@ namespace SharpNote.Application;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddSharpNoteApplication(this IServiceCollection services)
+    extension(IServiceCollection services)
     {
-        var assembly = Assembly.GetExecutingAssembly();
-
-        services.AddMediatR(configuration =>
+        public IServiceCollection AddSharpNoteApplication()
         {
-            configuration.RegisterServicesFromAssembly(assembly);
-            configuration.AddOpenBehavior(typeof(ValidationBehavior<,>));
-        });
-        services.AddValidatorsFromAssembly(assembly);
+            var assembly = Assembly.GetExecutingAssembly();
 
-        return services;
+            services.AddMediatR(configuration =>
+            {
+                configuration.RegisterServicesFromAssembly(assembly);
+                configuration.AddOpenBehavior(typeof(ValidationBehavior<,>));
+            });
+            services.AddValidatorsFromAssembly(assembly);
+
+            return services;
+        }
     }
 }

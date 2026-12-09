@@ -13,5 +13,8 @@ public enum NotebookRole
 
 public static class NotebookRoleExtensions
 {
-    public static bool Grants(this NotebookRole role, NotebookRole requiredRole) => role >= requiredRole;
+    extension(NotebookRole role)
+    {
+        public bool Grants(NotebookRole requiredRole) => role >= requiredRole;
+    }
 }

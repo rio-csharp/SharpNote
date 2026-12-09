@@ -5,24 +5,27 @@ namespace SharpNote.Infrastructure.Persistence;
 
 internal static class NotebookQueryExtensions
 {
-    public static IQueryable<Notebook> WhereMatchesSearch(this IQueryable<Notebook> notebooks, string? search)
+    extension(IQueryable<Notebook> notebooks)
     {
-        if (string.IsNullOrWhiteSpace(search))
+        public IQueryable<Notebook> WhereMatchesSearch(string? search)
         {
-            return notebooks;
+            if (string.IsNullOrWhiteSpace(search))
+            {
+                return notebooks;
+            }
+
+            var escaped = search
+                .Replace("\\", "\\\\", StringComparison.Ordinal)
+                .Replace("%", "\\%", StringComparison.Ordinal)
+                .Replace("_", "\\_", StringComparison.Ordinal)
+                .Replace("[", "\\[", StringComparison.Ordinal);
+
+            var pattern = $"%{escaped}%";
+
+            return notebooks.Where(notebook =>
+                EF.Functions.Like(notebook.Title, pattern, "\\")
+                || (notebook.Description != null && EF.Functions.Like(notebook.Description, pattern, "\\"))
+            );
         }
-
-        var escaped = search
-            .Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("%", "\\%", StringComparison.Ordinal)
-            .Replace("_", "\\_", StringComparison.Ordinal)
-            .Replace("[", "\\[", StringComparison.Ordinal);
-
-        var pattern = $"%{escaped}%";
-
-        return notebooks.Where(notebook =>
-            EF.Functions.Like(notebook.Title, pattern, "\\")
-            || (notebook.Description != null && EF.Functions.Like(notebook.Description, pattern, "\\"))
-        );
     }
 }

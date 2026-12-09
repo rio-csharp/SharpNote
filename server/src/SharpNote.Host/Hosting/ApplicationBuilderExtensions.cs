@@ -3,7 +3,7 @@ using SharpNote.Host.Logging;
 
 namespace SharpNote.Host.Hosting;
 
-public static class ApplicationBuilderExtensions
+internal static class ApplicationBuilderExtensions
 {
     extension(WebApplication app)
     {
@@ -32,7 +32,7 @@ public static class ApplicationBuilderExtensions
             app.UseCors();
             app.UseAuthentication();
             app.UseAuthorization();
-            app.UseMiddleware<DefaultAuthenticationMiddleware>();
+            app.UseSharpNoteDefaultAuthentication();
             app.UseRateLimiter();
 
             return app;

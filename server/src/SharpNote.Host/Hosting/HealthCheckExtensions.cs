@@ -12,17 +12,20 @@ internal static class HealthCheckExtensions
 
     public const string ReadyTag = "ready";
 
-    public static IServiceCollection AddSharpNoteHealthChecks(this IServiceCollection services, IConfiguration configuration)
+    extension(IServiceCollection services)
     {
-        services
-            .AddOptions<HealthCheckSettings>()
-            .Bind(configuration.GetRequiredSection(HealthCheckSettings.SectionName))
-            .Validate(settings => settings.ReadyTimeoutSeconds > 0, "'HealthChecks:ReadyTimeoutSeconds' must be positive.")
-            .ValidateOnStart();
+        public IServiceCollection AddSharpNoteHealthChecks(IConfiguration configuration)
+        {
+            services
+                .AddOptions<HealthCheckSettings>()
+                .Bind(configuration.GetRequiredSection(HealthCheckSettings.SectionName))
+                .Validate(settings => settings.ReadyTimeoutSeconds > 0, "'HealthChecks:ReadyTimeoutSeconds' must be positive.")
+                .ValidateOnStart();
 
-        services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: [ReadyTag]);
+            services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: [ReadyTag]);
 
-        return services;
+            return services;
+        }
     }
 
     extension(WebApplication app)
