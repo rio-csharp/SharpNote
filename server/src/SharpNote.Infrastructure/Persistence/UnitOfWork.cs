@@ -3,9 +3,19 @@ using SharpNote.Application.Common.Abstractions;
 
 namespace SharpNote.Infrastructure.Persistence;
 
-internal sealed class UnitOfWork(SharpNoteDbContext dbContext) : IUnitOfWork
+internal sealed class UnitOfWork(SharpNoteDbContext dbContext, IDbExceptionTranslator exceptionTranslator) : IUnitOfWork
 {
-    public Task SaveChangesAsync(CancellationToken cancellationToken) => dbContext.SaveChangesAsync(cancellationToken);
+    public async Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception exception) when (exceptionTranslator.Translate(exception) is { } translated)
+        {
+            throw translated;
+        }
+    }
 
     public void DiscardChanges() => dbContext.ChangeTracker.Clear();
 
