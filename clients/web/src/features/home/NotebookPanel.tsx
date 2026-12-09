@@ -43,7 +43,6 @@ export function NotebookPanel({ notebook, mode, onClose, onChanged }: NotebookPa
   const [recipient, setRecipient] = useState('');
   const [role, setRole] = useState<NotebookRole>('read');
 
-  const [issuedCode, setIssuedCode] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [actionError, setActionError] = useState<unknown>(null);
 
@@ -97,7 +96,12 @@ export function NotebookPanel({ notebook, mode, onClose, onChanged }: NotebookPa
     mutationFn: () => notebookApi.issueAccessCode(notebook.id),
     onMutate: () => setActionError(null),
     onSuccess: (issued) => {
-      setIssuedCode(issued.code);
+      queryClient.setQueryData<AccessCodeStatus>(accessCodeKey, (current) => current && ({
+        isEnabled: true,
+        code: issued.code,
+        createdAtUtc: current.createdAtUtc ?? issued.issuedAtUtc,
+        updatedAtUtc: issued.issuedAtUtc,
+      }));
       setCopied(false);
       void queryClient.invalidateQueries({ queryKey: accessCodeKey });
     },
@@ -108,7 +112,6 @@ export function NotebookPanel({ notebook, mode, onClose, onChanged }: NotebookPa
     mutationFn: () => notebookApi.disableAccessCode(notebook.id),
     onMutate: () => setActionError(null),
     onSuccess: () => {
-      setIssuedCode(null);
       setCopied(false);
       queryClient.setQueryData<AccessCodeStatus>(accessCodeKey, {
         isEnabled: false,
@@ -132,7 +135,7 @@ export function NotebookPanel({ notebook, mode, onClose, onChanged }: NotebookPa
   const slugValid = slugValue.length <= MAX_SLUG && SLUG_PATTERN.test(slugValue);
   const shares = sharesQuery.data ?? [];
   const codeStatus = codeQuery.data ?? null;
-  const activeCode = issuedCode ?? codeStatus?.code ?? null;
+  const activeCode = codeStatus?.isEnabled ? codeStatus.code : null;
 
   const queryError =
     mode === 'share' ? sharesQuery.error : mode === 'code' ? codeQuery.error : null;

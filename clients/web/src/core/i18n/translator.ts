@@ -82,6 +82,10 @@ const MESSAGES = {
   'notebooks.trash': { zh: '移到回收站', en: 'Move to trash' },
   'notebooks.restore': { zh: '恢复', en: 'Restore' },
   'notebooks.delete': { zh: '永久删除', en: 'Delete forever' },
+  'notebooks.confirmTrash': {
+    zh: '移到回收站会撤销所有分享和访问码。恢复笔记本不会恢复这些权限。',
+    en: 'Moving this notebook to trash revokes all shares and access codes. Restoring it will not restore access.',
+  },
   'notebooks.confirmDelete': { zh: '确认永久删除？', en: 'Delete forever?' },
   'notebooks.confirm': { zh: '确认', en: 'Confirm' },
   'notebooks.cancel': { zh: '取消', en: 'Cancel' },

@@ -7,10 +7,19 @@ import type { AuthSessionResponse } from '@core/api';
 import { sessionRefresher } from '@core/auth/session-refresher';
 import { tokenStorage } from '@core/auth/token-storage';
 import { resetI18nStoreForTest, useI18nStore } from '@core/i18n/translator';
+import { notebookApi, type Notebook } from '@core/notebooks/notebook-api';
 import { createQueryClient } from '@core/query/query-client';
 import { Home } from './Home';
 
 const EMPTY_PAGE = { items: [], page: 1, pageSize: 12, totalCount: 0, totalPages: 0 };
+const NOTEBOOK = {
+  id: '1', ownerUserName: 'rio', ownerDisplayName: 'Rio', slug: 'notes', title: 'Notes',
+  description: null, visibility: 'private', createdAtUtc: '2026-01-01', updatedAtUtc: '2026-01-01',
+} satisfies Notebook;
+
+function pageWith(title: string) {
+  return { ...EMPTY_PAGE, items: [{ ...NOTEBOOK, title, role: null }], totalPages: 1, totalCount: 1 };
+}
 
 const SESSION: AuthSessionResponse = {
   user: {
@@ -55,6 +64,70 @@ describe('Home', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('does not show actions for public results while the mine list is loading', async () => {
+    tokenStorage.save(SESSION);
+    let finish!: (value: typeof EMPTY_PAGE) => void;
+    const pending = new Promise<typeof EMPTY_PAGE>((resolve) => { finish = resolve; });
+    vi.spyOn(notebookApi, 'list').mockImplementation((scope) =>
+      scope === 'public' ? Promise.resolve(pageWith('Public result')) : pending,
+    );
+    const user = userEvent.setup();
+    renderHome();
+    await screen.findByText('Public result');
+    await user.click(screen.getByRole('tab', { name: 'My notebooks' }));
+    expect(screen.queryByText('Public result')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
+    finish(EMPTY_PAGE);
+    await screen.findByText('You have no notebooks yet. Create one.');
+  });
+
+  it('refreshes a saved notebook without closing a newer draft', async () => {
+    tokenStorage.save(SESSION);
+    let finish!: (value: Notebook) => void;
+    let saved = false;
+    vi.spyOn(notebookApi, 'list').mockImplementation((scope) => Promise.resolve(
+      scope === 'mine' ? pageWith(saved ? 'Saved A' : 'Original') : EMPTY_PAGE,
+    ));
+    vi.spyOn(notebookApi, 'update').mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const user = userEvent.setup();
+    renderHome();
+    await user.click(screen.getByRole('tab', { name: 'My notebooks' }));
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    await user.clear(screen.getByLabelText('Title'));
+    await user.type(screen.getByLabelText('Title'), 'Saved A');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    await user.clear(screen.getByLabelText('Title'));
+    await user.type(screen.getByLabelText('Title'), 'Draft B');
+    saved = true;
+    finish({ ...NOTEBOOK, title: 'Saved A' });
+    await screen.findByText('Saved A');
+    expect(screen.getByLabelText('Title')).toHaveValue('Draft B');
+  });
+
+  it('warns before trashing and only sends a confirmed request', async () => {
+    tokenStorage.save(SESSION);
+    vi.spyOn(notebookApi, 'list').mockResolvedValue(pageWith('Notes'));
+    const trash = vi.spyOn(notebookApi, 'trash').mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    renderHome();
+    await user.click(screen.getByRole('tab', { name: 'My notebooks' }));
+    const requestTrash = async () => {
+      await user.click(await screen.findByRole('button', { name: 'More actions' }));
+      await user.click(screen.getByRole('menuitem', { name: 'Move to trash' }));
+    };
+    await requestTrash();
+    expect(screen.getByRole('alert')).toHaveTextContent('Restoring it will not restore access.');
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(trash).not.toHaveBeenCalled();
+    await requestTrash();
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(trash).toHaveBeenCalledExactlyOnceWith(NOTEBOOK.id);
   });
 
   it('loads the public notebooks and offers only that tab to a guest', async () => {
