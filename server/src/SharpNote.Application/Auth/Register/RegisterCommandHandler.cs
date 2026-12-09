@@ -15,15 +15,14 @@ public sealed class RegisterCommandHandler(
     TimeProvider timeProvider,
     IRegistrationPolicy registration,
     IPasswordHasher passwordHasher,
-    IAccessTokenGenerator accessTokens,
-    IRefreshTokenService refreshTokens
+    IAuthSessionIssuer sessionIssuer
 ) : ICommandHandler<RegisterCommand, Result<AuthSessionResponse>>
 {
     public async Task<Result<AuthSessionResponse>> Handle(RegisterCommand command, CancellationToken cancellationToken)
     {
         if (!registration.AllowsNewUsers)
         {
-            return Result.Failure<AuthSessionResponse>(AuthErrors.RegistrationDisabled);
+            return AuthErrors.RegistrationDisabled;
         }
 
         var email = AuthInput.NormalizeIdentifier(command.Email);
@@ -31,12 +30,12 @@ public sealed class RegisterCommandHandler(
 
         if (await users.EmailExistsAsync(email, cancellationToken))
         {
-            return Result.Failure<AuthSessionResponse>(AuthErrors.EmailAlreadyRegistered);
+            return AuthErrors.EmailAlreadyRegistered;
         }
 
         if (await users.UserNameExistsAsync(userName, cancellationToken))
         {
-            return Result.Failure<AuthSessionResponse>(AuthErrors.UserNameTaken);
+            return AuthErrors.UserNameTaken;
         }
 
         var user = User.Create(
@@ -49,20 +48,18 @@ public sealed class RegisterCommandHandler(
 
         users.Add(user);
 
-        var accessToken = accessTokens.Generate(user);
-        var refreshToken = await refreshTokens.StartSessionAsync(user.Id, cancellationToken);
+        var session = await sessionIssuer.IssueAsync(user, cancellationToken);
 
         try
         {
-            // The user and their refresh token land in one commit, so a partial sign-up is impossible.
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch (UniqueConstraintViolationException)
         {
-            return Result.Failure<AuthSessionResponse>(await ConflictAsync(email, userName, cancellationToken));
+            return await ConflictAsync(email, userName, cancellationToken);
         }
 
-        return Result.Success(AuthSessionResponse.From(user, accessToken, refreshToken));
+        return Result.Success(session);
     }
 
     private async Task<Error> ConflictAsync(string email, string userName, CancellationToken cancellationToken)

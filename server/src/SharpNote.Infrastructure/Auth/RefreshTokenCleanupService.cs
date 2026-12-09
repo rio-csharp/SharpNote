@@ -22,12 +22,12 @@ internal sealed class RefreshTokenCleanupService(
             try
             {
                 await using var scope = scopeFactory.CreateAsyncScope();
-                var service = scope.ServiceProvider.GetRequiredService<RefreshTokenService>();
+                var cleaner = scope.ServiceProvider.GetRequiredService<IExpiredRefreshTokenCleaner>();
 
                 int deleted;
                 do
                 {
-                    deleted = await service.DeleteExpiredAsync(timeProvider.GetUtcNow(), BatchSize, stoppingToken);
+                    deleted = await cleaner.DeleteExpiredAsync(timeProvider.GetUtcNow(), BatchSize, stoppingToken);
                 } while (deleted == BatchSize && !stoppingToken.IsCancellationRequested);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

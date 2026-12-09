@@ -9,6 +9,9 @@ internal sealed class PasswordHasher : IPasswordHasher
     private const int Pbkdf2Iterations = 210_000;
 
     private readonly PasswordHasher<object> _inner = new(Options.Create(new PasswordHasherOptions { IterationCount = Pbkdf2Iterations }));
+    private readonly string _dummyHash;
+
+    public PasswordHasher() => _dummyHash = _inner.HashPassword(null!, "DummyPassword");
 
     public string Hash(string password) => _inner.HashPassword(null!, password);
 
@@ -32,4 +35,6 @@ internal sealed class PasswordHasher : IPasswordHasher
             return false;
         }
     }
+
+    public void VerifyDummy(string password) => _inner.VerifyHashedPassword(null!, _dummyHash, password);
 }

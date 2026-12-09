@@ -43,14 +43,17 @@ public class AuthInfrastructureTests(LocalDatabase database) : IClassFixture<Loc
     }
 
     [Fact]
-    public async Task JwtAccessTokenGenerator_issues_tokens_accepted_by_JwtValidation()
+    public async Task JwtAccessTokenGenerator_issues_tokens_accepted_by_JwtValidationParametersProvider()
     {
-        var generator = new JwtAccessTokenGenerator(Options.Create(JwtSettings), TimeProvider.System);
+        var options = Options.Create(JwtSettings);
+        var signingKeys = new SymmetricJwtSigningKeyProvider(options);
+        var generator = new JwtAccessTokenGenerator(options, signingKeys, TimeProvider.System);
+        var validationProvider = new JwtValidationParametersProvider(options, signingKeys);
         var user = User.Create("tom", "tom@example.com", "Tom", "hash", DateTimeOffset.UtcNow);
         var issued = generator.Generate(user);
 
         var handler = new JsonWebTokenHandler { MapInboundClaims = false };
-        var result = await handler.ValidateTokenAsync(issued.Value, JwtValidation.CreateParameters(JwtSettings));
+        var result = await handler.ValidateTokenAsync(issued.Value, validationProvider.CreateParameters());
 
         Assert.True(result.IsValid);
         Assert.Equal(user.Id.ToString(), result.ClaimsIdentity.FindFirst("sub")?.Value);
@@ -66,6 +69,8 @@ public class AuthInfrastructureTests(LocalDatabase database) : IClassFixture<Loc
             SigningKey = new string('k', 64),
             AccessTokenLifetimeMinutes = 15,
         };
+        var options = Options.Create(settings);
+        var validationProvider = new JwtValidationParametersProvider(options, new SymmetricJwtSigningKeyProvider(options));
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(settings.SigningKey));
         var now = DateTime.UtcNow;
         var token = new JsonWebTokenHandler().CreateToken(
@@ -82,7 +87,7 @@ public class AuthInfrastructureTests(LocalDatabase database) : IClassFixture<Loc
 
         var result = await new JsonWebTokenHandler { MapInboundClaims = false }.ValidateTokenAsync(
             token,
-            JwtValidation.CreateParameters(settings)
+            validationProvider.CreateParameters()
         );
 
         Assert.False(result.IsValid);
@@ -101,7 +106,8 @@ public class AuthInfrastructureTests(LocalDatabase database) : IClassFixture<Loc
         {
             setup.Users.Add(user);
             var service = new RefreshTokenService(
-                setup,
+                new RefreshTokenStore(setup),
+                new RefreshTokenHasher(),
                 Options.Create(new AuthOptions { RefreshTokenLifetimeDays = 30 }),
                 new FixedTimeProvider(now)
             );
@@ -121,12 +127,8 @@ public class AuthInfrastructureTests(LocalDatabase database) : IClassFixture<Loc
 
         await using (var cleanupContext = database.CreateContext())
         {
-            var service = new RefreshTokenService(
-                cleanupContext,
-                Options.Create(new AuthOptions { RefreshTokenLifetimeDays = 30 }),
-                new FixedTimeProvider(now.AddDays(31))
-            );
-            var deleted = await service.DeleteExpiredAsync(now.AddDays(31), 100, CancellationToken.None);
+            var cleaner = new RefreshTokenStore(cleanupContext);
+            var deleted = await cleaner.DeleteExpiredAsync(now.AddDays(31), 100, CancellationToken.None);
             Assert.True(deleted >= 2);
             Assert.False(await cleanupContext.RefreshTokens.AnyAsync(token => token.UserId == user.Id));
         }
