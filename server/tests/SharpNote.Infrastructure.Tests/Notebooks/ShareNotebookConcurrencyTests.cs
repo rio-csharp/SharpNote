@@ -19,7 +19,7 @@ public class ShareNotebookConcurrencyTests(LocalDatabase database) : IClassFixtu
         var (owner, recipient, notebook) = await SeedAsync();
 
         await using var context = database.CreateContext();
-        var racingUnitOfWork = new RacingUnitOfWork(new UnitOfWork(context), () =>
+        var racingUnitOfWork = new RacingUnitOfWork(new UnitOfWork(context, new SqlServerDbExceptionTranslator()), () =>
             InsertCompetingShare(notebook.Id, recipient, NotebookRole.Read)
         );
 
@@ -57,7 +57,7 @@ public class ShareNotebookConcurrencyTests(LocalDatabase database) : IClassFixtu
         var (owner, recipient, notebook) = await SeedAsync();
 
         await using var context = database.CreateContext();
-        var racingUnitOfWork = new RacingUnitOfWork(new UnitOfWork(context), () =>
+        var racingUnitOfWork = new RacingUnitOfWork(new UnitOfWork(context, new SqlServerDbExceptionTranslator()), () =>
             InsertCompetingShare(notebook.Id, recipient, NotebookRole.Read)
         );
 

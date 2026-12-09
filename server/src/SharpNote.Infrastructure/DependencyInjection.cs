@@ -70,6 +70,7 @@ public static class DependencyInjection
 
             services.AddSingleton<AccessCodeProtector>();
             services.TryAddSingleton(TimeProvider.System);
+            services.AddSingleton<IDbExceptionTranslator, SqlServerDbExceptionTranslator>();
             services.AddScoped<IUnitOfWork, UnitOfWork>();
             services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<RefreshTokenService>();

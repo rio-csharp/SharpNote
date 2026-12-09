@@ -21,7 +21,7 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
         await using (var seed = database.CreateContext())
         {
             var users = new UserRepository(seed);
-            var uow = new UnitOfWork(seed);
+            var uow = new UnitOfWork(seed, new SqlServerDbExceptionTranslator());
             users.Add(owner);
             users.Add(reader);
             await uow.SaveChangesAsync(CancellationToken.None);
@@ -56,7 +56,7 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
             var notebooks = new NotebookRepository(write);
             var shares = new NotebookShareRepository(write);
             var access = new NotebookAccessRepository(write);
-            var uow = new UnitOfWork(write);
+            var uow = new UnitOfWork(write, new SqlServerDbExceptionTranslator());
 
             notebooks.Add(notebook);
             shares.Add(share);
@@ -103,7 +103,7 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
 
         await using (var conflict = database.CreateContext())
         {
-            var uow = new UnitOfWork(conflict);
+            var uow = new UnitOfWork(conflict, new SqlServerDbExceptionTranslator());
             new NotebookRepository(conflict).Add(Notebook.Create(owner.Id, "Dup", null, notebook.Slug, now));
             await Assert.ThrowsAsync<UniqueConstraintViolationException>(() => uow.SaveChangesAsync(CancellationToken.None));
             uow.DiscardChanges();
