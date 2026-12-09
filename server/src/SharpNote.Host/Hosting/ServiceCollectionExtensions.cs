@@ -11,7 +11,6 @@ using SharpNote.Host.ErrorHandling;
 using SharpNote.Infrastructure;
 using SharpNote.Infrastructure.Auth;
 using System.Diagnostics;
-using System.Text;
 
 namespace SharpNote.Host.Hosting;
 
@@ -21,6 +20,12 @@ public static class ServiceCollectionExtensions
     {
         public IServiceCollection AddSharpNote(IConfiguration configuration, IHostEnvironment environment)
         {
+            var allowedHosts = configuration["AllowedHosts"];
+            if (!environment.IsDevelopment() && (string.IsNullOrWhiteSpace(allowedHosts) || allowedHosts.Trim() == "*"))
+            {
+                throw new InvalidOperationException("'AllowedHosts' must be configured to specific hosts outside Development.");
+            }
+
             // Deny by default: every action needs [AllowAnonymous] to be public.
             services.AddControllers(options => options.Filters.Add(new AuthorizeFilter()));
 
@@ -38,18 +43,9 @@ public static class ServiceCollectionExtensions
             services.AddExceptionHandler<GlobalExceptionHandler>();
 
             services.AddSharpNoteForwardedHeaders(configuration);
+            services.AddSharpNoteCors(configuration, environment);
             services.AddSharpNoteRateLimiter();
             services.AddSharpNoteHealthChecks(configuration);
-
-            services.AddOptions<JwtOptions>()
-                .Bind(configuration.GetRequiredSection(JwtOptions.SectionName))
-                .Validate(options => !string.IsNullOrWhiteSpace(options.Issuer), "'Jwt:Issuer' is required.")
-                .Validate(options => !string.IsNullOrWhiteSpace(options.Audience), "'Jwt:Audience' is required.")
-                .Validate(
-                    options => Encoding.UTF8.GetByteCount(options.SigningKey) >= JwtOptions.MinimumSigningKeyLength,
-                    $"'Jwt:SigningKey' must be at least {JwtOptions.MinimumSigningKeyLength} bytes long.")
-                .Validate(options => options.AccessTokenLifetimeMinutes > 0, "'Jwt:AccessTokenLifetimeMinutes' must be positive.")
-                .ValidateOnStart();
 
             services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
             services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
@@ -74,6 +70,7 @@ public static class ServiceCollectionExtensions
                                 ApiProblemDetails.ForStatusCode(StatusCodes.Status403Forbidden, context.HttpContext)),
                     };
                 });
+
             services.AddAuthorization();
 
             services.AddHttpContextAccessor();

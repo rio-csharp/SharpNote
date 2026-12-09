@@ -34,6 +34,7 @@ internal static class HostLoggingExtensions
 
                 return httpContext.Response.StatusCode switch
                 {
+                    499 => LogEventLevel.Debug,
                     >= StatusCodes.Status500InternalServerError => LogEventLevel.Error,
                     >= StatusCodes.Status400BadRequest => LogEventLevel.Warning,
                     _ => LogEventLevel.Information,
@@ -44,6 +45,7 @@ internal static class HostLoggingExtensions
             {
                 diagnosticContext.Set("RequestHost", httpContext.Request.Host.Value);
                 diagnosticContext.Set("RequestScheme", httpContext.Request.Scheme);
+                diagnosticContext.Set("RemoteIpAddress", httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown");
                 diagnosticContext.Set("UserAgent", httpContext.Request.Headers.UserAgent.ToString());
             };
         });

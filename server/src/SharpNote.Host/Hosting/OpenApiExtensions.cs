@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.OpenApi;
@@ -7,7 +9,44 @@ namespace SharpNote.Host.Hosting;
 internal static class OpenApiExtensions
 {
     public static IServiceCollection AddSharpNoteOpenApi(this IServiceCollection services)
-        => services.AddOpenApi(options => options.AddSchemaTransformer(DescribeProblemExtensions));
+        => services.AddOpenApi(options =>
+        {
+            options.AddDocumentTransformer(AddBearerSecurityScheme);
+            options.AddOperationTransformer(AddBearerSecurityRequirement);
+            options.AddSchemaTransformer(DescribeProblemExtensions);
+        });
+
+    private static Task AddBearerSecurityScheme(OpenApiDocument document, OpenApiDocumentTransformerContext context, CancellationToken cancellationToken)
+    {
+        document.Components ??= new OpenApiComponents();
+        document.Components.SecuritySchemes ??= new Dictionary<string, IOpenApiSecurityScheme>();
+        document.Components.SecuritySchemes[JwtBearerDefaults.AuthenticationScheme] = new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.Http,
+            Scheme = "bearer",
+            BearerFormat = "JWT",
+            In = ParameterLocation.Header,
+            Description = "JWT bearer access token.",
+        };
+
+        return Task.CompletedTask;
+    }
+
+    private static Task AddBearerSecurityRequirement(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken cancellationToken)
+    {
+        if (context.Description.ActionDescriptor.EndpointMetadata.OfType<IAllowAnonymous>().Any())
+        {
+            return Task.CompletedTask;
+        }
+
+        operation.Security ??= [];
+        operation.Security.Add(new OpenApiSecurityRequirement
+        {
+            [new OpenApiSecuritySchemeReference(JwtBearerDefaults.AuthenticationScheme, context.Document)] = [],
+        });
+
+        return Task.CompletedTask;
+    }
 
     // ProblemDetails.Extensions is serialized but invisible to the schema. Every error response
     // must carry code and traceId, so they are documented once here.

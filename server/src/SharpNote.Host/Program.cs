@@ -19,7 +19,7 @@ app.UseSharpNoteHealthChecks();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 }
 
 app.MapControllers();

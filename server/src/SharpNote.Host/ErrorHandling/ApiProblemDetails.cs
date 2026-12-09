@@ -11,6 +11,7 @@ internal static class ApiProblemDetails
     {
         var problem = ForStatusCode(StatusCodeFor(error.Kind), httpContext);
 
+        problem.Type = $"urn:sharpnote:error:{error.Code}";
         problem.Detail = error.Message;
         problem.Extensions["code"] = error.Code;
 
@@ -18,20 +19,25 @@ internal static class ApiProblemDetails
     }
 
     public static ProblemDetails ForStatusCode(int statusCode, HttpContext httpContext)
-        => new()
+    {
+        var code = CodeFor(statusCode);
+        return new()
         {
+            Type = $"urn:sharpnote:error:{code}",
             Status = statusCode,
             Title = ReasonPhrases.GetReasonPhrase(statusCode),
             Extensions =
             {
-                ["code"] = CodeFor(statusCode),
+                ["code"] = code,
                 ["traceId"] = Activity.Current?.Id ?? httpContext.TraceIdentifier,
             },
         };
+    }
 
     public static ProblemDetails ForUnauthorized(string code, HttpContext httpContext)
     {
         var problem = ForStatusCode(StatusCodes.Status401Unauthorized, httpContext);
+        problem.Type = $"urn:sharpnote:error:{code}";
         problem.Extensions["code"] = code;
 
         return problem;

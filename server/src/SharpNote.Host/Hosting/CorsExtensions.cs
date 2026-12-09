@@ -1,0 +1,55 @@
+using Microsoft.Extensions.Options;
+using SharpNote.Host.Controllers;
+
+namespace SharpNote.Host.Hosting;
+
+internal sealed class CorsSettings
+{
+    public const string SectionName = "Cors";
+
+    public string[] AllowedOrigins { get; set; } = [];
+}
+
+internal static class CorsExtensions
+{
+    public static IServiceCollection AddSharpNoteCors(this IServiceCollection services, IConfiguration configuration, IHostEnvironment environment)
+    {
+        services.AddOptions<CorsSettings>()
+            .Bind(configuration.GetRequiredSection(CorsSettings.SectionName))
+            .Validate(
+                settings => settings.AllowedOrigins is not null && settings.AllowedOrigins.All(IsValidOrigin),
+                "Cors:AllowedOrigins entries must be valid http/https origins without a path or query.")
+            .Validate(
+                settings => environment.IsDevelopment() || settings.AllowedOrigins is { Length: > 0 },
+                "Cors:AllowedOrigins must contain at least one origin outside Development.")
+            .ValidateOnStart();
+
+        services.AddCors();
+        services.AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>()
+            .Configure<IOptions<CorsSettings>>((options, settingsAccessor) =>
+            {
+                var origins = settingsAccessor.Value.AllowedOrigins;
+                options.AddDefaultPolicy(policy =>
+                {
+                    if (origins.Length > 0)
+                    {
+                        policy.WithOrigins(origins);
+                    }
+
+                    policy.WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+                        .WithHeaders("Authorization", "Content-Type", NotebooksController.CodeHeaderName);
+                });
+            });
+
+        return services;
+    }
+
+    private static bool IsValidOrigin(string? origin)
+        => !string.IsNullOrWhiteSpace(origin)
+            && Uri.TryCreate(origin, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+            && uri.AbsolutePath == "/"
+            && string.IsNullOrEmpty(uri.Query)
+            && string.IsNullOrEmpty(uri.Fragment)
+            && !origin.EndsWith('/');
+}

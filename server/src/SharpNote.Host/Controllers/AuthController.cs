@@ -16,7 +16,6 @@ namespace SharpNote.Host.Controllers;
 [ApiController]
 [Route("api/auth")]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-[ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status415UnsupportedMediaType)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
 public sealed class AuthController(ISender sender) : ControllerBase
@@ -25,7 +24,9 @@ public sealed class AuthController(ISender sender) : ControllerBase
     [EnableRateLimiting(RateLimiterExtensions.AuthPolicy)]
     [AllowAnonymous]
     [ProducesResponseType<AuthSessionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<ActionResult<AuthSessionResponse>> Register(RegisterRequest request, CancellationToken cancellationToken)
         => sender
             .Send(new RegisterCommand(request.Email, request.UserName, request.Password, request.DisplayName), cancellationToken)
@@ -35,6 +36,8 @@ public sealed class AuthController(ISender sender) : ControllerBase
     [EnableRateLimiting(RateLimiterExtensions.AuthPolicy)]
     [AllowAnonymous]
     [ProducesResponseType<AuthSessionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<ActionResult<AuthSessionResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
         => sender
             .Send(new LoginCommand(request.Identifier, request.Password), cancellationToken)
@@ -44,6 +47,8 @@ public sealed class AuthController(ISender sender) : ControllerBase
     [EnableRateLimiting(RateLimiterExtensions.AuthPolicy)]
     [AllowAnonymous]
     [ProducesResponseType<AuthSessionResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<ActionResult<AuthSessionResponse>> Refresh(RefreshTokenRequest request, CancellationToken cancellationToken)
         => sender
             .Send(new RefreshTokenCommand(request.RefreshToken), cancellationToken)
@@ -53,6 +58,7 @@ public sealed class AuthController(ISender sender) : ControllerBase
     [EnableRateLimiting(RateLimiterExtensions.AuthPolicy)]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<IActionResult> Logout(LogoutRequest request, CancellationToken cancellationToken)
         => sender
             .Send(new LogoutCommand(request.RefreshToken), cancellationToken)
@@ -61,6 +67,7 @@ public sealed class AuthController(ISender sender) : ControllerBase
     [HttpGet("me")]
     [Authorize]
     [ProducesResponseType<UserProfileResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     public Task<ActionResult<UserProfileResponse>> Me(CancellationToken cancellationToken)
         => sender
             .Send(new GetCurrentUserQuery(), cancellationToken)

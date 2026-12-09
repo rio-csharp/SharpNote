@@ -33,7 +33,7 @@ internal static class HealthCheckExtensions
             {
                 Predicate = _ => false,
                 ResponseWriter = WriteStatusAsync,
-            });
+            }).AllowAnonymous();
 
             app.MapHealthChecks(ReadyPath, new HealthCheckOptions
             {
@@ -45,7 +45,7 @@ internal static class HealthCheckExtensions
                     [HealthStatus.Degraded] = StatusCodes.Status503ServiceUnavailable,
                     [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable,
                 },
-            });
+            }).AllowAnonymous();
 
             return app;
         }

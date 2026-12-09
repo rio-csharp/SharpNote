@@ -15,6 +15,11 @@ internal sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> log
         // A client that hangs up is not a failure of this request: it just keeps the 500 log honest.
         if (httpContext.RequestAborted.IsCancellationRequested && IsClientDisconnect(exception))
         {
+            if (!httpContext.Response.HasStarted)
+            {
+                httpContext.Response.StatusCode = 499;
+            }
+
             logger.LogDebug(exception, "Request aborted by the client.");
             return true;
         }
