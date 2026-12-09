@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using SharpNote.Host.Controllers;
@@ -79,6 +80,32 @@ public class RateLimitingTests
         using var rejected = await client.SendAsync(eleventh);
 
         Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
+    }
+
+    [Fact]
+    public async Task Configured_auth_permit_limit_overrides_the_default()
+    {
+        using var factory = new ApiFactory().WithWebHostBuilder(builder => builder.UseSetting("RateLimiting:AuthPermitLimit", "1"));
+        using var client = factory.CreateClient();
+
+        using var first = await client.PostAsync("/api/auth/login", InvalidBody());
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, first.StatusCode);
+
+        using var second = await client.PostAsync("/api/auth/login", InvalidBody());
+        Assert.Equal(HttpStatusCode.TooManyRequests, second.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("AuthPermitLimit", "0")]
+    [InlineData("AuthWindowSeconds", "-1")]
+    [InlineData("NotebookAccessCodePermitLimit", "0")]
+    [InlineData("NotebookAccessCodeWindowSeconds", "0")]
+    public void Non_positive_rate_limit_configuration_is_rejected_at_startup(string key, string value)
+    {
+        using var factory = new ApiFactory().WithWebHostBuilder(builder => builder.UseSetting($"RateLimiting:{key}", value));
+
+        var error = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+        Assert.Contains("RateLimiting", error.Message);
     }
 
     private static string TokenFor(Guid subject)
