@@ -81,7 +81,7 @@ public class LoginCommandHandlerTests
     }
 
     private Task<Result<AuthSessionResponse>> Handle(string identifier, string password) =>
-        new LoginCommandHandler(_users, _unitOfWork, _passwordHasher, _accessTokens, _refreshTokens).Handle(
+        new LoginCommandHandler(_users, _unitOfWork, _passwordHasher, new AuthSessionIssuer(_accessTokens, _refreshTokens)).Handle(
             new LoginCommand(identifier, password),
             CancellationToken.None
         );

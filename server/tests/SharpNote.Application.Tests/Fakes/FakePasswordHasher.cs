@@ -17,4 +17,6 @@ internal sealed class FakePasswordHasher : IPasswordHasher
         needsRehash = false;
         return passwordHash == $"hashed:{password}";
     }
+
+    public void VerifyDummy(string password) { }
 }

@@ -16,4 +16,8 @@
     <ProjectReference Include="..\SharpNote.Domain\SharpNote.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="SharpNote.Application.Tests" />
+  </ItemGroup>
+
 </Project>

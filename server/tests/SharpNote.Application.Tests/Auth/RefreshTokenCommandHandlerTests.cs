@@ -61,7 +61,7 @@ public class RefreshTokenCommandHandlerTests
     }
 
     private Task<Result<AuthSessionResponse>> Handle(string token) =>
-        new RefreshTokenCommandHandler(_users, _unitOfWork, _accessTokens, _refreshTokens).Handle(
+        new RefreshTokenCommandHandler(_users, _unitOfWork, _refreshTokens, new AuthSessionIssuer(_accessTokens, _refreshTokens)).Handle(
             new RefreshTokenCommand(token),
             CancellationToken.None
         );

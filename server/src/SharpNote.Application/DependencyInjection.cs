@@ -1,6 +1,8 @@
 using System.Reflection;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
+using SharpNote.Application.Auth.Abstractions;
+using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common.Behaviors;
 
 namespace SharpNote.Application;
@@ -19,6 +21,7 @@ public static class DependencyInjection
                 configuration.AddOpenBehavior(typeof(ValidationBehavior<,>));
             });
             services.AddValidatorsFromAssembly(assembly);
+            services.AddScoped<IAuthSessionIssuer, AuthSessionIssuer>();
 
             return services;
         }

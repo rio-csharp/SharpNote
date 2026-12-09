@@ -254,7 +254,12 @@ public class RefreshTokenServiceTests(LocalDatabase database) : IClassFixture<Lo
     }
 
     private static RefreshTokenService CreateService(SharpNoteDbContext context, TimeProvider timeProvider) =>
-        new(context, Options.Create(new AuthOptions { RefreshTokenLifetimeDays = 30 }), timeProvider);
+        new(
+            new RefreshTokenStore(context),
+            new RefreshTokenHasher(),
+            Options.Create(new AuthOptions { RefreshTokenLifetimeDays = 30 }),
+            timeProvider
+        );
 
     private sealed class MutableTimeProvider(DateTimeOffset now) : TimeProvider
     {

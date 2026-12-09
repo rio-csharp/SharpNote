@@ -11,23 +11,24 @@ public sealed class LoginCommandHandler(
     IUserRepository users,
     IUnitOfWork unitOfWork,
     IPasswordHasher passwordHasher,
-    IAccessTokenGenerator accessTokens,
-    IRefreshTokenService refreshTokens
+    IAuthSessionIssuer sessionIssuer
 ) : ICommandHandler<LoginCommand, Result<AuthSessionResponse>>
 {
-    private static string? _dummyPasswordHash;
-
     public async Task<Result<AuthSessionResponse>> Handle(LoginCommand command, CancellationToken cancellationToken)
     {
         var identifier = AuthInput.NormalizeIdentifier(command.Identifier);
 
         var user = await FindUserAsync(identifier, cancellationToken);
-        var passwordHash = user?.PasswordHash ?? (_dummyPasswordHash ??= passwordHasher.Hash("DummyPassword"));
-        var passwordVerified = passwordHasher.Verify(command.Password, passwordHash, out var needsRehash);
-
-        if (user is null || !passwordVerified)
+        if (user is null)
         {
-            return Result.Failure<AuthSessionResponse>(AuthErrors.InvalidCredentials);
+            passwordHasher.VerifyDummy(command.Password);
+            return AuthErrors.InvalidCredentials;
+        }
+
+        var passwordVerified = passwordHasher.Verify(command.Password, user.PasswordHash, out var needsRehash);
+        if (!passwordVerified)
+        {
+            return AuthErrors.InvalidCredentials;
         }
 
         if (needsRehash)
@@ -36,21 +37,15 @@ public sealed class LoginCommandHandler(
             users.UpdatePasswordHash(user);
         }
 
-        var accessToken = accessTokens.Generate(user);
-        var refreshToken = await refreshTokens.StartSessionAsync(user.Id, cancellationToken);
+        var session = await sessionIssuer.IssueAsync(user, cancellationToken);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return Result.Success(AuthSessionResponse.From(user, accessToken, refreshToken));
+        return Result.Success(session);
     }
 
-    private Task<User?> FindUserAsync(string identifier, CancellationToken cancellationToken)
-    {
-        if (identifier.Contains('@'))
-        {
-            return users.FindByEmailAsync(identifier, cancellationToken);
-        }
-
-        return users.FindByUserNameAsync(identifier, cancellationToken);
-    }
+    private Task<User?> FindUserAsync(string identifier, CancellationToken cancellationToken) =>
+        identifier.Contains('@')
+            ? users.FindByEmailAsync(identifier, cancellationToken)
+            : users.FindByUserNameAsync(identifier, cancellationToken);
 }

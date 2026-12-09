@@ -138,8 +138,7 @@ public class RegisterCommandHandlerTests
             TimeProvider.System,
             _registration,
             _passwordHasher,
-            _accessTokens,
-            _refreshTokens
+            new AuthSessionIssuer(_accessTokens, _refreshTokens)
         ).Handle(new RegisterCommand("tom@example.com", "tom", "Passw0rd!", "Tom"), CancellationToken.None);
 
         Assert.Equal(AuthErrors.RegistrationDisabled, result.Error);
@@ -160,7 +159,6 @@ public class RegisterCommandHandlerTests
             TimeProvider.System,
             _registration,
             _passwordHasher,
-            _accessTokens,
-            _refreshTokens
+            new AuthSessionIssuer(_accessTokens, _refreshTokens)
         ).Handle(new RegisterCommand(email, userName, password, displayName), CancellationToken.None);
 }

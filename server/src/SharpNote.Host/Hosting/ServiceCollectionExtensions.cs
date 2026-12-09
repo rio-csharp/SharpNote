@@ -53,11 +53,11 @@ internal static class ServiceCollectionExtensions
             services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
             services
                 .AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
-                .Configure<IOptions<JwtOptions>>(
-                    (options, jwt) =>
+                .Configure<IJwtValidationParametersProvider>(
+                    (options, validationParameters) =>
                     {
                         options.MapInboundClaims = false;
-                        options.TokenValidationParameters = JwtValidation.CreateParameters(jwt.Value);
+                        options.TokenValidationParameters = validationParameters.CreateParameters();
                         options.Events = new JwtBearerEvents
                         {
                             OnChallenge = async context =>
