@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { create } from 'zustand';
 
 export type Locale = 'en' | 'zh';
@@ -6,6 +7,7 @@ const MESSAGES = {
   'header.signIn': { zh: '登录', en: 'Sign in' },
   'header.signUp': { zh: '注册', en: 'Sign up' },
   'header.signOut': { zh: '退出', en: 'Sign out' },
+  'header.account': { zh: '账号', en: 'Account' },
   'header.theme': { zh: '深色模式', en: 'Dark mode' },
   'header.language': { zh: '语言', en: 'Language' },
   'language.switch': { zh: 'English', en: '中文' },
@@ -138,9 +140,17 @@ const MESSAGES = {
     en: 'Email must be at most {max} characters',
   },
   'register.userNameRequired': { zh: '请输入用户名', en: 'Enter a username' },
+  'register.userNameTooShort': {
+    zh: '用户名至少 {min} 个字符',
+    en: 'Username must be at least {min} characters',
+  },
   'register.userNameTooLong': {
     zh: '用户名最多 {max} 个字符',
     en: 'Username must be at most {max} characters',
+  },
+  'register.userNameInvalid': {
+    zh: '用户名只能包含字母、数字和下划线',
+    en: 'Username may only contain letters, digits and underscores',
   },
   'register.displayNameRequired': { zh: '请输入显示名称', en: 'Enter a display name' },
   'register.displayNameTooLong': {
@@ -152,8 +162,19 @@ const MESSAGES = {
     zh: '密码至少 {min} 个字符',
     en: 'Password must be at least {min} characters',
   },
-
-  'error.checkField': { zh: '请检查这项内容。', en: 'Check this field.' },
+  'register.passwordTooLong': {
+    zh: '密码最多 {max} 个字符',
+    en: 'Password must be at most {max} characters',
+  },
+  'problem.publicAccessCodeNotAllowed': {
+    zh: '公开笔记本不能设置访问码。',
+    en: 'Public notebooks cannot have an access code.',
+  },
+  'errorBoundary.title': {
+    zh: '页面出现了意外错误。',
+    en: 'Something went wrong while rendering this page.',
+  },
+  'errorBoundary.reload': { zh: '重新加载', en: 'Reload' },
 
   'problem.unknown': {
     zh: '发生了未知错误，请稍后重试。',
@@ -296,7 +317,7 @@ export function translate(key: MessageKey, params?: Record<string, string | numb
 
 export function useTranslator(): TranslateFn {
   const locale = useI18nStore((state) => state.locale);
-  return (key, params) => formatMessage(locale, key, params);
+  return useCallback((key, params) => formatMessage(locale, key, params), [locale]);
 }
 
 export function resetI18nStoreForTest(): void {

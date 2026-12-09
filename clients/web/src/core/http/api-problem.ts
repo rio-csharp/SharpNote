@@ -24,6 +24,7 @@ const CODE_KEYS: Readonly<Record<string, MessageKey>> = {
   notebook_sort_invalid: 'problem.invalidRequest',
   notebook_share_owner: 'problem.shareOwner',
   notebook_role_invalid: 'problem.invalidRequest',
+  notebook_public_access_code_not_allowed: 'problem.publicAccessCodeNotAllowed',
 
   validation_error: 'problem.validation',
   invalid_request: 'problem.invalidRequest',
@@ -50,11 +51,13 @@ export function describeProblem(error: unknown, t: TranslateFn = translate): Pro
 
   const problem = readProblem(error);
   const key = problem.code ? CODE_KEYS[problem.code] : undefined;
-  // Server detail is untranslated English, so it is only worth showing when status alone
-  // would tell the visitor nothing (an unknown 4xx).
+  const detail =
+    error.status < 500 && problem.detail && problem.detail.trim().length > 0
+      ? problem.detail.trim()
+      : null;
   const message = key
     ? t(key)
-    : (problem.detail ?? t('problem.httpStatus', { status: error.status }));
+    : (detail ?? t('problem.httpStatus', { status: error.status }));
 
   return { message, trace: error.status >= 500 ? problem.traceId : null };
 }

@@ -166,8 +166,8 @@ describe('authStore', () => {
     me.resolve(jsonResponse({ ...USER, displayName: 'Rio II' }));
 
     await profile;
-    expect(tokenStorage.user()?.userName).toBe('ada');
-    expect(tokenStorage.user()?.displayName).toBe('Rio');
+    expect(tokenStorage.refreshToken()).toBe('other-refresh');
+    expect(tokenStorage.user()).toBeNull();
   });
 
   it('does not let a late profile response overwrite a newer session', async () => {
@@ -193,13 +193,29 @@ function writeElsewhere(session: AuthSessionResponse | null): void {
   const raw = localStorage.getItem('sharpnote.session');
   const envelope = JSON.parse(raw ?? 'null') as Partial<Record<string, unknown>> | null;
   const revision = envelope?.['revision'];
+  const currentRefresh = envelope?.['refresh'] as { refreshToken?: string } | null | undefined;
+  const existingSessionId =
+    typeof envelope?.['sessionId'] === 'string' ? envelope['sessionId'] : 'other-tab-session';
+  const sessionId =
+    session === null
+      ? null
+      : currentRefresh?.refreshToken === 'refresh' && session.user.id === USER.id
+        ? existingSessionId
+        : `tab-${session.user.id}`;
 
   localStorage.setItem(
     'sharpnote.session',
     JSON.stringify({
-      ...envelope,
+      version: 3,
       revision: (typeof revision === 'number' ? revision : 0) + 1,
-      session,
+      sessionId,
+      refresh:
+        session === null
+          ? null
+          : {
+              refreshToken: session.refreshToken,
+              refreshTokenExpiresAtUtc: session.refreshTokenExpiresAtUtc,
+            },
     }),
   );
 }

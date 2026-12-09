@@ -231,14 +231,20 @@ describe('sessionRefresher', () => {
     expect(tokenStorage.user()?.userName).toBe('ada');
   });
 
-  it('uses the pair another tab already rotated instead of rotating again', async () => {
+  it('uses the refresh token another tab rotated when refreshing', async () => {
     tokenStorage.save(SESSION);
     rotateElsewhere(ROTATED);
 
-    await expect(sessionRefresher.refresh()).resolves.toBe('renewed');
-    expect(pending.filter((item) => item.url === '/api/auth/refresh')).toHaveLength(0);
-    expect(tokenStorage.accessToken()).toBe('renewed');
-    expect(tokenStorage.refreshToken()).toBe('rotated');
+    const call = sessionRefresher.refresh();
+    const request = await nextRequest('/api/auth/refresh');
+    expect(request.body).toEqual({ refreshToken: 'rotated' });
+
+    const next = { ...ROTATED, accessToken: 'renewed-2', refreshToken: 'rotated-2' };
+    request.resolve(jsonResponse(next));
+
+    await expect(call).resolves.toBe('renewed-2');
+    expect(tokenStorage.accessToken()).toBe('renewed-2');
+    expect(tokenStorage.refreshToken()).toBe('rotated-2');
   });
 });
 
@@ -248,7 +254,14 @@ function rotateElsewhere(session: AuthSessionResponse): void {
 
   localStorage.setItem(
     'sharpnote.session',
-    JSON.stringify({ ...envelope, revision: revisionOf(envelope) + 1, session }),
+    JSON.stringify({
+      ...envelope,
+      revision: revisionOf(envelope) + 1,
+      refresh: {
+        refreshToken: session.refreshToken,
+        refreshTokenExpiresAtUtc: session.refreshTokenExpiresAtUtc,
+      },
+    }),
   );
 }
 

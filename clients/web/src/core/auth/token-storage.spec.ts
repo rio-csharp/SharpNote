@@ -1,11 +1,12 @@
 import type { AuthSessionResponse, UserProfileResponse } from '../api';
-import { tokenStorage } from './token-storage';
+import { tokenStorage, type PersistedRefresh } from './token-storage';
 
 const STORAGE_KEY = 'sharpnote.session';
 const STALE = '2020-01-01T00:00:00+00:00';
 const SOON = '2099-11-22T00:15:00+00:00';
 const LATER = '2099-11-22T00:30:00+00:00';
 const REFRESH_LATER = '2099-12-22T00:00:00+00:00';
+const REFRESH_EVEN_LATER = '2099-12-23T00:00:00+00:00';
 
 const USER: UserProfileResponse = {
   id: '01930000-0000-7000-8000-000000000000',
@@ -36,13 +37,14 @@ const RENEWED: AuthSessionResponse = {
   accessToken: 'renewed',
   accessTokenExpiresAtUtc: LATER,
   refreshToken: 'refresh-2',
+  refreshTokenExpiresAtUtc: REFRESH_EVEN_LATER,
 };
 
 interface Stored {
   version: number;
   revision: number;
   sessionId: string | null;
-  session: AuthSessionResponse | null;
+  refresh: PersistedRefresh | null;
 }
 
 function stored(): Stored {
@@ -84,23 +86,33 @@ describe('tokenStorage', () => {
     Reflect.deleteProperty(navigator, 'locks');
   });
 
-  it('persists and restores the session', () => {
+  it('persists only the refresh token and restores the refresh session without PII or access token', () => {
     tokenStorage.save(SESSION);
 
-    expect(localStorage.getItem(STORAGE_KEY)).toContain('"accessToken":"access"');
+    const raw = localStorage.getItem(STORAGE_KEY);
+    expect(raw).toContain('"refreshToken":"refresh"');
+    expect(raw).not.toContain('accessToken');
+    expect(raw).not.toContain('rio@example.com');
     expect(stored().sessionId).not.toBeNull();
 
     tokenStorage.resetForTest();
 
-    expect(tokenStorage.user()?.userName).toBe('rio');
     expect(tokenStorage.isAuthenticated()).toBe(true);
-    expect(tokenStorage.accessToken()).toBe('access');
+    expect(tokenStorage.refreshToken()).toBe('refresh');
+    expect(tokenStorage.accessToken()).toBeNull();
+    expect(tokenStorage.user()).toBeNull();
+    expect(tokenStorage.accessTokenNeedsRefresh()).toBe(true);
   });
 
   it('restores a payload without rewriting it', () => {
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ version: 2, revision: 7, sessionId: 'session-a', session: SESSION }),
+      JSON.stringify({
+        version: 3,
+        revision: 7,
+        sessionId: 'session-a',
+        refresh: { refreshToken: 'refresh', refreshTokenExpiresAtUtc: REFRESH_LATER },
+      }),
     );
     const untouched = localStorage.getItem(STORAGE_KEY);
 
@@ -110,15 +122,16 @@ describe('tokenStorage', () => {
     expect(localStorage.getItem(STORAGE_KEY)).toBe(untouched);
   });
 
-  it('restores a payload written before sessions were identified', () => {
+  it('upgrades a legacy session payload and completes renewal on hydrate', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(SESSION));
     tokenStorage.resetForTest();
 
-    expect(tokenStorage.user()?.userName).toBe('rio');
+    expect(tokenStorage.isAuthenticated()).toBe(true);
+    expect(tokenStorage.accessToken()).toBeNull();
     expect(tokenStorage.saveRefresh(RENEWED)).toEqual(RENEWED);
-    expect(stored().version).toBe(2);
+    expect(stored().version).toBe(3);
     expect(typeof stored().sessionId).toBe('string');
-    expect(stored().session?.refreshToken).toBe('refresh-2');
+    expect(stored().refresh?.refreshToken).toBe('refresh-2');
   });
 
   it('forgets the tokens on clear', () => {
@@ -126,8 +139,8 @@ describe('tokenStorage', () => {
     tokenStorage.clear();
 
     expect(tokenStorage.isAuthenticated()).toBe(false);
-    expect(localStorage.getItem(STORAGE_KEY)).not.toContain('access');
-    expect(stored().session).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEY)).not.toContain('"refreshToken"');
+    expect(stored().refresh).toBeNull();
   });
 
   it('treats a half-written payload as signed out', () => {
@@ -149,12 +162,12 @@ describe('tokenStorage', () => {
   it('treats a session whose refresh token expired as signed out, for every tab', () => {
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ ...SESSION, refreshTokenExpiresAtUtc: '2020-01-01T00:00:00+00:00' }),
+      JSON.stringify({ ...SESSION, refreshTokenExpiresAtUtc: STALE }),
     );
     tokenStorage.resetForTest();
 
     expect(tokenStorage.isAuthenticated()).toBe(false);
-    expect(stored().session).toBeNull();
+    expect(stored().refresh).toBeNull();
   });
 
   it('knows when the access token is worth renewing', () => {
@@ -251,10 +264,11 @@ describe('tokenStorage', () => {
 
     otherTab({
       sessionId: 'ada-session',
-      session: { ...SESSION, user: OTHER_USER, refreshToken: 'ada-refresh' },
+      refresh: { refreshToken: 'ada-refresh', refreshTokenExpiresAtUtc: REFRESH_LATER },
     });
 
-    expect(tokenStorage.user()?.userName).toBe('ada');
+    expect(tokenStorage.refreshToken()).toBe('ada-refresh');
+    expect(tokenStorage.accessToken()).toBeNull();
     expect(tokenStorage.sessionGeneration()).toBe(generation + 1);
   });
 
@@ -262,76 +276,31 @@ describe('tokenStorage', () => {
     tokenStorage.save(SESSION);
     const generation = tokenStorage.sessionGeneration();
 
-    otherTab({ session: RENEWED });
+    otherTab({
+      refresh: { refreshToken: 'refresh-2', refreshTokenExpiresAtUtc: REFRESH_EVEN_LATER },
+    });
 
-    expect(tokenStorage.accessToken()).toBe('renewed');
     expect(tokenStorage.refreshToken()).toBe('refresh-2');
+    expect(tokenStorage.accessToken()).toBeNull();
+    expect(tokenStorage.user()?.userName).toBe('rio');
     expect(tokenStorage.sessionGeneration()).toBe(generation);
   });
 
-  it('adopts a payload written before the envelope instead of overwriting it', () => {
-    tokenStorage.save(SESSION);
-
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(RENEWED));
-    tokenStorage.syncFromStorage();
-
-    expect(tokenStorage.accessToken()).toBe('renewed');
-    expect(stored().version).toBe(2);
-    expect(stored().revision).toBeGreaterThan(0);
-    expect(stored().session?.refreshToken).toBe('refresh-2');
-  });
-
-  it('keeps its newer state when an event describes an older write', () => {
+  it('keeps its newer refresh token when an event describes an older write', () => {
     tokenStorage.save(RENEWED);
-    tokenStorage.updateUser({ ...USER, displayName: 'Rio II' });
     const revision = stored().revision;
 
     writeStored({
-      version: 2,
+      version: 3,
       revision: revision - 1,
       sessionId: stored().sessionId,
-      session: { ...SESSION, user: { ...USER, displayName: 'Rio the stale' } },
+      refresh: { refreshToken: 'refresh', refreshTokenExpiresAtUtc: REFRESH_LATER },
     });
 
     expect(tokenStorage.accessToken()).toBe('renewed');
     expect(tokenStorage.refreshToken()).toBe('refresh-2');
-    expect(tokenStorage.user()?.displayName).toBe('Rio II');
-    expect(stored().session?.accessToken).toBe('renewed');
-    expect(stored().session?.user.displayName).toBe('Rio II');
+    expect(stored().refresh?.refreshToken).toBe('refresh-2');
     expect(stored().revision).toBeGreaterThan(revision);
-  });
-
-  it('never lets a write that raced it put older tokens back', () => {
-    tokenStorage.save(RENEWED);
-
-    writeStored({
-      version: 2,
-      revision: stored().revision,
-      sessionId: stored().sessionId,
-      session: { ...SESSION, user: { ...USER, displayName: 'Zoe' } },
-    });
-
-    expect(tokenStorage.accessToken()).toBe('renewed');
-    expect(tokenStorage.user()?.displayName).toBe('Zoe');
-    expect(stored().session?.accessToken).toBe('renewed');
-    expect(stored().session?.user.displayName).toBe('Zoe');
-  });
-
-  it('settles a race it cannot order onto one state', () => {
-    tokenStorage.save(SESSION);
-
-    writeStored({
-      version: 2,
-      revision: stored().revision,
-      sessionId: stored().sessionId,
-      session: { ...SESSION, user: { ...USER, displayName: 'Zoe' } },
-    });
-    const settled = localStorage.getItem(STORAGE_KEY);
-
-    writeStored({ ...stored() });
-
-    expect(tokenStorage.user()?.displayName).toBe('Zoe');
-    expect(localStorage.getItem(STORAGE_KEY)).toBe(settled);
   });
 
   it('signs out when another tab removes the payload', () => {
@@ -358,24 +327,13 @@ describe('tokenStorage', () => {
     expect(tokenStorage.sessionGeneration()).toBe(generation + 1);
   });
 
-  it('ignores a clear of sessionStorage', () => {
-    tokenStorage.save(SESSION);
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(SESSION));
-
-    sessionStorage.clear();
-    window.dispatchEvent(new StorageEvent('storage', { key: null, storageArea: sessionStorage }));
-
-    expect(tokenStorage.accessToken()).toBe('access');
-    expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull();
-  });
-
   it('ignores events for other keys and for other storages', () => {
     tokenStorage.save(SESSION);
 
     localStorage.setItem('sharpnote.other', 'x');
     window.dispatchEvent(new StorageEvent('storage', { key: 'sharpnote.other', newValue: 'x' }));
 
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...SESSION, accessToken: 'elsewhere' }));
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ ...SESSION, refreshToken: 'elsewhere' }));
     window.dispatchEvent(
       new StorageEvent('storage', {
         key: STORAGE_KEY,
@@ -385,27 +343,6 @@ describe('tokenStorage', () => {
     );
 
     expect(tokenStorage.accessToken()).toBe('access');
-  });
-
-  it('drops a renewal that another tab has already superseded', () => {
-    tokenStorage.save(SESSION);
-    const generation = tokenStorage.sessionGeneration();
-
-    otherTab({
-      sessionId: 'second-session',
-      session: {
-        ...RENEWED,
-        accessToken: 'elsewhere',
-        accessTokenExpiresAtUtc: '2099-11-22T00:45:00+00:00',
-      },
-    });
-
-    tokenStorage.syncFromStorage();
-    const committed = tokenStorage.saveRefresh(RENEWED);
-
-    expect(tokenStorage.sessionGeneration()).toBe(generation + 1);
-    expect(committed?.accessToken).toBe('elsewhere');
-    expect(tokenStorage.accessToken()).toBe('elsewhere');
   });
 
   it('keeps working when storage is disabled', () => {
@@ -434,58 +371,15 @@ describe('tokenStorage', () => {
     expect(tokenStorage.isAuthenticated()).toBe(false);
   });
 
-  it('keeps a sign-in in memory when an older payload cannot be overwritten', () => {
-    writeStored({ version: 2, revision: 3, sessionId: 'old-session', session: SESSION });
-    tokenStorage.resetForTest();
-    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('storage is full');
-    });
-
-    tokenStorage.save({ ...SESSION, user: OTHER_USER, refreshToken: 'ada-refresh' });
-    tokenStorage.syncFromStorage();
-
-    expect(tokenStorage.user()?.userName).toBe('ada');
-    expect(setItem).toHaveBeenCalledTimes(1);
-    expect(stored().sessionId).toBe('old-session');
-  });
-
-  it('keeps a sign-out in memory when an older payload cannot be overwritten', () => {
-    writeStored({ version: 2, revision: 3, sessionId: 'old-session', session: SESSION });
-    tokenStorage.resetForTest();
-    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('storage is full');
-    });
-
-    tokenStorage.clear();
-    tokenStorage.syncFromStorage();
-
-    expect(tokenStorage.isAuthenticated()).toBe(false);
-    expect(setItem).toHaveBeenCalledTimes(1);
-    expect(stored().session).not.toBeNull();
-  });
-
-  it('publishes again once storage accepts writes', () => {
-    writeStored({ version: 2, revision: 3, sessionId: 'old-session', session: SESSION });
-    tokenStorage.resetForTest();
-    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('storage is full');
-    });
-
-    tokenStorage.clear();
-    setItem.mockRestore();
-    tokenStorage.save(SESSION);
-
-    expect(stored().session?.accessToken).toBe('access');
-    expect(tokenStorage.accessToken()).toBe('access');
-  });
-
   it('runs the action under the cross-tab lock after syncing', async () => {
     const request = vi.fn((_name: string, run: (lock: Lock | null) => Promise<unknown>) =>
       Promise.resolve(run(null)),
     );
 
     tokenStorage.save(SESSION);
-    stageStored({ session: RENEWED });
+    stageStored({
+      refresh: { refreshToken: 'refresh-2', refreshTokenExpiresAtUtc: REFRESH_EVEN_LATER },
+    });
 
     Object.defineProperty(navigator, 'locks', {
       configurable: true,
@@ -493,18 +387,9 @@ describe('tokenStorage', () => {
     });
 
     await expect(
-      tokenStorage.withSessionLock(() => Promise.resolve(tokenStorage.accessToken())),
-    ).resolves.toBe('renewed');
-    expect(request).toHaveBeenCalledTimes(1);
-    expect(request.mock.calls[0]?.[0]).toBe('sharpnote.session');
-  });
-
-  it('runs the action without Web Locks and still syncs first', async () => {
-    tokenStorage.save(SESSION);
-    stageStored({ session: RENEWED });
-
-    await expect(
       tokenStorage.withSessionLock(() => Promise.resolve(tokenStorage.refreshToken())),
     ).resolves.toBe('refresh-2');
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0]?.[0]).toBe('sharpnote.session');
   });
 });

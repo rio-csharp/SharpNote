@@ -114,6 +114,38 @@ describe('Login', () => {
     });
   });
 
+  it('ignores backslash return urls and auth routes', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(SESSION));
+    const user = userEvent.setup();
+    renderLogin('/login?returnUrl=%2F%5Cevil.com');
+
+    await user.type(screen.getByLabelText('Username or email'), '  rio  ');
+    await user.type(screen.getByLabelText('Password'), 'secret123');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/');
+    });
+  });
+
+  it('shows an alert banner when sign in fails', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ code: 'invalid_credentials' }, 401),
+    );
+    const user = userEvent.setup();
+    renderLogin();
+
+    await user.type(screen.getByLabelText('Username or email'), 'rio');
+    await user.type(screen.getByLabelText('Password'), 'wrongpass');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'That username or password is incorrect.',
+      );
+    });
+  });
+
   it('returns to the url it was sent from', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(SESSION));
     const user = userEvent.setup();

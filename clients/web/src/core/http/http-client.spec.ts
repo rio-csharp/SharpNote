@@ -296,4 +296,116 @@ describe('httpClient', () => {
     expect(revoke.body).toEqual({ refreshToken: 'rotated' });
     revoke.resolve(jsonResponse(null, 204));
   });
+
+  it('does not refresh twice when proactive renewal succeeds and the request still answers 401', async () => {
+    tokenStorage.save(EXPIRED);
+    const call = httpClient.get('/api/auth/me');
+
+    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(FRESH));
+    (await nextRequest('/api/auth/me')).resolve(jsonResponse(null, 401));
+
+    await expect(call).rejects.toBeTruthy();
+    expect(pending.filter((item) => item.url === '/api/auth/refresh')).toHaveLength(0);
+  });
+
+  it('throws AbortError rather than HttpError(0) when the session ends during proactive renewal', async () => {
+    currentPath = '/';
+    tokenStorage.save(EXPIRED);
+
+    const call = httpClient.get('/api/notebooks');
+    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 401));
+
+    await expect(call).rejects.toMatchObject({ name: 'AbortError' });
+    expect(tokenStorage.isAuthenticated()).toBe(false);
+  });
+
+  it('loads /api/notebooks/public without renewing even when only a refresh token is stored', async () => {
+    localStorage.setItem(
+      'sharpnote.session',
+      JSON.stringify({
+        version: 3,
+        revision: 1,
+        sessionId: 'session-1',
+        refresh: { refreshToken: 'refresh', refreshTokenExpiresAtUtc: LATER },
+      }),
+    );
+    tokenStorage.resetForTest();
+
+    const call = httpClient.get<{ items: unknown[] }>('/api/notebooks/public');
+    const request = await nextRequest('/api/notebooks/public');
+    expect(request.headers['Authorization']).toBeUndefined();
+    request.resolve(jsonResponse({ items: [] }));
+
+    await expect(call).resolves.toEqual({ items: [] });
+    expect(pending.filter((item) => item.url === '/api/auth/refresh')).toHaveLength(0);
+  });
+
+  it('falls back to anonymous GET on by-url notebooks when reload renewal hits 429 or 5xx', async () => {
+    localStorage.setItem(
+      'sharpnote.session',
+      JSON.stringify({
+        version: 3,
+        revision: 1,
+        sessionId: 'session-1',
+        refresh: { refreshToken: 'refresh', refreshTokenExpiresAtUtc: LATER },
+      }),
+    );
+    tokenStorage.resetForTest();
+
+    const call = httpClient.get<{ title: string }>('/api/notebooks/by-url/ada/notes');
+    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 429));
+
+    const request = await nextRequest('/api/notebooks/by-url/ada/notes');
+    expect(request.headers['Authorization']).toBeUndefined();
+    request.resolve(jsonResponse({ title: 'Public Notes' }));
+
+    await expect(call).resolves.toEqual({ title: 'Public Notes' });
+  });
+
+  it('sends the bearer token when reading a by-url notebook whose slug is access-code', async () => {
+    tokenStorage.save(FRESH);
+
+    const readCall = httpClient.get<{ title: string }>('/api/notebooks/by-url/ada/access-code');
+    const readReq = await nextRequest('/api/notebooks/by-url/ada/access-code');
+    expect(readReq.headers['Authorization']).toBe('Bearer fresh');
+    readReq.resolve(jsonResponse({ title: 'Private Notes' }));
+    await expect(readCall).resolves.toEqual({ title: 'Private Notes' });
+
+    const verifyCall = httpClient.post('/api/notebooks/by-url/ada/access-code/access-code', {
+      code: 'secret',
+    });
+    const verifyReq = await nextRequest('/api/notebooks/by-url/ada/access-code/access-code');
+    expect(verifyReq.headers['Authorization']).toBeUndefined();
+    verifyReq.resolve(jsonResponse(null, 204));
+    await expect(verifyCall).resolves.toBeUndefined();
+  });
+
+  it('falls back to anonymous GET on by-url notebooks when renewal returns 401 and clears the session', async () => {
+    currentPath = '/u/ada/notes';
+    tokenStorage.save(EXPIRED);
+
+    const call = httpClient.get<{ title: string }>('/api/notebooks/by-url/ada/notes');
+    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 401));
+
+    const request = await nextRequest('/api/notebooks/by-url/ada/notes');
+    expect(request.headers['Authorization']).toBeUndefined();
+    request.resolve(jsonResponse({ title: 'Public Notes' }));
+
+    await expect(call).resolves.toEqual({ title: 'Public Notes' });
+    expect(tokenStorage.isAuthenticated()).toBe(false);
+  });
+
+  it('aborts even by-url fallback if another session replaces the cleared session mid-flight', async () => {
+    currentPath = '/u/ada/notes';
+    tokenStorage.save(EXPIRED);
+
+    const call = httpClient.get<{ title: string }>('/api/notebooks/by-url/ada/notes');
+    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 401));
+
+    const request = await nextRequest('/api/notebooks/by-url/ada/notes');
+    tokenStorage.save(OTHER);
+    request.resolve(jsonResponse({ title: 'Public Notes' }));
+
+    await expect(call).rejects.toMatchObject({ name: 'AbortError' });
+  });
 });
