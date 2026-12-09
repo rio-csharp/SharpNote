@@ -1,29 +1,28 @@
+using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 
 namespace SharpNote.Host.Hosting;
 
-internal sealed class SecurityHeadersMiddleware(RequestDelegate next)
+internal sealed class SecurityHeadersMiddleware(RequestDelegate next, IOptions<SecurityHeadersOptions> options)
 {
-    public async Task InvokeAsync(HttpContext httpContext)
-    {
-        var path = httpContext.Request.Path;
-        var isApiOrHealth =
-            path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
-            || path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase);
+    private readonly SecurityHeadersOptions _options = options.Value;
 
-        httpContext.Response.OnStarting(() =>
+    public Task InvokeAsync(HttpContext context)
+    {
+        var path = context.Request.Path;
+        context.Response.OnStarting(() =>
         {
-            var headers = httpContext.Response.Headers;
+            var headers = context.Response.Headers;
             headers.TryAdd(HeaderNames.XContentTypeOptions, "nosniff");
             headers.TryAdd("Referrer-Policy", "no-referrer");
             headers.TryAdd(HeaderNames.XFrameOptions, "DENY");
 
-            if (!path.StartsWithSegments("/openapi", StringComparison.OrdinalIgnoreCase))
+            if (!_options.CspExcludedPrefixes.Any(prefix => path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase)))
             {
-                headers.TryAdd(HeaderNames.ContentSecurityPolicy, "default-src 'none'; frame-ancestors 'none'");
+                headers.TryAdd(HeaderNames.ContentSecurityPolicy, _options.ContentSecurityPolicy);
             }
 
-            if (isApiOrHealth)
+            if (_options.NoStorePrefixes.Any(prefix => path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase)))
             {
                 headers[HeaderNames.CacheControl] = "no-store";
             }
@@ -31,6 +30,6 @@ internal sealed class SecurityHeadersMiddleware(RequestDelegate next)
             return Task.CompletedTask;
         });
 
-        await next(httpContext);
+        return next(context);
     }
 }

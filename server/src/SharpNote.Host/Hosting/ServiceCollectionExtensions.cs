@@ -18,7 +18,8 @@ internal static class ServiceCollectionExtensions
             services.AddSharpNoteMvc();
             services.AddSharpNoteForwardedHeaders(configuration);
             services.AddSharpNoteCors(configuration, environment);
-            services.AddSharpNoteRateLimiter();
+            services.AddSharpNoteSecurityHeaders(configuration);
+            services.AddSharpNoteRateLimiter(configuration);
             services.AddSharpNoteHealthChecks(configuration);
             services.AddSharpNoteAuthentication();
 
