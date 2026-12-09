@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Net.Http.Headers;
-using SharpNote.Host.Controllers;
 using SharpNote.Host.ErrorHandling;
 
 namespace SharpNote.Host.Hosting;
@@ -23,7 +22,7 @@ internal static class RateLimiterExtensions
                 options.AddPolicy(AuthPolicy, FixedWindowPartition);
                 options.AddPolicy(NotebookAccessCodePolicy, context =>
                     HttpMethods.IsGet(context.Request.Method)
-                    && string.IsNullOrWhiteSpace(context.Request.Headers[NotebooksController.CodeHeaderName].ToString())
+                    && string.IsNullOrWhiteSpace(context.Request.Headers[SharpNoteHeaders.NotebookAccessCode].ToString())
                         ? RateLimitPartition.GetNoLimiter("no-access-code")
                         : FixedWindowPartition(context)
                 );
