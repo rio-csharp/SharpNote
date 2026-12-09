@@ -3,16 +3,11 @@ using Microsoft.AspNetCore.Diagnostics;
 
 namespace SharpNote.Host.ErrorHandling;
 
-/// <remarks>
-/// Only failures that no code path anticipated reach this handler, so everything here answers a 500.
-/// Expected outcomes, including conflicts and constraint races, are translated into an error and a
-/// problem response by the feature that owns them; if one shows up here it is a bug, not a 409.
-/// </remarks>
-internal sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
+internal sealed class GlobalExceptionHandler(IProblemResponseWriter problemWriter, ILogger<GlobalExceptionHandler> logger)
+    : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
-        // A client that hangs up is not a failure of this request: it just keeps the 500 log honest.
         if (httpContext.RequestAborted.IsCancellationRequested && IsClientDisconnect(exception))
         {
             if (!httpContext.Response.HasStarted)
@@ -31,10 +26,7 @@ internal sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> log
             httpContext.Request.Path
         );
 
-        await ProblemDetailsWriting.WriteAsync(
-            httpContext,
-            ApiProblemDetails.ForStatusCode(StatusCodes.Status500InternalServerError, httpContext)
-        );
+        await problemWriter.WriteAsync(httpContext, ApiProblemDetails.ForStatusCode(StatusCodes.Status500InternalServerError, httpContext));
 
         return true;
     }

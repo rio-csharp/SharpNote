@@ -2,9 +2,14 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace SharpNote.Host.ErrorHandling;
 
-internal static class ProblemDetailsWriting
+internal interface IProblemResponseWriter
 {
-    public static async Task WriteAsync(HttpContext httpContext, ProblemDetails problem)
+    Task WriteAsync(HttpContext httpContext, ProblemDetails problem);
+}
+
+internal sealed class ProblemResponseWriter(IProblemDetailsService problemDetailsService) : IProblemResponseWriter
+{
+    public async Task WriteAsync(HttpContext httpContext, ProblemDetails problem)
     {
         if (httpContext.Response.HasStarted)
         {
@@ -13,9 +18,9 @@ internal static class ProblemDetailsWriting
 
         httpContext.Response.StatusCode = problem.Status ?? StatusCodes.Status500InternalServerError;
 
-        var written = await httpContext
-            .RequestServices.GetRequiredService<IProblemDetailsService>()
-            .TryWriteAsync(new ProblemDetailsContext { HttpContext = httpContext, ProblemDetails = problem });
+        var written = await problemDetailsService.TryWriteAsync(
+            new ProblemDetailsContext { HttpContext = httpContext, ProblemDetails = problem }
+        );
 
         if (!written && !httpContext.Response.HasStarted)
         {

@@ -23,11 +23,13 @@ internal static class ApplicationBuilderExtensions
             app.UseSharpNoteSecurityHeaders();
 
             app.UseStatusCodePages(async context =>
-                await ProblemDetailsWriting.WriteAsync(
+            {
+                var writer = context.HttpContext.RequestServices.GetRequiredService<IProblemResponseWriter>();
+                await writer.WriteAsync(
                     context.HttpContext,
                     ApiProblemDetails.ForStatusCode(context.HttpContext.Response.StatusCode, context.HttpContext)
-                )
-            );
+                );
+            });
 
             app.UseCors();
             app.UseAuthentication();

@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using SharpNote.Host.ErrorHandling;
@@ -114,7 +115,8 @@ public class AuthEndpointTests(NotebookSharingDatabase database) : IClassFixture
         var context = new DefaultHttpContext { RequestServices = factory.Services, RequestAborted = cts.Token };
         context.Response.Body = new MemoryStream();
 
-        var handled = await new GlobalExceptionHandler(NullLogger<GlobalExceptionHandler>.Instance).TryHandleAsync(
+        var writer = factory.Services.GetRequiredService<IProblemResponseWriter>();
+        var handled = await new GlobalExceptionHandler(writer, NullLogger<GlobalExceptionHandler>.Instance).TryHandleAsync(
             context,
             new OperationCanceledException(cts.Token),
             CancellationToken.None

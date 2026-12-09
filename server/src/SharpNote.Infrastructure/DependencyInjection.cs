@@ -38,6 +38,7 @@ public static class DependencyInjection
             services.AddDbContext<SharpNoteDbContext>(options => options.UseSqlServer(connectionString));
             services.AddSingleton<IDbExceptionTranslator, SqlServerDbExceptionTranslator>();
             services.AddScoped<IUnitOfWork, UnitOfWork>();
+            services.AddScoped<IDatabaseConnectivityProbe, DatabaseConnectivityProbe>();
             services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<INotebookRepository, NotebookRepository>();
             services.AddScoped<INotebookReadStore, NotebookReadStore>();
