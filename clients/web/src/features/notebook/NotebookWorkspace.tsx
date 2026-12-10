@@ -7,7 +7,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type FormEvent,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -17,11 +16,7 @@ import { HttpError } from '@core/http/http-error';
 import { useTranslator } from '@core/i18n/translator';
 import { accessCodeStorage } from '@core/notebooks/access-code-storage';
 import { notebookApi } from '@core/notebooks/notebook-api';
-import {
-  MAX_DESCRIPTION,
-  MAX_TITLE,
-  NotebookFormModal,
-} from '@core/notebooks/NotebookFormModal';
+import { NotebookFormModal } from '@core/notebooks/NotebookFormModal';
 import { NotebookPanel } from '@core/notebooks/NotebookPanel';
 import type { PanelMode } from '@core/notebooks/notebook-roles';
 import {
@@ -30,8 +25,9 @@ import {
   type PageKind,
   type PageTreeNode,
 } from '@core/pages/page-api';
+import { ConfirmModal } from '@core/ui/ConfirmModal';
 import { HeaderControls } from '@core/ui/HeaderControls';
-import { Modal } from '@core/ui/Modal';
+import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import { AccessCodeGate } from './AccessCodeGate';
 import type { OutlineItem } from './editor/block-adapter';
 import type { PageEditorHandle } from './editor/PageEditor';
@@ -116,9 +112,6 @@ function NotebookWorkspaceContent({
   const [notebookMenuOpen, setNotebookMenuOpen] = useState(false);
   const [notebookPanelMode, setNotebookPanelMode] = useState<PanelMode | null>(null);
   const [notebookEditOpen, setNotebookEditOpen] = useState(false);
-  const [notebookTitleDraft, setNotebookTitleDraft] = useState('');
-  const [notebookDescDraft, setNotebookDescDraft] = useState('');
-  const [notebookEditSubmitted, setNotebookEditSubmitted] = useState(false);
   const [confirmTrashNotebook, setConfirmTrashNotebook] = useState(false);
 
   const [modalState, setModalState] = useState<PageModalState | null>(null);
@@ -210,30 +203,7 @@ function NotebookWorkspaceContent({
       : `${notebook.title} · SharpNote`;
   }, [notebook, activePage]);
 
-  useEffect(() => {
-    if (!notebookMenuOpen) {
-      return;
-    }
-
-    const onDocumentClick = (event: MouseEvent) => {
-      if (event.target instanceof Element && !event.target.closest('[data-notebook-menu]')) {
-        setNotebookMenuOpen(false);
-      }
-    };
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setNotebookMenuOpen(false);
-      }
-    };
-
-    document.addEventListener('click', onDocumentClick);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('click', onDocumentClick);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [notebookMenuOpen]);
+  useDismissibleMenu(notebookMenuOpen, () => setNotebookMenuOpen(false), '[data-notebook-menu]');
 
   if (activePage && breadcrumbs.length > 1 && autoExpandedForPageId !== activePage.id) {
     setAutoExpandedForPageId(activePage.id);
@@ -429,29 +399,7 @@ function NotebookWorkspaceContent({
     }
     setNotebookMenuOpen(false);
     updateNotebookMutation.reset();
-    setNotebookTitleDraft(notebook.title);
-    setNotebookDescDraft(notebook.description ?? '');
-    setNotebookEditSubmitted(false);
     setNotebookEditOpen(true);
-  }
-
-  function handleNotebookEditSubmit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    setNotebookEditSubmitted(true);
-    const trimmedTitle = notebookTitleDraft.trim();
-    const trimmedDesc = notebookDescDraft.trim();
-    if (
-      !trimmedTitle ||
-      trimmedTitle.length > MAX_TITLE ||
-      trimmedDesc.length > MAX_DESCRIPTION ||
-      updateNotebookMutation.isPending
-    ) {
-      return;
-    }
-    updateNotebookMutation.mutate({
-      title: trimmedTitle,
-      description: trimmedDesc || null,
-    });
   }
 
   function toggleExpand(id: string): void {
@@ -489,20 +437,24 @@ function NotebookWorkspaceContent({
     notebookQuery.error instanceof HttpError &&
     notebookQuery.error.status === 404;
 
+  const fallbackHeader = (
+    <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-ink/8 px-3 sm:px-5">
+      <Link
+        to="/"
+        className="flex items-center gap-2 transition-opacity hover:opacity-85"
+        aria-label="SharpNote"
+      >
+        <img src="/logo.svg" width={28} height={28} alt="" className="h-6 w-6" />
+        <span className="text-sm font-semibold tracking-tight text-ink">SharpNote</span>
+      </Link>
+      <HeaderControls />
+    </header>
+  );
+
   if (notebookQuery.isPending) {
     return (
       <div className="flex h-dvh w-full flex-col">
-        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-ink/8 px-3 sm:px-5">
-          <Link
-            to="/"
-            className="flex items-center gap-2 transition-opacity hover:opacity-85"
-            aria-label="SharpNote"
-          >
-            <img src="/logo.svg" width={28} height={28} alt="" className="h-6 w-6" />
-            <span className="text-sm font-semibold tracking-tight text-ink">SharpNote</span>
-          </Link>
-          <HeaderControls />
-        </header>
+        {fallbackHeader}
         <div className="flex flex-1 items-center justify-center px-4">
           <p className="text-sm text-muted" role="status">
             {t('notebooks.loading')}
@@ -515,17 +467,7 @@ function NotebookWorkspaceContent({
   if (notebookNotFound) {
     return (
       <div className="flex min-h-dvh w-full flex-col">
-        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-ink/8 px-3 sm:px-5">
-          <Link
-            to="/"
-            className="flex items-center gap-2 transition-opacity hover:opacity-85"
-            aria-label="SharpNote"
-          >
-            <img src="/logo.svg" width={28} height={28} alt="" className="h-6 w-6" />
-            <span className="text-sm font-semibold tracking-tight text-ink">SharpNote</span>
-          </Link>
-          <HeaderControls />
-        </header>
+        {fallbackHeader}
         <AccessCodeGate
           userName={userName}
           notebookSlug={notebookSlug}
@@ -539,17 +481,7 @@ function NotebookWorkspaceContent({
     const failure = describeProblem(notebookQuery.error, t);
     return (
       <div className="flex min-h-dvh w-full flex-col">
-        <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-ink/8 px-3 sm:px-5">
-          <Link
-            to="/"
-            className="flex items-center gap-2 transition-opacity hover:opacity-85"
-            aria-label="SharpNote"
-          >
-            <img src="/logo.svg" width={28} height={28} alt="" className="h-6 w-6" />
-            <span className="text-sm font-semibold tracking-tight text-ink">SharpNote</span>
-          </Link>
-          <HeaderControls />
-        </header>
+        {fallbackHeader}
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center gap-3 px-4 py-16 text-center">
           <p className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft" role="alert">
             {failure.message}
@@ -847,32 +779,19 @@ function NotebookWorkspaceContent({
       )}
 
       {pendingNavHref && (
-        <Modal title={t('editor.unsavedTitle')} onClose={() => setPendingNavHref(null)}>
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-muted">{t('editor.unsavedBody')}</p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className="btn btn--text"
-                onClick={() => setPendingNavHref(null)}
-              >
-                {t('editor.keepEditing')}
-              </button>
-              <button
-                type="button"
-                className="btn btn--filled"
-                onClick={() => {
-                  const target = pendingNavHref;
-                  setPendingNavHref(null);
-                  setEditorDirty(false);
-                  void navigate(target);
-                }}
-              >
-                {t('editor.discard')}
-              </button>
-            </div>
-          </div>
-        </Modal>
+        <ConfirmModal
+          title={t('editor.unsavedTitle')}
+          body={t('editor.unsavedBody')}
+          cancelLabel={t('editor.keepEditing')}
+          confirmLabel={t('editor.discard')}
+          onCancel={() => setPendingNavHref(null)}
+          onConfirm={() => {
+            const target = pendingNavHref;
+            setPendingNavHref(null);
+            setEditorDirty(false);
+            void navigate(target);
+          }}
+        />
       )}
 
       {modalState && (
@@ -890,19 +809,15 @@ function NotebookWorkspaceContent({
 
       {notebookEditOpen && (
         <NotebookFormModal
+          key={`edit-${notebook.id}`}
           mode="edit"
-          title={notebookTitleDraft}
-          description={notebookDescDraft}
-          slug={notebook.slug}
-          visibility={notebook.visibility}
-          submitted={notebookEditSubmitted}
+          initialTitle={notebook.title}
+          initialDescription={notebook.description ?? ''}
           pending={updateNotebookMutation.isPending}
           error={updateNotebookMutation.error}
-          onTitleChange={(event) => setNotebookTitleDraft(event.target.value)}
-          onDescriptionChange={setNotebookDescDraft}
-          onSlugChange={() => undefined}
-          onVisibilityChange={() => undefined}
-          onSubmit={handleNotebookEditSubmit}
+          onSubmit={({ title, description }) =>
+            updateNotebookMutation.mutate({ title, description })
+          }
           onClose={() => setNotebookEditOpen(false)}
         />
       )}
@@ -923,63 +838,29 @@ function NotebookWorkspaceContent({
       )}
 
       {confirmTrashNotebook && (
-        <Modal
+        <ConfirmModal
           title={t('notebooks.trash')}
           subtitle={notebook.title}
-          onClose={() => setConfirmTrashNotebook(false)}
-        >
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-ink">{t('notebooks.confirmTrash')}</p>
-            <div className="flex justify-end gap-2">
-              <button
-                className="btn btn--text"
-                type="button"
-                disabled={trashNotebookMutation.isPending}
-                onClick={() => setConfirmTrashNotebook(false)}
-              >
-                {t('notebooks.cancel')}
-              </button>
-              <button
-                className="btn btn--filled"
-                type="button"
-                disabled={trashNotebookMutation.isPending}
-                onClick={() => trashNotebookMutation.mutate()}
-              >
-                {t('notebooks.confirm')}
-              </button>
-            </div>
-          </div>
-        </Modal>
+          body={<p className="text-sm text-ink">{t('notebooks.confirmTrash')}</p>}
+          cancelLabel={t('notebooks.cancel')}
+          confirmLabel={t('notebooks.confirm')}
+          pending={trashNotebookMutation.isPending}
+          onCancel={() => setConfirmTrashNotebook(false)}
+          onConfirm={() => trashNotebookMutation.mutate()}
+        />
       )}
 
       {trashConfirmNode && (
-        <Modal
+        <ConfirmModal
           title={t('pages.trash')}
           subtitle={trashConfirmNode.title}
-          onClose={() => setTrashConfirmNode(null)}
-        >
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-ink">{t('pages.confirmTrash')}</p>
-            <div className="flex justify-end gap-2">
-              <button
-                className="btn btn--text"
-                type="button"
-                disabled={trashMutation.isPending}
-                onClick={() => setTrashConfirmNode(null)}
-              >
-                {t('notebooks.cancel')}
-              </button>
-              <button
-                className="btn btn--filled"
-                type="button"
-                disabled={trashMutation.isPending}
-                onClick={() => trashMutation.mutate(trashConfirmNode.id)}
-              >
-                {t('notebooks.confirm')}
-              </button>
-            </div>
-          </div>
-        </Modal>
+          body={<p className="text-sm text-ink">{t('pages.confirmTrash')}</p>}
+          cancelLabel={t('notebooks.cancel')}
+          confirmLabel={t('notebooks.confirm')}
+          pending={trashMutation.isPending}
+          onCancel={() => setTrashConfirmNode(null)}
+          onConfirm={() => trashMutation.mutate(trashConfirmNode.id)}
+        />
       )}
 
       {trashOpen && (

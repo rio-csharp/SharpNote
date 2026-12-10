@@ -1,10 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { authStore, useAuth } from '@core/auth/auth-store';
 import { useI18nStore, useTranslator } from '@core/i18n/translator';
 import { isPublicPath } from '@core/routing/public-route';
 import { useThemeStore } from '@core/theme/theme-store';
+import { useDismissibleMenu } from './use-dismissible-menu';
 
 export interface HeaderControlsProps {
   hideAuthLinks?: boolean;
@@ -29,32 +30,7 @@ export function HeaderControls({
 
   const currentUrl = location.pathname + location.search + location.hash;
 
-  useEffect(() => {
-    if (!menuOpen) {
-      return;
-    }
-
-    const onDocumentClick = (event: MouseEvent) => {
-      const menu = accountMenuRef.current;
-      if (menu && event.target instanceof Node && !menu.contains(event.target)) {
-        setMenuOpen(false);
-      }
-    };
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMenuOpen(false);
-      }
-    };
-
-    document.addEventListener('click', onDocumentClick);
-    document.addEventListener('keydown', onKeyDown);
-
-    return () => {
-      document.removeEventListener('click', onDocumentClick);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [menuOpen]);
+  useDismissibleMenu(menuOpen, () => setMenuOpen(false), accountMenuRef);
 
   function handleLogout(): void {
     const leavingProtectedPage = !isPublicPath(location.pathname);

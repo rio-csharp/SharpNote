@@ -21,7 +21,8 @@ import { describeProblem } from '@core/http/api-problem';
 import { HttpError } from '@core/http/http-error';
 import { translate, useTranslator } from '@core/i18n/translator';
 import type { PageDetail } from '@core/pages/page-api';
-import { Modal } from '@core/ui/Modal';
+import { ConfirmModal } from '@core/ui/ConfirmModal';
+import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import {
   blocksToDoc,
   docToFlatBlocks,
@@ -293,25 +294,7 @@ function PageEditorCanvas({
     onOutlineChangeRef.current(extractOutlineFromDoc(doc));
   }, [editor, blocks, effectiveEditing]);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDocClick = (event: MouseEvent) => {
-      if (event.target instanceof Element && !event.target.closest('[data-page-editor-menu]')) {
-        setMenuOpen(false);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMenuOpen(false);
-      }
-    };
-    document.addEventListener('click', onDocClick);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('click', onDocClick);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [menuOpen]);
+  useDismissibleMenu(menuOpen, () => setMenuOpen(false), '[data-page-editor-menu]');
 
   const hasUnsavedChanges = useCallback((): boolean => {
     if (!isEditing || !editor || editor.isDestroyed) return false;
@@ -598,28 +581,18 @@ function PageEditorCanvas({
       </div>
 
       {confirmDiscardOpen && (
-        <Modal title={t('editor.unsavedTitle')} onClose={() => setConfirmDiscardOpen(false)}>
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-muted">{t('editor.unsavedBody')}</p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className="btn btn--text"
-                onClick={() => setConfirmDiscardOpen(false)}
-              >
-                {t('editor.keepEditing')}
-              </button>
-              <button type="button" className="btn btn--filled" onClick={finishDiscard}>
-                {t('editor.discard')}
-              </button>
-            </div>
-          </div>
-        </Modal>
+        <ConfirmModal
+          title={t('editor.unsavedTitle')}
+          body={t('editor.unsavedBody')}
+          cancelLabel={t('editor.keepEditing')}
+          confirmLabel={t('editor.discard')}
+          onCancel={() => setConfirmDiscardOpen(false)}
+          onConfirm={finishDiscard}
+        />
       )}
 
       {importOpen && (
         <MarkdownImportModal
-          open={importOpen}
           pending={importMutation.isPending}
           error={importMutation.error}
           onClose={() => setImportOpen(false)}
