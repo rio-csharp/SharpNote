@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SharpNote.Domain.Blocks;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
 using SharpNote.Domain.Pages;
@@ -18,6 +19,8 @@ public sealed class SharpNoteDbContext(DbContextOptions<SharpNoteDbContext> opti
     public DbSet<NotebookAccessCode> NotebookAccessCodes => Set<NotebookAccessCode>();
 
     public DbSet<Page> Pages => Set<Page>();
+
+    public DbSet<Block> Blocks => Set<Block>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(SharpNoteDbContext).Assembly);
