@@ -408,4 +408,21 @@ describe('httpClient', () => {
 
     await expect(call).rejects.toMatchObject({ name: 'AbortError' });
   });
+
+  it('forwards custom headers and falls back anonymously on notebook page tree reads', async () => {
+    currentPath = '/n/ada/notes';
+    tokenStorage.save(EXPIRED);
+
+    const call = httpClient.get<unknown[]>('/api/notebooks/nb-1/tree', {
+      headers: { 'X-Notebook-Code': 'ABCD-1234' },
+    });
+    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 401));
+
+    const request = await nextRequest('/api/notebooks/nb-1/tree');
+    expect(request.headers['Authorization']).toBeUndefined();
+    expect(request.headers['X-Notebook-Code']).toBe('ABCD-1234');
+    request.resolve(jsonResponse([]));
+
+    await expect(call).resolves.toEqual([]);
+  });
 });
