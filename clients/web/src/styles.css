@@ -18,27 +18,47 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+:root {
+  --scrollbar-thumb: color-mix(in oklab, var(--color-ink) 26%, transparent);
+  --scrollbar-thumb-hover: color-mix(in oklab, var(--color-ink) 42%, transparent);
+  --scrollbar-track: transparent;
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --scrollbar-thumb: var(--color-ink);
+    --scrollbar-thumb-hover: var(--color-ink);
+    --scrollbar-track: var(--color-surface);
+  }
+}
+
 * {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklab, var(--color-ink) 18%, transparent) transparent;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
-*::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
+@supports not (scrollbar-color: auto) {
+  * {
+    scrollbar-width: auto;
+  }
 
-*::-webkit-scrollbar-track {
-  background: transparent;
-}
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
 
-*::-webkit-scrollbar-thumb {
-  border-radius: 9999px;
-  background-color: color-mix(in oklab, var(--color-ink) 18%, transparent);
-}
+  *::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
 
-*::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in oklab, var(--color-ink) 32%, transparent);
+  *::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background-color: var(--scrollbar-thumb);
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+  }
 }
 
 dialog {

@@ -39,6 +39,13 @@
   --color-error-soft: light-dark(#ffe3e3, #3b1214);
   --color-on-error-soft: light-dark(#5c1119, #ffdad6);
 
+  --color-info: light-dark(#0369a1, #38bdf8);
+  --color-success: light-dark(#15803d, #4ade80);
+  --color-warning: light-dark(#b45309, #fbbf24);
+  --color-code-keyword: light-dark(#7c3aed, #c4b5fd);
+  --color-code-string: light-dark(#0f766e, #5eead4);
+  --color-code-number: light-dark(#b45309, #fcd34d);
+
   /* The wordmark and the page wash share the logo's three stops. The light
      values are darkened so 36px text still clears 3:1 on the canvas. */
   --color-brand-1: light-dark(#0091b8, #00d4ff);

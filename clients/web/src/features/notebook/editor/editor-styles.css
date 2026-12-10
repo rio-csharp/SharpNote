@@ -20,6 +20,21 @@
   pointer-events: none;
 }
 
+.sn-editor .ProseMirror h1,
+.sn-editor .ProseMirror h2,
+.sn-editor .ProseMirror h3,
+.sn-editor .ProseMirror h4,
+.sn-editor .ProseMirror h5,
+.sn-editor .ProseMirror h6 {
+  text-wrap: balance;
+}
+
+.sn-editor .ProseMirror p,
+.sn-editor .ProseMirror blockquote,
+.sn-editor .ProseMirror li {
+  text-wrap: pretty;
+}
+
 .sn-editor .ProseMirror h1 {
   margin-top: 1.75rem;
   margin-bottom: 0.5rem;
@@ -224,13 +239,13 @@
   color: var(--color-primary);
 }
 .sn-color-info {
-  color: light-dark(#0369a1, #38bdf8);
+  color: var(--color-info);
 }
 .sn-color-success {
-  color: light-dark(#15803d, #4ade80);
+  color: var(--color-success);
 }
 .sn-color-warning {
-  color: light-dark(#b45309, #fbbf24);
+  color: var(--color-warning);
 }
 .sn-color-danger {
   color: var(--color-error);
@@ -246,25 +261,25 @@
   padding: 0 0.15rem;
 }
 .sn-hl-info {
-  background-color: light-dark(rgb(56 189 248 / 0.24), rgb(56 189 248 / 0.22));
+  background-color: color-mix(in oklab, var(--color-info) 22%, transparent);
   color: inherit;
   border-radius: 0.2rem;
   padding: 0 0.15rem;
 }
 .sn-hl-success {
-  background-color: light-dark(rgb(74 222 128 / 0.26), rgb(74 222 128 / 0.22));
+  background-color: color-mix(in oklab, var(--color-success) 22%, transparent);
   color: inherit;
   border-radius: 0.2rem;
   padding: 0 0.15rem;
 }
 .sn-hl-warning {
-  background-color: light-dark(rgb(251 191 36 / 0.3), rgb(251 191 36 / 0.24));
+  background-color: color-mix(in oklab, var(--color-warning) 26%, transparent);
   color: inherit;
   border-radius: 0.2rem;
   padding: 0 0.15rem;
 }
 .sn-hl-danger {
-  background-color: light-dark(rgb(248 113 113 / 0.25), rgb(248 113 113 / 0.24));
+  background-color: color-mix(in oklab, var(--color-error) 22%, transparent);
   color: inherit;
   border-radius: 0.2rem;
   padding: 0 0.15rem;
@@ -286,17 +301,17 @@
 }
 
 .sn-callout--note {
-  border-left-color: light-dark(#0284c7, #38bdf8);
+  border-left-color: var(--color-info);
 }
 .sn-callout--note .sn-callout__label {
-  color: light-dark(#0369a1, #38bdf8);
+  color: var(--color-info);
 }
 
 .sn-callout--tip {
-  border-left-color: light-dark(#16a34a, #4ade80);
+  border-left-color: var(--color-success);
 }
 .sn-callout--tip .sn-callout__label {
-  color: light-dark(#15803d, #4ade80);
+  color: var(--color-success);
 }
 
 .sn-callout--important {
@@ -307,10 +322,10 @@
 }
 
 .sn-callout--warning {
-  border-left-color: light-dark(#d97706, #fbbf24);
+  border-left-color: var(--color-warning);
 }
 .sn-callout--warning .sn-callout__label {
-  color: light-dark(#b45309, #fbbf24);
+  color: var(--color-warning);
 }
 
 .sn-callout--caution {
@@ -412,7 +427,7 @@
 .hljs-literal,
 .hljs-section,
 .hljs-link {
-  color: light-dark(#7c3aed, #c4b5fd);
+  color: var(--color-code-keyword);
 }
 
 .hljs-string,
@@ -423,7 +438,7 @@
 .hljs-symbol,
 .hljs-bullet,
 .hljs-addition {
-  color: light-dark(#0f766e, #5eead4);
+  color: var(--color-code-string);
 }
 
 .hljs-number,
@@ -432,7 +447,7 @@
 .hljs-builtin-name,
 .hljs-params,
 .hljs-variable {
-  color: light-dark(#b45309, #fcd34d);
+  color: var(--color-code-number);
 }
 
 .hljs-deletion {
@@ -469,27 +484,4 @@
 
 .sn-editor .ProseMirror .selectedCell {
   background-color: color-mix(in oklab, var(--color-primary) 12%, transparent);
-}
-
-.sn-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklab, var(--color-ink) 18%, transparent) transparent;
-}
-
-.sn-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-.sn-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.sn-scrollbar::-webkit-scrollbar-thumb {
-  border-radius: 9999px;
-  background-color: color-mix(in oklab, var(--color-ink) 18%, transparent);
-}
-
-.sn-scrollbar::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in oklab, var(--color-ink) 32%, transparent);
 }
