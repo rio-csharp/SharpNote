@@ -1,7 +1,7 @@
 import { useEffect, useState, type DragEvent } from 'react';
 import { Link } from 'react-router';
 import { useTranslator } from '@core/i18n/translator';
-import type { MovePageRequest, PageKind, PageTreeNode } from '@core/pages/page-api';
+import type { MovePageRequest, PageTreeNode } from '@core/pages/page-api';
 import {
   computeDropToRootPayload,
   computeMovePayload,
@@ -20,7 +20,7 @@ export interface PageTreeProps {
   busy: boolean;
   onToggleExpand: (id: string) => void;
   onSelectPage: () => void;
-  onCreateChild: (node: PageTreeNode, kind: PageKind) => void;
+  onCreateChild: (node: PageTreeNode) => void;
   onEdit: (node: PageTreeNode) => void;
   onChangeSlug: (node: PageTreeNode) => void;
   onToggleArchive: (node: PageTreeNode) => void;
@@ -408,7 +408,7 @@ export function PageTree({
                       aria-label={`${t('pages.newPage')}: ${node.title}`}
                       title={t('pages.newPage')}
                       disabled={busy}
-                      onClick={() => onCreateChild(node, 'document')}
+                      onClick={() => onCreateChild(node)}
                     >
                       <svg
                         className="h-3.5 w-3.5"
@@ -452,7 +452,7 @@ export function PageTree({
                             role="menuitem"
                             onClick={() => {
                               setMenuId(null);
-                              onCreateChild(node, 'document');
+                              onCreateChild(node);
                             }}
                           >
                             {t('pages.newChild')}

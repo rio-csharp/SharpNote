@@ -270,7 +270,7 @@ export function SlashCommandMenu({ editor, containerRef }: SlashCommandMenuProps
         event.preventDefault();
         event.stopPropagation();
         setActiveIndex((idx) => (idx - 1 + filtered.length) % filtered.length);
-      } else if (event.key === 'Enter') {
+      } else if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) {
         event.preventDefault();
         event.stopPropagation();
         const chosen = filtered[activeIndex] ?? filtered[0];
@@ -302,7 +302,7 @@ export function SlashCommandMenu({ editor, containerRef }: SlashCommandMenuProps
       role="listbox"
       aria-label={t('editor.slashHeading')}
       style={{ top: slash.top, left: slash.left }}
-      className="menu-pop sn-scrollbar absolute z-30 max-h-72 w-60 overflow-y-auto rounded-2xl border border-line-strong/35 bg-elevated p-1.5 shadow-xl backdrop-blur-md"
+      className="menu-pop absolute z-30 max-h-72 w-60 overflow-y-auto rounded-2xl border border-line-strong/35 bg-elevated p-1.5 shadow-xl backdrop-blur-md"
     >
       {filtered.length === 0 ? (
         <p className="px-2.5 py-2 text-xs text-muted">{t('editor.slashEmpty')}</p>

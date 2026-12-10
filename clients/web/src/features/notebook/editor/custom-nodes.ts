@@ -2,14 +2,14 @@ import { Node, ReactNodeViewRenderer } from '@tiptap/react';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import { TableCell, TableHeader } from '@tiptap/extension-table';
 import { common, createLowlight } from 'lowlight';
+import { CodeBlockNodeView } from './CodeBlockView';
 import {
   CalloutNodeView,
-  CodeBlockNodeView,
   FootnoteBlockView,
-  ImageBlockView,
-  MathBlockView,
   ToggleBlockView,
-} from './NodeViews';
+} from './ContainerNodeViews';
+import { ImageBlockView } from './ImageBlockView';
+import { MathBlockView } from './MathViews';
 
 const lowlight = createLowlight(common);
 

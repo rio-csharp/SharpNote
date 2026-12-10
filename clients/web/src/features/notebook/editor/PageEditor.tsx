@@ -4,10 +4,12 @@ import 'katex/dist/katex.min.css';
 import {
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
+  type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -30,14 +32,21 @@ import { diffBlocksToOps, hasBlockChanges } from './block-diff';
 import { BlockDragHandle } from './BlockDragHandle';
 import { createEditorExtensions } from './create-extensions';
 import './editor-styles.css';
+import { EditorHeaderActions } from './EditorHeaderActions';
 import { FormattingBubbleMenu } from './FormattingBubbleMenu';
+import { expandAllFoldedHeadings } from './heading-fold-extension';
 import { MarkdownImportModal } from './MarkdownImportModal';
 import { SlashCommandMenu } from './SlashCommandMenu';
 
 const MAX_OPS_PER_BATCH = 500;
 const OUTLINE_DEBOUNCE_MS = 180;
 
+export interface PageEditorHandle {
+  revealBlock: (blockId: string) => void;
+}
+
 export interface PageEditorProps {
+  ref?: Ref<PageEditorHandle>;
   page: PageDetail;
   accessCode: string | null;
   canWrite: boolean;
@@ -52,6 +61,7 @@ function isConflictError(error: unknown): boolean {
 }
 
 export function PageEditor({
+  ref,
   page,
   accessCode,
   canWrite,
@@ -101,6 +111,7 @@ export function PageEditor({
 
   return (
     <PageEditorCanvas
+      ref={ref}
       page={page}
       blocks={blocksQuery.data ?? []}
       blocksQueryKey={blocksQueryKey}
@@ -128,6 +139,7 @@ interface RefetchBlocksResult {
 }
 
 interface PageEditorCanvasProps {
+  ref?: Ref<PageEditorHandle>;
   page: PageDetail;
   blocks: BlockResponse[];
   blocksQueryKey: readonly unknown[];
@@ -141,6 +153,7 @@ interface PageEditorCanvasProps {
 }
 
 function PageEditorCanvas({
+  ref,
   page,
   blocks,
   blocksQueryKey,
@@ -234,6 +247,24 @@ function PageEditorCanvas({
       },
     },
     [extensions],
+  );
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      revealBlock(blockId: string) {
+        if (editor && !editor.isDestroyed) {
+          expandAllFoldedHeadings(editor);
+        }
+        window.requestAnimationFrame(() => {
+          const target = editorContainerRef.current?.querySelector(
+            `[data-block-id="${CSS.escape(blockId)}"]`,
+          );
+          target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      },
+    }),
+    [editor],
   );
 
   useEffect(() => {
@@ -486,93 +517,23 @@ function PageEditorCanvas({
   const conflictFailure = isConflictError(saveError);
 
   const actionControls = (
-    <div className="flex shrink-0 items-center gap-1">
-      {effectiveEditing ? (
-        <>
-          <button
-            type="button"
-            className="btn btn--text h-8 px-2.5 text-xs"
-            disabled={saveMutation.isPending}
-            onClick={handleCancelClick}
-          >
-            {t('editor.cancel')}
-          </button>
-          <button
-            type="button"
-            className="btn btn--filled h-8 px-3 text-xs"
-            disabled={saveMutation.isPending}
-            onClick={triggerSave}
-          >
-            {saveMutation.isPending ? t('editor.saving') : t('editor.save')}
-          </button>
-        </>
-      ) : (
-        <>
-          {canEdit && (
-            <button
-              type="button"
-              className="btn btn--tonal h-8 px-3 text-xs"
-              onClick={startEditing}
-            >
-              {t('editor.edit')}
-            </button>
-          )}
-
-          <div className="relative" data-page-editor-menu>
-            <button
-              type="button"
-              className="btn btn--icon h-8 w-8"
-              aria-label={t('editor.moreActions')}
-              aria-expanded={menuOpen}
-              aria-haspopup="menu"
-              disabled={exporting}
-              onClick={() => setMenuOpen((o) => !o)}
-            >
-              <svg
-                className="h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <circle cx="5" cy="12" r="1.8" />
-                <circle cx="12" cy="12" r="1.8" />
-                <circle cx="19" cy="12" r="1.8" />
-              </svg>
-            </button>
-
-            {menuOpen && (
-              <div
-                role="menu"
-                className="menu-pop absolute top-10 right-0 z-30 w-48 rounded-2xl border border-line-strong/35 bg-elevated p-1.5 shadow-xl backdrop-blur-md"
-              >
-                {canEdit && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      importMutation.reset();
-                      setImportOpen(true);
-                    }}
-                    className="flex w-full cursor-pointer items-center rounded-xl px-2.5 py-2 text-left text-xs text-ink hover:bg-ink/6"
-                  >
-                    {t('editor.importMarkdown')}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => void handleExportMarkdown()}
-                  className="flex w-full cursor-pointer items-center rounded-xl px-2.5 py-2 text-left text-xs text-ink hover:bg-ink/6"
-                >
-                  {t('editor.exportMarkdown')}
-                </button>
-              </div>
-            )}
-          </div>
-        </>
-      )}
-    </div>
+    <EditorHeaderActions
+      isEditing={effectiveEditing}
+      canEdit={canEdit}
+      saving={saveMutation.isPending}
+      exporting={exporting}
+      menuOpen={menuOpen}
+      onStartEditing={startEditing}
+      onCancel={handleCancelClick}
+      onSave={triggerSave}
+      onToggleMenu={() => setMenuOpen((o) => !o)}
+      onOpenImport={() => {
+        setMenuOpen(false);
+        importMutation.reset();
+        setImportOpen(true);
+      }}
+      onExportMarkdown={() => void handleExportMarkdown()}
+    />
   );
 
   return (
