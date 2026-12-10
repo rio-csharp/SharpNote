@@ -55,6 +55,13 @@ public class NotebookModelTests
     }
 
     [Fact]
+    public void Page_and_block_sort_keys_use_ordinal_collation()
+    {
+        Assert.Equal("C", EntityOf<Page>().FindProperty(nameof(Page.SortKey))!.GetCollation());
+        Assert.Equal("C", EntityOf<Block>().FindProperty(nameof(Block.SortKey))!.GetCollation());
+    }
+
+    [Fact]
     public void Searchable_text_columns_have_pg_trgm_gin_indexes()
     {
         var blockIndex = EntityOf<Block>().GetIndexes().Single(index => index.GetDatabaseName() == "IX_Blocks_PlainText_Trgm");
