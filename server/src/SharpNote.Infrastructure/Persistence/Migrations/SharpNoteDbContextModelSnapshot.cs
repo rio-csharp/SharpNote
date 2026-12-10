@@ -22,6 +22,57 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("SharpNote.Domain.Blocks.Block", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContentJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("PageId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ParentBlockId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PlainText")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SortKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParentBlockId");
+
+                    b.HasIndex("PageId", "ParentBlockId", "SortKey")
+                        .HasDatabaseName("IX_Blocks_PageId_ParentBlockId_SortKey");
+
+                    b.ToTable("Blocks", (string)null);
+                });
+
             modelBuilder.Entity("SharpNote.Domain.Identity.RefreshToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -377,6 +428,20 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_Pages_NotebookId_ParentId_SortKey");
 
                     b.ToTable("Pages", (string)null);
+                });
+
+            modelBuilder.Entity("SharpNote.Domain.Blocks.Block", b =>
+                {
+                    b.HasOne("SharpNote.Domain.Pages.Page", null)
+                        .WithMany()
+                        .HasForeignKey("PageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SharpNote.Domain.Blocks.Block", null)
+                        .WithMany()
+                        .HasForeignKey("ParentBlockId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("SharpNote.Domain.Identity.RefreshToken", b =>

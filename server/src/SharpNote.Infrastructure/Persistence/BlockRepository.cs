@@ -1,0 +1,21 @@
+using Microsoft.EntityFrameworkCore;
+using SharpNote.Application.Blocks.Abstractions;
+using SharpNote.Domain.Blocks;
+
+namespace SharpNote.Infrastructure.Persistence;
+
+internal sealed class BlockRepository(SharpNoteDbContext dbContext) : IBlockRepository
+{
+    public async Task<IReadOnlyList<Block>> ListByPageAsync(Guid pageId, CancellationToken cancellationToken) =>
+        await dbContext
+            .Blocks.Where(block => block.PageId == pageId)
+            .OrderBy(block => block.SortKey)
+            .ThenBy(block => block.Id)
+            .ToListAsync(cancellationToken);
+
+    public void Add(Block block) => dbContext.Blocks.Add(block);
+
+    public void AddRange(IEnumerable<Block> blocks) => dbContext.Blocks.AddRange(blocks);
+
+    public void RemoveRange(IEnumerable<Block> blocks) => dbContext.Blocks.RemoveRange(blocks);
+}

@@ -1,8 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Notebooks;
+using SharpNote.Domain.Blocks;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
+using SharpNote.Domain.Pages;
+using SharpNote.Domain.Primitives;
 using SharpNote.Infrastructure.Persistence;
 
 namespace SharpNote.Infrastructure.Tests.Persistence;
@@ -143,5 +146,40 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
             await Assert.ThrowsAsync<UniqueConstraintViolationException>(() => uow.SaveChangesAsync(CancellationToken.None));
             uow.DiscardChanges();
         }
+    }
+
+    [Fact]
+    public async Task Block_version_concurrency_token_rejects_stale_concurrent_update()
+    {
+        database.SkipIfUnavailable();
+
+        var now = new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
+        var suffix = Guid.CreateVersion7().ToString("N")[..12];
+        var owner = User.Create($"blk_{suffix}", $"blk_{suffix}@example.com", "Owner", "hash", now);
+        var notebook = Notebook.Create(owner.Id, "Blocks", null, $"blk-{suffix}", now);
+        var page = Page.Create(notebook.Id, null, PageKind.Document, "Doc", "doc", SortKeys.First(), now);
+        var block = Block.Create(page.Id, null, BlockTypes.Paragraph, """{"spans":[]}""", "", SortKeys.First(), now);
+
+        await using (var seed = database.CreateContext())
+        {
+            seed.Users.Add(owner);
+            seed.Notebooks.Add(notebook);
+            seed.Pages.Add(page);
+            seed.Blocks.Add(block);
+            await seed.SaveChangesAsync();
+        }
+
+        await using var ctxA = database.CreateContext();
+        await using var ctxB = database.CreateContext();
+
+        var blockA = (await new BlockRepository(ctxA).ListByPageAsync(page.Id, CancellationToken.None)).Single();
+        var blockB = (await new BlockRepository(ctxB).ListByPageAsync(page.Id, CancellationToken.None)).Single();
+
+        blockA.Update(BlockTypes.Paragraph, """{"spans":[{"text":"A","marks":[]}]}""", "A", now.AddSeconds(1));
+        await new UnitOfWork(ctxA, new SqlServerDbExceptionTranslator()).SaveChangesAsync(CancellationToken.None);
+
+        blockB.Update(BlockTypes.Paragraph, """{"spans":[{"text":"B","marks":[]}]}""", "B", now.AddSeconds(2));
+        var uowB = new UnitOfWork(ctxB, new SqlServerDbExceptionTranslator());
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(() => uowB.SaveChangesAsync(CancellationToken.None));
     }
 }
