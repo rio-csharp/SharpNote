@@ -17,14 +17,14 @@ internal sealed class DatabaseHealthCheck(
         try
         {
             await using var scope = scopeFactory.CreateAsyncScope();
-            var probe = scope.ServiceProvider.GetRequiredService<IDatabaseConnectivityProbe>();
+            var probe = scope.ServiceProvider.GetRequiredService<IDatabaseReadinessProbe>();
 
             using var timeoutSource = new CancellationTokenSource(timeout, timeProvider);
             using var linkedSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutSource.Token);
 
-            return await probe.CanConnectAsync(linkedSource.Token)
-                ? HealthCheckResult.Healthy("The database is reachable.")
-                : HealthCheckResult.Unhealthy("The database reported that it cannot be reached.");
+            return await probe.IsReadyAsync(linkedSource.Token)
+                ? HealthCheckResult.Healthy("The database is reachable and all migrations are applied.")
+                : HealthCheckResult.Unhealthy("The database has pending migrations.");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

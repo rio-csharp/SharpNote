@@ -1,6 +1,9 @@
 using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Options;
 using SharpNote.Host.Hosting;
 
@@ -31,6 +34,40 @@ public class HealthCheckTests
         using var response = await client.GetAsync(HealthCheckExtensions.ReadyPath);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Readiness_requires_all_migrations_to_be_applied()
+    {
+        var database = new NotebookSharingDatabase();
+        try
+        {
+            await database.InitializeAsync(applyMigrations: false);
+            database.SkipIfUnavailable();
+            using var factory = database.NewHost();
+            using var client = factory.CreateClient();
+            await using var context = database.CreateContext();
+
+            using var empty = await client.GetAsync(HealthCheckExtensions.ReadyPath);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, empty.StatusCode);
+            Assert.Equal("Unhealthy", await empty.Content.ReadAsStringAsync());
+            Assert.Empty(await context.Database.GetAppliedMigrationsAsync());
+
+            var initialMigration = context.Database.GetMigrations().First();
+            await context.GetService<IMigrator>().MigrateAsync(initialMigration);
+            using var partial = await client.GetAsync(HealthCheckExtensions.ReadyPath);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, partial.StatusCode);
+            Assert.Equal([initialMigration], await context.Database.GetAppliedMigrationsAsync());
+
+            await context.Database.MigrateAsync();
+            using var ready = await client.GetAsync(HealthCheckExtensions.ReadyPath);
+            Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+            Assert.Equal("Healthy", await ready.Content.ReadAsStringAsync());
+        }
+        finally
+        {
+            await database.DisposeAsync();
+        }
     }
 
     [Fact]

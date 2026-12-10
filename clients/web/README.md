@@ -31,6 +31,11 @@ dotnet ef database update --project server/src/SharpNote.Infrastructure --startu
 The connection string above is for the local Compose database only. For other PostgreSQL deployments,
 use the environment's connection string and ensure `pg_trgm` is available and either already installed
 in the target database or installable by the migration role. These migrations do not import SQL Server data.
+The backend does not apply migrations at startup. Apply them before routing traffic to the backend:
+`/health/ready` returns `503` if the database is unreachable, migration history cannot be read, or
+migrations are pending. If the application uses a separate database role, grant it read access to
+`__EFMigrationsHistory`.
+`/health/live` does not check the database.
 
 Before running the backend, configure `Jwt__SigningKey` and `AccessCodeEncryption__Key` as well.
 `Auth:RegistrationEnabled` is `false` in the backend `appsettings.json`, so the register page gets

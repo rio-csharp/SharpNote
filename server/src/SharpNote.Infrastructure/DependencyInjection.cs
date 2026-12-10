@@ -40,7 +40,7 @@ public static class DependencyInjection
             services.AddDbContext<SharpNoteDbContext>(options => options.UseNpgsql(connectionString));
             services.AddSingleton<IDbExceptionTranslator, PostgreSqlDbExceptionTranslator>();
             services.AddScoped<IUnitOfWork, UnitOfWork>();
-            services.AddScoped<IDatabaseConnectivityProbe, DatabaseConnectivityProbe>();
+            services.AddScoped<IDatabaseReadinessProbe, DatabaseReadinessProbe>();
             services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<INotebookRepository, NotebookRepository>();
             services.AddScoped<INotebookReadStore, NotebookReadStore>();
