@@ -5,30 +5,8 @@ import { HttpError } from './http-error';
 
 const API_PATH = '/api/';
 const DEFAULT_TIMEOUT_MS = 30_000;
-const ANONYMOUS_SUFFIXES = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'];
-const PUBLIC_NOTEBOOK_PREFIX = '/api/notebooks/public';
-const BY_URL_NOTEBOOK_PREFIX = '/api/notebooks/by-url/';
-const BY_URL_ACCESS_CODE_PATTERN = /^\/api\/notebooks\/by-url\/[^/]+\/[^/]+\/access-code$/;
-const NOTEBOOK_TREE_PATTERN = /^\/api\/notebooks\/[^/]+\/tree$/;
-const PAGE_BY_ID_PATTERN = /^\/api\/pages\/[^/]+(?:\/(?:blocks|markdown))?$/;
 
-function isAnonymousRequest(method: string, path: string): boolean {
-  return (
-    ANONYMOUS_SUFFIXES.some((suffix) => path.endsWith(suffix)) ||
-    path === PUBLIC_NOTEBOOK_PREFIX ||
-    path.startsWith(`${PUBLIC_NOTEBOOK_PREFIX}/`) ||
-    (method === 'POST' && BY_URL_ACCESS_CODE_PATTERN.test(path))
-  );
-}
-
-function allowsAnonymousFallback(method: string, path: string): boolean {
-  return (
-    method === 'GET' &&
-    (path.startsWith(BY_URL_NOTEBOOK_PREFIX) ||
-      NOTEBOOK_TREE_PATTERN.test(path) ||
-      PAGE_BY_ID_PATTERN.test(path))
-  );
-}
+export type RequestAuth = 'required' | 'optional' | 'none';
 
 async function sendAnonymousFallback<T>(
   method: string,
@@ -59,6 +37,7 @@ export interface RequestOptions {
   headers?: Record<string, string | undefined>;
   body?: unknown;
   signal?: AbortSignal;
+  auth?: RequestAuth;
 }
 
 export type SessionExpiredHandler = (returnUrl: string) => void;
@@ -115,7 +94,6 @@ function isAbortError(error: unknown): boolean {
 
 function withTimeout(callerSignal?: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
   const controller = new AbortController();
-  let timedOut = false;
 
   const onCallerAbort = () => {
     controller.abort(callerSignal?.reason);
@@ -130,7 +108,6 @@ function withTimeout(callerSignal?: AbortSignal): { signal: AbortSignal; cleanup
   }
 
   const timer = setTimeout(() => {
-    timedOut = true;
     controller.abort(new DOMException('Request timed out', 'TimeoutError'));
   }, DEFAULT_TIMEOUT_MS);
 
@@ -140,10 +117,7 @@ function withTimeout(callerSignal?: AbortSignal): { signal: AbortSignal; cleanup
       clearTimeout(timer);
       callerSignal?.removeEventListener('abort', onCallerAbort);
     },
-    get didTimeout() {
-      return timedOut;
-    },
-  } as { signal: AbortSignal; cleanup: () => void };
+  };
 }
 
 async function rawFetch<T>(
@@ -239,8 +213,9 @@ async function request<T>(
 ): Promise<T> {
   const fullUrl = buildUrl(url, options?.params);
   const path = fullUrl.replace(/[?#].*$/, '');
+  const auth = options?.auth ?? 'required';
 
-  if (!path.startsWith(API_PATH) || isAnonymousRequest(method, path)) {
+  if (!path.startsWith(API_PATH) || auth === 'none') {
     return rawFetch<T>(
       method,
       fullUrl,
@@ -252,7 +227,7 @@ async function request<T>(
     );
   }
 
-  const anonymousFallback = allowsAnonymousFallback(method, path);
+  const anonymousFallback = auth === 'optional';
   const generation = tokenStorage.sessionGeneration();
   const token = tokenStorage.accessToken();
   const hasRefresh = tokenStorage.refreshToken() !== null;

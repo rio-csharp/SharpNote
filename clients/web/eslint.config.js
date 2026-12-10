@@ -95,6 +95,21 @@ export default defineConfig([
     },
   },
   {
+    // API DTOs must come from "@core/api" (generated via `npm run api:types`).
+    files: ['src/core/**/*-api.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'TSInterfaceDeclaration[id.name=/(Request|Response|Summary|Detail|Node|Status|Issued|Invitation|Share|Result|Page|List)$/]',
+          message:
+            'Do not hand-write API DTO interfaces. Run `npm run api:types` and import or narrow the generated type from "@core/api".',
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.spec.{ts,tsx}', 'src/test-setup.ts'],
     rules: {
       'react-refresh/only-export-components': 'off',

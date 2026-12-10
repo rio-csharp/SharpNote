@@ -16,6 +16,7 @@ internal static class OpenApiExtensions
                 options.AddDocumentTransformer(AddBearerSecurityScheme);
                 options.AddOperationTransformer(AddBearerSecurityRequirement);
                 options.AddSchemaTransformer(DescribeProblemExtensions);
+                options.AddSchemaTransformer(NormalizeNumericSchemas);
             });
     }
 
@@ -74,6 +75,20 @@ internal static class OpenApiExtensions
             schema.Properties ??= new Dictionary<string, IOpenApiSchema>();
             schema.Properties["code"] = new OpenApiSchema { Type = JsonSchemaType.String | JsonSchemaType.Null };
             schema.Properties["traceId"] = new OpenApiSchema { Type = JsonSchemaType.String | JsonSchemaType.Null };
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private static Task NormalizeNumericSchemas(
+        OpenApiSchema schema,
+        OpenApiSchemaTransformerContext context,
+        CancellationToken cancellationToken
+    )
+    {
+        if (schema.Type is { } type && (type.HasFlag(JsonSchemaType.Integer) || type.HasFlag(JsonSchemaType.Number)))
+        {
+            schema.Type = type & ~JsonSchemaType.String;
         }
 
         return Task.CompletedTask;

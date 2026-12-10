@@ -1,5 +1,14 @@
+import type {
+  ApplyBlockOpsRequest as ApiApplyBlockOpsRequest,
+  ApplyBlockOpsResponse as ApiApplyBlockOpsResponse,
+  BlockOpRequest as ApiBlockOpRequest,
+  BlockOpResultResponse,
+  BlockResponse as ApiBlockResponse,
+  ImportPageMarkdownRequest as ApiImportPageMarkdownRequest,
+  RekeyedBlockResponse,
+} from '../api';
 import { httpClient } from '../http/http-client';
-import { NOTEBOOK_ACCESS_CODE_HEADER } from '../notebooks/notebook-api';
+import { notebookCodeHeaders } from '../notebooks/notebook-api';
 
 export type BlockType =
   | 'paragraph'
@@ -127,59 +136,38 @@ export type BlockContent =
   | MathContent
   | FootnoteContent;
 
-export interface BlockResponse {
-  id: string;
-  parentBlockId: string | null;
+export type BlockResponse = Omit<ApiBlockResponse, 'type' | 'content'> & {
   type: BlockType;
   content: BlockContent;
-  sortKey: string;
-  version: number;
-  createdAtUtc: string;
-  updatedAtUtc: string;
-}
+};
 
 export type BlockOpType = 'insert' | 'update' | 'move' | 'delete';
 
-export interface BlockOpRequest {
+export type BlockOpRequest = Omit<ApiBlockOpRequest, 'op' | 'type' | 'content'> & {
   op: BlockOpType;
-  blockId?: string | null;
-  tempId?: string | null;
   type?: BlockType | null;
-  parentBlockId?: string | null;
-  afterBlockId?: string | null;
   content?: BlockContent | null;
-  baseVersion?: number | null;
-}
+};
 
-export interface ApplyBlockOpsRequest {
+export type ApplyBlockOpsRequest = Omit<ApiApplyBlockOpsRequest, 'ops'> & {
   ops: BlockOpRequest[];
-}
+};
 
-export interface BlockOpResult {
+export type BlockOpResult = Omit<BlockOpResultResponse, 'op'> & {
   op: BlockOpType;
-  blockId: string;
-  tempId: string | null;
-  sortKey: string | null;
-  version: number | null;
-}
+};
 
-export interface RekeyedBlock {
-  blockId: string;
-  sortKey: string;
-}
+export type RekeyedBlock = RekeyedBlockResponse;
 
-export interface ApplyBlockOpsResponse {
+export type ApplyBlockOpsResponse = Omit<ApiApplyBlockOpsResponse, 'results'> & {
   results: BlockOpResult[];
-  rekeyed: RekeyedBlock[];
-  pageUpdatedAtUtc: string;
-}
+};
 
 export type MarkdownImportMode = 'replace' | 'append';
 
-export interface ImportPageMarkdownRequest {
-  markdown: string;
+export type ImportPageMarkdownRequest = Omit<ApiImportPageMarkdownRequest, 'mode'> & {
   mode: MarkdownImportMode;
-}
+};
 
 export const CONTAINER_BLOCK_TYPES: ReadonlySet<BlockType> = new Set<BlockType>([
   'quote',
@@ -191,14 +179,11 @@ export const CONTAINER_BLOCK_TYPES: ReadonlySet<BlockType> = new Set<BlockType>(
   'footnote',
 ]);
 
-function codeHeaders(code?: string | null): Record<string, string> | undefined {
-  return code ? { [NOTEBOOK_ACCESS_CODE_HEADER]: code } : undefined;
-}
-
 export const blockApi = {
   list(pageId: string, code?: string | null, signal?: AbortSignal): Promise<BlockResponse[]> {
     return httpClient.get<BlockResponse[]>(`/api/pages/${pageId}/blocks`, {
-      headers: codeHeaders(code),
+      headers: notebookCodeHeaders(code),
+      auth: 'optional',
       signal,
     });
   },
@@ -209,7 +194,8 @@ export const blockApi = {
 
   exportMarkdown(pageId: string, code?: string | null, signal?: AbortSignal): Promise<string> {
     return httpClient.getText(`/api/pages/${pageId}/markdown`, {
-      headers: codeHeaders(code),
+      headers: notebookCodeHeaders(code),
+      auth: 'optional',
       signal,
     });
   },

@@ -1,81 +1,67 @@
+import type {
+  CreateNotebookRequest as ApiCreateNotebookRequest,
+  NotebookAccessCodeResponse,
+  NotebookAccessCodeStatusResponse,
+  NotebookInvitationResponse,
+  NotebookReadResponse,
+  NotebookResponse,
+  NotebookShareResponse,
+  NotebookSummaryResponse,
+  PagedResponseOfNotebookSummaryResponse,
+  UpdateNotebookRequest as ApiUpdateNotebookRequest,
+} from '../api';
 import { httpClient } from '../http/http-client';
 
 const BASE_URL = '/api/notebooks';
 export const NOTEBOOK_ACCESS_CODE_HEADER = 'X-Notebook-Code';
 
+export function notebookCodeHeaders(code?: string | null): Record<string, string> | undefined {
+  return code ? { [NOTEBOOK_ACCESS_CODE_HEADER]: code } : undefined;
+}
+
 export type NotebookVisibility = 'private' | 'public';
 export type NotebookRole = 'read' | 'write' | 'manage';
 export type NotebookAccessKind = 'public' | 'owner' | 'shared' | 'access-code';
 
-export interface NotebookSummary {
-  id: string;
-  ownerUserName: string;
-  ownerDisplayName: string;
-  slug: string;
-  title: string;
+export type NotebookSummary = Omit<NotebookSummaryResponse, 'visibility' | 'role'> & {
   visibility: NotebookVisibility;
-  updatedAtUtc: string;
-  description: string | null;
   role: NotebookRole | null;
-}
+};
 
-export interface Notebook extends Omit<NotebookSummary, 'role'> {
-  createdAtUtc: string;
-}
+export type Notebook = Omit<NotebookResponse, 'visibility'> & {
+  visibility: NotebookVisibility;
+};
 
-export interface NotebookRead extends Notebook {
+export type NotebookRead = Omit<NotebookReadResponse, 'visibility' | 'access' | 'role'> & {
+  visibility: NotebookVisibility;
   access: NotebookAccessKind;
   role: NotebookRole | null;
-}
+};
 
-export interface NotebookShare {
-  notebookId: string;
-  recipient: string;
+export type NotebookShare = Omit<NotebookShareResponse, 'role'> & {
   role: NotebookRole;
-  grantedAtUtc: string;
-  isPending: boolean;
-}
+};
 
-export interface NotebookInvitation {
-  id: string;
-  notebookId: string;
-  title: string;
-  ownerUserName: string;
-  ownerDisplayName: string;
+export type NotebookInvitation = Omit<NotebookInvitationResponse, 'role'> & {
   role: NotebookRole;
-}
+};
 
-export interface AccessCodeStatus {
-  isEnabled: boolean;
-  code: string | null;
-  createdAtUtc: string | null;
-  updatedAtUtc: string | null;
-}
+export type AccessCodeStatus = NotebookAccessCodeStatusResponse;
+export type AccessCodeIssued = NotebookAccessCodeResponse;
 
-export interface AccessCodeIssued {
-  code: string;
-  issuedAtUtc: string;
-}
-
-export interface NotebookPage {
+export type NotebookPage = Omit<
+  PagedResponseOfNotebookSummaryResponse,
+  'items' | 'totalPages'
+> & {
   items: NotebookSummary[];
-  page: number;
-  pageSize: number;
-  totalCount: number;
   totalPages: number;
-}
+};
 
-export interface CreateNotebookRequest {
-  title: string;
-  description: string | null;
-  slug: string;
+export type CreateNotebookRequest = Omit<ApiCreateNotebookRequest, 'visibility'> & {
   visibility: NotebookVisibility;
-}
+};
 
-export interface UpdateNotebookRequest {
-  title: string;
-  description: string | null;
-}
+export type UpdateNotebookRequest = ApiUpdateNotebookRequest;
 
 export type NotebookScope = 'public' | 'shared' | 'mine' | 'trash';
 
@@ -100,6 +86,7 @@ export const notebookApi = {
         pageSize: options.pageSize,
         search: options.search || undefined,
       },
+      auth: scope === 'public' ? 'none' : 'required',
       signal,
     });
   },
@@ -125,7 +112,8 @@ export const notebookApi = {
     return httpClient.get<NotebookRead>(
       `${BASE_URL}/by-url/${encodeURIComponent(userName)}/${encodeURIComponent(slug)}`,
       {
-        headers: code ? { [NOTEBOOK_ACCESS_CODE_HEADER]: code } : undefined,
+        headers: notebookCodeHeaders(code),
+        auth: 'optional',
         signal,
       },
     );
@@ -135,6 +123,7 @@ export const notebookApi = {
     return httpClient.post<void>(
       `${BASE_URL}/by-url/${encodeURIComponent(userName)}/${encodeURIComponent(slug)}/access-code`,
       { code },
+      { auth: 'none' },
     );
   },
 

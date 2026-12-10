@@ -250,10 +250,10 @@ describe('httpClient', () => {
     expect(expiredRedirects).toEqual([]);
   });
 
-  it('sends the session endpoints without a token and without renewing', async () => {
+  it('sends requests with auth: none without a token and without renewing', async () => {
     tokenStorage.save(EXPIRED);
     const urls = ['/api/auth/login', '/api/auth/register', '/api/auth/refresh', '/api/auth/logout'];
-    const calls = urls.map((url) => httpClient.post(url, {}));
+    const calls = urls.map((url) => httpClient.post(url, {}, { auth: 'none' }));
 
     for (const url of urls) {
       const request = await nextRequest(url);
@@ -267,7 +267,11 @@ describe('httpClient', () => {
 
   it('does not renew a session while revoking it', async () => {
     tokenStorage.save(EXPIRED);
-    const call = httpClient.post('/api/auth/logout', { refreshToken: 'refresh' });
+    const call = httpClient.post(
+      '/api/auth/logout',
+      { refreshToken: 'refresh' },
+      { auth: 'none' },
+    );
 
     const revoke = await nextRequest('/api/auth/logout');
     expect(revoke.headers['Authorization']).toBeUndefined();
@@ -331,7 +335,7 @@ describe('httpClient', () => {
     );
     tokenStorage.resetForTest();
 
-    const call = httpClient.get<{ items: unknown[] }>('/api/notebooks/public');
+    const call = httpClient.get<{ items: unknown[] }>('/api/notebooks/public', { auth: 'none' });
     const request = await nextRequest('/api/notebooks/public');
     expect(request.headers['Authorization']).toBeUndefined();
     request.resolve(jsonResponse({ items: [] }));
@@ -352,7 +356,9 @@ describe('httpClient', () => {
     );
     tokenStorage.resetForTest();
 
-    const call = httpClient.get<{ title: string }>('/api/notebooks/by-url/ada/notes');
+    const call = httpClient.get<{ title: string }>('/api/notebooks/by-url/ada/notes', {
+      auth: 'optional',
+    });
     (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 429));
 
     const request = await nextRequest('/api/notebooks/by-url/ada/notes');
@@ -365,15 +371,19 @@ describe('httpClient', () => {
   it('sends the bearer token when reading a by-url notebook whose slug is access-code', async () => {
     tokenStorage.save(FRESH);
 
-    const readCall = httpClient.get<{ title: string }>('/api/notebooks/by-url/ada/access-code');
+    const readCall = httpClient.get<{ title: string }>('/api/notebooks/by-url/ada/access-code', {
+      auth: 'optional',
+    });
     const readReq = await nextRequest('/api/notebooks/by-url/ada/access-code');
     expect(readReq.headers['Authorization']).toBe('Bearer fresh');
     readReq.resolve(jsonResponse({ title: 'Private Notes' }));
     await expect(readCall).resolves.toEqual({ title: 'Private Notes' });
 
-    const verifyCall = httpClient.post('/api/notebooks/by-url/ada/access-code/access-code', {
-      code: 'secret',
-    });
+    const verifyCall = httpClient.post(
+      '/api/notebooks/by-url/ada/access-code/access-code',
+      { code: 'secret' },
+      { auth: 'none' },
+    );
     const verifyReq = await nextRequest('/api/notebooks/by-url/ada/access-code/access-code');
     expect(verifyReq.headers['Authorization']).toBeUndefined();
     verifyReq.resolve(jsonResponse(null, 204));
@@ -384,7 +394,9 @@ describe('httpClient', () => {
     currentPath = '/u/ada/notes';
     tokenStorage.save(EXPIRED);
 
-    const call = httpClient.get<{ title: string }>('/api/notebooks/by-url/ada/notes');
+    const call = httpClient.get<{ title: string }>('/api/notebooks/by-url/ada/notes', {
+      auth: 'optional',
+    });
     (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 401));
 
     const request = await nextRequest('/api/notebooks/by-url/ada/notes');
@@ -399,7 +411,9 @@ describe('httpClient', () => {
     currentPath = '/u/ada/notes';
     tokenStorage.save(EXPIRED);
 
-    const call = httpClient.get<{ title: string }>('/api/notebooks/by-url/ada/notes');
+    const call = httpClient.get<{ title: string }>('/api/notebooks/by-url/ada/notes', {
+      auth: 'optional',
+    });
     (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 401));
 
     const request = await nextRequest('/api/notebooks/by-url/ada/notes');
@@ -415,6 +429,7 @@ describe('httpClient', () => {
 
     const call = httpClient.get<unknown[]>('/api/notebooks/nb-1/tree', {
       headers: { 'X-Notebook-Code': 'ABCD-1234' },
+      auth: 'optional',
     });
     (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 401));
 
