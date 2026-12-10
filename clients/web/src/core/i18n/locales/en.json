@@ -335,5 +335,16 @@
   "editor.toggleSection": "Toggle section",
   "editor.expandSection": "Expand section",
   "editor.collapseSection": "Collapse section",
-  "editor.tooManyOps": "This save exceeds the 500-operation limit per batch. Split your edits into smaller saves."
+  "editor.tooManyOps": "This save exceeds the 500-operation limit per batch. Split your edits into smaller saves.",
+  "search.open": "Search notes (Ctrl+K)",
+  "search.title": "Search notes",
+  "search.placeholder": "Search page titles and content…",
+  "search.scopeCurrent": "Current notebook",
+  "search.scopeAll": "All notebooks",
+  "search.includeArchived": "Include archived",
+  "search.hint": "Type to search across page titles and body content.",
+  "search.empty": "No matching notes found.",
+  "search.loading": "Searching…",
+  "search.titleMatch": "Matched page title",
+  "search.matchingPages": "Matching pages & content"
 }

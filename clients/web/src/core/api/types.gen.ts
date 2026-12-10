@@ -237,6 +237,26 @@ export type RevokeNotebookShareRequest = {
     recipient: string;
 };
 
+export type SearchNoteHitResponse = {
+    notebookId: string;
+    notebookTitle: string;
+    notebookSlug: string;
+    ownerUserName: string;
+    pageId: string;
+    pageSlug: string;
+    pageTitle: string;
+    pageKind: string;
+    isArchived: boolean;
+    blockId: null | string;
+    blockType: null | string;
+    snippet: string;
+    updatedAtUtc: string;
+};
+
+export type SearchNotesResponse = {
+    items: Array<SearchNoteHitResponse>;
+};
+
 export type ShareNotebookRequest = {
     recipient: string;
     role: string;
@@ -381,10 +401,6 @@ export type PostApiAuthRefreshErrors = {
      */
     415: ProblemDetails;
     /**
-     * Too Many Requests
-     */
-    429: ProblemDetails;
-    /**
      * Internal Server Error
      */
     500: ProblemDetails;
@@ -417,10 +433,6 @@ export type PostApiAuthLogoutErrors = {
      * Unsupported Media Type
      */
     415: ProblemDetails;
-    /**
-     * Too Many Requests
-     */
-    429: ProblemDetails;
     /**
      * Internal Server Error
      */
@@ -508,10 +520,6 @@ export type GetApiPagesByPageIdBlocksErrors = {
      * Unsupported Media Type
      */
     415: ProblemDetails;
-    /**
-     * Too Many Requests
-     */
-    429: ProblemDetails;
     /**
      * Internal Server Error
      */
@@ -610,10 +618,6 @@ export type GetApiPagesByPageIdMarkdownErrors = {
      */
     415: ProblemDetails;
     /**
-     * Too Many Requests
-     */
-    429: ProblemDetails;
-    /**
      * Internal Server Error
      */
     500: ProblemDetails;
@@ -704,10 +708,6 @@ export type PostApiNotebooksByUrlByUserNameBySlugAccessCodeErrors = {
      * Unsupported Media Type
      */
     415: ProblemDetails;
-    /**
-     * Too Many Requests
-     */
-    429: ProblemDetails;
     /**
      * Internal Server Error
      */
@@ -1606,10 +1606,6 @@ export type GetApiNotebooksByNotebookIdTreeErrors = {
      */
     415: ProblemDetails;
     /**
-     * Too Many Requests
-     */
-    429: ProblemDetails;
-    /**
      * Internal Server Error
      */
     500: ProblemDetails;
@@ -1755,10 +1751,6 @@ export type GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugErrors = 
      */
     415: ProblemDetails;
     /**
-     * Too Many Requests
-     */
-    429: ProblemDetails;
-    /**
      * Internal Server Error
      */
     500: ProblemDetails;
@@ -1851,10 +1843,6 @@ export type GetApiPagesByIdErrors = {
      * Unsupported Media Type
      */
     415: ProblemDetails;
-    /**
-     * Too Many Requests
-     */
-    429: ProblemDetails;
     /**
      * Internal Server Error
      */
@@ -2224,10 +2212,6 @@ export type GetApiNotebooksByUrlByUserNameBySlugErrors = {
      */
     415: ProblemDetails;
     /**
-     * Too Many Requests
-     */
-    429: ProblemDetails;
-    /**
      * Internal Server Error
      */
     500: ProblemDetails;
@@ -2243,3 +2227,44 @@ export type GetApiNotebooksByUrlByUserNameBySlugResponses = {
 };
 
 export type GetApiNotebooksByUrlByUserNameBySlugResponse = GetApiNotebooksByUrlByUserNameBySlugResponses[keyof GetApiNotebooksByUrlByUserNameBySlugResponses];
+
+export type GetApiSearchData = {
+    body?: never;
+    headers?: {
+        'X-Notebook-Code'?: string;
+    };
+    path?: never;
+    query?: {
+        q?: string;
+        notebookId?: string;
+        includeArchived?: boolean;
+        limit?: number;
+    };
+    url: '/api/search';
+};
+
+export type GetApiSearchErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+};
+
+export type GetApiSearchError = GetApiSearchErrors[keyof GetApiSearchErrors];
+
+export type GetApiSearchResponses = {
+    /**
+     * OK
+     */
+    200: SearchNotesResponse;
+};
+
+export type GetApiSearchResponse = GetApiSearchResponses[keyof GetApiSearchResponses];

@@ -9,7 +9,7 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
 import { HttpError } from '@core/http/http-error';
@@ -25,6 +25,8 @@ import {
   type PageKind,
   type PageTreeNode,
 } from '@core/pages/page-api';
+import { SearchModal } from '@core/search/SearchModal';
+import type { SearchNoteHit } from '@core/search/search-api';
 import { ConfirmModal } from '@core/ui/ConfirmModal';
 import { HeaderControls } from '@core/ui/HeaderControls';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
@@ -93,6 +95,7 @@ function NotebookWorkspaceContent({
 }: NotebookWorkspaceContentProps) {
   const t = useTranslator();
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const { user, isAuthenticated } = useAuth();
 
@@ -125,7 +128,13 @@ function NotebookWorkspaceContent({
   const [headerActionsSlot, setHeaderActionsSlot] = useState<HTMLDivElement | null>(null);
   const [editorDirty, setEditorDirty] = useState(false);
   const [pendingNavHref, setPendingNavHref] = useState<string | null>(null);
+  const [pendingNavState, setPendingNavState] = useState<{ revealBlockId?: string | null } | null>(
+    null,
+  );
+  const [searchModalOpen, setSearchModalOpen] = useState(false);
   const editorRef = useRef<PageEditorHandle | null>(null);
+  const locationRevealBlockId =
+    (location.state as { revealBlockId?: string | null } | null)?.revealBlockId ?? null;
 
   const userId = user?.id ?? null;
   const baseUrl = `/n/${encodeURIComponent(userName)}/${encodeURIComponent(notebookSlug)}`;
@@ -189,6 +198,12 @@ function NotebookWorkspaceContent({
     [activePage?.id],
   );
 
+  const handleRevealHandled = useCallback(() => {
+    if (locationRevealBlockId) {
+      void navigate(location.pathname + location.search, { replace: true, state: null });
+    }
+  }, [locationRevealBlockId, location.pathname, location.search, navigate]);
+
   const breadcrumbs = useMemo(
     () => (activePage ? findPathById(tree, activePage.id) : []),
     [tree, activePage],
@@ -204,6 +219,18 @@ function NotebookWorkspaceContent({
   }, [notebook, activePage]);
 
   useDismissibleMenu(notebookMenuOpen, () => setNotebookMenuOpen(false), '[data-notebook-menu]');
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setSearchModalOpen(true);
+      }
+    };
+
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   if (activePage && breadcrumbs.length > 1 && autoExpandedForPageId !== activePage.id) {
     setAutoExpandedForPageId(activePage.id);
@@ -598,6 +625,24 @@ function NotebookWorkspaceContent({
     editorRef.current?.revealBlock(item.id);
   }
 
+  function handleSelectSearchHit(hit: SearchNoteHit): void {
+    setSearchModalOpen(false);
+    const targetUrl = `/n/${encodeURIComponent(hit.ownerUserName)}/${encodeURIComponent(hit.notebookSlug)}/${encodeURIComponent(hit.pageSlug)}`;
+    if (activePage?.id === hit.pageId && notebook?.id === hit.notebookId) {
+      if (hit.blockId) {
+        editorRef.current?.revealBlock(hit.blockId);
+      }
+      return;
+    }
+    const nextState = hit.blockId ? { revealBlockId: hit.blockId } : null;
+    if (editorDirty) {
+      setPendingNavHref(targetUrl);
+      setPendingNavState(nextState);
+      return;
+    }
+    void navigate(targetUrl, nextState ? { state: nextState } : undefined);
+  }
+
   function handleWorkspaceClickCapture(event: ReactMouseEvent<HTMLDivElement>): void {
     if (!editorDirty) return;
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
@@ -657,6 +702,7 @@ function NotebookWorkspaceContent({
           rightOpen={rightOpen}
           mobileRightOpen={mobileRightOpen}
           fullWidth={fullWidth}
+          onOpenSearch={() => setSearchModalOpen(true)}
           onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
           onToggleLeftSidebar={() => setLeftOpen((open) => !open)}
           onToggleFullWidth={toggleFullWidth}
@@ -726,6 +772,8 @@ function NotebookWorkspaceContent({
                     accessCode={accessCode}
                     canWrite={canWrite}
                     headerActionsSlot={headerActionsSlot}
+                    initialRevealBlockId={locationRevealBlockId}
+                    onRevealHandled={handleRevealHandled}
                     onPageUpdated={invalidatePages}
                     onOutlineChange={handleOutlineChange}
                     onDirtyChange={setEditorDirty}
@@ -784,13 +832,28 @@ function NotebookWorkspaceContent({
           body={t('editor.unsavedBody')}
           cancelLabel={t('editor.keepEditing')}
           confirmLabel={t('editor.discard')}
-          onCancel={() => setPendingNavHref(null)}
+          onCancel={() => {
+            setPendingNavHref(null);
+            setPendingNavState(null);
+          }}
           onConfirm={() => {
             const target = pendingNavHref;
+            const nextState = pendingNavState;
             setPendingNavHref(null);
+            setPendingNavState(null);
             setEditorDirty(false);
-            void navigate(target);
+            void navigate(target, nextState ? { state: nextState } : undefined);
           }}
+        />
+      )}
+
+      {searchModalOpen && (
+        <SearchModal
+          currentNotebook={{ id: notebook.id, title: notebook.title }}
+          accessCode={accessCode}
+          canSearchAll={isAuthenticated}
+          onSelectHit={handleSelectSearchHit}
+          onClose={() => setSearchModalOpen(false)}
         />
       )}
 

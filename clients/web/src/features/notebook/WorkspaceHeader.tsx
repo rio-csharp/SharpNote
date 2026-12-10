@@ -12,6 +12,7 @@ export interface WorkspaceHeaderProps {
   rightOpen: boolean;
   mobileRightOpen: boolean;
   fullWidth: boolean;
+  onOpenSearch: () => void;
   onOpenMobileSidebar: () => void;
   onToggleLeftSidebar: () => void;
   onToggleFullWidth: () => void;
@@ -29,6 +30,7 @@ export function WorkspaceHeader({
   rightOpen,
   mobileRightOpen,
   fullWidth,
+  onOpenSearch,
   onOpenMobileSidebar,
   onToggleLeftSidebar,
   onToggleFullWidth,
@@ -123,6 +125,26 @@ export function WorkspaceHeader({
       </div>
 
       <div className="flex shrink-0 items-center justify-end gap-1">
+        <button
+          type="button"
+          className="btn btn--icon h-8 w-8"
+          aria-label={t('search.open')}
+          title={t('search.open')}
+          onClick={onOpenSearch}
+        >
+          <svg
+            className="h-4.5 w-4.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.6-3.6" />
+          </svg>
+        </button>
         <div ref={onHeaderActionsSlot} className="flex items-center gap-1" />
         <button
           type="button"
