@@ -10,14 +10,12 @@ import {
   type NotebookVisibility,
 } from '@core/notebooks/notebook-api';
 import {
-  MAX_DESCRIPTION,
-  MAX_SLUG,
-  MAX_TITLE,
   NotebookFormModal,
-  SLUG_PATTERN,
+  type NotebookFormValues,
 } from '@core/notebooks/NotebookFormModal';
 import { NotebookPanel } from '@core/notebooks/NotebookPanel';
 import type { PanelMode } from '@core/notebooks/notebook-roles';
+import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import { NotebookCard } from './NotebookCard';
 import { NotebookInvitations } from './NotebookInvitations';
 
@@ -63,15 +61,6 @@ const EMPTY_KEYS: Readonly<Record<NotebookScope, MessageKey>> = {
   mine: 'notebooks.emptyMine',
   trash: 'notebooks.emptyTrash',
 };
-
-function slugify(value: string): string {
-  return value
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, MAX_SLUG)
-    .replace(/-+$/g, '');
-}
 
 function EmptyStateIcon({ scope, searching }: { scope: NotebookScope; searching: boolean }) {
   if (searching) {
@@ -176,7 +165,6 @@ function HomeWorkspace() {
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const slugTouchedRef = useRef(false);
 
   const [scope, setScope] = useState<NotebookScope>(readStoredScope);
   const [query, setQuery] = useState('');
@@ -189,16 +177,12 @@ function HomeWorkspace() {
   const [menuId, setMenuId] = useState<string | null>(null);
   const [panel, setPanel] = useState<{ notebook: NotebookSummary; mode: PanelMode } | null>(null);
 
-  const [formMode, setFormMode] = useState<'create' | 'edit' | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [formTitle, setFormTitle] = useState('');
-  const [formDescription, setFormDescription] = useState('');
-  const [formSlug, setFormSlug] = useState('');
-  const [formVisibility, setFormVisibility] = useState<NotebookVisibility>('private');
-  const [formSubmitted, setFormSubmitted] = useState(false);
+  const [formState, setFormState] = useState<
+    { mode: 'create' } | { mode: 'edit'; notebook: NotebookSummary } | null
+  >(null);
 
   const effectiveScope: NotebookScope = !signedIn && scope !== 'public' ? 'public' : scope;
-  const effectiveFormMode = signedIn ? formMode : null;
+  const effectiveFormState = signedIn ? formState : null;
   const effectivePanel = signedIn ? panel : null;
   const userId = user?.id ?? null;
 
@@ -283,14 +267,11 @@ function HomeWorkspace() {
     };
   }, []);
 
+  useDismissibleMenu(menuId !== null, () => setMenuId(null), '[data-card-menu]');
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && menuId !== null) {
-        setMenuId(null);
-        return;
-      }
-
-      if (effectiveFormMode !== null || effectivePanel !== null) {
+      if (effectiveFormState !== null || effectivePanel !== null) {
         return;
       }
 
@@ -312,24 +293,11 @@ function HomeWorkspace() {
       searchInputRef.current?.focus();
     };
 
-    const onDocumentClick = (event: MouseEvent) => {
-      if (
-        menuId !== null &&
-        event.target instanceof Element &&
-        !event.target.closest('[data-card-menu]')
-      ) {
-        setMenuId(null);
-      }
-    };
-
     document.addEventListener('keydown', onKeyDown);
-    document.addEventListener('click', onDocumentClick);
-
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('click', onDocumentClick);
     };
-  }, [menuId, effectiveFormMode, effectivePanel]);
+  }, [effectiveFormState, effectivePanel]);
 
   const result = notebooksQuery.data ?? null;
   const loading = notebooksQuery.isFetching;
@@ -385,37 +353,22 @@ function HomeWorkspace() {
     setActionError(null);
   }
 
-  function resetForm(): void {
-    setEditingId(null);
-    setFormTitle('');
-    setFormDescription('');
-    setFormSlug('');
-    setFormSubmitted(false);
-    saveMutation.reset();
-    slugTouchedRef.current = false;
-  }
-
   function openCreate(): void {
     setPanel(null);
-    resetForm();
-    setFormMode('create');
-    setFormVisibility('private');
+    saveMutation.reset();
+    setFormState({ mode: 'create' });
   }
 
   function openEdit(notebook: NotebookSummary): void {
     setMenuId(null);
     setPanel(null);
-    resetForm();
-    setFormMode('edit');
-    setEditingId(notebook.id);
-    setFormTitle(notebook.title);
-    setFormDescription(notebook.description ?? '');
+    saveMutation.reset();
+    setFormState({ mode: 'edit', notebook });
   }
 
   function closeForm(): void {
     saveMutation.reset();
-    setFormMode(null);
-    setEditingId(null);
+    setFormState(null);
   }
 
   function openPanel(notebook: NotebookSummary, mode: PanelMode): void {
@@ -424,44 +377,20 @@ function HomeWorkspace() {
     setPanel({ notebook, mode });
   }
 
-  function handleFormTitle(event: ChangeEvent<HTMLInputElement>): void {
-    const value = event.target.value;
-    setFormTitle(value);
-
-    if (effectiveFormMode === 'create' && !slugTouchedRef.current) {
-      setFormSlug(slugify(value));
-    }
-  }
-
-  function handleFormSlug(event: ChangeEvent<HTMLInputElement>): void {
-    slugTouchedRef.current = true;
-    setFormSlug(event.target.value);
-  }
-
-  function handleSubmitForm(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    setFormSubmitted(true);
-
-    const creating = effectiveFormMode === 'create';
-    const nextTitle = formTitle.trim();
-    const nextSlug = formSlug.trim();
-    const nextTitleInvalid = !nextTitle || nextTitle.length > MAX_TITLE;
-    const nextDescriptionInvalid = formDescription.trim().length > MAX_DESCRIPTION;
-    const nextSlugInvalid =
-      creating && (nextSlug.length > MAX_SLUG || !SLUG_PATTERN.test(nextSlug));
-
-    if (nextTitleInvalid || nextDescriptionInvalid || nextSlugInvalid || saveMutation.isPending) {
+  function handleSubmitForm(values: NotebookFormValues): void {
+    if (!effectiveFormState || saveMutation.isPending) {
       return;
     }
 
+    const creating = effectiveFormState.mode === 'create';
     saveMutation.mutate(
       {
         creating,
-        id: editingId,
-        title: nextTitle,
-        description: formDescription.trim() || null,
-        slug: nextSlug,
-        visibility: formVisibility,
+        id: creating ? null : effectiveFormState.notebook.id,
+        title: values.title,
+        description: values.description,
+        slug: values.slug,
+        visibility: values.visibility,
       },
       {
         onSuccess: (created) => {
@@ -605,20 +534,24 @@ function HomeWorkspace() {
           )}
         </div>
 
-        {effectiveFormMode && (
+        {effectiveFormState && (
           <NotebookFormModal
-            mode={effectiveFormMode}
-            title={formTitle}
-            description={formDescription}
-            slug={formSlug}
-            visibility={formVisibility}
-            submitted={formSubmitted}
+            key={
+              effectiveFormState.mode === 'create'
+                ? 'create'
+                : `edit-${effectiveFormState.notebook.id}`
+            }
+            mode={effectiveFormState.mode}
+            initialTitle={
+              effectiveFormState.mode === 'edit' ? effectiveFormState.notebook.title : ''
+            }
+            initialDescription={
+              effectiveFormState.mode === 'edit'
+                ? (effectiveFormState.notebook.description ?? '')
+                : ''
+            }
             pending={saveMutation.isPending}
             error={saveMutation.error}
-            onTitleChange={handleFormTitle}
-            onDescriptionChange={setFormDescription}
-            onSlugChange={handleFormSlug}
-            onVisibilityChange={setFormVisibility}
             onSubmit={handleSubmitForm}
             onClose={closeForm}
           />

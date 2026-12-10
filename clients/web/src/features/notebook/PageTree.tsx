@@ -1,7 +1,8 @@
-import { useEffect, useState, type DragEvent } from 'react';
+import { useState, type DragEvent } from 'react';
 import { Link } from 'react-router';
 import { useTranslator } from '@core/i18n/translator';
 import type { MovePageRequest, PageTreeNode } from '@core/pages/page-api';
+import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import {
   computeDropToRootPayload,
   computeMovePayload,
@@ -116,30 +117,7 @@ export function PageTree({
 
   const baseUrl = `/n/${encodeURIComponent(userName)}/${encodeURIComponent(notebookSlug)}`;
 
-  useEffect(() => {
-    if (menuId === null) {
-      return;
-    }
-
-    const onDocumentClick = (event: MouseEvent) => {
-      if (event.target instanceof Element && !event.target.closest('[data-page-menu]')) {
-        setMenuId(null);
-      }
-    };
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMenuId(null);
-      }
-    };
-
-    document.addEventListener('click', onDocumentClick);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('click', onDocumentClick);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [menuId]);
+  useDismissibleMenu(menuId !== null, () => setMenuId(null), '[data-page-menu]');
 
   function clearDragState(): void {
     setDraggedId(null);

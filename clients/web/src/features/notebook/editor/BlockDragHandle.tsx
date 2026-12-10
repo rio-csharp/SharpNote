@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslator } from '@core/i18n/translator';
+import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import { createTempBlockId } from './block-adapter';
 
 interface HoveredBlock {
@@ -66,27 +67,7 @@ export function BlockDragHandle({ editor, containerRef }: BlockDragHandleProps) 
     [editor],
   );
 
-  useEffect(() => {
-    if (!menuOpen) {
-      return;
-    }
-    const onDocClick = (event: MouseEvent) => {
-      if (event.target instanceof Element && !event.target.closest('[data-block-drag-handle]')) {
-        setMenuOpen(false);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMenuOpen(false);
-      }
-    };
-    document.addEventListener('click', onDocClick);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('click', onDocClick);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [menuOpen]);
+  useDismissibleMenu(menuOpen, () => setMenuOpen(false), '[data-block-drag-handle]');
 
   useEffect(() => {
     const container = containerRef.current;

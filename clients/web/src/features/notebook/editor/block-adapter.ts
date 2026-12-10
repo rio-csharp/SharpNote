@@ -1,7 +1,6 @@
 export { blocksToDoc } from './blocks-to-doc';
 export {
   docToFlatBlocks,
-  extractOutlineFromBlocks,
   extractOutlineFromDoc,
   type LocalBlock,
   type OutlineItem,

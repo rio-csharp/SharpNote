@@ -2,7 +2,6 @@ import type { JSONContent } from '@tiptap/react';
 import {
   CONTAINER_BLOCK_TYPES,
   type BlockContent,
-  type BlockResponse,
   type BlockSpan,
   type BlockType,
   type CodeContent,
@@ -10,7 +9,6 @@ import {
   type TableColumnAlignment,
   type TableContent,
 } from '@core/blocks/block-api';
-import { blocksToDoc } from './blocks-to-doc';
 import {
   clampHeadingLevel,
   createTempBlockId,
@@ -365,9 +363,4 @@ export function extractOutlineFromDoc(doc: JSONContent): OutlineItem[] {
   };
   walk(doc);
   return items;
-}
-
-export function extractOutlineFromBlocks(blocks: readonly BlockResponse[]): OutlineItem[] {
-  const doc = blocksToDoc(blocks);
-  return extractOutlineFromDoc(doc);
 }

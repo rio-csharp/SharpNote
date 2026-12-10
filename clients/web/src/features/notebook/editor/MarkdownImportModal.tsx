@@ -5,7 +5,6 @@ import { useTranslator } from '@core/i18n/translator';
 import { Modal } from '@core/ui/Modal';
 
 export interface MarkdownImportModalProps {
-  open: boolean;
   pending: boolean;
   error: unknown;
   onClose: () => void;
@@ -13,7 +12,6 @@ export interface MarkdownImportModalProps {
 }
 
 export function MarkdownImportModal({
-  open,
   pending,
   error,
   onClose,
@@ -43,10 +41,6 @@ export function MarkdownImportModal({
   }
 
   const serverError = error ? describeProblem(error, t).message : null;
-
-  if (!open) {
-    return null;
-  }
 
   return (
     <Modal title={t('editor.importModalTitle')} onClose={onClose}>
