@@ -1,4 +1,5 @@
 using FluentValidation;
+using SharpNote.Application.Common;
 using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.UpdateNotebook;
@@ -11,10 +12,12 @@ public sealed class UpdateNotebookCommandValidator : AbstractValidator<UpdateNot
 
         RuleFor(command => command.Title)
             .NotEmpty()
+            .NoNulCharacters()
             .Must(title => !string.IsNullOrWhiteSpace(title) && NotebookInput.NormalizeTitle(title).Length <= Notebook.MaxTitleLength)
             .WithMessage($"Title must be at most {Notebook.MaxTitleLength} characters.");
 
         RuleFor(command => command.Description)
+            .NoNulCharacters()
             .Must(description =>
                 NotebookInput.NormalizeDescription(description) is not { } normalized || normalized.Length <= Notebook.MaxDescriptionLength
             )

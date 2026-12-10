@@ -1,5 +1,6 @@
 using System.Text.Json;
 using SharpNote.Application.Blocks.Payloads;
+using SharpNote.Application.Common.Errors;
 using SharpNote.Domain.Blocks;
 
 namespace SharpNote.Application.Tests.Blocks;
@@ -37,6 +38,31 @@ public class BlockPayloadSerializerTests
 
         Assert.True(ok, error?.Message);
         Assert.NotNull(normalized);
+        Assert.Equal(expectedPlainText, normalized!.PlainText);
+    }
+
+    [Fact]
+    public void TryNormalize_rejects_nul_in_plain_text()
+    {
+        var content = ParseJson("""{"spans":[{"text":"hello\u0000world"}]}""");
+
+        var ok = BlockPayloadSerializer.TryNormalize(BlockTypes.Paragraph, content, out var normalized, out var error);
+
+        Assert.False(ok);
+        Assert.Null(normalized);
+        Assert.NotNull(error);
+        Assert.Equal(ErrorKind.Validation, error.Kind);
+        Assert.Equal("block_payload_invalid", error.Code);
+    }
+
+    [Theory]
+    [InlineData("""{"spans":[{"text":"hello"}],"ignored":"\u0000"}""", "hello")]
+    [InlineData("""{"spans":[{"text":"hello\\u0000world"}]}""", @"hello\u0000world")]
+    public void TryNormalize_allows_nul_in_ignored_fields_and_literal_escapes(string json, string expectedPlainText)
+    {
+        var ok = BlockPayloadSerializer.TryNormalize(BlockTypes.Paragraph, ParseJson(json), out var normalized, out var error);
+
+        Assert.True(ok, error?.Message);
         Assert.Equal(expectedPlainText, normalized!.PlainText);
     }
 

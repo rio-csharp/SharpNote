@@ -46,8 +46,23 @@ public class NotebookValidatorsTests
     }
 
     [Fact]
-    public void A_create_command_accepts_a_missing_description() =>
+    public void Notebook_commands_accept_a_missing_description()
+    {
         Assert.True(_create.Validate(new CreateNotebookCommand("Notes", null, "notes")).IsValid);
+        Assert.True(_update.Validate(new UpdateNotebookCommand(Guid.NewGuid(), "Notes", null)).IsValid);
+    }
+
+    [Theory]
+    [InlineData("Bad\0title", null, "Title")]
+    [InlineData("Notes", "Bad\0description", "Description")]
+    public void Notebook_commands_reject_nul_in_title_or_description(string title, string? description, string property)
+    {
+        var create = _create.Validate(new CreateNotebookCommand(title, description, "notes"));
+        var update = _update.Validate(new UpdateNotebookCommand(Guid.NewGuid(), title, description));
+
+        Assert.Equal(property, Assert.Single(create.Errors).PropertyName);
+        Assert.Equal(property, Assert.Single(update.Errors).PropertyName);
+    }
 
     [Fact]
     public void A_create_command_validates_optional_visibility()
@@ -115,6 +130,19 @@ public class NotebookValidatorsTests
     }
 
     [Fact]
+    public void Notebook_list_queries_reject_nul_in_search()
+    {
+        const string search = "note\0book";
+
+        Assert.Equal(
+            "Search",
+            Assert.Single(_list.Validate(new ListNotebooksQuery(NotebookListScope.Active, 1, 20, search)).Errors).PropertyName
+        );
+        Assert.Equal("Search", Assert.Single(_publicList.Validate(new ListPublicNotebooksQuery(1, 20, search)).Errors).PropertyName);
+        Assert.Equal("Search", Assert.Single(_sharedList.Validate(new ListSharedNotebooksQuery(1, 20, search)).Errors).PropertyName);
+    }
+
+    [Fact]
     public void Verifying_an_access_code_needs_the_code()
     {
         Assert.False(_verifyCode.Validate(new VerifyNotebookAccessCodeCommand("tom", "notes", "  ")).IsValid);
@@ -152,6 +180,33 @@ public class NotebookValidatorsTests
         );
         Assert.True(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "sam", NotebookRoleNames.Read)).IsValid);
         Assert.True(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "sam@example.com", NotebookRoleNames.Read)).IsValid);
+    }
+
+    [Fact]
+    public void Sharing_commands_reject_nul_in_recipient()
+    {
+        const string recipient = "sam\0@example.com";
+        var notebookId = Guid.NewGuid();
+
+        var share = _share.Validate(new ShareNotebookCommand(notebookId, recipient, NotebookRoleNames.Read));
+        var revoke = _revoke.Validate(new RevokeNotebookShareCommand(notebookId, recipient));
+
+        Assert.Equal("Recipient", Assert.Single(share.Errors).PropertyName);
+        Assert.Equal("Recipient", Assert.Single(revoke.Errors).PropertyName);
+    }
+
+    [Theory]
+    [InlineData("tom\0", "notes", "UserName")]
+    [InlineData("tom", "no\0tes", "Slug")]
+    public void Notebook_lookups_reject_nul_in_url_parameters(string userName, string slug, string property)
+    {
+        var byUrl = _byUrl.Validate(new GetNotebookByUrlQuery(userName, slug, null));
+        var publicByUrl = _publicByUrl.Validate(new GetPublicNotebookQuery(userName, slug));
+        var verifyCode = _verifyCode.Validate(new VerifyNotebookAccessCodeCommand(userName, slug, "ABCD-EFGH-JKMN-PQRS"));
+
+        Assert.Equal(property, Assert.Single(byUrl.Errors).PropertyName);
+        Assert.Equal(property, Assert.Single(publicByUrl.Errors).PropertyName);
+        Assert.Equal(property, Assert.Single(verifyCode.Errors).PropertyName);
     }
 
     [Fact]

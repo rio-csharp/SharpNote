@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using FluentValidation;
+using SharpNote.Application.Common;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
 
@@ -13,6 +14,7 @@ public sealed partial class ShareNotebookCommandValidator : AbstractValidator<Sh
 
         RuleFor(command => command.Recipient)
             .NotEmpty()
+            .NoNulCharacters()
             .Must(IsValidShareRecipient)
             .WithMessage(
                 $"The recipient must be a valid username or email address of at most {NotebookShare.MaxRecipientIdentifierLength} characters."
