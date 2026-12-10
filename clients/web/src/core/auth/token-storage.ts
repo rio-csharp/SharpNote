@@ -16,7 +16,6 @@ interface PersistedSession {
   revision: number;
   sessionId: string | null;
   refresh: PersistedRefresh | null;
-  legacy?: boolean;
 }
 
 function expired(isoDate: string): boolean {
@@ -45,61 +44,32 @@ function asRevision(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
-function legacySessionId(refresh: PersistedRefresh, userId?: string): string {
-  return `legacy-${hash(`${userId ?? ''}\n${refresh.refreshToken}`)}`;
-}
-
 function asPersisted(value: unknown): PersistedSession {
   const envelope = value as {
     version?: unknown;
     revision?: unknown;
     sessionId?: unknown;
     refresh?: unknown;
-    session?: unknown;
   } | null;
 
   if (envelope?.version === ENVELOPE_VERSION) {
     const refresh = envelope.refresh === null ? null : asRefresh(envelope.refresh);
+    const sessionId =
+      refresh !== null && typeof envelope.sessionId === 'string' ? envelope.sessionId : null;
 
     return {
       version: ENVELOPE_VERSION,
       revision: asRevision(envelope.revision),
-      sessionId:
-        refresh === null
-          ? null
-          : typeof envelope.sessionId === 'string'
-            ? envelope.sessionId
-            : legacySessionId(refresh),
-      refresh,
+      sessionId,
+      refresh: sessionId !== null ? refresh : null,
     };
   }
-
-  if (envelope?.version === 2) {
-    const legacy = envelope.session as Partial<AuthSessionResponse> | null;
-    const refresh = asRefresh(legacy);
-
-    return {
-      version: ENVELOPE_VERSION,
-      revision: asRevision(envelope.revision),
-      sessionId:
-        refresh === null
-          ? null
-          : typeof envelope.sessionId === 'string'
-            ? envelope.sessionId
-            : legacySessionId(refresh, legacy?.user?.id),
-      refresh,
-    };
-  }
-
-  const raw = value as Partial<AuthSessionResponse> | null;
-  const refresh = asRefresh(raw);
 
   return {
     version: ENVELOPE_VERSION,
     revision: 0,
-    sessionId: refresh !== null ? legacySessionId(refresh, raw?.user?.id) : null,
-    refresh,
-    legacy: true,
+    sessionId: null,
+    refresh: null,
   };
 }
 
@@ -174,17 +144,6 @@ function toPersistedRefresh(session: AuthSessionResponse | null): PersistedRefre
         refreshToken: session.refreshToken,
         refreshTokenExpiresAtUtc: session.refreshTokenExpiresAtUtc,
       };
-}
-
-function hash(value: string): string {
-  let result = 0x811c9dc5;
-
-  for (let index = 0; index < value.length; index += 1) {
-    result ^= value.charCodeAt(index);
-    result = Math.imul(result, 0x01000193);
-  }
-
-  return (result >>> 0).toString(16);
 }
 
 function newSessionId(): string {
@@ -334,12 +293,6 @@ class TokenStorageImpl {
     }
 
     if (!this.stored && persisted.revision < this.revision) {
-      return;
-    }
-
-    if (persisted.legacy && this.revision > 0) {
-      this.adopt(persisted);
-      this.persist();
       return;
     }
 

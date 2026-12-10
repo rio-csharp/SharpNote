@@ -122,18 +122,6 @@ describe('tokenStorage', () => {
     expect(localStorage.getItem(STORAGE_KEY)).toBe(untouched);
   });
 
-  it('upgrades a legacy session payload and completes renewal on hydrate', () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(SESSION));
-    tokenStorage.resetForTest();
-
-    expect(tokenStorage.isAuthenticated()).toBe(true);
-    expect(tokenStorage.accessToken()).toBeNull();
-    expect(tokenStorage.saveRefresh(RENEWED)).toEqual(RENEWED);
-    expect(stored().version).toBe(3);
-    expect(typeof stored().sessionId).toBe('string');
-    expect(stored().refresh?.refreshToken).toBe('refresh-2');
-  });
-
   it('forgets the tokens on clear', () => {
     tokenStorage.save(SESSION);
     tokenStorage.clear();
@@ -162,7 +150,12 @@ describe('tokenStorage', () => {
   it('treats a session whose refresh token expired as signed out, for every tab', () => {
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ ...SESSION, refreshTokenExpiresAtUtc: STALE }),
+      JSON.stringify({
+        version: 3,
+        revision: 1,
+        sessionId: 'session-expired',
+        refresh: { refreshToken: 'refresh', refreshTokenExpiresAtUtc: STALE },
+      }),
     );
     tokenStorage.resetForTest();
 
