@@ -1,3 +1,4 @@
+using SharpNote.Application.Common;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.ChangeNotebookVisibility;
 using SharpNote.Application.Notebooks.CreateNotebook;
@@ -97,7 +98,7 @@ public class NotebookValidatorsTests
     [InlineData(0, 20)]
     [InlineData(1, 0)]
     [InlineData(1, 101)]
-    [InlineData(NotebookPaging.MaxPage + 1, 20)]
+    [InlineData(Paging.MaxPage + 1, 20)]
     public void Out_of_range_paging_is_rejected(int page, int pageSize)
     {
         Assert.False(_list.Validate(new ListNotebooksQuery(NotebookListScope.Active, page, pageSize)).IsValid);
@@ -108,9 +109,9 @@ public class NotebookValidatorsTests
     [Fact]
     public void The_default_paging_is_valid()
     {
-        Assert.True(_list.Validate(new ListNotebooksQuery(NotebookListScope.Active, 1, NotebookPaging.DefaultPageSize)).IsValid);
-        Assert.True(_publicList.Validate(new ListPublicNotebooksQuery(1, NotebookPaging.DefaultPageSize)).IsValid);
-        Assert.True(_sharedList.Validate(new ListSharedNotebooksQuery(1, NotebookPaging.DefaultPageSize)).IsValid);
+        Assert.True(_list.Validate(new ListNotebooksQuery(NotebookListScope.Active, 1, Paging.DefaultPageSize)).IsValid);
+        Assert.True(_publicList.Validate(new ListPublicNotebooksQuery(1, Paging.DefaultPageSize)).IsValid);
+        Assert.True(_sharedList.Validate(new ListSharedNotebooksQuery(1, Paging.DefaultPageSize)).IsValid);
     }
 
     [Fact]

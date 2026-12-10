@@ -296,8 +296,8 @@ public class BlockHandlerTests
     {
         var (s, _, blocks, access, doc, _) = Setup();
         var now = s.Clock.GetUtcNow();
-        var longKeyA = new string('0', BlockSortKeys.RebalanceThreshold) + "1";
-        var longKeyB = new string('0', BlockSortKeys.RebalanceThreshold) + "2";
+        var longKeyA = new string('0', SortKeys.RebalanceThreshold) + "1";
+        var longKeyB = new string('0', SortKeys.RebalanceThreshold) + "2";
         var blockA = Block.Create(doc.Id, null, BlockTypes.Paragraph, """{"spans":[]}""", "", longKeyA, now);
         var blockB = Block.Create(doc.Id, null, BlockTypes.Paragraph, """{"spans":[]}""", "", longKeyB, now);
         blocks.Blocks.AddRange([blockA, blockB]);

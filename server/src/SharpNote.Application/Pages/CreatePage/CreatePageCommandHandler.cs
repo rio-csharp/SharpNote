@@ -6,6 +6,7 @@ using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Pages.Abstractions;
 using SharpNote.Application.Pages.Shared;
 using SharpNote.Domain.Pages;
+using SharpNote.Domain.Primitives;
 
 namespace SharpNote.Application.Pages.CreatePage;
 
@@ -32,9 +33,10 @@ public sealed class CreatePageCommandHandler(
             return PageErrors.InvalidKind;
         }
 
+        IReadOnlyList<Page>? activePages = null;
         if (command.ParentId is { } parentId)
         {
-            var activePages = await pages.ListActiveByNotebookAsync(command.NotebookId, cancellationToken);
+            activePages = await pages.ListActiveByNotebookAsync(command.NotebookId, cancellationToken);
             var byId = activePages.ToDictionary(candidate => candidate.Id);
             if (!byId.ContainsKey(parentId))
             {
@@ -47,7 +49,9 @@ public sealed class CreatePageCommandHandler(
             }
         }
 
-        var siblings = await pages.ListActiveSiblingsAsync(command.NotebookId, command.ParentId, cancellationToken);
+        var siblings = activePages is not null
+            ? activePages.Where(candidate => candidate.ParentId == command.ParentId).ToList()
+            : await pages.ListActiveSiblingsAsync(command.NotebookId, command.ParentId, cancellationToken);
         var insertIndex = siblings.Count;
         if (command.AfterPageId is { } afterPageId)
         {
@@ -80,7 +84,7 @@ public sealed class CreatePageCommandHandler(
             return PageErrors.SlugTaken;
         }
 
-        var sortKey = PageSortKeys.KeyForInsert(siblings, insertIndex);
+        var sortKey = SortKeys.KeyForInsert(siblings, insertIndex);
         var page = Page.Create(command.NotebookId, command.ParentId, kind, title, slug, sortKey, timeProvider.GetUtcNow());
         pages.Add(page);
 

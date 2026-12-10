@@ -1,11 +1,10 @@
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
-using SharpNote.Application.Common.Errors;
-using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Pages.Abstractions;
 using SharpNote.Application.Pages.Shared;
 using SharpNote.Domain.Pages;
+using SharpNote.Domain.Primitives;
 
 namespace SharpNote.Application.Pages.MovePage;
 
@@ -36,9 +35,10 @@ public sealed class MovePageCommandHandler(
             return PageErrors.CycleDetected;
         }
 
+        IReadOnlyList<Page>? activePages = null;
         if (command.ParentId is { } targetParentId)
         {
-            var activePages = await pages.ListActiveByNotebookAsync(page.NotebookId, cancellationToken);
+            activePages = await pages.ListActiveByNotebookAsync(page.NotebookId, cancellationToken);
             var byId = activePages.ToDictionary(candidate => candidate.Id);
             if (!byId.ContainsKey(targetParentId))
             {
@@ -58,9 +58,10 @@ public sealed class MovePageCommandHandler(
             }
         }
 
-        var siblings = (await pages.ListActiveSiblingsAsync(page.NotebookId, command.ParentId, cancellationToken))
-            .Where(candidate => candidate.Id != page.Id)
-            .ToList();
+        var rawSiblings = activePages is not null
+            ? activePages.Where(candidate => candidate.ParentId == command.ParentId)
+            : await pages.ListActiveSiblingsAsync(page.NotebookId, command.ParentId, cancellationToken);
+        var siblings = rawSiblings.Where(candidate => candidate.Id != page.Id).ToList();
 
         var insertIndex = 0;
         if (command.AfterPageId is { } afterPageId)
@@ -74,16 +75,13 @@ public sealed class MovePageCommandHandler(
             insertIndex = foundIndex + 1;
         }
 
-        var sortKey = PageSortKeys.KeyForInsert(siblings, insertIndex);
+        var sortKey = SortKeys.KeyForInsert(siblings, insertIndex);
         page.MoveTo(command.ParentId, sortKey, timeProvider.GetUtcNow());
 
-        try
+        var saveResult = await unitOfWork.TrySaveAsync(cancellationToken);
+        if (!saveResult.IsSuccess)
         {
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-        }
-        catch (ConcurrencyConflictException)
-        {
-            return CommonErrors.ConcurrencyConflict;
+            return saveResult.Error;
         }
 
         await transaction.CommitAsync(cancellationToken);

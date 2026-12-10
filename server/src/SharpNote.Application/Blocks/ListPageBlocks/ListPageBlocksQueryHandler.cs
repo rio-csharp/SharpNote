@@ -5,7 +5,7 @@ using SharpNote.Application.Pages.Abstractions;
 
 namespace SharpNote.Application.Blocks.ListPageBlocks;
 
-public sealed class ListPageBlocksQueryHandler(IPageAccessResolver accessResolver, IBlockReadStore blockReadStore)
+public sealed class ListPageBlocksQueryHandler(IPageAccessResolver accessResolver, IBlockRepository blockRepository)
     : IQueryHandler<ListPageBlocksQuery, Result<IReadOnlyList<BlockResponse>>>
 {
     public async Task<Result<IReadOnlyList<BlockResponse>>> Handle(ListPageBlocksQuery query, CancellationToken cancellationToken)
@@ -21,7 +21,7 @@ public sealed class ListPageBlocksQueryHandler(IPageAccessResolver accessResolve
             return BlockErrors.PageCannotHaveContent;
         }
 
-        var blocks = await blockReadStore.ListByPageAsync(pageResult.Value.Id, cancellationToken);
+        var blocks = await blockRepository.ListByPageAsync(pageResult.Value.Id, cancellationToken, asNoTracking: true);
         return Result.Success<IReadOnlyList<BlockResponse>>(blocks.Select(BlockResponse.From).ToList());
     }
 }

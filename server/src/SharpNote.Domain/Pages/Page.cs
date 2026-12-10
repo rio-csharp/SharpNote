@@ -2,7 +2,7 @@ using SharpNote.Domain.Primitives;
 
 namespace SharpNote.Domain.Pages;
 
-public sealed class Page : Entity
+public sealed class Page : Entity, ISortable
 {
     public const int MaxTitleLength = 200;
     public const int MaxSortKeyLength = 64;

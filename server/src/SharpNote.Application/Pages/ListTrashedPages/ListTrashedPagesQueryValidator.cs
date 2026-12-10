@@ -1,4 +1,5 @@
 using FluentValidation;
+using SharpNote.Application.Common;
 
 namespace SharpNote.Application.Pages.ListTrashedPages;
 
@@ -6,8 +7,8 @@ public sealed class ListTrashedPagesQueryValidator : AbstractValidator<ListTrash
 {
     public ListTrashedPagesQueryValidator()
     {
-        RuleFor(query => query.Page).GreaterThanOrEqualTo(1).LessThanOrEqualTo(PagePaging.MaxPage);
+        RuleFor(query => query.Page).GreaterThanOrEqualTo(1).LessThanOrEqualTo(Paging.MaxPage);
 
-        RuleFor(query => query.PageSize).GreaterThanOrEqualTo(1).LessThanOrEqualTo(PagePaging.MaxPageSize);
+        RuleFor(query => query.PageSize).GreaterThanOrEqualTo(1).LessThanOrEqualTo(Paging.MaxPageSize);
     }
 }

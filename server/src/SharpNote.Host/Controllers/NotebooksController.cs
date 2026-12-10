@@ -45,7 +45,7 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
         [FromQuery] string? search = null,
         [FromQuery] string? sort = null,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = NotebookPaging.DefaultPageSize,
+        [FromQuery] int pageSize = Paging.DefaultPageSize,
         CancellationToken cancellationToken = default
     ) =>
         sender.Send(new ListNotebooksQuery(NotebookListScope.Active, page, pageSize, search, sort), cancellationToken).ToActionResult(this);
@@ -56,7 +56,7 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
         [FromQuery] string? search = null,
         [FromQuery] string? sort = null,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = NotebookPaging.DefaultPageSize,
+        [FromQuery] int pageSize = Paging.DefaultPageSize,
         CancellationToken cancellationToken = default
     ) => sender.Send(new ListNotebooksQuery(NotebookListScope.Trash, page, pageSize, search, sort), cancellationToken).ToActionResult(this);
 

@@ -32,8 +32,7 @@ public sealed class BlocksController(ISender sender) : ControllerBase
         Guid pageId,
         [FromHeader(Name = SharpNoteHeaders.NotebookAccessCode)] string? code = null,
         CancellationToken cancellationToken = default
-    ) =>
-        sender.Send(new ListPageBlocksQuery(pageId, string.IsNullOrWhiteSpace(code) ? null : code), cancellationToken).ToActionResult(this);
+    ) => sender.Send(new ListPageBlocksQuery(pageId, code), cancellationToken).ToActionResult(this);
 
     [HttpPost("pages/{pageId:guid}/blocks/batch")]
     [ProducesResponseType<ApplyBlockOpsResponse>(StatusCodes.Status200OK)]
@@ -58,10 +57,7 @@ public sealed class BlocksController(ISender sender) : ControllerBase
         CancellationToken cancellationToken = default
     )
     {
-        var result = await sender.Send(
-            new ExportPageMarkdownQuery(pageId, string.IsNullOrWhiteSpace(code) ? null : code),
-            cancellationToken
-        );
+        var result = await sender.Send(new ExportPageMarkdownQuery(pageId, code), cancellationToken);
 
         if (result.Error is { } error)
         {

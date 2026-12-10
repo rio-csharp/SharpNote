@@ -27,7 +27,7 @@ public sealed class NotebookSharesController(ISender sender) : ControllerBase
         [FromQuery] string? search = null,
         [FromQuery] string? sort = null,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = NotebookPaging.DefaultPageSize,
+        [FromQuery] int pageSize = Paging.DefaultPageSize,
         CancellationToken cancellationToken = default
     ) => sender.Send(new ListSharedNotebooksQuery(page, pageSize, search, sort), cancellationToken).ToActionResult(this);
 

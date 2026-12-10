@@ -16,7 +16,7 @@ public sealed class ListTrashedPagesQueryHandler(IPageAccessResolver accessResol
         }
 
         var totalCount = await pageReadStore.CountTrashRootsAsync(query.NotebookId, cancellationToken);
-        var skip = PagePaging.Skip(query.Page, query.PageSize);
+        var skip = Paging.Skip(query.Page, query.PageSize);
         var items =
             totalCount == 0 || skip >= totalCount
                 ? []

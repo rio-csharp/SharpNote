@@ -1,7 +1,5 @@
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
-using SharpNote.Application.Common.Errors;
-using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.Abstractions;
 
@@ -26,13 +24,10 @@ public sealed class TrashNotebookCommandHandler(
 
         access.Value!.Notebook.MoveToTrash(timeProvider.GetUtcNow());
 
-        try
+        var saveResult = await unitOfWork.TrySaveAsync(cancellationToken);
+        if (!saveResult.IsSuccess)
         {
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-        }
-        catch (ConcurrencyConflictException)
-        {
-            return CommonErrors.ConcurrencyConflict;
+            return saveResult.Error;
         }
 
         await shares.DeleteAllForNotebookAsync(command.NotebookId, cancellationToken);

@@ -7,12 +7,6 @@ namespace SharpNote.Infrastructure.Persistence;
 
 internal sealed class NotebookShareReadStore(SharpNoteDbContext dbContext) : INotebookShareReadStore
 {
-    public Task<bool> IsSharedWithAsync(Guid notebookId, Guid recipientId, CancellationToken cancellationToken) =>
-        dbContext.NotebookShares.AnyAsync(
-            share => share.NotebookId == notebookId && share.RecipientId != null && share.RecipientId == recipientId,
-            cancellationToken
-        );
-
     public Task<NotebookRole?> FindRoleAsync(Guid notebookId, Guid recipientId, CancellationToken cancellationToken) =>
         dbContext
             .NotebookShares.Where(share => share.NotebookId == notebookId && share.RecipientId != null && share.RecipientId == recipientId)

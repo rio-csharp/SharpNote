@@ -3,11 +3,11 @@ using SharpNote.Application.Blocks.Payloads;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Errors;
-using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Pages;
 using SharpNote.Application.Pages.Abstractions;
 using SharpNote.Domain.Blocks;
+using SharpNote.Domain.Primitives;
 
 namespace SharpNote.Application.Blocks.ApplyBlockOps;
 
@@ -72,13 +72,10 @@ public sealed class ApplyBlockOpsCommandHandler(
 
         page.Touch(now);
 
-        try
+        var saveResult = await unitOfWork.TrySaveAsync(cancellationToken);
+        if (!saveResult.IsSuccess)
         {
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-        }
-        catch (ConcurrencyConflictException)
-        {
-            return CommonErrors.ConcurrencyConflict;
+            return saveResult.Error;
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -168,13 +165,13 @@ public sealed class ApplyBlockOpsCommandHandler(
                 return BlockErrors.ParentCannotHaveChildren(parent.Type);
             }
 
-            if (GetDepth(parent, blocksById) + 1 > Block.MaxDepth)
+            if (TreeHierarchy.DepthOf(parent.Id, blocksById, b => b.ParentBlockId) + 1 > Block.MaxDepth)
             {
                 return BlockErrors.MaxDepthExceeded;
             }
         }
 
-        var sortKey = BlockSortKeys.KeyForInsert(siblings, insertIndex);
+        var sortKey = SortKeys.KeyForInsert(siblings, insertIndex);
         var block = Block.Create(pageId, parentId, op.Type!, normalized!.ContentJson, normalized.PlainText, sortKey, now);
 
         blocksById[block.Id] = block;
@@ -257,7 +254,7 @@ public sealed class ApplyBlockOpsCommandHandler(
         var (parentId, insertIndex, siblings) = placement.Value!;
         if (parentId is { } resolvedParentId)
         {
-            if (resolvedParentId == block.Id || IsDescendant(resolvedParentId, block.Id, blocksById))
+            if (TreeHierarchy.IsDescendant(block.Id, resolvedParentId, blocksById, b => b.ParentBlockId))
             {
                 return BlockErrors.CycleDetected;
             }
@@ -268,14 +265,16 @@ public sealed class ApplyBlockOpsCommandHandler(
                 return BlockErrors.ParentCannotHaveChildren(parent.Type);
             }
 
-            var newSubtreeDepth = GetDepth(parent, blocksById) + GetSubtreeHeight(block.Id, blocksById);
+            var newSubtreeDepth =
+                TreeHierarchy.DepthOf(parent.Id, blocksById, b => b.ParentBlockId)
+                + TreeHierarchy.SubtreeHeight(block.Id, blocksById.Values, b => b.Id, b => b.ParentBlockId);
             if (newSubtreeDepth > Block.MaxDepth)
             {
                 return BlockErrors.MaxDepthExceeded;
             }
         }
 
-        var sortKey = BlockSortKeys.KeyForInsert(siblings, insertIndex);
+        var sortKey = SortKeys.KeyForInsert(siblings, insertIndex);
         block.MoveTo(parentId, sortKey, now);
 
         return Result.Success(new BlockOpResultResponse(BlockOpNames.Move, block.Id, null, block.SortKey, block.Version));
@@ -316,7 +315,7 @@ public sealed class ApplyBlockOpsCommandHandler(
             return BlockErrors.VersionConflict;
         }
 
-        var toDelete = CollectSubtree(block.Id, blocksById);
+        var toDelete = TreeHierarchy.CollectSubtree(block, blocksById.Values, b => b.Id, b => b.ParentBlockId);
         foreach (var item in toDelete)
         {
             blocksById.Remove(item.Id);
@@ -420,87 +419,4 @@ public sealed class ApplyBlockOpsCommandHandler(
 
     private static bool HasChildren(Guid blockId, Dictionary<Guid, Block> blocksById) =>
         blocksById.Values.Any(candidate => candidate.ParentBlockId == blockId);
-
-    private static int GetDepth(Block block, Dictionary<Guid, Block> blocksById)
-    {
-        var depth = 1;
-        var visited = new HashSet<Guid> { block.Id };
-        var current = block;
-        while (current.ParentBlockId is { } parentId && visited.Add(parentId) && blocksById.TryGetValue(parentId, out var parent))
-        {
-            depth++;
-            current = parent;
-        }
-
-        return depth;
-    }
-
-    private static int GetSubtreeHeight(Guid rootId, Dictionary<Guid, Block> blocksById) => GetSubtreeHeight(rootId, blocksById, []);
-
-    private static int GetSubtreeHeight(Guid rootId, Dictionary<Guid, Block> blocksById, HashSet<Guid> visited)
-    {
-        if (!visited.Add(rootId))
-        {
-            return 0;
-        }
-
-        var maxChildHeight = 0;
-        foreach (var candidate in blocksById.Values)
-        {
-            if (candidate.ParentBlockId == rootId)
-            {
-                var height = GetSubtreeHeight(candidate.Id, blocksById, visited);
-                if (height > maxChildHeight)
-                {
-                    maxChildHeight = height;
-                }
-            }
-        }
-
-        return maxChildHeight + 1;
-    }
-
-    private static bool IsDescendant(Guid candidateId, Guid ancestorId, Dictionary<Guid, Block> blocksById)
-    {
-        var visited = new HashSet<Guid>();
-        var currentId = (Guid?)candidateId;
-        while (currentId is { } id && visited.Add(id) && blocksById.TryGetValue(id, out var block))
-        {
-            if (block.ParentBlockId == ancestorId)
-            {
-                return true;
-            }
-            currentId = block.ParentBlockId;
-        }
-
-        return false;
-    }
-
-    private static List<Block> CollectSubtree(Guid rootId, Dictionary<Guid, Block> blocksById)
-    {
-        var collected = new List<Block>();
-        var visited = new HashSet<Guid>();
-        var queue = new Queue<Guid>();
-        queue.Enqueue(rootId);
-
-        while (queue.Count > 0)
-        {
-            var id = queue.Dequeue();
-            if (!visited.Add(id) || !blocksById.TryGetValue(id, out var current))
-            {
-                continue;
-            }
-
-            collected.Add(current);
-            foreach (var child in blocksById.Values)
-            {
-                if (child.ParentBlockId == id)
-                {
-                    queue.Enqueue(child.Id);
-                }
-            }
-        }
-
-        return collected;
-    }
 }

@@ -27,7 +27,7 @@ public class NotebookShareCommandHandlerTests
         Assert.Equal("sam", result.Value.Recipient);
         Assert.Equal(_scenario.Clock.Now, result.Value.GrantedAtUtc);
         Assert.True(result.Value.IsPending);
-        Assert.False(await _scenario.Shares.IsSharedWithAsync(notebook.Id, reader.Id, CancellationToken.None));
+        Assert.Null(await _scenario.Shares.FindRoleAsync(notebook.Id, reader.Id, CancellationToken.None));
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public class NotebookShareCommandHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal("sam@example.com", result.Value!.Recipient);
         Assert.True(result.Value.IsPending);
-        Assert.False(await _scenario.Shares.IsSharedWithAsync(notebook.Id, reader.Id, CancellationToken.None));
+        Assert.Null(await _scenario.Shares.FindRoleAsync(notebook.Id, reader.Id, CancellationToken.None));
     }
 
     [Fact]
@@ -211,7 +211,7 @@ public class NotebookShareCommandHandlerTests
         var result = await Revoke(notebook.Id, "sam");
 
         Assert.True(result.IsSuccess);
-        Assert.False(await _scenario.Shares.IsSharedWithAsync(notebook.Id, reader.Id, CancellationToken.None));
+        Assert.Null(await _scenario.Shares.FindRoleAsync(notebook.Id, reader.Id, CancellationToken.None));
     }
 
     [Fact]
@@ -297,7 +297,7 @@ public class NotebookShareCommandHandlerTests
         _scenario.AddShare(notebook, reader);
         _scenario.CurrentUser.UserId = reader.Id;
 
-        var result = await ListShared(1, NotebookPaging.DefaultPageSize);
+        var result = await ListShared(1, Paging.DefaultPageSize);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(1, result.Value!.TotalCount);
@@ -316,7 +316,7 @@ public class NotebookShareCommandHandlerTests
         _scenario.AddShare(notebook, reader);
         _scenario.CurrentUser.UserId = other.Id;
 
-        var result = await ListShared(1, NotebookPaging.DefaultPageSize);
+        var result = await ListShared(1, Paging.DefaultPageSize);
 
         Assert.True(result.IsSuccess);
         Assert.Equal(0, result.Value!.TotalCount);
@@ -347,7 +347,7 @@ public class NotebookShareCommandHandlerTests
         _scenario.AddShare(olderGrant, _scenario.Owner, grantedAtUtc: DateTimeOffset.UnixEpoch);
         _scenario.AddShare(newerGrant, _scenario.Owner, grantedAtUtc: DateTimeOffset.UnixEpoch.AddMinutes(1));
 
-        var result = await ListShared(1, NotebookPaging.DefaultPageSize);
+        var result = await ListShared(1, Paging.DefaultPageSize);
 
         Assert.True(result.IsSuccess);
         Assert.Equal([newerGrant.Id, olderGrant.Id], result.Value!.Items.Select(item => item.Id));
@@ -358,7 +358,7 @@ public class NotebookShareCommandHandlerTests
     {
         _scenario.CurrentUser.UserId = null;
 
-        Assert.Equal(SharpNote.Application.Auth.AuthErrors.InvalidToken, (await ListShared(1, NotebookPaging.DefaultPageSize)).Error);
+        Assert.Equal(SharpNote.Application.Auth.AuthErrors.InvalidToken, (await ListShared(1, Paging.DefaultPageSize)).Error);
     }
 
     private Task<Result<NotebookShareResponse>> Share(Guid notebookId, string userName, string role = NotebookRoleNames.Read) =>
