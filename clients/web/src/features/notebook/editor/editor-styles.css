@@ -1,0 +1,495 @@
+.sn-editor .ProseMirror {
+  outline: none;
+  min-height: 16rem;
+  color: var(--color-ink);
+  font-size: 0.96875rem;
+  line-height: 1.75;
+  word-break: break-word;
+}
+
+.sn-editor .ProseMirror > * + * {
+  margin-top: 0.65rem;
+}
+
+.sn-editor .ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--color-muted);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.sn-editor .ProseMirror h1 {
+  margin-top: 1.75rem;
+  margin-bottom: 0.5rem;
+  font-size: 1.875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.sn-editor .ProseMirror h2 {
+  margin-top: 1.5rem;
+  margin-bottom: 0.45rem;
+  font-size: 1.45rem;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+.sn-editor .ProseMirror h3 {
+  margin-top: 1.25rem;
+  margin-bottom: 0.35rem;
+  font-size: 1.2rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.sn-editor .ProseMirror h4 {
+  margin-top: 1.1rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.sn-editor .ProseMirror h5 {
+  margin-top: 1rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--color-muted);
+}
+
+.sn-editor .ProseMirror h6 {
+  margin-top: 0.9rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--color-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sn-heading-foldable {
+  position: relative;
+}
+
+.sn-heading-fold-btn {
+  position: absolute;
+  left: -1.35rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  height: 1.2rem;
+  width: 1.2rem;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 0.3rem;
+  background: transparent;
+  padding: 0;
+  color: var(--color-muted);
+  opacity: 0;
+  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.sn-heading-fold-btn svg {
+  height: 0.72rem;
+  width: 0.72rem;
+  transform: rotate(90deg);
+  transition: transform 140ms ease;
+}
+
+.sn-heading-foldable:hover .sn-heading-fold-btn,
+.sn-heading-fold-btn:focus-visible,
+.sn-heading-collapsed .sn-heading-fold-btn {
+  opacity: 1;
+}
+
+.sn-heading-fold-btn:hover {
+  background-color: color-mix(in oklab, var(--color-ink) 8%, transparent);
+  color: var(--color-ink);
+}
+
+.sn-heading-collapsed .sn-heading-fold-btn svg {
+  transform: rotate(0deg);
+}
+
+.sn-heading-folded-child {
+  display: none !important;
+}
+
+.sn-editor .ProseMirror blockquote {
+  border-left: 3px solid color-mix(in oklab, var(--color-primary) 55%, transparent);
+  padding: 0.25rem 0 0.25rem 1rem;
+  color: var(--color-muted);
+}
+
+.sn-editor .ProseMirror blockquote > * + * {
+  margin-top: 0.45rem;
+}
+
+.sn-editor .ProseMirror ul:not([data-type='taskList']) {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+}
+
+.sn-editor .ProseMirror ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+}
+
+.sn-editor .ProseMirror li > p {
+  margin: 0;
+}
+
+.sn-editor .ProseMirror li > * + * {
+  margin-top: 0.35rem;
+}
+
+.sn-editor .ProseMirror ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0.25rem;
+}
+
+.sn-editor .ProseMirror ul[data-type='taskList'] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+}
+
+.sn-editor .ProseMirror ul[data-type='taskList'] li > label {
+  margin-top: 0.28rem;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.sn-editor .ProseMirror ul[data-type='taskList'] li > label input[type='checkbox'] {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--color-primary);
+  cursor: pointer;
+}
+
+.sn-editor .ProseMirror ul[data-type='taskList'] li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.sn-editor .ProseMirror ul[data-type='taskList'] li[data-checked='true'] > div > p:first-child {
+  text-decoration: line-through;
+  color: var(--color-muted);
+}
+
+.sn-editor .ProseMirror hr {
+  margin: 1.5rem 0;
+  border: none;
+  border-top: 1px solid color-mix(in oklab, var(--color-ink) 14%, transparent);
+}
+
+.sn-editor .ProseMirror a {
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.sn-editor .ProseMirror code:not(pre code) {
+  border-radius: 0.35rem;
+  background-color: color-mix(in oklab, var(--color-ink) 8%, transparent);
+  padding: 0.12rem 0.35rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+}
+
+.sn-kbd {
+  display: inline-block;
+  border-radius: 0.35rem;
+  border: 1px solid color-mix(in oklab, var(--color-ink) 22%, transparent);
+  border-bottom-width: 2px;
+  background-color: var(--color-surface-soft);
+  padding: 0.05rem 0.38rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8em;
+  line-height: 1.3;
+}
+
+.sn-fn-ref {
+  cursor: pointer;
+  padding: 0 0.12rem;
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+.sn-color-primary {
+  color: var(--color-primary);
+}
+.sn-color-info {
+  color: light-dark(#0369a1, #38bdf8);
+}
+.sn-color-success {
+  color: light-dark(#15803d, #4ade80);
+}
+.sn-color-warning {
+  color: light-dark(#b45309, #fbbf24);
+}
+.sn-color-danger {
+  color: var(--color-error);
+}
+.sn-color-muted {
+  color: var(--color-muted);
+}
+
+.sn-hl-primary {
+  background-color: color-mix(in oklab, var(--color-primary) 20%, transparent);
+  color: inherit;
+  border-radius: 0.2rem;
+  padding: 0 0.15rem;
+}
+.sn-hl-info {
+  background-color: light-dark(rgb(56 189 248 / 0.24), rgb(56 189 248 / 0.22));
+  color: inherit;
+  border-radius: 0.2rem;
+  padding: 0 0.15rem;
+}
+.sn-hl-success {
+  background-color: light-dark(rgb(74 222 128 / 0.26), rgb(74 222 128 / 0.22));
+  color: inherit;
+  border-radius: 0.2rem;
+  padding: 0 0.15rem;
+}
+.sn-hl-warning {
+  background-color: light-dark(rgb(251 191 36 / 0.3), rgb(251 191 36 / 0.24));
+  color: inherit;
+  border-radius: 0.2rem;
+  padding: 0 0.15rem;
+}
+.sn-hl-danger {
+  background-color: light-dark(rgb(248 113 113 / 0.25), rgb(248 113 113 / 0.24));
+  color: inherit;
+  border-radius: 0.2rem;
+  padding: 0 0.15rem;
+}
+.sn-hl-muted {
+  background-color: color-mix(in oklab, var(--color-ink) 12%, transparent);
+  color: inherit;
+  border-radius: 0.2rem;
+  padding: 0 0.15rem;
+}
+
+/* Callout */
+.sn-callout {
+  border-radius: 0.875rem;
+  border: 1px solid color-mix(in oklab, var(--color-ink) 10%, transparent);
+  border-left-width: 4px;
+  background-color: var(--color-card);
+  padding: 0.75rem 1rem;
+}
+
+.sn-callout--note {
+  border-left-color: light-dark(#0284c7, #38bdf8);
+}
+.sn-callout--note .sn-callout__label {
+  color: light-dark(#0369a1, #38bdf8);
+}
+
+.sn-callout--tip {
+  border-left-color: light-dark(#16a34a, #4ade80);
+}
+.sn-callout--tip .sn-callout__label {
+  color: light-dark(#15803d, #4ade80);
+}
+
+.sn-callout--important {
+  border-left-color: var(--color-primary);
+}
+.sn-callout--important .sn-callout__label {
+  color: var(--color-primary);
+}
+
+.sn-callout--warning {
+  border-left-color: light-dark(#d97706, #fbbf24);
+}
+.sn-callout--warning .sn-callout__label {
+  color: light-dark(#b45309, #fbbf24);
+}
+
+.sn-callout--caution {
+  border-left-color: var(--color-error);
+}
+.sn-callout--caution .sn-callout__label {
+  color: var(--color-error);
+}
+
+.sn-callout__body > * + * {
+  margin-top: 0.45rem;
+}
+
+/* Toggle */
+.sn-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  border-radius: 0.75rem;
+  padding: 0.25rem 0.4rem;
+}
+
+.sn-toggle__btn {
+  margin-top: 0.32rem;
+  display: inline-flex;
+  height: 1.35rem;
+  width: 1.35rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.375rem;
+  color: var(--color-muted);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.sn-toggle__btn:hover {
+  background-color: color-mix(in oklab, var(--color-ink) 8%, transparent);
+  color: var(--color-ink);
+}
+
+.sn-toggle__summary {
+  font-weight: 550;
+}
+
+.sn-toggle__content > * + *,
+.sn-toggle__content [data-node-view-content-react] > * + * {
+  margin-top: 0.45rem;
+}
+
+.sn-toggle--closed .sn-toggle__summary ~ * {
+  display: none;
+}
+
+/* Footnote */
+.sn-footnote {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  border-top: 1px dashed color-mix(in oklab, var(--color-ink) 14%, transparent);
+  padding-top: 0.6rem;
+  font-size: 0.875rem;
+}
+
+.sn-footnote__body > * + * {
+  margin-top: 0.35rem;
+}
+
+/* Code block */
+.sn-code-block {
+  overflow: hidden;
+  border-radius: 0.875rem;
+  border: 1px solid color-mix(in oklab, var(--color-ink) 10%, transparent);
+  background-color: var(--color-card);
+}
+
+.sn-code-block__pre {
+  margin: 0;
+  overflow-x: auto;
+  padding: 0.85rem 1rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84rem;
+  line-height: 1.6;
+  tab-size: 4;
+}
+
+.sn-code-block__code {
+  white-space: pre;
+}
+
+/* Syntax highlighting tokens */
+.hljs-comment,
+.hljs-quote {
+  color: var(--color-muted);
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-section,
+.hljs-link {
+  color: light-dark(#7c3aed, #c4b5fd);
+}
+
+.hljs-string,
+.hljs-title,
+.hljs-name,
+.hljs-type,
+.hljs-attribute,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-addition {
+  color: light-dark(#0f766e, #5eead4);
+}
+
+.hljs-number,
+.hljs-meta,
+.hljs-built_in,
+.hljs-builtin-name,
+.hljs-params,
+.hljs-variable {
+  color: light-dark(#b45309, #fcd34d);
+}
+
+.hljs-deletion {
+  color: var(--color-error);
+}
+
+/* Table */
+.sn-editor .ProseMirror table {
+  width: 100%;
+  border-collapse: collapse;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  border: 1px solid color-mix(in oklab, var(--color-ink) 14%, transparent);
+  table-layout: auto;
+}
+
+.sn-editor .ProseMirror th,
+.sn-editor .ProseMirror td {
+  min-width: 4.5rem;
+  border: 1px solid color-mix(in oklab, var(--color-ink) 12%, transparent);
+  padding: 0.5rem 0.75rem;
+  vertical-align: top;
+}
+
+.sn-editor .ProseMirror th {
+  background-color: color-mix(in oklab, var(--color-ink) 5%, transparent);
+  font-weight: 600;
+}
+
+.sn-editor .ProseMirror td > p,
+.sn-editor .ProseMirror th > p {
+  margin: 0;
+}
+
+.sn-editor .ProseMirror .selectedCell {
+  background-color: color-mix(in oklab, var(--color-primary) 12%, transparent);
+}
+
+.sn-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--color-ink) 18%, transparent) transparent;
+}
+
+.sn-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.sn-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sn-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background-color: color-mix(in oklab, var(--color-ink) 18%, transparent);
+}
+
+.sn-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in oklab, var(--color-ink) 32%, transparent);
+}
