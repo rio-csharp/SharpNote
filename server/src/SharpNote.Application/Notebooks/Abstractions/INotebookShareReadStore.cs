@@ -6,6 +6,8 @@ public interface INotebookShareReadStore
 {
     Task<bool> IsSharedWithAsync(Guid notebookId, Guid recipientId, CancellationToken cancellationToken);
 
+    Task<NotebookRole?> FindRoleAsync(Guid notebookId, Guid recipientId, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<NotebookInvitationData>> ListPendingInvitationsAsync(
         Guid recipientId,
         IReadOnlyCollection<string> recipientIdentifiers,

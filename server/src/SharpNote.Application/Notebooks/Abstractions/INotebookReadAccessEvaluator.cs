@@ -3,9 +3,11 @@ using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.Abstractions;
 
+public readonly record struct NotebookReadAccess(NotebookAccessKind Kind, NotebookRole? Role);
+
 public interface INotebookReadAccessRule
 {
-    Task<NotebookAccessKind?> EvaluateAsync(User? user, Notebook notebook, string? code, CancellationToken cancellationToken);
+    Task<NotebookReadAccess?> EvaluateAsync(User? user, Notebook notebook, string? code, CancellationToken cancellationToken);
 }
 
 /// <remarks>
@@ -14,5 +16,5 @@ public interface INotebookReadAccessRule
 /// </remarks>
 public interface INotebookReadAccessEvaluator
 {
-    Task<NotebookAccessKind?> EvaluateAsync(User? user, Notebook notebook, string? code, CancellationToken cancellationToken);
+    Task<NotebookReadAccess?> EvaluateAsync(User? user, Notebook notebook, string? code, CancellationToken cancellationToken);
 }
