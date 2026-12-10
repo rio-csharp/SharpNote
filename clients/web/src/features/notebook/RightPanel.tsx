@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslator } from '@core/i18n/translator';
 import type { PageDetail, PageTreeNode } from '@core/pages/page-api';
+import type { OutlineItem } from './editor/block-adapter';
 
 export type RightPanelTab = 'outline' | 'ai';
 
@@ -12,6 +13,8 @@ export interface RightPanelProps {
   notebookSlug: string;
   activePage: PageDetail | null;
   activeTreeNode: PageTreeNode | null;
+  outline?: readonly OutlineItem[];
+  onSelectOutline?: (item: OutlineItem) => void;
   onClose?: () => void;
 }
 
@@ -20,6 +23,8 @@ export function RightPanel({
   notebookSlug,
   activePage,
   activeTreeNode,
+  outline = [],
+  onSelectOutline,
   onClose,
 }: RightPanelProps) {
   const t = useTranslator();
@@ -138,6 +143,24 @@ export function RightPanel({
                   >
                     {child.title}
                   </Link>
+                </li>
+              ))}
+            </ul>
+          ) : outline.length > 0 ? (
+            <ul className="flex flex-col gap-0.5">
+              {outline.map((item) => (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    style={{ paddingLeft: `${(item.level - 1) * 0.75 + 0.5}rem` }}
+                    onClick={() => {
+                      onSelectOutline?.(item);
+                      onClose?.();
+                    }}
+                    className="block w-full cursor-pointer truncate rounded-lg py-1.5 pr-2 text-left text-xs text-muted transition-colors hover:bg-ink/5 hover:text-ink"
+                  >
+                    {item.text}
+                  </button>
                 </li>
               ))}
             </ul>

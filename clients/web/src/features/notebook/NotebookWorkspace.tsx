@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
@@ -23,6 +23,8 @@ import {
 import { HeaderControls } from '@core/ui/HeaderControls';
 import { Modal } from '@core/ui/Modal';
 import { AccessCodeGate } from './AccessCodeGate';
+import type { OutlineItem } from './editor/block-adapter';
+import { PageEditor } from './editor/PageEditor';
 import { PageFormModal, type PageModalState } from './PageFormModal';
 import { PageTrashModal } from './PageTrashModal';
 import { PageTree } from './PageTree';
@@ -108,6 +110,13 @@ function NotebookWorkspaceContent({
   const [trashOpen, setTrashOpen] = useState(false);
   const [trashConfirmNode, setTrashConfirmNode] = useState<PageTreeNode | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
+  const [outlineState, setOutlineState] = useState<{
+    pageId: string | null;
+    items: OutlineItem[];
+  }>({ pageId: null, items: [] });
+  const [headerActionsSlot, setHeaderActionsSlot] = useState<HTMLDivElement | null>(null);
+  const [editorDirty, setEditorDirty] = useState(false);
+  const [pendingNavHref, setPendingNavHref] = useState<string | null>(null);
 
   const userId = user?.id ?? null;
   const baseUrl = `/n/${encodeURIComponent(userName)}/${encodeURIComponent(notebookSlug)}`;
@@ -163,6 +172,13 @@ function NotebookWorkspaceContent({
   });
 
   const activePage = pageQuery.data ?? null;
+
+  const handleOutlineChange = useCallback(
+    (items: OutlineItem[]) => {
+      setOutlineState({ pageId: activePage?.id ?? null, items });
+    },
+    [activePage?.id],
+  );
 
   const breadcrumbs = useMemo(
     () => (activePage ? findPathById(tree, activePage.id) : []),
@@ -292,7 +308,12 @@ function NotebookWorkspaceContent({
       setActionError(null);
       invalidatePages();
       if (created.kind !== 'folder') {
-        void navigate(`${baseUrl}/${encodeURIComponent(created.slug)}`);
+        const target = `${baseUrl}/${encodeURIComponent(created.slug)}`;
+        if (editorDirty) {
+          setPendingNavHref(target);
+        } else {
+          void navigate(target);
+        }
       }
     },
   });
@@ -943,8 +964,43 @@ function NotebookWorkspaceContent({
     </div>
   );
 
+  const visibleOutline =
+    activePage?.kind === 'document' && outlineState.pageId === activePage.id
+      ? outlineState.items
+      : [];
+
+  function handleSelectOutline(item: OutlineItem): void {
+    const pmDom = document.querySelector('.sn-editor .ProseMirror');
+    pmDom?.dispatchEvent(new CustomEvent('sharpnote:reveal-heading'));
+    window.requestAnimationFrame(() => {
+      const target = document.querySelector(`[data-block-id="${CSS.escape(item.id)}"]`);
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
+
+  function handleWorkspaceClickCapture(event: ReactMouseEvent<HTMLDivElement>): void {
+    if (!editorDirty) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+      return;
+    }
+    if (!(event.target instanceof Element)) return;
+    const anchor = event.target.closest('a[href]');
+    if (!anchor || anchor.closest('.sn-editor')) return;
+    const href = anchor.getAttribute('href');
+    if (!href || href.startsWith('http://') || href.startsWith('https://') || href.startsWith('#')) {
+      return;
+    }
+    if (href === window.location.pathname + window.location.search) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setPendingNavHref(href);
+  }
+
   return (
-    <div className="flex h-dvh w-full overflow-hidden">
+    <div
+      className="flex h-dvh w-full overflow-hidden"
+      onClickCapture={handleWorkspaceClickCapture}
+    >
       {leftOpen && (
         <aside
           aria-label={t('pages.sidebar')}
@@ -972,84 +1028,94 @@ function NotebookWorkspaceContent({
       )}
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-surface/45 backdrop-blur-xs">
-        <header className="relative z-20 flex h-12 shrink-0 items-center gap-1.5 border-b border-ink/8 px-3 sm:px-4">
-          <button
-            type="button"
-            className="btn btn--icon h-8 w-8 lg:hidden"
-            aria-label={t('pages.openSidebar')}
-            onClick={() => setMobileSidebarOpen(true)}
-          >
-            <svg
-              className="h-4.5 w-4.5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.8}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+        <header className="relative z-20 grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-ink/8 px-3 sm:px-4">
+          <div className="flex min-w-0 items-center justify-start gap-1.5 overflow-hidden">
+            <button
+              type="button"
+              className="btn btn--icon h-8 w-8 shrink-0 lg:hidden"
+              aria-label={t('pages.openSidebar')}
+              onClick={() => setMobileSidebarOpen(true)}
             >
-              <rect x="3" y="4" width="18" height="16" rx="2" />
-              <path d="M9 4v16" />
-            </svg>
-          </button>
+              <svg
+                className="h-4.5 w-4.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M9 4v16" />
+              </svg>
+            </button>
 
-          <button
-            type="button"
-            className="btn btn--icon hidden h-8 w-8 lg:inline-flex"
-            aria-label={t('pages.toggleLeftSidebar')}
-            aria-pressed={leftOpen}
-            title={t('pages.toggleLeftSidebar')}
-            onClick={() => setLeftOpen((open) => !open)}
-          >
-            <svg
-              className="h-4.5 w-4.5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.8}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+            <button
+              type="button"
+              className="btn btn--icon hidden h-8 w-8 shrink-0 lg:inline-flex"
+              aria-label={t('pages.toggleLeftSidebar')}
+              aria-pressed={leftOpen}
+              title={t('pages.toggleLeftSidebar')}
+              onClick={() => setLeftOpen((open) => !open)}
             >
-              <rect x="3" y="4" width="18" height="16" rx="2" />
-              <path d="M9 4v16" />
-            </svg>
-          </button>
+              <svg
+                className="h-4.5 w-4.5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M9 4v16" />
+              </svg>
+            </button>
 
-          <nav
-            aria-label="Breadcrumb"
-            className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden text-xs text-muted"
-          >
-            <Link
-              to={baseUrl}
-              className={`max-w-44 truncate transition-colors hover:text-ink ${
-                activePage === null ? 'font-medium text-ink' : ''
-              }`}
-            >
-              {notebook.title}
-            </Link>
-            {activePage &&
-              breadcrumbs.slice(0, -1).map((crumb) => (
-                <span key={crumb.id} className="flex min-w-0 items-center gap-1.5">
-                  <span aria-hidden="true">/</span>
-                  <Link
-                    to={`${baseUrl}/${encodeURIComponent(crumb.slug)}`}
-                    className="max-w-36 truncate transition-colors hover:text-ink"
-                  >
-                    {crumb.title}
-                  </Link>
-                </span>
-              ))}
             {activePage && (
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span aria-hidden="true">/</span>
-                <span className="truncate font-medium text-ink">{activePage.title}</span>
+              <nav
+                aria-label="Breadcrumb"
+                className="hidden min-w-0 items-center gap-1.5 overflow-hidden text-xs text-muted sm:flex"
+              >
+                <Link
+                  to={baseUrl}
+                  className="max-w-36 truncate transition-colors hover:text-ink"
+                >
+                  {notebook.title}
+                </Link>
+                {breadcrumbs.slice(0, -1).map((crumb) => (
+                  <span key={crumb.id} className="flex min-w-0 items-center gap-1.5">
+                    <span aria-hidden="true">/</span>
+                    <Link
+                      to={`${baseUrl}/${encodeURIComponent(crumb.slug)}`}
+                      className="max-w-32 truncate transition-colors hover:text-ink"
+                    >
+                      {crumb.title}
+                    </Link>
+                  </span>
+                ))}
+              </nav>
+            )}
+          </div>
+
+          <div className="flex min-w-0 max-w-full items-center justify-center gap-2 overflow-hidden">
+            <h1
+              className="truncate text-sm font-medium text-ink"
+              title={activePage ? activePage.title : notebook.title}
+            >
+              {activePage ? activePage.title : notebook.title}
+            </h1>
+            {activePage?.isArchived && (
+              <span className="shrink-0 rounded-full bg-ink/8 px-2 py-0.5 text-[0.6875rem] font-medium text-muted">
+                {t('editor.archivedReadOnly')}
               </span>
             )}
-          </nav>
+          </div>
 
-          <div className="flex shrink-0 items-center gap-0.5">
+          <div className="flex shrink-0 items-center justify-end gap-1">
+            <div ref={setHeaderActionsSlot} className="flex items-center gap-1" />
             <button
               type="button"
               className="btn btn--icon h-8 w-8"
@@ -1178,7 +1244,20 @@ function NotebookWorkspaceContent({
               </button>
             </div>
           ) : (
-            <div className={`mx-auto w-full flex-1 ${fullWidth ? '' : 'max-w-3xl'}`} />
+            <div className={`mx-auto w-full flex-1 ${fullWidth ? '' : 'max-w-3xl'}`}>
+              {activePage.kind === 'document' && (
+                <PageEditor
+                  key={activePage.id}
+                  page={activePage}
+                  accessCode={accessCode}
+                  canWrite={canWrite}
+                  headerActionsSlot={headerActionsSlot}
+                  onPageUpdated={invalidatePages}
+                  onOutlineChange={handleOutlineChange}
+                  onDirtyChange={setEditorDirty}
+                />
+              )}
+            </div>
           )}
         </section>
       </div>
@@ -1193,6 +1272,8 @@ function NotebookWorkspaceContent({
             notebookSlug={notebookSlug}
             activePage={activePage}
             activeTreeNode={activeTreeNode}
+            outline={visibleOutline}
+            onSelectOutline={handleSelectOutline}
           />
         </aside>
       )}
@@ -1214,10 +1295,41 @@ function NotebookWorkspaceContent({
               notebookSlug={notebookSlug}
               activePage={activePage}
               activeTreeNode={activeTreeNode}
+              outline={visibleOutline}
+              onSelectOutline={handleSelectOutline}
               onClose={() => setMobileRightOpen(false)}
             />
           </aside>
         </div>
+      )}
+
+      {pendingNavHref && (
+        <Modal title={t('editor.unsavedTitle')} onClose={() => setPendingNavHref(null)}>
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-muted">{t('editor.unsavedBody')}</p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className="btn btn--text"
+                onClick={() => setPendingNavHref(null)}
+              >
+                {t('editor.keepEditing')}
+              </button>
+              <button
+                type="button"
+                className="btn btn--filled"
+                onClick={() => {
+                  const target = pendingNavHref;
+                  setPendingNavHref(null);
+                  setEditorDirty(false);
+                  void navigate(target);
+                }}
+              >
+                {t('editor.discard')}
+              </button>
+            </div>
+          </div>
+        </Modal>
       )}
 
       {modalState && (

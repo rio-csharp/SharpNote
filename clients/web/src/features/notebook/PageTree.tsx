@@ -402,54 +402,27 @@ export function PageTree({
                         : 'hidden group-hover:flex group-focus-within:flex'
                     }`}
                   >
-                    {isFolder && (
-                      <>
-                        <button
-                          type="button"
-                          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-ink/8 hover:text-ink"
-                          aria-label={`${t('pages.newFolder')}: ${node.title}`}
-                          title={t('pages.newFolder')}
-                          disabled={busy}
-                          onClick={() => onCreateChild(node, 'folder')}
-                        >
-                          <svg
-                            className="h-3.5 w-3.5"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth={1.9}
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
-                            <path d="M12 10v6M9 13h6" />
-                          </svg>
-                        </button>
-                        <button
-                          type="button"
-                          className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-ink/8 hover:text-ink"
-                          aria-label={`${t('pages.newPage')}: ${node.title}`}
-                          title={t('pages.newPage')}
-                          disabled={busy}
-                          onClick={() => onCreateChild(node, 'document')}
-                        >
-                          <svg
-                            className="h-3.5 w-3.5"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth={1.9}
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
-                            <path d="M12 11v6M9 14h6" />
-                          </svg>
-                        </button>
-                      </>
-                    )}
+                    <button
+                      type="button"
+                      className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-ink/8 hover:text-ink"
+                      aria-label={`${t('pages.newPage')}: ${node.title}`}
+                      title={t('pages.newPage')}
+                      disabled={busy}
+                      onClick={() => onCreateChild(node, 'document')}
+                    >
+                      <svg
+                        className="h-3.5 w-3.5"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={2}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M12 5v14M5 12h14" />
+                      </svg>
+                    </button>
 
                     <div data-page-menu className="relative">
                       <button
