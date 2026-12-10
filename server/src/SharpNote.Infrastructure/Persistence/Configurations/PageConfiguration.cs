@@ -36,7 +36,7 @@ internal sealed class PageConfiguration : IEntityTypeConfiguration<Page>
 
         builder.Property(page => page.Slug).HasMaxLength(PageSlug.MaxLength).IsRequired();
 
-        builder.Property(page => page.SortKey).HasMaxLength(Page.MaxSortKeyLength).IsRequired();
+        builder.Property(page => page.SortKey).HasMaxLength(Page.MaxSortKeyLength).UseCollation("C").IsRequired();
 
         builder.Property(page => page.IsArchived).IsRequired();
 

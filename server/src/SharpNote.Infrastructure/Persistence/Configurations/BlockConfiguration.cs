@@ -30,7 +30,7 @@ internal sealed class BlockConfiguration : IEntityTypeConfiguration<Block>
 
         builder.Property(block => block.PlainText).IsRequired();
 
-        builder.Property(block => block.SortKey).HasMaxLength(Block.MaxSortKeyLength).IsRequired();
+        builder.Property(block => block.SortKey).HasMaxLength(Block.MaxSortKeyLength).UseCollation("C").IsRequired();
 
         builder.Property(block => block.Version).IsRequired().IsConcurrencyToken();
 
