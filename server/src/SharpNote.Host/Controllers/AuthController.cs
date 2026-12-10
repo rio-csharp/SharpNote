@@ -42,19 +42,15 @@ public sealed class AuthController(ISender sender) : ControllerBase
         sender.Send(new LoginCommand(request.Identifier, request.Password), cancellationToken).ToActionResult(this);
 
     [HttpPost("refresh")]
-    [EnableRateLimiting(RateLimiterExtensions.AuthPolicy)]
     [AllowAnonymous]
     [ProducesResponseType<AuthSessionResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<ActionResult<AuthSessionResponse>> Refresh(RefreshTokenRequest request, CancellationToken cancellationToken) =>
         sender.Send(new RefreshTokenCommand(request.RefreshToken), cancellationToken).ToActionResult(this);
 
     [HttpPost("logout")]
-    [EnableRateLimiting(RateLimiterExtensions.AuthPolicy)]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<IActionResult> Logout(LogoutRequest request, CancellationToken cancellationToken) =>
         sender.Send(new LogoutCommand(request.RefreshToken), cancellationToken).ToActionResult(this);
 

@@ -1,7 +1,6 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
 using SharpNote.Application.Common;
 using SharpNote.Application.Pages;
 using SharpNote.Application.Pages.ChangePageSlug;
@@ -31,10 +30,8 @@ public sealed class PagesController(ISender sender) : ControllerBase
 {
     [HttpGet("notebooks/{notebookId:guid}/tree")]
     [AllowAnonymous]
-    [EnableRateLimiting(RateLimiterExtensions.NotebookAccessCodePolicy)]
     [ProducesResponseType<IReadOnlyList<PageTreeNodeResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<ActionResult<IReadOnlyList<PageTreeNodeResponse>>> Tree(
         Guid notebookId,
         [FromHeader(Name = SharpNoteHeaders.NotebookAccessCode)] string? code = null,
@@ -70,10 +67,8 @@ public sealed class PagesController(ISender sender) : ControllerBase
 
     [HttpGet("notebooks/by-url/{userName}/{notebookSlug}/pages/{pageSlug}")]
     [AllowAnonymous]
-    [EnableRateLimiting(RateLimiterExtensions.NotebookAccessCodePolicy)]
     [ProducesResponseType<PageResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<ActionResult<PageResponse>> GetByUrl(
         string userName,
         string notebookSlug,
@@ -84,10 +79,8 @@ public sealed class PagesController(ISender sender) : ControllerBase
 
     [HttpGet("pages/{id:guid}")]
     [AllowAnonymous]
-    [EnableRateLimiting(RateLimiterExtensions.NotebookAccessCodePolicy)]
     [ProducesResponseType<PageResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<ActionResult<PageResponse>> Get(
         Guid id,
         [FromHeader(Name = SharpNoteHeaders.NotebookAccessCode)] string? code = null,

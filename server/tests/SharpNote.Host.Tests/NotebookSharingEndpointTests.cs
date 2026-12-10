@@ -710,40 +710,6 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
         Assert.NotNull(wrongCode.Error);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task The_eleventh_code_attempt_is_rejected_across_get_and_post(bool useGetForFirstTen, bool useGetForLast)
-    {
-        database.SkipIfUnavailable();
-        using var factory = database.NewHost();
-        using var client = factory.CreateClient();
-        var (ownerName, ownerId) = NewUser("owner");
-        var slug = Unique("notes");
-        var notebookId = CreateNotebook(ownerId, slug);
-        var code = await IssueAsync(client, notebookId, ownerId);
-
-        for (var attempt = 1; attempt <= 10; attempt++)
-        {
-            using var allowed = await SendCodeAsync(useGetForFirstTen, "ZZZZ-ZZZZ-ZZZZ-ZZZZ");
-            Assert.NotEqual(HttpStatusCode.TooManyRequests, allowed.StatusCode);
-        }
-
-        using var rejected = await SendCodeAsync(useGetForLast, code);
-
-        Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
-        Assert.True(rejected.Headers.Contains("Retry-After"));
-        Assert.Equal("too_many_requests", await CodeAsync(rejected));
-
-        using var withoutCode = await client.GetAsync($"/api/notebooks/by-url/{ownerName}/{slug}");
-        Assert.Equal(HttpStatusCode.NotFound, withoutCode.StatusCode);
-
-        Task<HttpResponseMessage> SendCodeAsync(bool useGet, string accessCode) =>
-            useGet ? GetByUrlAsync(client, ownerName, slug, accessCode) : PostCodeAsync(client, ownerName, slug, accessCode);
-    }
-
     private static string Unique(string prefix) => $"{prefix}-{Guid.CreateVersion7().ToString("N")[..12]}";
 
     private (string UserName, Guid UserId) NewUser(string prefix)

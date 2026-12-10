@@ -1,7 +1,6 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
 using SharpNote.Application.Common;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.GetNotebookByUrl;
@@ -41,10 +40,8 @@ public sealed class PublicNotebooksController(ISender sender) : ControllerBase
 
     [HttpGet("by-url/{userName}/{slug}")]
     [AllowAnonymous]
-    [EnableRateLimiting(RateLimiterExtensions.NotebookAccessCodePolicy)]
     [ProducesResponseType<NotebookReadResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<ActionResult<NotebookReadResponse>> GetByUrl(
         string userName,
         string slug,
