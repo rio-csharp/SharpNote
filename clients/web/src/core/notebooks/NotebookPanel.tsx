@@ -10,7 +10,7 @@ import {
   type NotebookShare,
   type NotebookSummary,
 } from '@core/notebooks/notebook-api';
-import { Modal } from './Modal';
+import { Modal } from '@core/ui/Modal';
 import { ROLE_KEYS, type PanelMode } from './notebook-roles';
 
 const MAX_SLUG = 60;
@@ -24,13 +24,20 @@ const TITLE_KEYS: Readonly<Record<PanelMode, MessageKey>> = {
 };
 
 export interface NotebookPanelProps {
-  notebook: NotebookSummary;
+  notebook: Pick<NotebookSummary, 'id' | 'title' | 'slug'>;
   mode: PanelMode;
   onClose: () => void;
   onChanged: () => void;
+  onRenamed?: (nextSlug: string) => void;
 }
 
-export function NotebookPanel({ notebook, mode, onClose, onChanged }: NotebookPanelProps) {
+export function NotebookPanel({
+  notebook,
+  mode,
+  onClose,
+  onChanged,
+  onRenamed,
+}: NotebookPanelProps) {
   const t = useTranslator();
   const locale = useI18nStore((state) => state.locale);
   const { user } = useAuth();
@@ -65,8 +72,9 @@ export function NotebookPanel({ notebook, mode, onClose, onChanged }: NotebookPa
   const renameMutation = useMutation({
     mutationFn: (nextSlug: string) => notebookApi.rename(notebook.id, nextSlug),
     onMutate: () => setActionError(null),
-    onSuccess: () => {
+    onSuccess: (updated) => {
       onChanged();
+      onRenamed?.(updated.slug);
       onClose();
     },
     onError: (error) => setActionError(error),

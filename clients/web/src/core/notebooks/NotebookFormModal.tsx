@@ -2,7 +2,7 @@ import { type ChangeEvent, type FormEvent } from 'react';
 import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 import type { NotebookVisibility } from '@core/notebooks/notebook-api';
-import { Modal } from './Modal';
+import { Modal } from '@core/ui/Modal';
 
 export const MAX_TITLE = 120;
 export const MAX_DESCRIPTION = 2000;

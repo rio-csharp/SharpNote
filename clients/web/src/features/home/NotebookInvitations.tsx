@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 import { notebookApi, type NotebookInvitation } from '@core/notebooks/notebook-api';
-import { ROLE_KEYS } from './notebook-roles';
+import { ROLE_KEYS } from '@core/notebooks/notebook-roles';
 
 export function NotebookInvitations({ userId }: { userId: string }) {
   const t = useTranslator();
@@ -11,7 +11,6 @@ export function NotebookInvitations({ userId }: { userId: string }) {
   const invitationsQuery = useQuery({
     queryKey,
     queryFn: ({ signal }) => notebookApi.listInvitations(signal),
-    gcTime: 0,
   });
   const acceptMutation = useMutation({
     mutationFn: ({ id, notebookId }: NotebookInvitation) =>
@@ -26,7 +25,7 @@ export function NotebookInvitations({ userId }: { userId: string }) {
 
   const invitations = invitationsQuery.data ?? [];
   const error = acceptMutation.error ?? invitationsQuery.error;
-  if (invitations.length === 0 && !invitationsQuery.isPending && error === null) {
+  if (invitations.length === 0 && error === null) {
     return null;
   }
 
@@ -38,11 +37,6 @@ export function NotebookInvitations({ userId }: { userId: string }) {
       <h2 id="pending-invitations-heading" className="text-base font-semibold text-ink">
         {t('notebooks.pendingInvitations')}
       </h2>
-      {invitationsQuery.isPending && (
-        <p className="mt-2 text-sm text-muted" role="status">
-          {t('notebooks.loading')}
-        </p>
-      )}
       {error && (
         <p className="mt-2 text-sm text-error" role="alert">
           {describeProblem(error, t).message}
