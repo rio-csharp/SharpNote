@@ -10,7 +10,7 @@ const PUBLIC_NOTEBOOK_PREFIX = '/api/notebooks/public';
 const BY_URL_NOTEBOOK_PREFIX = '/api/notebooks/by-url/';
 const BY_URL_ACCESS_CODE_PATTERN = /^\/api\/notebooks\/by-url\/[^/]+\/[^/]+\/access-code$/;
 const NOTEBOOK_TREE_PATTERN = /^\/api\/notebooks\/[^/]+\/tree$/;
-const PAGE_BY_ID_PATTERN = /^\/api\/pages\/[^/]+$/;
+const PAGE_BY_ID_PATTERN = /^\/api\/pages\/[^/]+(?:\/(?:blocks|markdown))?$/;
 
 function isAnonymousRequest(method: string, path: string): boolean {
   return (
@@ -34,6 +34,7 @@ async function sendAnonymousFallback<T>(
   method: string,
   fullUrl: string,
   options?: RequestOptions,
+  parseJson = true,
 ): Promise<T> {
   const fallbackGeneration = tokenStorage.sessionGeneration();
   const result = await rawFetch<T>(
@@ -43,6 +44,7 @@ async function sendAnonymousFallback<T>(
     null,
     options?.headers,
     options?.signal,
+    parseJson,
   );
   if (tokenStorage.sessionGeneration() !== fallbackGeneration) {
     throw new DOMException('Session ended', 'AbortError');
@@ -151,6 +153,7 @@ async function rawFetch<T>(
   token: string | null,
   extraHeaders?: Record<string, string | undefined>,
   callerSignal?: AbortSignal,
+  parseJson = true,
 ): Promise<T> {
   const headers: Record<string, string> = {};
 
@@ -195,7 +198,7 @@ async function rawFetch<T>(
 
   let parsed: unknown = null;
 
-  if (text.length > 0) {
+  if (text.length > 0 && (parseJson || !response.ok)) {
     try {
       parsed = JSON.parse(text) as unknown;
     } catch {
@@ -205,6 +208,10 @@ async function rawFetch<T>(
 
   if (!response.ok) {
     throw new HttpError(response.status, response.statusText, fullUrl, parsed);
+  }
+
+  if (!parseJson) {
+    return text as T;
   }
 
   return (text.length === 0 ? undefined : parsed) as T;
@@ -224,12 +231,25 @@ async function renewSession(generation: number): Promise<string | null> {
   return token;
 }
 
-async function request<T>(method: string, url: string, options?: RequestOptions): Promise<T> {
+async function request<T>(
+  method: string,
+  url: string,
+  options?: RequestOptions,
+  parseJson = true,
+): Promise<T> {
   const fullUrl = buildUrl(url, options?.params);
   const path = fullUrl.replace(/[?#].*$/, '');
 
   if (!path.startsWith(API_PATH) || isAnonymousRequest(method, path)) {
-    return rawFetch<T>(method, fullUrl, options?.body, null, options?.headers, options?.signal);
+    return rawFetch<T>(
+      method,
+      fullUrl,
+      options?.body,
+      null,
+      options?.headers,
+      options?.signal,
+      parseJson,
+    );
   }
 
   const anonymousFallback = allowsAnonymousFallback(method, path);
@@ -237,7 +257,15 @@ async function request<T>(method: string, url: string, options?: RequestOptions)
   const token = tokenStorage.accessToken();
   const hasRefresh = tokenStorage.refreshToken() !== null;
   const send = (value: string | null) =>
-    rawFetch<T>(method, fullUrl, options?.body, value, options?.headers, options?.signal);
+    rawFetch<T>(
+      method,
+      fullUrl,
+      options?.body,
+      value,
+      options?.headers,
+      options?.signal,
+      parseJson,
+    );
 
   let spent = false;
   let activeToken = token;
@@ -287,7 +315,7 @@ async function request<T>(method: string, url: string, options?: RequestOptions)
 
     if (!renewable) {
       if (canFallback) {
-        return sendAnonymousFallback<T>(method, fullUrl, options);
+        return sendAnonymousFallback<T>(method, fullUrl, options, parseJson);
       }
       throw error;
     }
@@ -302,7 +330,7 @@ async function request<T>(method: string, url: string, options?: RequestOptions)
     }
 
     if (anonymousFallback && renewed === null && !tokenStorage.isAuthenticated()) {
-      return sendAnonymousFallback<T>(method, fullUrl, options);
+      return sendAnonymousFallback<T>(method, fullUrl, options, parseJson);
     }
 
     throw error;
@@ -311,7 +339,11 @@ async function request<T>(method: string, url: string, options?: RequestOptions)
 
 export const httpClient = {
   get<T>(url: string, options?: Omit<RequestOptions, 'body'>): Promise<T> {
-    return request<T>('GET', url, options);
+    return request<T>('GET', url, options, true);
+  },
+
+  getText(url: string, options?: Omit<RequestOptions, 'body'>): Promise<string> {
+    return request<string>('GET', url, options, false);
   },
 
   post<T>(url: string, body?: unknown, options?: Omit<RequestOptions, 'body'>): Promise<T> {
