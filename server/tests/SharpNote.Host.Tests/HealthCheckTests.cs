@@ -8,8 +8,7 @@ namespace SharpNote.Host.Tests;
 
 public class HealthCheckTests
 {
-    private const string UnreachableDatabase =
-        "Server=127.0.0.1,1;Database=SharpNote;User Id=nobody;Password=nobody;Connect Timeout=1;TrustServerCertificate=True";
+    private const string UnreachableDatabase = "Host=127.0.0.1;Port=1;Database=sharpnote;Username=nobody;Password=nobody;Timeout=1";
 
     [Fact]
     public async Task Liveness_does_not_touch_the_database()

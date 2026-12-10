@@ -22,13 +22,9 @@ internal sealed class NotebookShareConfiguration : IEntityTypeConfiguration<Note
     {
         builder.ToTable("NotebookShares");
 
-        builder.Property<long>("ClusterId").UseIdentityColumn();
-
-        builder.HasKey(share => share.Id).IsClustered(false);
+        builder.HasKey(share => share.Id);
 
         builder.Property(share => share.Id).ValueGeneratedNever();
-
-        builder.HasIndex("ClusterId").IsUnique().IsClustered();
 
         builder.Property(share => share.RecipientIdentifier).HasMaxLength(NotebookShare.MaxRecipientIdentifierLength).IsRequired();
 
@@ -44,14 +40,14 @@ internal sealed class NotebookShareConfiguration : IEntityTypeConfiguration<Note
         builder
             .HasIndex(share => new { share.NotebookId, share.RecipientId })
             .IsUnique()
-            .HasFilter("[RecipientId] IS NOT NULL")
+            .HasFilter("\"RecipientId\" IS NOT NULL")
             .HasDatabaseName(NotebookShareIndexNames.NotebookRecipient);
 
         builder.HasIndex(share => new { share.RecipientId, share.GrantedAtUtc }).HasDatabaseName(NotebookShareIndexNames.RecipientGranted);
 
         builder
             .HasIndex(share => share.RecipientIdentifier)
-            .HasFilter("[RecipientId] IS NULL")
+            .HasFilter("\"RecipientId\" IS NULL")
             .HasDatabaseName(NotebookShareIndexNames.PendingIdentifier);
 
         builder.HasOne<Notebook>().WithMany().HasForeignKey(share => share.NotebookId).OnDelete(DeleteBehavior.Cascade);

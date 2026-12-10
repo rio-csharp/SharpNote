@@ -10,13 +10,9 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
     {
         builder.ToTable("RefreshTokens");
 
-        builder.Property<long>("ClusterId").UseIdentityColumn();
-
-        builder.HasKey(token => token.Id).IsClustered(false);
+        builder.HasKey(token => token.Id);
 
         builder.Property(token => token.Id).ValueGeneratedNever();
-
-        builder.HasIndex("ClusterId").IsUnique().IsClustered();
 
         builder.Property(token => token.TokenHash).HasMaxLength(64).IsRequired();
 

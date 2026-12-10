@@ -12,6 +12,10 @@ internal static class NotebookIndexNames
     public const string Trash = "IX_Notebooks_OwnerId_TrashedAtUtc";
 
     public const string Catalog = "IX_Notebooks_Visibility_TrashedAtUtc_UpdatedAtUtc";
+
+    public const string TitleTrgm = "IX_Notebooks_Title_Trgm";
+
+    public const string DescriptionTrgm = "IX_Notebooks_Description_Trgm";
 }
 
 internal sealed class NotebookConfiguration : IEntityTypeConfiguration<Notebook>
@@ -20,13 +24,9 @@ internal sealed class NotebookConfiguration : IEntityTypeConfiguration<Notebook>
     {
         builder.ToTable("Notebooks");
 
-        builder.Property<long>("ClusterId").UseIdentityColumn();
-
-        builder.HasKey(notebook => notebook.Id).IsClustered(false);
+        builder.HasKey(notebook => notebook.Id);
 
         builder.Property(notebook => notebook.Id).ValueGeneratedNever();
-
-        builder.HasIndex("ClusterId").IsUnique().IsClustered();
 
         builder.Property(notebook => notebook.OwnerId).IsRequired();
 
@@ -43,7 +43,7 @@ internal sealed class NotebookConfiguration : IEntityTypeConfiguration<Notebook>
         builder.Property(notebook => notebook.UpdatedAtUtc).IsRequired();
 
         // A rowversion makes every lifecycle race a conflict instead of a last-writer-wins overwrite.
-        builder.Property<byte[]>("RowVersion").IsRowVersion();
+        builder.Property<uint>("xmin").IsRowVersion();
 
         // Trashed notebooks keep their row, so the slug stays reserved until the notebook is purged.
         builder.HasIndex(notebook => new { notebook.OwnerId, notebook.Slug }).IsUnique().HasDatabaseName(NotebookIndexNames.OwnerSlug);
@@ -58,6 +58,18 @@ internal sealed class NotebookConfiguration : IEntityTypeConfiguration<Notebook>
                 notebook.UpdatedAtUtc,
             })
             .HasDatabaseName(NotebookIndexNames.Catalog);
+
+        builder
+            .HasIndex(notebook => notebook.Title)
+            .HasMethod("gin")
+            .HasOperators("gin_trgm_ops")
+            .HasDatabaseName(NotebookIndexNames.TitleTrgm);
+
+        builder
+            .HasIndex(notebook => notebook.Description)
+            .HasMethod("gin")
+            .HasOperators("gin_trgm_ops")
+            .HasDatabaseName(NotebookIndexNames.DescriptionTrgm);
 
         builder.HasOne<User>().WithMany().HasForeignKey(notebook => notebook.OwnerId).OnDelete(DeleteBehavior.Cascade);
     }

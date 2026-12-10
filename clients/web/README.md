@@ -19,10 +19,22 @@ npm install
 npm start      # http://localhost:4200
 ```
 
-- The backend needs the `MSSQLSERVER` Windows service; while it is stopped, database-backed requests
-  answer `500`.
-- `Auth:RegistrationEnabled` is `false` in the backend `appsettings.json`, so the register page gets
-  `403 registration_disabled` until you enable it for a local run.
+From the repository root, start the local PostgreSQL container, set the backend connection string,
+and apply the migrations before starting the backend. For example, in PowerShell with `dotnet-ef` installed:
+
+```powershell
+docker compose up -d --wait
+$env:ConnectionStrings__SharpNote = 'Host=127.0.0.1;Port=5432;Database=sharpnote;Username=sharpnote;Password=sharpnote_dev_password'
+dotnet ef database update --project server/src/SharpNote.Infrastructure --startup-project server/src/SharpNote.Host -- --environment Development
+```
+
+The connection string above is for the local Compose database only. For other PostgreSQL deployments,
+use the environment's connection string and ensure `pg_trgm` is available and either already installed
+in the target database or installable by the migration role. These migrations do not import SQL Server data.
+
+Before running the backend, configure `Jwt__SigningKey` and `AccessCodeEncryption__Key` as well.
+`Auth:RegistrationEnabled` is `false` in the backend `appsettings.json`, so the register page gets
+`403 registration_disabled` until you enable it for a local run.
 
 ## Checks
 

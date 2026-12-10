@@ -26,7 +26,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("AccessCodeEncryption:Key", AccessCodeEncryptionKey);
         builder.UseSetting(
             "ConnectionStrings:SharpNote",
-            "Server=(localdb)\\MSSQLLocalDB;Database=SharpNoteTests;Trusted_Connection=True;TrustServerCertificate=True"
+            "Host=localhost;Port=5432;Database=sharpnote_tests;Username=sharpnote;Password=sharpnote_dev_password"
         );
         // The default environment is Development, whose appsettings file enables registration.
         // Tests must not depend on that, so the value is pinned to the appsettings.json default.

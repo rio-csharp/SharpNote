@@ -22,6 +22,9 @@ public sealed class SharpNoteDbContext(DbContextOptions<SharpNoteDbContext> opti
 
     public DbSet<Block> Blocks => Set<Block>();
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder) =>
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.HasPostgresExtension("pg_trgm");
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(SharpNoteDbContext).Assembly);
+    }
 }

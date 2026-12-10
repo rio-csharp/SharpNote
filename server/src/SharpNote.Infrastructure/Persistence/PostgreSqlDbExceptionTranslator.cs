@@ -1,18 +1,17 @@
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using SharpNote.Application.Common.Exceptions;
 
 namespace SharpNote.Infrastructure.Persistence;
 
-internal sealed class SqlServerDbExceptionTranslator : IDbExceptionTranslator
+internal sealed class PostgreSqlDbExceptionTranslator : IDbExceptionTranslator
 {
     public Exception? Translate(Exception exception) =>
         exception switch
         {
             DbUpdateConcurrencyException => new ConcurrencyConflictException(exception),
-            DbUpdateException { InnerException: SqlException { Number: 2601 or 2627 } } => new UniqueConstraintViolationException(
-                exception
-            ),
+            DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } } =>
+                new UniqueConstraintViolationException(exception),
             _ => null,
         };
 }
