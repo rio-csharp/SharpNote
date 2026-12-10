@@ -9,6 +9,8 @@ const ANONYMOUS_SUFFIXES = ['/auth/login', '/auth/register', '/auth/refresh', '/
 const PUBLIC_NOTEBOOK_PREFIX = '/api/notebooks/public';
 const BY_URL_NOTEBOOK_PREFIX = '/api/notebooks/by-url/';
 const BY_URL_ACCESS_CODE_PATTERN = /^\/api\/notebooks\/by-url\/[^/]+\/[^/]+\/access-code$/;
+const NOTEBOOK_TREE_PATTERN = /^\/api\/notebooks\/[^/]+\/tree$/;
+const PAGE_BY_ID_PATTERN = /^\/api\/pages\/[^/]+$/;
 
 function isAnonymousRequest(method: string, path: string): boolean {
   return (
@@ -20,7 +22,12 @@ function isAnonymousRequest(method: string, path: string): boolean {
 }
 
 function allowsAnonymousFallback(method: string, path: string): boolean {
-  return method === 'GET' && path.startsWith(BY_URL_NOTEBOOK_PREFIX);
+  return (
+    method === 'GET' &&
+    (path.startsWith(BY_URL_NOTEBOOK_PREFIX) ||
+      NOTEBOOK_TREE_PATTERN.test(path) ||
+      PAGE_BY_ID_PATTERN.test(path))
+  );
 }
 
 async function sendAnonymousFallback<T>(
@@ -29,7 +36,14 @@ async function sendAnonymousFallback<T>(
   options?: RequestOptions,
 ): Promise<T> {
   const fallbackGeneration = tokenStorage.sessionGeneration();
-  const result = await rawFetch<T>(method, fullUrl, options?.body, null, options?.signal);
+  const result = await rawFetch<T>(
+    method,
+    fullUrl,
+    options?.body,
+    null,
+    options?.headers,
+    options?.signal,
+  );
   if (tokenStorage.sessionGeneration() !== fallbackGeneration) {
     throw new DOMException('Session ended', 'AbortError');
   }
@@ -40,6 +54,7 @@ export type QueryParams = Record<string, string | number | boolean | undefined>;
 
 export interface RequestOptions {
   params?: QueryParams;
+  headers?: Record<string, string | undefined>;
   body?: unknown;
   signal?: AbortSignal;
 }
@@ -134,9 +149,18 @@ async function rawFetch<T>(
   fullUrl: string,
   body: unknown,
   token: string | null,
+  extraHeaders?: Record<string, string | undefined>,
   callerSignal?: AbortSignal,
 ): Promise<T> {
   const headers: Record<string, string> = {};
+
+  if (extraHeaders) {
+    for (const [key, value] of Object.entries(extraHeaders)) {
+      if (value !== undefined) {
+        headers[key] = value;
+      }
+    }
+  }
 
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
@@ -205,7 +229,7 @@ async function request<T>(method: string, url: string, options?: RequestOptions)
   const path = fullUrl.replace(/[?#].*$/, '');
 
   if (!path.startsWith(API_PATH) || isAnonymousRequest(method, path)) {
-    return rawFetch<T>(method, fullUrl, options?.body, null, options?.signal);
+    return rawFetch<T>(method, fullUrl, options?.body, null, options?.headers, options?.signal);
   }
 
   const anonymousFallback = allowsAnonymousFallback(method, path);
@@ -213,7 +237,7 @@ async function request<T>(method: string, url: string, options?: RequestOptions)
   const token = tokenStorage.accessToken();
   const hasRefresh = tokenStorage.refreshToken() !== null;
   const send = (value: string | null) =>
-    rawFetch<T>(method, fullUrl, options?.body, value, options?.signal);
+    rawFetch<T>(method, fullUrl, options?.body, value, options?.headers, options?.signal);
 
   let spent = false;
   let activeToken = token;

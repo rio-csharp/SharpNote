@@ -1,9 +1,11 @@
 import { httpClient } from '../http/http-client';
 
 const BASE_URL = '/api/notebooks';
+export const NOTEBOOK_ACCESS_CODE_HEADER = 'X-Notebook-Code';
 
 export type NotebookVisibility = 'private' | 'public';
 export type NotebookRole = 'read' | 'write' | 'manage';
+export type NotebookAccessKind = 'public' | 'owner' | 'shared' | 'access-code';
 
 export interface NotebookSummary {
   id: string;
@@ -19,6 +21,11 @@ export interface NotebookSummary {
 
 export interface Notebook extends Omit<NotebookSummary, 'role'> {
   createdAtUtc: string;
+}
+
+export interface NotebookRead extends Notebook {
+  access: NotebookAccessKind;
+  role: NotebookRole | null;
 }
 
 export interface NotebookShare {
@@ -107,6 +114,28 @@ export const notebookApi = {
 
   get(id: string, signal?: AbortSignal): Promise<Notebook> {
     return httpClient.get<Notebook>(`${BASE_URL}/${id}`, { signal });
+  },
+
+  getByUrl(
+    userName: string,
+    slug: string,
+    code?: string | null,
+    signal?: AbortSignal,
+  ): Promise<NotebookRead> {
+    return httpClient.get<NotebookRead>(
+      `${BASE_URL}/by-url/${encodeURIComponent(userName)}/${encodeURIComponent(slug)}`,
+      {
+        headers: code ? { [NOTEBOOK_ACCESS_CODE_HEADER]: code } : undefined,
+        signal,
+      },
+    );
+  },
+
+  verifyAccessCode(userName: string, slug: string, code: string): Promise<void> {
+    return httpClient.post<void>(
+      `${BASE_URL}/by-url/${encodeURIComponent(userName)}/${encodeURIComponent(slug)}/access-code`,
+      { code },
+    );
   },
 
   create(body: CreateNotebookRequest): Promise<Notebook> {
