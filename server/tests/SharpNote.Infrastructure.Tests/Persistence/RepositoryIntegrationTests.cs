@@ -51,7 +51,7 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
         await using (var seed = database.CreateContext())
         {
             var users = new UserRepository(seed);
-            var uow = new UnitOfWork(seed, new SqlServerDbExceptionTranslator());
+            var uow = new UnitOfWork(seed, new PostgreSqlDbExceptionTranslator());
             users.Add(owner);
             users.Add(reader);
             await uow.SaveChangesAsync(CancellationToken.None);
@@ -86,7 +86,7 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
             var notebooks = new NotebookRepository(write);
             var shares = new NotebookShareRepository(write);
             var access = new NotebookAccessRepository(write);
-            var uow = new UnitOfWork(write, new SqlServerDbExceptionTranslator());
+            var uow = new UnitOfWork(write, new PostgreSqlDbExceptionTranslator());
 
             notebooks.Add(notebook);
             shares.Add(share);
@@ -141,7 +141,7 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
 
         await using (var conflict = database.CreateContext())
         {
-            var uow = new UnitOfWork(conflict, new SqlServerDbExceptionTranslator());
+            var uow = new UnitOfWork(conflict, new PostgreSqlDbExceptionTranslator());
             new NotebookRepository(conflict).Add(Notebook.Create(owner.Id, "Dup", null, notebook.Slug, now));
             await Assert.ThrowsAsync<UniqueConstraintViolationException>(() => uow.SaveChangesAsync(CancellationToken.None));
             uow.DiscardChanges();
@@ -176,10 +176,10 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
         var blockB = (await new BlockRepository(ctxB).ListByPageAsync(page.Id, CancellationToken.None)).Single();
 
         blockA.Update(BlockTypes.Paragraph, """{"spans":[{"text":"A","marks":[]}]}""", "A", now.AddSeconds(1));
-        await new UnitOfWork(ctxA, new SqlServerDbExceptionTranslator()).SaveChangesAsync(CancellationToken.None);
+        await new UnitOfWork(ctxA, new PostgreSqlDbExceptionTranslator()).SaveChangesAsync(CancellationToken.None);
 
         blockB.Update(BlockTypes.Paragraph, """{"spans":[{"text":"B","marks":[]}]}""", "B", now.AddSeconds(2));
-        var uowB = new UnitOfWork(ctxB, new SqlServerDbExceptionTranslator());
+        var uowB = new UnitOfWork(ctxB, new PostgreSqlDbExceptionTranslator());
         await Assert.ThrowsAsync<ConcurrencyConflictException>(() => uowB.SaveChangesAsync(CancellationToken.None));
     }
 }

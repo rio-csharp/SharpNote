@@ -44,7 +44,7 @@ public class NotebookAccessCodeConcurrencyTests(LocalDatabase database) : IClass
         var committedCode = AccessCode.Parse("ZYXW-VTSR-QPNM-KJHG");
         var committedProtected = protector.Protect(notebook.Id, committedCode);
         await using var context = database.CreateContext();
-        var racingUnitOfWork = new RacingUnitOfWork(new UnitOfWork(context, new SqlServerDbExceptionTranslator()), () =>
+        var racingUnitOfWork = new RacingUnitOfWork(new UnitOfWork(context, new PostgreSqlDbExceptionTranslator()), () =>
         {
             using var racingContext = database.CreateContext();
             var competingCode = racingContext.NotebookAccessCodes.Single(code => code.Id == accessCode.Id);

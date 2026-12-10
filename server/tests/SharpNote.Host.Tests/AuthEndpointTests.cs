@@ -97,7 +97,7 @@ public class AuthEndpointTests(NotebookSharingDatabase database) : IClassFixture
             builder.UseSetting("AccessCodeEncryption:Key", ApiFactory.AccessCodeEncryptionKey);
             builder.UseSetting(
                 "ConnectionStrings:SharpNote",
-                "Server=(localdb)\\MSSQLLocalDB;Database=SharpNoteTests;Trusted_Connection=True"
+                "Host=localhost;Port=5432;Database=sharpnote_tests;Username=sharpnote;Password=sharpnote_dev_password"
             );
             builder.UseSetting("AllowedHosts", "*");
         });

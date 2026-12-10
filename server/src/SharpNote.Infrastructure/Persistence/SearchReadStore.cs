@@ -61,7 +61,7 @@ internal sealed class SearchReadStore(SharpNoteDbContext dbContext) : ISearchRea
             from notebook in notebooks
             join owner in dbContext.Users.AsNoTracking() on notebook.OwnerId equals owner.Id
             join page in pages on notebook.Id equals page.NotebookId
-            where EF.Functions.Like(page.Title, pattern, "\\")
+            where EF.Functions.ILike(page.Title, pattern, "\\")
             orderby page.UpdatedAtUtc descending, page.Id descending
             select new SearchHitData(
                 notebook.Id,
@@ -95,7 +95,7 @@ internal sealed class SearchReadStore(SharpNoteDbContext dbContext) : ISearchRea
             where page.Kind == PageKind.Document
             from block in dbContext
                 .Blocks.AsNoTracking()
-                .Where(b => b.PageId == page.Id && EF.Functions.Like(b.PlainText, pattern, "\\"))
+                .Where(b => b.PageId == page.Id && EF.Functions.ILike(b.PlainText, pattern, "\\"))
                 .OrderByDescending(b => b.UpdatedAtUtc)
                 .ThenByDescending(b => b.Id)
                 .Take(MaxBlockHitsPerPage)
@@ -130,8 +130,7 @@ internal sealed class SearchReadStore(SharpNoteDbContext dbContext) : ISearchRea
         var escaped = query
             .Replace("\\", "\\\\", StringComparison.Ordinal)
             .Replace("%", "\\%", StringComparison.Ordinal)
-            .Replace("_", "\\_", StringComparison.Ordinal)
-            .Replace("[", "\\[", StringComparison.Ordinal);
+            .Replace("_", "\\_", StringComparison.Ordinal);
 
         return $"%{escaped}%";
     }

@@ -37,8 +37,8 @@ public static class DependencyInjection
                 throw new InvalidOperationException("'ConnectionStrings:SharpNote' is required.");
             }
 
-            services.AddDbContext<SharpNoteDbContext>(options => options.UseSqlServer(connectionString));
-            services.AddSingleton<IDbExceptionTranslator, SqlServerDbExceptionTranslator>();
+            services.AddDbContext<SharpNoteDbContext>(options => options.UseNpgsql(connectionString));
+            services.AddSingleton<IDbExceptionTranslator, PostgreSqlDbExceptionTranslator>();
             services.AddScoped<IUnitOfWork, UnitOfWork>();
             services.AddScoped<IDatabaseConnectivityProbe, DatabaseConnectivityProbe>();
             services.AddScoped<IUserRepository, UserRepository>();

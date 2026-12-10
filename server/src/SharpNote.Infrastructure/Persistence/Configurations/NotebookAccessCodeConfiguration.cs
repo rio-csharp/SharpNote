@@ -15,13 +15,9 @@ internal sealed class NotebookAccessCodeConfiguration : IEntityTypeConfiguration
     {
         builder.ToTable("NotebookAccessCodes");
 
-        builder.Property<long>("ClusterId").UseIdentityColumn();
-
-        builder.HasKey(accessCode => accessCode.Id).IsClustered(false);
+        builder.HasKey(accessCode => accessCode.Id);
 
         builder.Property(accessCode => accessCode.Id).ValueGeneratedNever();
-
-        builder.HasIndex("ClusterId").IsUnique().IsClustered();
 
         builder
             .Property(accessCode => accessCode.ProtectedCode)
@@ -35,7 +31,7 @@ internal sealed class NotebookAccessCodeConfiguration : IEntityTypeConfiguration
 
         builder.Property(accessCode => accessCode.UpdatedAtUtc).IsRequired();
 
-        builder.Property<byte[]>("RowVersion").IsRowVersion();
+        builder.Property<uint>("xmin").IsRowVersion();
 
         // One live code per notebook: rotating replaces the code in place.
         builder.HasIndex(accessCode => accessCode.NotebookId).IsUnique().HasDatabaseName(NotebookAccessCodeIndexNames.Notebook);

@@ -66,6 +66,6 @@ internal sealed class NotebookRepository(SharpNoteDbContext dbContext) : INotebo
             throw new InvalidOperationException("Locking a notebook for update requires a transaction.");
         }
 
-        return dbContext.Notebooks.FromSql($"SELECT * FROM [Notebooks] WITH (UPDLOCK) WHERE [Id] = {notebookId}");
+        return dbContext.Notebooks.FromSql($"SELECT *, xmin FROM \"Notebooks\" WHERE \"Id\" = {notebookId} FOR NO KEY UPDATE");
     }
 }

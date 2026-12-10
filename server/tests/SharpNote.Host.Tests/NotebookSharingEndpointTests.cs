@@ -1,17 +1,18 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
 using SharpNote.Infrastructure.Persistence;
@@ -25,27 +26,41 @@ namespace SharpNote.Host.Tests;
 /// </summary>
 public sealed class NotebookSharingDatabase : IAsyncLifetime
 {
-    private readonly string _connectionString =
-        $"Server=(localdb)\\MSSQLLocalDB;Database=SharpNoteHostNotebookTests_{Guid.CreateVersion7():N};Trusted_Connection=True;TrustServerCertificate=True";
+    private const string DefaultAdminConnectionString =
+        "Host=localhost;Port=5432;Username=sharpnote;Password=sharpnote_dev_password;Timeout=3";
+
+    private readonly string _connectionString = BuildConnectionString();
 
     private Exception? _failure;
 
     public SharpNoteDbContext CreateContext() =>
-        new(new DbContextOptionsBuilder<SharpNoteDbContext>().UseSqlServer(_connectionString).Options);
+        new(new DbContextOptionsBuilder<SharpNoteDbContext>().UseNpgsql(_connectionString).Options);
 
-    public Task InitializeAsync()
+    public async Task InitializeAsync()
     {
+        if (!await CanConnectToServerAsync())
+        {
+            return;
+        }
+
+        await using var context = CreateContext();
+        await context.Database.MigrateAsync();
+    }
+
+    private async Task<bool> CanConnectToServerAsync()
+    {
+        var probeBuilder = new NpgsqlConnectionStringBuilder(_connectionString) { Database = "postgres" };
         try
         {
-            using var context = CreateContext();
-            context.Database.Migrate();
+            await using var connection = new NpgsqlConnection(probeBuilder.ConnectionString);
+            await connection.OpenAsync();
+            return true;
         }
-        catch (Exception exception) when (exception is SqlException or InvalidOperationException)
+        catch (Exception exception) when (exception is NpgsqlException or SocketException or InvalidOperationException)
         {
             _failure = exception;
+            return false;
         }
-
-        return Task.CompletedTask;
     }
 
     public async Task DisposeAsync()
@@ -57,21 +72,34 @@ public sealed class NotebookSharingDatabase : IAsyncLifetime
 
         try
         {
+            NpgsqlConnection.ClearAllPools();
             await using var context = CreateContext();
             await context.Database.EnsureDeletedAsync();
         }
-        catch (SqlException) { }
+        catch (NpgsqlException) { }
     }
 
     public void SkipIfUnavailable()
     {
         if (_failure is not null)
         {
-            throw SkipException.ForSkip($"SQL Server LocalDB is not available: {_failure.Message}");
+            throw SkipException.ForSkip($"PostgreSQL is not available: {_failure.Message}");
         }
     }
 
     public NotebookSharingHost NewHost(bool registrationEnabled = false) => new(_connectionString, registrationEnabled);
+
+    private static string BuildConnectionString()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("SHARPNOTE_TEST_POSTGRES");
+        var builder = new NpgsqlConnectionStringBuilder(
+            string.IsNullOrWhiteSpace(baseConnectionString) ? DefaultAdminConnectionString : baseConnectionString
+        )
+        {
+            Database = $"sharpnote_host_tests_{Guid.CreateVersion7():N}",
+        };
+        return builder.ConnectionString;
+    }
 }
 
 public sealed class NotebookSharingHost(string connectionString, bool registrationEnabled) : WebApplicationFactory<Program>
@@ -81,11 +109,12 @@ public sealed class NotebookSharingHost(string connectionString, bool registrati
         builder.UseSetting("Auth:RegistrationEnabled", registrationEnabled.ToString());
         builder.UseSetting("Jwt:SigningKey", ApiFactory.SigningKey);
         builder.UseSetting("AccessCodeEncryption:Key", ApiFactory.AccessCodeEncryptionKey);
+        builder.UseSetting("ConnectionStrings:SharpNote", connectionString);
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<DbContextOptions<SharpNoteDbContext>>();
             services.RemoveAll<SharpNoteDbContext>();
-            services.AddDbContext<SharpNoteDbContext>(options => options.UseSqlServer(connectionString));
+            services.AddDbContext<SharpNoteDbContext>(options => options.UseNpgsql(connectionString));
         });
     }
 }

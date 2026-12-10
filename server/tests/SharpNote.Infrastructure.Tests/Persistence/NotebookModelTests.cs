@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
+using SharpNote.Domain.Blocks;
 using SharpNote.Domain.Notebooks;
+using SharpNote.Domain.Pages;
 using SharpNote.Infrastructure.Persistence;
 
 namespace SharpNote.Infrastructure.Tests.Persistence;
@@ -22,7 +24,7 @@ public class NotebookModelTests
     [Fact]
     public void A_row_version_guards_lifecycle_changes()
     {
-        var property = NotebookEntity().FindProperty("RowVersion")!;
+        var property = NotebookEntity().FindProperty("xmin")!;
 
         Assert.True(property.IsConcurrencyToken);
         Assert.Equal(ValueGenerated.OnAddOrUpdate, property.ValueGenerated);
@@ -34,7 +36,7 @@ public class NotebookModelTests
         var property = NotebookEntity().FindProperty(nameof(Notebook.Visibility))!;
 
         Assert.Equal(typeof(string), property.GetTypeMapping().Converter?.ProviderClrType);
-        Assert.Equal("nvarchar(16)", property.GetColumnType());
+        Assert.Equal("character varying(16)", property.GetColumnType());
     }
 
     [Fact]
@@ -49,19 +51,20 @@ public class NotebookModelTests
         var property = EntityOf<NotebookAccessCode>().FindProperty(nameof(NotebookAccessCode.ProtectedCode))!;
 
         Assert.Equal("Code", property.GetColumnName());
-        Assert.Equal($"nvarchar({NotebookAccessCode.MaxProtectedCodeLength})", property.GetColumnType());
+        Assert.Equal($"character varying({NotebookAccessCode.MaxProtectedCodeLength})", property.GetColumnType());
     }
 
     [Fact]
-    public void Primary_keys_are_non_clustered_with_identity_cluster_indexes()
+    public void Searchable_text_columns_have_pg_trgm_gin_indexes()
     {
-        var userKey = EntityOf<SharpNote.Domain.Identity.User>().FindPrimaryKey()!;
-        var clusterIndex = EntityOf<SharpNote.Domain.Identity.User>()
-            .FindIndex(EntityOf<SharpNote.Domain.Identity.User>().FindProperty("ClusterId")!)!;
+        var blockIndex = EntityOf<Block>().GetIndexes().Single(index => index.GetDatabaseName() == "IX_Blocks_PlainText_Trgm");
+        var pageIndex = EntityOf<Page>().GetIndexes().Single(index => index.GetDatabaseName() == "IX_Pages_Title_Trgm");
+        var notebookTitleIndex = NotebookEntity().GetIndexes().Single(index => index.GetDatabaseName() == "IX_Notebooks_Title_Trgm");
 
-        Assert.False(userKey.IsClustered());
-        Assert.True(clusterIndex.IsUnique);
-        Assert.True(clusterIndex.IsClustered());
+        Assert.Equal("gin", blockIndex.GetMethod());
+        Assert.Equal(["gin_trgm_ops"], blockIndex.GetOperators());
+        Assert.Equal("gin", pageIndex.GetMethod());
+        Assert.Equal("gin", notebookTitleIndex.GetMethod());
     }
 
     private static IIndex? FindIndex(params string[] columns) =>
@@ -73,7 +76,7 @@ public class NotebookModelTests
     {
         using var context = new SharpNoteDbContext(
             new DbContextOptionsBuilder<SharpNoteDbContext>()
-                .UseSqlServer("Server=localhost;Database=SharpNoteModel;Trusted_Connection=True;TrustServerCertificate=True")
+                .UseNpgsql("Host=localhost;Database=sharpnote_model;Username=sharpnote;Password=sharpnote")
                 .Options
         );
 

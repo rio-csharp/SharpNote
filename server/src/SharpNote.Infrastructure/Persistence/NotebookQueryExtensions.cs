@@ -19,14 +19,13 @@ internal static class NotebookQueryExtensions
             var escaped = search
                 .Replace("\\", "\\\\", StringComparison.Ordinal)
                 .Replace("%", "\\%", StringComparison.Ordinal)
-                .Replace("_", "\\_", StringComparison.Ordinal)
-                .Replace("[", "\\[", StringComparison.Ordinal);
+                .Replace("_", "\\_", StringComparison.Ordinal);
 
             var pattern = $"%{escaped}%";
 
             return notebooks.Where(notebook =>
-                EF.Functions.Like(notebook.Title, pattern, "\\")
-                || (notebook.Description != null && EF.Functions.Like(notebook.Description, pattern, "\\"))
+                EF.Functions.ILike(notebook.Title, pattern, "\\")
+                || (notebook.Description != null && EF.Functions.ILike(notebook.Description, pattern, "\\"))
             );
         }
     }
