@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import type { AuthSessionResponse } from '@core/api';
 import { sessionRefresher } from '@core/auth/session-refresher';
 import { tokenStorage } from '@core/auth/token-storage';
-import { resetI18nStoreForTest, useI18nStore } from '@core/i18n/translator';
+import { resetI18nStoreForTest, translate } from '@core/i18n/translator';
 import { createQueryClient } from '@core/query/query-client';
 import { resetThemeStoreForTest } from '@core/theme/theme-store';
 import { App } from './App';
@@ -92,7 +92,7 @@ describe('App', () => {
   it('sends the visitor to the sign-in page with the page they are on', () => {
     renderApp(['/notes']);
 
-    const signIn = screen.getByRole('link', { name: useI18nStore.getState().t('header.signIn') });
+    const signIn = screen.getByRole('link', { name: translate('header.signIn') });
     expect(signIn).toHaveAttribute('href', '/login?returnUrl=%2Fnotes');
   });
 
@@ -132,10 +132,10 @@ describe('App', () => {
     renderApp(['/notes']);
 
     expect(
-      screen.queryByRole('link', { name: useI18nStore.getState().t('header.signIn') }),
+      screen.queryByRole('link', { name: translate('header.signIn') }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: useI18nStore.getState().t('header.account') }),
+      screen.getByRole('button', { name: translate('header.account') }),
     ).toBeInTheDocument();
 
     resolveRefresh(jsonResponse(SESSION));
@@ -160,7 +160,7 @@ describe('App', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Rio/i }));
-    expect(screen.getByRole('menu')).toHaveTextContent(useI18nStore.getState().t('header.signOut'));
+    expect(screen.getByRole('menu')).toHaveTextContent(translate('header.signOut'));
   });
 
   it('leaves a protected page and clears cached queries without waiting for the server to revoke the session', async () => {
@@ -199,7 +199,7 @@ describe('App', () => {
 
     await user.click(screen.getByRole('button', { name: /Rio/i }));
     await user.click(
-      screen.getByRole('menuitem', { name: useI18nStore.getState().t('header.signOut') }),
+      screen.getByRole('menuitem', { name: translate('header.signOut') }),
     );
 
     await waitFor(() => {
