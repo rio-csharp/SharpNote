@@ -1,7 +1,5 @@
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
-using SharpNote.Application.Common.Errors;
-using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.Abstractions;
 
@@ -30,13 +28,10 @@ public sealed class UpdateNotebookCommandHandler(INotebookAccessResolver accessR
             timeProvider.GetUtcNow()
         );
 
-        try
+        var saveResult = await unitOfWork.TrySaveAsync(cancellationToken);
+        if (!saveResult.IsSuccess)
         {
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-        }
-        catch (ConcurrencyConflictException)
-        {
-            return CommonErrors.ConcurrencyConflict;
+            return saveResult.Error;
         }
 
         return Result.Success(NotebookResponse.From(notebook, access.Value.OwnerUserName, access.Value.OwnerDisplayName));

@@ -123,13 +123,13 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
                 CancellationToken.None
             );
             Assert.Single(pending);
-            Assert.False(await shareReadStore.IsSharedWithAsync(notebook.Id, reader.Id, CancellationToken.None));
+            Assert.Null(await shareReadStore.FindRoleAsync(notebook.Id, reader.Id, CancellationToken.None));
 
             var trackedShare = await shares.FindByIdAsync(notebook.Id, share.Id, CancellationToken.None);
             trackedShare!.Claim(reader.Id);
             await read.SaveChangesAsync();
 
-            Assert.True(await shareReadStore.IsSharedWithAsync(notebook.Id, reader.Id, CancellationToken.None));
+            Assert.NotNull(await shareReadStore.FindRoleAsync(notebook.Id, reader.Id, CancellationToken.None));
             Assert.NotNull(await shares.FindAsync(notebook.Id, reader.Id, CancellationToken.None));
             Assert.Equal(1, await shareReadStore.CountSharedWithAsync(reader.Id, null, CancellationToken.None));
             Assert.Single(

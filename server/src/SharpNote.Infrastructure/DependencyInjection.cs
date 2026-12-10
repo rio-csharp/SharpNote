@@ -49,7 +49,6 @@ public static class DependencyInjection
             services.AddScoped<IPageRepository, PageRepository>();
             services.AddScoped<IPageReadStore, PageReadStore>();
             services.AddScoped<IBlockRepository, BlockRepository>();
-            services.AddScoped<IBlockReadStore, BlockReadStore>();
         }
 
         private void AddAuthInfrastructure(IConfiguration configuration)

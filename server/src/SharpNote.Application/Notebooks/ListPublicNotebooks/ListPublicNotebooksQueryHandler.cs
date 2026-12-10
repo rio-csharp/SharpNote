@@ -18,7 +18,7 @@ public sealed class ListPublicNotebooksQueryHandler(INotebookReadStore notebookR
         }
 
         var search = NotebookInput.NormalizeSearch(query.Search);
-        var skip = NotebookPaging.Skip(query.Page, query.PageSize);
+        var skip = Paging.Skip(query.Page, query.PageSize);
         var totalCount = await notebookReadStore.CountPublicAsync(search, cancellationToken);
         var items =
             skip >= totalCount ? [] : await notebookReadStore.ListPublicAsync(search, sort, skip, query.PageSize, cancellationToken);

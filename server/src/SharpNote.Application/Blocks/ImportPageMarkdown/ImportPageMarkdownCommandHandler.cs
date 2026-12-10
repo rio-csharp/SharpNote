@@ -2,8 +2,6 @@ using SharpNote.Application.Blocks.Abstractions;
 using SharpNote.Application.Blocks.Markdown;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
-using SharpNote.Application.Common.Errors;
-using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Pages;
 using SharpNote.Application.Pages.Abstractions;
@@ -92,13 +90,10 @@ public sealed class ImportPageMarkdownCommandHandler(
 
         page.Touch(now);
 
-        try
+        var saveResult = await unitOfWork.TrySaveAsync(cancellationToken);
+        if (!saveResult.IsSuccess)
         {
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-        }
-        catch (ConcurrencyConflictException)
-        {
-            return CommonErrors.ConcurrencyConflict;
+            return saveResult.Error;
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -135,7 +130,7 @@ public sealed class ImportPageMarkdownCommandHandler(
             var workingSiblings = new List<Block>(existingRoots);
             for (var i = 0; i < parsedRoots.Count; i++)
             {
-                var key = BlockSortKeys.KeyForInsert(workingSiblings, workingSiblings.Count);
+                var key = SortKeys.KeyForInsert(workingSiblings, workingSiblings.Count);
                 var placeholder = Block.Create(
                     pageId,
                     null,

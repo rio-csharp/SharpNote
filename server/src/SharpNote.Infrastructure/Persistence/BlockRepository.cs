@@ -6,12 +6,20 @@ namespace SharpNote.Infrastructure.Persistence;
 
 internal sealed class BlockRepository(SharpNoteDbContext dbContext) : IBlockRepository
 {
-    public async Task<IReadOnlyList<Block>> ListByPageAsync(Guid pageId, CancellationToken cancellationToken) =>
-        await dbContext
-            .Blocks.Where(block => block.PageId == pageId)
+    public async Task<IReadOnlyList<Block>> ListByPageAsync(Guid pageId, CancellationToken cancellationToken, bool asNoTracking = false)
+    {
+        IQueryable<Block> query = dbContext.Blocks;
+        if (asNoTracking)
+        {
+            query = query.AsNoTracking();
+        }
+
+        return await query
+            .Where(block => block.PageId == pageId)
             .OrderBy(block => block.SortKey)
             .ThenBy(block => block.Id)
             .ToListAsync(cancellationToken);
+    }
 
     public void Add(Block block) => dbContext.Blocks.Add(block);
 

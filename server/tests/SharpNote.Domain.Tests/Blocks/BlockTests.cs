@@ -97,16 +97,16 @@ public class BlockTests
     public void BlockSortKeys_rebalances_when_key_exceeds_threshold()
     {
         var pageId = Guid.CreateVersion7();
-        var longKey = new string('0', BlockSortKeys.RebalanceThreshold) + "1";
-        var nextKey = new string('0', BlockSortKeys.RebalanceThreshold) + "2";
+        var longKey = new string('0', SortKeys.RebalanceThreshold) + "1";
+        var nextKey = new string('0', SortKeys.RebalanceThreshold) + "2";
         var first = Block.Create(pageId, null, BlockTypes.Paragraph, "{}", "", longKey, CreatedAt);
         var second = Block.Create(pageId, null, BlockTypes.Paragraph, "{}", "", nextKey, CreatedAt);
         var siblings = new[] { first, second };
 
-        var middleKey = BlockSortKeys.KeyForInsert(siblings, 1);
+        var middleKey = SortKeys.KeyForInsert(siblings, 1);
 
         Assert.True(string.CompareOrdinal(first.SortKey, middleKey) < 0);
         Assert.True(string.CompareOrdinal(middleKey, second.SortKey) < 0);
-        Assert.True(middleKey.Length <= BlockSortKeys.RebalanceThreshold);
+        Assert.True(middleKey.Length <= SortKeys.RebalanceThreshold);
     }
 }

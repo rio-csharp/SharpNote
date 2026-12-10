@@ -1,7 +1,5 @@
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
-using SharpNote.Application.Common.Errors;
-using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Pages.Abstractions;
 
@@ -27,13 +25,10 @@ public sealed class UpdatePageCommandHandler(IPageAccessResolver accessResolver,
 
         page.Update(PageInput.NormalizeTitle(command.Title), command.IsArchived ?? page.IsArchived, timeProvider.GetUtcNow());
 
-        try
+        var saveResult = await unitOfWork.TrySaveAsync(cancellationToken);
+        if (!saveResult.IsSuccess)
         {
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-        }
-        catch (ConcurrencyConflictException)
-        {
-            return CommonErrors.ConcurrencyConflict;
+            return saveResult.Error;
         }
 
         await transaction.CommitAsync(cancellationToken);

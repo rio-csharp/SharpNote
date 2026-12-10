@@ -2,7 +2,7 @@ using SharpNote.Domain.Primitives;
 
 namespace SharpNote.Domain.Blocks;
 
-public sealed class Block : Entity
+public sealed class Block : Entity, ISortable
 {
     public const int MaxSortKeyLength = 64;
     public const int MaxDepth = 10;

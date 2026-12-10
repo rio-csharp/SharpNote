@@ -1,6 +1,6 @@
-namespace SharpNote.Application.Pages;
+namespace SharpNote.Application.Common;
 
-public static class PagePaging
+public static class Paging
 {
     public const int DefaultPageSize = 20;
     public const int MaxPageSize = 100;

@@ -92,12 +92,12 @@ public class PageTests
 
         for (var i = 0; i < 60; i++)
         {
-            var key = PageSortKeys.KeyForInsert(siblings, 0);
+            var key = SortKeys.KeyForInsert(siblings, 0);
             var next = Page.Create(notebookId, null, PageKind.Document, $"P{i}", $"p-{i}", key, CreatedAt);
             siblings.Insert(0, next);
         }
 
-        Assert.All(siblings, page => Assert.True(page.SortKey.Length <= PageSortKeys.RebalanceThreshold));
+        Assert.All(siblings, page => Assert.True(page.SortKey.Length <= SortKeys.RebalanceThreshold));
         for (var i = 1; i < siblings.Count; i++)
         {
             Assert.True(string.CompareOrdinal(siblings[i - 1].SortKey, siblings[i].SortKey) < 0);
@@ -112,7 +112,7 @@ public class PageTests
         var b = Page.Create(notebookId, null, PageKind.Document, "B", "b", "i", CreatedAt);
         var siblings = new[] { a, b };
 
-        var middle = PageSortKeys.KeyForInsert(siblings, 1);
+        var middle = SortKeys.KeyForInsert(siblings, 1);
 
         Assert.True(string.CompareOrdinal(a.SortKey, middle) < 0);
         Assert.True(string.CompareOrdinal(middle, b.SortKey) < 0);

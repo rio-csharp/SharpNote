@@ -25,7 +25,7 @@ public sealed class ListSharedNotebooksQueryHandler(ICurrentUserService currentU
         }
 
         var search = NotebookInput.NormalizeSearch(query.Search);
-        var skip = NotebookPaging.Skip(query.Page, query.PageSize);
+        var skip = Paging.Skip(query.Page, query.PageSize);
         var totalCount = await shareReadStore.CountSharedWithAsync(recipient.Value!.Id, search, cancellationToken);
         var items =
             skip >= totalCount

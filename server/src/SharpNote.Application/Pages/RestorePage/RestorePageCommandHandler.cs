@@ -1,11 +1,10 @@
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
-using SharpNote.Application.Common.Errors;
-using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Pages.Abstractions;
 using SharpNote.Application.Pages.Shared;
 using SharpNote.Domain.Pages;
+using SharpNote.Domain.Primitives;
 
 namespace SharpNote.Application.Pages.RestorePage;
 
@@ -40,9 +39,10 @@ public sealed class RestorePageCommandHandler(
         var restoredAtUtc = timeProvider.GetUtcNow();
 
         var restoreToRoot = false;
+        IReadOnlyList<Page>? activePages = null;
         if (page.ParentId is { } parentId)
         {
-            var activePages = await pages.ListActiveByNotebookAsync(page.NotebookId, cancellationToken);
+            activePages = await pages.ListActiveByNotebookAsync(page.NotebookId, cancellationToken);
             var activeById = activePages.ToDictionary(candidate => candidate.Id);
             if (!activeById.ContainsKey(parentId))
             {
@@ -55,8 +55,10 @@ public sealed class RestorePageCommandHandler(
         }
 
         var targetParentId = restoreToRoot ? null : page.ParentId;
-        var targetSiblings = await pages.ListActiveSiblingsAsync(page.NotebookId, targetParentId, cancellationToken);
-        var sortKey = PageSortKeys.KeyForInsert(targetSiblings, targetSiblings.Count);
+        var targetSiblings = activePages is not null
+            ? activePages.Where(candidate => candidate.ParentId == targetParentId).ToList()
+            : await pages.ListActiveSiblingsAsync(page.NotebookId, targetParentId, cancellationToken);
+        var sortKey = SortKeys.KeyForInsert(targetSiblings, targetSiblings.Count);
 
         if (restoreToRoot)
         {
@@ -75,13 +77,10 @@ public sealed class RestorePageCommandHandler(
             }
         }
 
-        try
+        var saveResult = await unitOfWork.TrySaveAsync(cancellationToken);
+        if (!saveResult.IsSuccess)
         {
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-        }
-        catch (ConcurrencyConflictException)
-        {
-            return CommonErrors.ConcurrencyConflict;
+            return saveResult.Error;
         }
 
         await transaction.CommitAsync(cancellationToken);

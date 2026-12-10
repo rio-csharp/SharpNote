@@ -28,7 +28,7 @@ public sealed class PublicNotebooksController(ISender sender) : ControllerBase
         [FromQuery] string? search = null,
         [FromQuery] string? sort = null,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = NotebookPaging.DefaultPageSize,
+        [FromQuery] int pageSize = Paging.DefaultPageSize,
         CancellationToken cancellationToken = default
     ) => sender.Send(new ListPublicNotebooksQuery(page, pageSize, search, sort), cancellationToken).ToActionResult(this);
 
@@ -50,8 +50,5 @@ public sealed class PublicNotebooksController(ISender sender) : ControllerBase
         string slug,
         [FromHeader(Name = SharpNoteHeaders.NotebookAccessCode)] string? code = null,
         CancellationToken cancellationToken = default
-    ) =>
-        sender
-            .Send(new GetNotebookByUrlQuery(userName, slug, string.IsNullOrWhiteSpace(code) ? null : code), cancellationToken)
-            .ToActionResult(this);
+    ) => sender.Send(new GetNotebookByUrlQuery(userName, slug, code), cancellationToken).ToActionResult(this);
 }

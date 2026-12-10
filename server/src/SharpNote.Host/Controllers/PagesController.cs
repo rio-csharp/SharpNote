@@ -39,10 +39,7 @@ public sealed class PagesController(ISender sender) : ControllerBase
         Guid notebookId,
         [FromHeader(Name = SharpNoteHeaders.NotebookAccessCode)] string? code = null,
         CancellationToken cancellationToken = default
-    ) =>
-        sender
-            .Send(new GetNotebookPageTreeQuery(notebookId, string.IsNullOrWhiteSpace(code) ? null : code), cancellationToken)
-            .ToActionResult(this);
+    ) => sender.Send(new GetNotebookPageTreeQuery(notebookId, code), cancellationToken).ToActionResult(this);
 
     [HttpPost("notebooks/{notebookId:guid}/pages")]
     [ProducesResponseType<PageResponse>(StatusCodes.Status201Created)]
@@ -67,7 +64,7 @@ public sealed class PagesController(ISender sender) : ControllerBase
     public Task<ActionResult<PagedResponse<TrashedPageResponse>>> ListTrash(
         Guid notebookId,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = PagePaging.DefaultPageSize,
+        [FromQuery] int pageSize = Paging.DefaultPageSize,
         CancellationToken cancellationToken = default
     ) => sender.Send(new ListTrashedPagesQuery(notebookId, page, pageSize), cancellationToken).ToActionResult(this);
 
@@ -83,10 +80,7 @@ public sealed class PagesController(ISender sender) : ControllerBase
         string pageSlug,
         [FromHeader(Name = SharpNoteHeaders.NotebookAccessCode)] string? code = null,
         CancellationToken cancellationToken = default
-    ) =>
-        sender
-            .Send(new GetPageByUrlQuery(userName, notebookSlug, pageSlug, string.IsNullOrWhiteSpace(code) ? null : code), cancellationToken)
-            .ToActionResult(this);
+    ) => sender.Send(new GetPageByUrlQuery(userName, notebookSlug, pageSlug, code), cancellationToken).ToActionResult(this);
 
     [HttpGet("pages/{id:guid}")]
     [AllowAnonymous]
@@ -98,7 +92,7 @@ public sealed class PagesController(ISender sender) : ControllerBase
         Guid id,
         [FromHeader(Name = SharpNoteHeaders.NotebookAccessCode)] string? code = null,
         CancellationToken cancellationToken = default
-    ) => sender.Send(new GetPageQuery(id, string.IsNullOrWhiteSpace(code) ? null : code), cancellationToken).ToActionResult(this);
+    ) => sender.Send(new GetPageQuery(id, code), cancellationToken).ToActionResult(this);
 
     [HttpPut("pages/{id:guid}")]
     [ProducesResponseType<PageResponse>(StatusCodes.Status200OK)]

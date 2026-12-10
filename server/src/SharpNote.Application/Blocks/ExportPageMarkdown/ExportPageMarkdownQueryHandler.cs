@@ -6,7 +6,7 @@ using SharpNote.Application.Pages.Abstractions;
 
 namespace SharpNote.Application.Blocks.ExportPageMarkdown;
 
-public sealed class ExportPageMarkdownQueryHandler(IPageAccessResolver accessResolver, IBlockReadStore blockReadStore)
+public sealed class ExportPageMarkdownQueryHandler(IPageAccessResolver accessResolver, IBlockRepository blockRepository)
     : IQueryHandler<ExportPageMarkdownQuery, Result<ExportPageMarkdownResponse>>
 {
     public async Task<Result<ExportPageMarkdownResponse>> Handle(ExportPageMarkdownQuery query, CancellationToken cancellationToken)
@@ -23,7 +23,7 @@ public sealed class ExportPageMarkdownQueryHandler(IPageAccessResolver accessRes
             return BlockErrors.PageCannotHaveContent;
         }
 
-        var blocks = await blockReadStore.ListByPageAsync(page.Id, cancellationToken);
+        var blocks = await blockRepository.ListByPageAsync(page.Id, cancellationToken, asNoTracking: true);
         var markdown = MarkdownBlockExporter.Export(blocks);
 
         return Result.Success(new ExportPageMarkdownResponse(page.Slug, markdown));

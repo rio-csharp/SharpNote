@@ -3,7 +3,7 @@ using SharpNote.Domain.Blocks;
 
 namespace SharpNote.Application.Tests.Fakes;
 
-internal sealed class FakeBlockRepository : IBlockRepository, IBlockReadStore
+internal sealed class FakeBlockRepository : IBlockRepository
 {
     private readonly List<Block> _pendingAdd = [];
     private readonly List<Block> _pendingRemove = [];
@@ -23,7 +23,7 @@ internal sealed class FakeBlockRepository : IBlockRepository, IBlockReadStore
         _pendingRemove.Clear();
     }
 
-    public Task<IReadOnlyList<Block>> ListByPageAsync(Guid pageId, CancellationToken cancellationToken) =>
+    public Task<IReadOnlyList<Block>> ListByPageAsync(Guid pageId, CancellationToken cancellationToken, bool asNoTracking = false) =>
         Task.FromResult<IReadOnlyList<Block>>(
             Blocks
                 .Where(block => block.PageId == pageId)
