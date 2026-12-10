@@ -28,8 +28,8 @@ class RouteErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundar
     return { hasError: true };
   }
 
-  override componentDidCatch(_error: Error, _info: ErrorInfo): void {
-    // React captures the error state in getDerivedStateFromError.
+  override componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.error('RouteErrorBoundary caught error:', error, info);
   }
 
   override render(): ReactNode {
