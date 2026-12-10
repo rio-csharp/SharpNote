@@ -11,19 +11,14 @@ internal sealed class RateLimitingSettings
 {
     public const string SectionName = "RateLimiting";
 
-    public int AuthPermitLimit { get; set; } = 10;
+    public int AuthPermitLimit { get; set; } = 20;
 
     public int AuthWindowSeconds { get; set; } = 60;
-
-    public int NotebookAccessCodePermitLimit { get; set; } = 10;
-
-    public int NotebookAccessCodeWindowSeconds { get; set; } = 60;
 }
 
 internal static class RateLimiterExtensions
 {
     public const string AuthPolicy = "auth";
-    public const string NotebookAccessCodePolicy = "notebook-access-code";
 
     extension(IServiceCollection services)
     {
@@ -33,11 +28,7 @@ internal static class RateLimiterExtensions
                 .AddOptions<RateLimitingSettings>()
                 .Bind(configuration.GetSection(RateLimitingSettings.SectionName))
                 .Validate(
-                    settings =>
-                        settings.AuthPermitLimit > 0
-                        && settings.AuthWindowSeconds > 0
-                        && settings.NotebookAccessCodePermitLimit > 0
-                        && settings.NotebookAccessCodeWindowSeconds > 0,
+                    settings => settings.AuthPermitLimit > 0 && settings.AuthWindowSeconds > 0,
                     "RateLimiting permit limits and window durations must be positive."
                 )
                 .ValidateOnStart();
@@ -53,18 +44,11 @@ internal static class RateLimiterExtensions
                         options.OnRejected = OnRejectedAsync;
 
                         options.AddPolicy(AuthPolicy, context =>
-                            FixedWindowPartition(context, settings.AuthPermitLimit, TimeSpan.FromSeconds(settings.AuthWindowSeconds))
-                        );
-
-                        options.AddPolicy(NotebookAccessCodePolicy, context =>
-                            HttpMethods.IsGet(context.Request.Method)
-                            && string.IsNullOrWhiteSpace(context.Request.Headers[SharpNoteHeaders.NotebookAccessCode].ToString())
-                                ? RateLimitPartition.GetNoLimiter("no-access-code")
-                                : FixedWindowPartition(
-                                    context,
-                                    settings.NotebookAccessCodePermitLimit,
-                                    TimeSpan.FromSeconds(settings.NotebookAccessCodeWindowSeconds)
-                                )
+                            RateLimitPartition.GetFixedWindowLimiter(IpPartitionKey(context), _ => new FixedWindowRateLimiterOptions
+                            {
+                                PermitLimit = settings.AuthPermitLimit,
+                                Window = TimeSpan.FromSeconds(settings.AuthWindowSeconds),
+                            })
                         );
                     }
                 );
@@ -72,13 +56,6 @@ internal static class RateLimiterExtensions
             return services;
         }
     }
-
-    private static RateLimitPartition<string> FixedWindowPartition(HttpContext context, int permitLimit, TimeSpan window) =>
-        RateLimitPartition.GetFixedWindowLimiter(IpPartitionKey(context), _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = permitLimit,
-            Window = window,
-        });
 
     private static string IpPartitionKey(HttpContext context) => $"ip:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
 

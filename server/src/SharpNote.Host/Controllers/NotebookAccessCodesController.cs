@@ -1,14 +1,12 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.DisableNotebookAccessCode;
 using SharpNote.Application.Notebooks.GetNotebookAccessCode;
 using SharpNote.Application.Notebooks.IssueNotebookAccessCode;
 using SharpNote.Application.Notebooks.VerifyNotebookAccessCode;
 using SharpNote.Host.ErrorHandling;
-using SharpNote.Host.Hosting;
 
 namespace SharpNote.Host.Controllers;
 
@@ -23,10 +21,8 @@ public sealed class NotebookAccessCodesController(ISender sender) : ControllerBa
 {
     [HttpPost("by-url/{userName}/{slug}/access-code")]
     [AllowAnonymous]
-    [EnableRateLimiting(RateLimiterExtensions.NotebookAccessCodePolicy)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<IActionResult> VerifyAccessCode(
         string userName,
         string slug,

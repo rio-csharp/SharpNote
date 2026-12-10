@@ -17,8 +17,6 @@ public class RateLimitingTests
     [Theory]
     [InlineData(nameof(AuthController.Register))]
     [InlineData(nameof(AuthController.Login))]
-    [InlineData(nameof(AuthController.Refresh))]
-    [InlineData(nameof(AuthController.Logout))]
     public void Auth_endpoints_use_the_auth_policy(string action)
     {
         var method = typeof(AuthController).GetMethod(action);
@@ -29,22 +27,26 @@ public class RateLimitingTests
     }
 
     [Theory]
-    [InlineData(nameof(NotebookSharesController.Share))]
-    [InlineData(nameof(NotebookSharesController.RevokeShare))]
-    public void Notebook_share_endpoints_are_not_rate_limited(string action)
+    [InlineData(typeof(AuthController), nameof(AuthController.Refresh))]
+    [InlineData(typeof(AuthController), nameof(AuthController.Logout))]
+    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.Share))]
+    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.RevokeShare))]
+    [InlineData(typeof(NotebookAccessCodesController), nameof(NotebookAccessCodesController.VerifyAccessCode))]
+    [InlineData(typeof(SearchController), nameof(SearchController.Search))]
+    public void Non_login_endpoints_are_not_rate_limited(Type controller, string action)
     {
-        var method = typeof(NotebookSharesController).GetMethod(action);
+        var method = controller.GetMethod(action);
 
         Assert.Empty(method!.GetCustomAttributes(typeof(EnableRateLimitingAttribute), inherit: true));
     }
 
     [Fact]
-    public async Task The_eleventh_login_attempt_from_one_address_is_rejected()
+    public async Task Exceeding_default_login_limit_from_one_address_is_rejected()
     {
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
 
-        for (var attempt = 1; attempt <= 10; attempt++)
+        for (var attempt = 1; attempt <= 20; attempt++)
         {
             using var allowed = await client.PostAsync("/api/auth/login", InvalidBody());
             Assert.NotEqual(HttpStatusCode.TooManyRequests, allowed.StatusCode);
@@ -67,7 +69,7 @@ public class RateLimitingTests
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
 
-        for (var attempt = 1; attempt <= 10; attempt++)
+        for (var attempt = 1; attempt <= 20; attempt++)
         {
             using var allowed = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login") { Content = InvalidBody() };
             allowed.Headers.Authorization = new AuthenticationHeaderValue("Bearer", TokenFor(Guid.CreateVersion7()));
@@ -75,9 +77,9 @@ public class RateLimitingTests
             Assert.NotEqual(HttpStatusCode.TooManyRequests, response.StatusCode);
         }
 
-        using var eleventh = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login") { Content = InvalidBody() };
-        eleventh.Headers.Authorization = new AuthenticationHeaderValue("Bearer", TokenFor(Guid.CreateVersion7()));
-        using var rejected = await client.SendAsync(eleventh);
+        using var blocked = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login") { Content = InvalidBody() };
+        blocked.Headers.Authorization = new AuthenticationHeaderValue("Bearer", TokenFor(Guid.CreateVersion7()));
+        using var rejected = await client.SendAsync(blocked);
 
         Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
     }
@@ -98,8 +100,6 @@ public class RateLimitingTests
     [Theory]
     [InlineData("AuthPermitLimit", "0")]
     [InlineData("AuthWindowSeconds", "-1")]
-    [InlineData("NotebookAccessCodePermitLimit", "0")]
-    [InlineData("NotebookAccessCodeWindowSeconds", "0")]
     public void Non_positive_rate_limit_configuration_is_rejected_at_startup(string key, string value)
     {
         using var factory = new ApiFactory().WithWebHostBuilder(builder => builder.UseSetting($"RateLimiting:{key}", value));

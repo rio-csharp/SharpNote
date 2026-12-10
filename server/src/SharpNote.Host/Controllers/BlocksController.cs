@@ -1,7 +1,6 @@
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.RateLimiting;
 using SharpNote.Application.Blocks;
 using SharpNote.Application.Blocks.ApplyBlockOps;
 using SharpNote.Application.Blocks.ExportPageMarkdown;
@@ -23,11 +22,9 @@ public sealed class BlocksController(ISender sender) : ControllerBase
 {
     [HttpGet("pages/{pageId:guid}/blocks")]
     [AllowAnonymous]
-    [EnableRateLimiting(RateLimiterExtensions.NotebookAccessCodePolicy)]
     [ProducesResponseType<IReadOnlyList<BlockResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public Task<ActionResult<IReadOnlyList<BlockResponse>>> List(
         Guid pageId,
         [FromHeader(Name = SharpNoteHeaders.NotebookAccessCode)] string? code = null,
@@ -46,11 +43,9 @@ public sealed class BlocksController(ISender sender) : ControllerBase
 
     [HttpGet("pages/{pageId:guid}/markdown")]
     [AllowAnonymous]
-    [EnableRateLimiting(RateLimiterExtensions.NotebookAccessCodePolicy)]
     [ProducesResponseType<string>(StatusCodes.Status200OK, "text/markdown")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> ExportMarkdown(
         Guid pageId,
         [FromHeader(Name = SharpNoteHeaders.NotebookAccessCode)] string? code = null,
