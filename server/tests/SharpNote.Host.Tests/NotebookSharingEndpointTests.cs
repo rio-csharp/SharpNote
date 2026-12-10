@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -36,7 +38,9 @@ public sealed class NotebookSharingDatabase : IAsyncLifetime
     public SharpNoteDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<SharpNoteDbContext>().UseNpgsql(_connectionString).Options);
 
-    public async Task InitializeAsync()
+    public Task InitializeAsync() => InitializeAsync(applyMigrations: true);
+
+    internal async Task InitializeAsync(bool applyMigrations)
     {
         if (!await CanConnectToServerAsync())
         {
@@ -44,7 +48,14 @@ public sealed class NotebookSharingDatabase : IAsyncLifetime
         }
 
         await using var context = CreateContext();
-        await context.Database.MigrateAsync();
+        if (applyMigrations)
+        {
+            await context.Database.MigrateAsync();
+        }
+        else
+        {
+            await context.GetService<IRelationalDatabaseCreator>().CreateAsync();
+        }
     }
 
     private async Task<bool> CanConnectToServerAsync()
