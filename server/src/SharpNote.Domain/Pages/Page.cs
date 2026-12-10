@@ -154,6 +154,12 @@ public sealed class Page : Entity
 
     public void Rekey(string sortKey) => SortKey = ValidateSortKey(sortKey);
 
+    public void Touch(DateTimeOffset updatedAtUtc)
+    {
+        EnsureNotTrashed();
+        UpdatedAtUtc = updatedAtUtc;
+    }
+
     public void MoveToTrash(Guid trashedRootId, DateTimeOffset trashedAtUtc)
     {
         if (trashedRootId == Guid.Empty)
