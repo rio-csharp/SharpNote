@@ -27,6 +27,7 @@ public class GetNotebookByUrlQueryHandlerTests
         Assert.Equal(notebook.Id, result.Value!.Id);
         Assert.Equal("tom", result.Value.OwnerUserName);
         Assert.Equal(NotebookAccessNames.Public, result.Value.Access);
+        Assert.Null(result.Value.Role);
     }
 
     [Fact]
@@ -64,6 +65,7 @@ public class GetNotebookByUrlQueryHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(NotebookAccessNames.Owner, result.Value!.Access);
+        Assert.Equal(NotebookRoleNames.Manage, result.Value.Role);
     }
 
     [Theory]
@@ -81,6 +83,7 @@ public class GetNotebookByUrlQueryHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(NotebookAccessNames.Shared, result.Value!.Access);
+        Assert.Equal(NotebookRoleNames.Read, result.Value.Role);
     }
 
     [Fact]
@@ -104,6 +107,7 @@ public class GetNotebookByUrlQueryHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(NotebookAccessNames.AccessCode, result.Value!.Access);
+        Assert.Null(result.Value.Role);
     }
 
     [Fact]
@@ -239,6 +243,7 @@ public class GetNotebookByUrlQueryHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(NotebookAccessNames.Shared, result.Value!.Access);
+        Assert.Equal(NotebookRoleNames.Write, result.Value.Role);
     }
 
     [Fact]

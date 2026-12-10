@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.Abstractions;
+using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Infrastructure.Persistence;
 
@@ -11,6 +12,12 @@ internal sealed class NotebookShareReadStore(SharpNoteDbContext dbContext) : INo
             share => share.NotebookId == notebookId && share.RecipientId != null && share.RecipientId == recipientId,
             cancellationToken
         );
+
+    public Task<NotebookRole?> FindRoleAsync(Guid notebookId, Guid recipientId, CancellationToken cancellationToken) =>
+        dbContext
+            .NotebookShares.Where(share => share.NotebookId == notebookId && share.RecipientId != null && share.RecipientId == recipientId)
+            .Select(share => (NotebookRole?)share.Role)
+            .FirstOrDefaultAsync(cancellationToken);
 
     public async Task<IReadOnlyList<NotebookInvitationData>> ListPendingInvitationsAsync(
         Guid recipientId,

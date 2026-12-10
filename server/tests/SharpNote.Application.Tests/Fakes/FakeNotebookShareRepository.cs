@@ -28,6 +28,9 @@ internal sealed class FakeNotebookShareRepository : INotebookShareRepository, IN
     public Task<bool> IsSharedWithAsync(Guid notebookId, Guid recipientId, CancellationToken cancellationToken) =>
         Task.FromResult(Shares.Any(share => share.NotebookId == notebookId && share.RecipientId == recipientId));
 
+    public Task<NotebookRole?> FindRoleAsync(Guid notebookId, Guid recipientId, CancellationToken cancellationToken) =>
+        Task.FromResult(Shares.FirstOrDefault(share => share.NotebookId == notebookId && share.RecipientId == recipientId)?.Role);
+
     public Task<NotebookShare?> FindAsync(Guid notebookId, Guid recipientId, CancellationToken cancellationToken) =>
         Task.FromResult(Shares.FirstOrDefault(share => share.NotebookId == notebookId && share.RecipientId == recipientId));
 
