@@ -8,6 +8,7 @@ using SharpNote.Application.Blocks.Abstractions;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.Pages.Abstractions;
+using SharpNote.Application.Search.Abstractions;
 using SharpNote.Infrastructure.Auth;
 using SharpNote.Infrastructure.Notebooks;
 using SharpNote.Infrastructure.Persistence;
@@ -49,6 +50,7 @@ public static class DependencyInjection
             services.AddScoped<IPageRepository, PageRepository>();
             services.AddScoped<IPageReadStore, PageReadStore>();
             services.AddScoped<IBlockRepository, BlockRepository>();
+            services.AddScoped<ISearchReadStore, SearchReadStore>();
         }
 
         private void AddAuthInfrastructure(IConfiguration configuration)
