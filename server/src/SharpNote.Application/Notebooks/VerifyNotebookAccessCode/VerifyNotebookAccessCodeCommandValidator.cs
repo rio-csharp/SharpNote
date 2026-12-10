@@ -1,4 +1,5 @@
 using FluentValidation;
+using SharpNote.Application.Common;
 
 namespace SharpNote.Application.Notebooks.VerifyNotebookAccessCode;
 
@@ -8,9 +9,9 @@ public sealed class VerifyNotebookAccessCodeCommandValidator : AbstractValidator
 
     public VerifyNotebookAccessCodeCommandValidator()
     {
-        RuleFor(command => command.UserName).NotEmpty();
+        RuleFor(command => command.UserName).NotEmpty().NoNulCharacters();
 
-        RuleFor(command => command.Slug).NotEmpty();
+        RuleFor(command => command.Slug).NotEmpty().NoNulCharacters();
 
         RuleFor(command => command.Code).NotEmpty().MaximumLength(MaxCodeLength);
     }

@@ -1,4 +1,5 @@
 using FluentValidation;
+using SharpNote.Application.Common;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
 
@@ -8,8 +9,8 @@ public sealed class GetPublicNotebookQueryValidator : AbstractValidator<GetPubli
 {
     public GetPublicNotebookQueryValidator()
     {
-        RuleFor(query => query.UserName).NotEmpty().MaximumLength(User.MaxUserNameLength);
+        RuleFor(query => query.UserName).NotEmpty().MaximumLength(User.MaxUserNameLength).NoNulCharacters();
 
-        RuleFor(query => query.Slug).NotEmpty().MaximumLength(NotebookSlug.MaxLength);
+        RuleFor(query => query.Slug).NotEmpty().MaximumLength(NotebookSlug.MaxLength).NoNulCharacters();
     }
 }

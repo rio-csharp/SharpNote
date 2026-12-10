@@ -52,6 +52,12 @@ public static class BlockPayloadSerializer
             return false;
         }
 
+        if (result.PlainText.Contains('\0'))
+        {
+            error = BlockErrors.InvalidPayload("Block text must not contain NUL characters.");
+            return false;
+        }
+
         normalized = result;
         return true;
     }

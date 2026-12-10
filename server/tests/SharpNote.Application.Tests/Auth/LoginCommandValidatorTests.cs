@@ -23,6 +23,18 @@ public class LoginCommandValidatorTests
         Assert.False(_validator.Validate(new LoginCommand("tom", password)).IsValid);
     }
 
+    [Fact]
+    public void Identifier_with_nul_is_invalid()
+    {
+        var result = _validator.Validate(new LoginCommand("tom\0", "Passw0rd!"));
+
+        Assert.Equal(nameof(LoginCommand.Identifier), Assert.Single(result.Errors).PropertyName);
+    }
+
+    [Fact]
+    public void Password_with_nul_does_not_affect_validation() =>
+        Assert.True(_validator.Validate(new LoginCommand("tom", "Pass\0w0rd!")).IsValid);
+
     [Theory]
     [InlineData("tom@example.com")]
     [InlineData("tom")]

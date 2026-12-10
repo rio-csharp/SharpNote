@@ -19,5 +19,15 @@ public class RegisterCommandValidatorTests
     public void Invalid_input_is_rejected(string email, string userName, string password, string displayName) =>
         Assert.False(_validator.Validate(new RegisterCommand(email, userName, password, displayName)).IsValid);
 
+    [Theory]
+    [InlineData("tom\0@example.com", "Tom", "Email")]
+    [InlineData("tom@example.com", "T\0om", "DisplayName")]
+    public void Nul_in_stored_text_is_rejected(string email, string displayName, string property)
+    {
+        var result = _validator.Validate(Valid() with { Email = email, DisplayName = displayName });
+
+        Assert.Equal(property, Assert.Single(result.Errors).PropertyName);
+    }
+
     private static RegisterCommand Valid() => new("tom@example.com", "tom", "Passw0rd!", "Tom");
 }

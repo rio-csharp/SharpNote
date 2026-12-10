@@ -36,6 +36,14 @@ public sealed class SearchNotesQueryTests
     public void Validator_rejects_blank_query(string query) => Assert.False(_validator.Validate(new SearchNotesQuery(query)).IsValid);
 
     [Fact]
+    public void Validator_rejects_nul_in_search_query()
+    {
+        var result = _validator.Validate(new SearchNotesQuery("sharp\0note"));
+
+        Assert.Equal(nameof(SearchNotesQuery.Query), Assert.Single(result.Errors).PropertyName);
+    }
+
+    [Fact]
     public void Validator_rejects_overlong_query_and_invalid_limit()
     {
         Assert.False(_validator.Validate(new SearchNotesQuery(new string('a', SearchNotesQuery.MaxQueryLength + 1))).IsValid);

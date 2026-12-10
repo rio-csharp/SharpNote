@@ -21,6 +21,7 @@ internal static class NotebookListQueryRules
         var compiledSearch = search.Compile();
         validator
             .RuleFor(search)
+            .NoNulCharacters()
             .Must(value => NotebookInput.NormalizeSearch(value) is not { } normalized || normalized.Length <= NotebookInput.MaxSearchLength)
             .WithMessage($"Search must be at most {NotebookInput.MaxSearchLength} characters.")
             .When(query => compiledSearch(query) is not null);

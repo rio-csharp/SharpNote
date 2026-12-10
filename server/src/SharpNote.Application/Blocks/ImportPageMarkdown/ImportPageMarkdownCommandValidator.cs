@@ -1,4 +1,5 @@
 using FluentValidation;
+using SharpNote.Application.Common;
 
 namespace SharpNote.Application.Blocks.ImportPageMarkdown;
 
@@ -10,7 +11,7 @@ public sealed class ImportPageMarkdownCommandValidator : AbstractValidator<Impor
     {
         RuleFor(command => command.PageId).NotEmpty();
 
-        RuleFor(command => command.Markdown).NotNull().MaximumLength(MaxMarkdownLength);
+        RuleFor(command => command.Markdown).NotNull().MaximumLength(MaxMarkdownLength).NoNulCharacters();
 
         RuleFor(command => command.Mode)
             .NotEmpty()
