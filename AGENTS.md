@@ -5,3 +5,4 @@ If the requirement is ambiguous, or more than one reasonable approach exists, as
 Keep commits small and atomic: one logical change per commit, with the build and tests passing on every commit. Use Conventional Commits (`feat:`, `fix:`, `refactor:`, `chore:`, `docs:`).
 Never commit or push unless I explicitly ask.
 Before staging C# changes, run `dotnet format style server/SharpNote.slnx --diagnostics IDE0005 --severity hidden` to remove unused `using` directives and `csharpier format server`.
+Frontend API DTOs must be generated via `npm run api:types` into `clients/web/src/core/api/` and imported from `@core/api`; never hand-write API request/response interfaces.

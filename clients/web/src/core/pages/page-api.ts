@@ -1,83 +1,58 @@
+import type {
+  CreatePageRequest as ApiCreatePageRequest,
+  MovePageRequest as ApiMovePageRequest,
+  PagedResponseOfTrashedPageResponse,
+  PageResponse,
+  PageTreeNodeResponse,
+  TrashedPageResponse,
+  UpdatePageRequest as ApiUpdatePageRequest,
+} from '../api';
 import { httpClient } from '../http/http-client';
-import { NOTEBOOK_ACCESS_CODE_HEADER } from '../notebooks/notebook-api';
+import { notebookCodeHeaders } from '../notebooks/notebook-api';
 
 export type PageKind = 'document' | 'folder';
 
-export interface PageDetail {
-  id: string;
-  notebookId: string;
-  parentId: string | null;
+export type PageDetail = Omit<PageResponse, 'kind'> & {
   kind: PageKind;
-  title: string;
-  slug: string;
-  sortKey: string;
-  isArchived: boolean;
-  createdAtUtc: string;
-  updatedAtUtc: string;
-}
+};
 
-export interface PageTreeNode {
-  id: string;
-  parentId: string | null;
+export type PageTreeNode = Omit<PageTreeNodeResponse, 'kind' | 'children'> & {
   kind: PageKind;
-  title: string;
-  slug: string;
-  sortKey: string;
-  isArchived: boolean;
   children: PageTreeNode[];
-}
+};
 
-export interface TrashedPage {
-  id: string;
-  notebookId: string;
-  parentId: string | null;
+export type TrashedPage = Omit<TrashedPageResponse, 'kind'> & {
   kind: PageKind;
-  title: string;
-  slug: string;
-  trashedAtUtc: string;
-}
+};
 
-export interface TrashedPageList {
+export type TrashedPageList = Omit<
+  PagedResponseOfTrashedPageResponse,
+  'items' | 'totalPages'
+> & {
   items: TrashedPage[];
-  page: number;
-  pageSize: number;
-  totalCount: number;
   totalPages: number;
-}
+};
 
-export interface CreatePageRequest {
-  title: string;
-  parentId?: string | null;
+export type CreatePageRequest = Omit<ApiCreatePageRequest, 'kind'> & {
   kind?: PageKind;
-  slug?: string | null;
-  afterPageId?: string | null;
-}
+};
 
-export interface UpdatePageRequest {
-  title: string;
-  isArchived?: boolean;
-}
-
-export interface MovePageRequest {
-  parentId: string | null;
-  afterPageId: string | null;
-}
-
-function codeHeaders(code?: string | null): Record<string, string> | undefined {
-  return code ? { [NOTEBOOK_ACCESS_CODE_HEADER]: code } : undefined;
-}
+export type UpdatePageRequest = ApiUpdatePageRequest;
+export type MovePageRequest = ApiMovePageRequest;
 
 export const pageApi = {
   tree(notebookId: string, code?: string | null, signal?: AbortSignal): Promise<PageTreeNode[]> {
     return httpClient.get<PageTreeNode[]>(`/api/notebooks/${notebookId}/tree`, {
-      headers: codeHeaders(code),
+      headers: notebookCodeHeaders(code),
+      auth: 'optional',
       signal,
     });
   },
 
   get(id: string, code?: string | null, signal?: AbortSignal): Promise<PageDetail> {
     return httpClient.get<PageDetail>(`/api/pages/${id}`, {
-      headers: codeHeaders(code),
+      headers: notebookCodeHeaders(code),
+      auth: 'optional',
       signal,
     });
   },
@@ -92,7 +67,8 @@ export const pageApi = {
     return httpClient.get<PageDetail>(
       `/api/notebooks/by-url/${encodeURIComponent(userName)}/${encodeURIComponent(notebookSlug)}/pages/${encodeURIComponent(pageSlug)}`,
       {
-        headers: codeHeaders(code),
+        headers: notebookCodeHeaders(code),
+        auth: 'optional',
         signal,
       },
     );
