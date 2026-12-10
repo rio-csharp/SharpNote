@@ -9,21 +9,40 @@ import {
   type NotebookSummary,
   type NotebookVisibility,
 } from '@core/notebooks/notebook-api';
-import { NotebookCard } from './NotebookCard';
 import {
   MAX_DESCRIPTION,
   MAX_SLUG,
   MAX_TITLE,
   NotebookFormModal,
   SLUG_PATTERN,
-} from './NotebookFormModal';
+} from '@core/notebooks/NotebookFormModal';
+import { NotebookPanel } from '@core/notebooks/NotebookPanel';
+import type { PanelMode } from '@core/notebooks/notebook-roles';
+import { NotebookCard } from './NotebookCard';
 import { NotebookInvitations } from './NotebookInvitations';
-import { NotebookPanel } from './NotebookPanel';
-import type { PanelMode } from './notebook-roles';
 
 const PAGE_SIZE = 12;
 const SEARCH_DELAY_MS = 300;
 const SKELETON_COUNT = 6;
+const SCOPE_STORAGE_KEY = 'sharpnote.homeScope';
+const VALID_SCOPES: ReadonlySet<NotebookScope> = new Set(['public', 'shared', 'mine', 'trash']);
+
+function readStoredScope(): NotebookScope {
+  try {
+    const value = localStorage.getItem(SCOPE_STORAGE_KEY) as NotebookScope | null;
+    return value !== null && VALID_SCOPES.has(value) ? value : 'public';
+  } catch {
+    return 'public';
+  }
+}
+
+function rememberScope(scope: NotebookScope): void {
+  try {
+    localStorage.setItem(SCOPE_STORAGE_KEY, scope);
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+}
 
 interface Tab {
   scope: NotebookScope;
@@ -159,7 +178,7 @@ function HomeWorkspace() {
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const slugTouchedRef = useRef(false);
 
-  const [scope, setScope] = useState<NotebookScope>('public');
+  const [scope, setScope] = useState<NotebookScope>(readStoredScope);
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -358,6 +377,7 @@ function HomeWorkspace() {
     }
 
     setScope(nextScope);
+    rememberScope(nextScope);
     setPage(1);
     setConfirmingId(null);
     setMenuId(null);
@@ -447,6 +467,7 @@ function HomeWorkspace() {
         onSuccess: (created) => {
           if (created) {
             setScope('mine');
+            rememberScope('mine');
             setPage(1);
           }
           closeForm();

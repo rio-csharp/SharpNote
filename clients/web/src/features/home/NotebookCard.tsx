@@ -1,12 +1,13 @@
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { Link } from 'react-router';
 import { useTranslator } from '@core/i18n/translator';
 import {
   notebookApi,
   type NotebookScope,
   type NotebookSummary,
 } from '@core/notebooks/notebook-api';
-import type { PanelMode } from './notebook-roles';
-import { ROLE_KEYS } from './notebook-roles';
+import type { PanelMode } from '@core/notebooks/notebook-roles';
+import { ROLE_KEYS } from '@core/notebooks/notebook-roles';
 
 const CARD_ACCENTS = [
   'bg-primary/14 text-primary',
@@ -128,7 +129,16 @@ export function NotebookCard({
           </span>
           <div className="min-w-0 flex-1">
             <h3 className="truncate text-base font-semibold tracking-tight text-ink">
-              {notebook.title}
+              {effectiveScope === 'trash' ? (
+                notebook.title
+              ) : (
+                <Link
+                  to={`/n/${encodeURIComponent(notebook.ownerUserName)}/${encodeURIComponent(notebook.slug)}`}
+                  className="outline-none after:absolute after:inset-0 focus-visible:underline"
+                >
+                  {notebook.title}
+                </Link>
+              )}
             </h3>
             <p className="truncate font-mono text-xs text-muted">
               {notebook.ownerUserName}/{notebook.slug}
@@ -149,7 +159,7 @@ export function NotebookCard({
           </span>
 
           {hasMenu && (
-            <div data-card-menu className="relative -mt-1 -mr-1.5 shrink-0">
+            <div data-card-menu className="relative z-10 -mt-1 -mr-1.5 shrink-0">
               <button
                 ref={menuButtonRef}
                 className="btn btn--icon h-8 w-8 bg-transparent"
@@ -296,7 +306,7 @@ export function NotebookCard({
         </footer>
 
         {(effectiveScope === 'trash' || effectiveScope === 'mine') && confirming && (
-          <div className="flex flex-wrap items-center gap-1 border-t border-line-strong/30 pt-2">
+          <div className="relative z-10 flex flex-wrap items-center gap-1 border-t border-line-strong/30 pt-2">
             <span role="alert" className="px-2.5 text-sm text-error">
               {t(effectiveScope === 'trash' ? 'notebooks.confirmDelete' : 'notebooks.confirmTrash')}
             </span>
