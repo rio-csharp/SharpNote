@@ -1,4 +1,6 @@
-import { resetI18nStoreForTest, useI18nStore } from './translator';
+import en from './locales/en.json';
+import zh from './locales/zh.json';
+import { resetI18nStoreForTest, translate, useI18nStore } from './translator';
 
 function denyStorage(method: 'getItem' | 'setItem'): void {
   vi.spyOn(Storage.prototype, method).mockImplementation(() => {
@@ -27,7 +29,7 @@ describe('useI18nStore', () => {
 
     expect(localStorage.getItem('sharpnote.locale')).toBe('zh');
     expect(document.documentElement.lang).toBe('zh');
-    expect(useI18nStore.getState().t('header.signIn')).toBe('登录');
+    expect(translate('header.signIn')).toBe('登录');
   });
 
   it('still switches language and updates the document language when storage refuses writes', () => {
@@ -38,7 +40,7 @@ describe('useI18nStore', () => {
 
     expect(useI18nStore.getState().locale).toBe('zh');
     expect(document.documentElement.lang).toBe('zh');
-    expect(useI18nStore.getState().t('header.signIn')).toBe('登录');
+    expect(translate('header.signIn')).toBe('登录');
   });
 
   it('falls back to english when the stored choice cannot be read', () => {
@@ -47,6 +49,10 @@ describe('useI18nStore', () => {
 
     expect(useI18nStore.getState().locale).toBe('en');
     expect(document.documentElement.lang).toBe('en');
-    expect(useI18nStore.getState().t('header.signIn')).toBe('Sign in');
+    expect(translate('header.signIn')).toBe('Sign in');
+  });
+
+  it('keeps en and zh locale catalogs in exact key parity', () => {
+    expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort());
   });
 });
