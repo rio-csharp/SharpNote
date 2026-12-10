@@ -1,0 +1,220 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+
+namespace SharpNote.Host.Tests;
+
+public class BlockEndpointTests(NotebookSharingDatabase database) : IClassFixture<NotebookSharingDatabase>
+{
+    [Fact]
+    public async Task Blocks_batch_markdown_import_export_archived_lock_and_public_read_work_end_to_end()
+    {
+        database.SkipIfUnavailable();
+        using var factory = database.NewHost(registrationEnabled: true);
+        using var client = factory.CreateClient();
+        var userName = $"usr_{Guid.CreateVersion7().ToString("N")[..12]}";
+
+        using var reg = await client.PostAsync(
+            "/api/auth/register",
+            Json($$"""{"email":"{{userName}}@example.com","userName":"{{userName}}","password":"Passw0rd!","displayName":"User"}""")
+        );
+        Assert.Equal(HttpStatusCode.OK, reg.StatusCode);
+        using var regDoc = await ReadAsync(reg);
+        var token = regDoc.RootElement.GetProperty("accessToken").GetString()!;
+
+        using var nbRes = await SendAsync(
+            client,
+            HttpMethod.Post,
+            "/api/notebooks",
+            token,
+            """{"title":"Notes","description":null,"slug":"notes","visibility":"public"}"""
+        );
+        Assert.Equal(HttpStatusCode.Created, nbRes.StatusCode);
+        using var nbDoc = await ReadAsync(nbRes);
+        var notebookId = nbDoc.RootElement.GetProperty("id").GetGuid();
+
+        using var docRes = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"/api/notebooks/{notebookId}/pages",
+            token,
+            """{"title":"Spec","kind":"document"}"""
+        );
+        Assert.Equal(HttpStatusCode.Created, docRes.StatusCode);
+        using var docJson = await ReadAsync(docRes);
+        var pageId = docJson.RootElement.GetProperty("id").GetGuid();
+
+        using var folderRes = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"/api/notebooks/{notebookId}/pages",
+            token,
+            """{"title":"Folder","kind":"folder"}"""
+        );
+        Assert.Equal(HttpStatusCode.Created, folderRes.StatusCode);
+        using var folderJson = await ReadAsync(folderRes);
+        var folderId = folderJson.RootElement.GetProperty("id").GetGuid();
+
+        using var folderBlocksRes = await client.GetAsync($"/api/pages/{folderId}/blocks");
+        Assert.Equal(HttpStatusCode.Conflict, folderBlocksRes.StatusCode);
+
+        using var batchRes = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"/api/pages/{pageId}/blocks/batch",
+            token,
+            """
+            {
+              "ops": [
+                {
+                  "op": "insert",
+                  "tempId": "h1",
+                  "type": "heading",
+                  "content": { "level": 1, "spans": [{ "text": "Overview", "marks": [] }] }
+                },
+                {
+                  "op": "insert",
+                  "tempId": "p1",
+                  "type": "paragraph",
+                  "afterBlockId": "h1",
+                  "content": { "spans": [{ "text": "Hello SharpNote", "marks": [{ "kind": "bold" }] }] }
+                }
+              ]
+            }
+            """
+        );
+        Assert.Equal(HttpStatusCode.OK, batchRes.StatusCode);
+        using var batchDoc = await ReadAsync(batchRes);
+        Assert.Equal(2, batchDoc.RootElement.GetProperty("results").GetArrayLength());
+
+        using var publicBlocksRes = await client.GetAsync($"/api/pages/{pageId}/blocks");
+        Assert.Equal(HttpStatusCode.OK, publicBlocksRes.StatusCode);
+        using var publicBlocksDoc = await ReadAsync(publicBlocksRes);
+        Assert.Equal(2, publicBlocksDoc.RootElement.GetArrayLength());
+
+        using var publicMarkdownRes = await client.GetAsync($"/api/pages/{pageId}/markdown");
+        Assert.Equal(HttpStatusCode.OK, publicMarkdownRes.StatusCode);
+        Assert.Contains("spec.md", publicMarkdownRes.Content.Headers.ContentDisposition?.ToString() ?? string.Empty);
+        var exportedMarkdown = await publicMarkdownRes.Content.ReadAsStringAsync();
+        Assert.Contains("# Overview", exportedMarkdown);
+        Assert.Contains("**Hello SharpNote**", exportedMarkdown);
+
+        using var importRes = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"/api/pages/{pageId}/markdown",
+            token,
+            """{"markdown":"## Imported\n\n- [x] Ship blocks","mode":"replace"}"""
+        );
+        Assert.Equal(HttpStatusCode.OK, importRes.StatusCode);
+        using var importDoc = await ReadAsync(importRes);
+        Assert.Equal(2, importDoc.RootElement.GetArrayLength());
+
+        using var archiveRes = await SendAsync(
+            client,
+            HttpMethod.Put,
+            $"/api/pages/{pageId}",
+            token,
+            """{"title":"Spec","isArchived":true}"""
+        );
+        Assert.Equal(HttpStatusCode.OK, archiveRes.StatusCode);
+
+        using var archivedReadRes = await client.GetAsync($"/api/pages/{pageId}/blocks");
+        Assert.Equal(HttpStatusCode.OK, archivedReadRes.StatusCode);
+
+        using var archivedWriteRes = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"/api/pages/{pageId}/blocks/batch",
+            token,
+            """{"ops":[{"op":"insert","type":"paragraph","content":{"spans":[]}}]}"""
+        );
+        Assert.Equal(HttpStatusCode.Conflict, archivedWriteRes.StatusCode);
+
+        using var unarchiveRes = await SendAsync(
+            client,
+            HttpMethod.Put,
+            $"/api/pages/{pageId}",
+            token,
+            """{"title":"Spec","isArchived":false}"""
+        );
+        Assert.Equal(HttpStatusCode.OK, unarchiveRes.StatusCode);
+
+        using var nestedImportRes = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"/api/pages/{pageId}/markdown",
+            token,
+            """{"markdown":"- Parent\n  - Child\n    - Grandchild","mode":"replace"}"""
+        );
+        Assert.Equal(HttpStatusCode.OK, nestedImportRes.StatusCode);
+        using var nestedImportDoc = await ReadAsync(nestedImportRes);
+        Assert.Equal(3, nestedImportDoc.RootElement.GetArrayLength());
+        var rootListId = nestedImportDoc
+            .RootElement.EnumerateArray()
+            .First(block => block.GetProperty("parentBlockId").ValueKind == JsonValueKind.Null)
+            .GetProperty("id")
+            .GetGuid();
+
+        using var deleteParentRes = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"/api/pages/{pageId}/blocks/batch",
+            token,
+            $$"""{"ops":[{"op":"delete","blockId":"{{rootListId}}"}]}"""
+        );
+        Assert.Equal(HttpStatusCode.OK, deleteParentRes.StatusCode);
+
+        using var afterDeleteRes = await client.GetAsync($"/api/pages/{pageId}/blocks");
+        Assert.Equal(HttpStatusCode.OK, afterDeleteRes.StatusCode);
+        using var afterDeleteDoc = await ReadAsync(afterDeleteRes);
+        Assert.Equal(0, afterDeleteDoc.RootElement.GetArrayLength());
+
+        using var nestedAgainRes = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"/api/pages/{pageId}/markdown",
+            token,
+            """{"markdown":"- Parent\n  - Child\n    - Grandchild","mode":"replace"}"""
+        );
+        Assert.Equal(HttpStatusCode.OK, nestedAgainRes.StatusCode);
+
+        using var replaceNestedRes = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"/api/pages/{pageId}/markdown",
+            token,
+            """{"markdown":"- New Parent\n  - New Child","mode":"replace"}"""
+        );
+        Assert.Equal(HttpStatusCode.OK, replaceNestedRes.StatusCode);
+
+        using var trashPageRes = await SendAsync(client, HttpMethod.Post, $"/api/pages/{pageId}/trash", token);
+        Assert.Equal(HttpStatusCode.NoContent, trashPageRes.StatusCode);
+        using var deletePageRes = await SendAsync(client, HttpMethod.Delete, $"/api/pages/{pageId}", token);
+        Assert.Equal(HttpStatusCode.NoContent, deletePageRes.StatusCode);
+    }
+
+    private static StringContent Json(string payload) => new(payload, Encoding.UTF8, "application/json");
+
+    private static async Task<HttpResponseMessage> SendAsync(
+        HttpClient client,
+        HttpMethod method,
+        string url,
+        string token,
+        string? body = null
+    )
+    {
+        using var request = new HttpRequestMessage(method, url);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        if (body is not null)
+        {
+            request.Content = Json(body);
+        }
+
+        return await client.SendAsync(request);
+    }
+
+    private static async Task<JsonDocument> ReadAsync(HttpResponseMessage response) =>
+        JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+}
