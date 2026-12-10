@@ -1,6 +1,6 @@
 import { Mark, Node, ReactNodeViewRenderer } from '@tiptap/react';
 import type { PaletteColor } from '@core/blocks/block-api';
-import { InlineMathView } from './NodeViews';
+import { InlineMathView } from './MathViews';
 
 export const PALETTE_COLORS: readonly PaletteColor[] = [
   'primary',

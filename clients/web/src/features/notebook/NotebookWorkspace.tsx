@@ -1,5 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type MouseEvent as ReactMouseEvent,
+} from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
@@ -24,10 +34,9 @@ import { HeaderControls } from '@core/ui/HeaderControls';
 import { Modal } from '@core/ui/Modal';
 import { AccessCodeGate } from './AccessCodeGate';
 import type { OutlineItem } from './editor/block-adapter';
-import { PageEditor } from './editor/PageEditor';
+import type { PageEditorHandle } from './editor/PageEditor';
 import { PageFormModal, type PageModalState } from './PageFormModal';
 import { PageTrashModal } from './PageTrashModal';
-import { PageTree } from './PageTree';
 import {
   collectParentIds,
   filterPageTree,
@@ -35,6 +44,12 @@ import {
   findPathById,
 } from './page-tree-utils';
 import { RightPanel } from './RightPanel';
+import { WorkspaceHeader } from './WorkspaceHeader';
+import { WorkspaceSidebar } from './WorkspaceSidebar';
+
+const LazyPageEditor = lazy(() =>
+  import('./editor/PageEditor').then((module) => ({ default: module.PageEditor })),
+);
 
 const WIDTH_STORAGE_KEY = 'sharpnote.pageWidth';
 
@@ -117,6 +132,7 @@ function NotebookWorkspaceContent({
   const [headerActionsSlot, setHeaderActionsSlot] = useState<HTMLDivElement | null>(null);
   const [editorDirty, setEditorDirty] = useState(false);
   const [pendingNavHref, setPendingNavHref] = useState<string | null>(null);
+  const editorRef = useRef<PageEditorHandle | null>(null);
 
   const userId = user?.id ?? null;
   const baseUrl = `/n/${encodeURIComponent(userName)}/${encodeURIComponent(notebookSlug)}`;
@@ -563,405 +579,82 @@ function NotebookWorkspaceContent({
     pageQuery.error.status === 404;
 
   const sidebarContent = (
-    <div className="flex h-full flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-1 border-b border-ink/8 px-2">
-        <Link
-          to="/"
-          className="btn btn--icon h-8 w-8 shrink-0"
-          aria-label={t('pages.backToNotebooks')}
-          title={t('pages.backToNotebooks')}
-        >
-          <svg
-            className="h-4 w-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m15 18-6-6 6-6" />
-          </svg>
-        </Link>
-
-        <Link
-          to={baseUrl}
-          onClick={() => setMobileSidebarOpen(false)}
-          title={notebook.title}
-          className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight text-ink transition-colors hover:text-primary"
-        >
-          {notebook.title}
-        </Link>
-
-        <div data-notebook-menu className="relative shrink-0">
-          <button
-            type="button"
-            className="btn btn--icon h-8 w-8"
-            aria-haspopup="menu"
-            aria-expanded={notebookMenuOpen}
-            aria-label={t('pages.notebookMenu')}
-            disabled={mutationPending}
-            onClick={() => setNotebookMenuOpen((open) => !open)}
-          >
-            <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <circle cx="5" cy="12" r="1.7" />
-              <circle cx="12" cy="12" r="1.7" />
-              <circle cx="19" cy="12" r="1.7" />
-            </svg>
-          </button>
-
-          {notebookMenuOpen && (
-            <div
-              className="menu-pop absolute top-full right-0 z-30 mt-1 flex min-w-48 flex-col overflow-hidden rounded-xl border border-line-strong/40 bg-elevated p-1 shadow-lg backdrop-blur-md"
-              role="menu"
-            >
-              {canWrite && (
-                <>
-                  <button
-                    className="btn btn--text w-full justify-start"
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setNotebookMenuOpen(false);
-                      openModal({
-                        mode: 'create',
-                        parentId: null,
-                        parentTitle: null,
-                        initialKind: 'document',
-                      });
-                    }}
-                  >
-                    {t('pages.newPage')}
-                  </button>
-                  <button
-                    className="btn btn--text w-full justify-start"
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setNotebookMenuOpen(false);
-                      openModal({
-                        mode: 'create',
-                        parentId: null,
-                        parentTitle: null,
-                        initialKind: 'folder',
-                      });
-                    }}
-                  >
-                    {t('pages.newFolder')}
-                  </button>
-                </>
-              )}
-
-              <button
-                className="btn btn--text w-full justify-start"
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setNotebookMenuOpen(false);
-                  setShowArchived((current) => !current);
-                }}
-              >
-                {showArchived ? t('pages.hideArchived') : t('pages.showArchived')}
-              </button>
-
-              {canWrite && (
-                <button
-                  className="btn btn--text w-full justify-start"
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setNotebookMenuOpen(false);
-                    setTrashOpen(true);
-                  }}
-                >
-                  {t('pages.trashList')}
-                </button>
-              )}
-
-              {canWrite && (
-                <>
-                  <div className="my-1 border-t border-ink/8" role="separator" />
-                  <button
-                    className="btn btn--text w-full justify-start"
-                    type="button"
-                    role="menuitem"
-                    onClick={openNotebookEdit}
-                  >
-                    {t('notebooks.edit')}
-                  </button>
-                </>
-              )}
-
-              {canManage && (
-                <>
-                  <button
-                    className="btn btn--text w-full justify-start"
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setNotebookMenuOpen(false);
-                      setNotebookPanelMode('slug');
-                    }}
-                  >
-                    {t('notebooks.changeSlug')}
-                  </button>
-                  <button
-                    className="btn btn--text w-full justify-start"
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setNotebookMenuOpen(false);
-                      setNotebookPanelMode('share');
-                    }}
-                  >
-                    {t('notebooks.sharing')}
-                  </button>
-                  {notebook.visibility === 'private' && (
-                    <button
-                      className="btn btn--text w-full justify-start"
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setNotebookMenuOpen(false);
-                        setNotebookPanelMode('code');
-                      }}
-                    >
-                      {t('notebooks.accessCode')}
-                    </button>
-                  )}
-                  <button
-                    className="btn btn--text w-full justify-start"
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setNotebookMenuOpen(false);
-                      visibilityMutation.mutate(
-                        notebook.visibility === 'public' ? 'private' : 'public',
-                      );
-                    }}
-                  >
-                    {t(
-                      notebook.visibility === 'public'
-                        ? 'notebooks.makePrivate'
-                        : 'notebooks.makePublic',
-                    )}
-                  </button>
-                </>
-              )}
-
-              {isOwner && (
-                <button
-                  className="btn btn--text w-full justify-start text-error"
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setNotebookMenuOpen(false);
-                    setConfirmTrashNotebook(true);
-                  }}
-                >
-                  {t('notebooks.trash')}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        <button
-          type="button"
-          className="btn btn--icon h-8 w-8 shrink-0 lg:hidden"
-          aria-label={t('pages.closeSidebar')}
-          onClick={() => setMobileSidebarOpen(false)}
-        >
-          <svg
-            className="h-4 w-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <path d="M18 6 6 18M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-
-      <div className="flex flex-col gap-2 border-b border-ink/8 px-2.5 py-2.5">
-        <div className="flex items-center gap-1.5">
-          <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-line-strong/40 bg-ink/3 px-2.5 py-1.5 text-xs transition-colors focus-within:border-primary focus-within:bg-card">
-            <svg
-              className="h-3.5 w-3.5 shrink-0 text-muted"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder={t('pages.searchPlaceholder')}
-              aria-label={t('pages.searchPlaceholder')}
-              className="min-w-0 flex-1 appearance-none bg-transparent text-xs text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:appearance-none"
-            />
-            {search && (
-              <button
-                type="button"
-                className="shrink-0 cursor-pointer rounded-full p-0.5 text-muted hover:text-ink"
-                aria-label={t('home.searchClear')}
-                onClick={() => setSearch('')}
-              >
-                <svg
-                  className="h-3 w-3"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2.2}
-                  strokeLinecap="round"
-                  aria-hidden="true"
-                >
-                  <path d="M18 6 6 18M6 6l12 12" />
-                </svg>
-              </button>
-            )}
-          </label>
-
-          {canWrite && (
-            <button
-              type="button"
-              className="btn btn--icon h-7.5 w-7.5 shrink-0 rounded-xl border border-line-strong/40 bg-ink/3"
-              aria-label={t('pages.newPage')}
-              title={t('pages.newPage')}
-              disabled={mutationPending}
-              onClick={() =>
-                openModal({
-                  mode: 'create',
-                  parentId: null,
-                  parentTitle: null,
-                  initialKind: 'document',
-                })
-              }
-            >
-              <svg
-                className="h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                aria-hidden="true"
-              >
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-            </button>
-          )}
-        </div>
-
-        {!canWrite && (
-          <div className="flex flex-wrap items-center gap-1.5 px-0.5">
-            <span className="rounded-full bg-ink/8 px-2 py-0.5 text-[0.6875rem] font-medium text-muted">
-              {notebook.access === 'access-code'
-                ? t('pages.accessViaCode')
-                : t('pages.accessReadOnly')}
-            </span>
-            {notebook.access === 'access-code' && (
-              <button
-                type="button"
-                className="text-[0.6875rem] font-medium text-primary hover:underline"
-                onClick={handleForgetCode}
-              >
-                {t('pages.forgetCode')}
-              </button>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 py-2">
-        {treeQuery.isPending && tree.length === 0 ? (
-          <p className="px-2 py-4 text-xs text-muted">{t('notebooks.loading')}</p>
-        ) : treeQuery.isError ? (
-          <div className="flex flex-col gap-2 px-2 py-3">
-            <p className="text-xs text-error" role="alert">
-              {describeProblem(treeQuery.error, t).message}
-            </p>
-            <button
-              className="btn btn--tonal self-start text-xs"
-              type="button"
-              onClick={() => void treeQuery.refetch()}
-            >
-              {t('notebooks.retry')}
-            </button>
-          </div>
-        ) : tree.length === 0 ? (
-          <div className="px-2 py-6 text-center">
-            <p className="text-sm text-muted">{t('pages.emptyTree')}</p>
-            {canWrite && <p className="mt-1 text-xs text-muted">{t('pages.emptyTreeHint')}</p>}
-          </div>
-        ) : visibleTree.length === 0 ? (
-          <p className="px-2 py-6 text-center text-xs text-muted">
-            {isSearching ? t('pages.searchEmpty') : t('pages.emptyTree')}
-          </p>
-        ) : (
-          <PageTree
-            nodes={visibleTree}
-            userName={userName}
-            notebookSlug={notebookSlug}
-            activePageId={activePage?.id ?? activeTreeNode?.id ?? null}
-            expandedIds={effectiveExpandedIds}
-            canWrite={canWrite}
-            allowDrag={!isSearching}
-            highlightQuery={search}
-            busy={mutationPending}
-            onToggleExpand={toggleExpand}
-            onSelectPage={() => setMobileSidebarOpen(false)}
-            onCreateChild={(node, kind) =>
-              openModal({
-                mode: 'create',
-                parentId: node.id,
-                parentTitle: node.title,
-                initialKind: kind,
-              })
-            }
-            onEdit={(node) =>
-              openModal({
-                mode: 'edit',
-                pageId: node.id,
-                title: node.title,
-                isArchived: node.isArchived,
-              })
-            }
-            onChangeSlug={(node) =>
-              openModal({
-                mode: 'slug',
-                pageId: node.id,
-                title: node.title,
-                slug: node.slug,
-              })
-            }
-            onToggleArchive={(node) =>
-              editMutation.mutate({
-                pageId: node.id,
-                title: node.title,
-                isArchived: !node.isArchived,
-              })
-            }
-            onTrash={(node) => setTrashConfirmNode(node)}
-            onMove={(pageId, move) => moveMutation.mutate({ pageId, move })}
-          />
-        )}
-      </div>
-
-      <div className="shrink-0 border-t border-ink/8 px-2 py-2">
-        <HeaderControls variant="sidebar" />
-      </div>
-    </div>
+    <WorkspaceSidebar
+      notebook={notebook}
+      userName={userName}
+      notebookSlug={notebookSlug}
+      baseUrl={baseUrl}
+      canWrite={canWrite}
+      canManage={canManage}
+      isOwner={isOwner}
+      search={search}
+      isSearching={isSearching}
+      showArchived={showArchived}
+      notebookMenuOpen={notebookMenuOpen}
+      mutationPending={mutationPending}
+      treePending={treeQuery.isPending}
+      treeError={treeQuery.isError ? treeQuery.error : null}
+      tree={tree}
+      visibleTree={visibleTree}
+      activePageId={activePage?.id ?? activeTreeNode?.id ?? null}
+      expandedIds={effectiveExpandedIds}
+      onCloseMobileSidebar={() => setMobileSidebarOpen(false)}
+      onToggleNotebookMenu={() => setNotebookMenuOpen((open) => !open)}
+      onCloseNotebookMenu={() => setNotebookMenuOpen(false)}
+      onCreateRoot={(kind) =>
+        openModal({
+          mode: 'create',
+          parentId: null,
+          parentTitle: null,
+          initialKind: kind,
+        })
+      }
+      onToggleShowArchived={() => setShowArchived((current) => !current)}
+      onOpenTrash={() => setTrashOpen(true)}
+      onOpenNotebookEdit={openNotebookEdit}
+      onOpenNotebookPanel={(mode) => setNotebookPanelMode(mode)}
+      onToggleVisibility={() =>
+        visibilityMutation.mutate(notebook.visibility === 'public' ? 'private' : 'public')
+      }
+      onConfirmTrashNotebook={() => setConfirmTrashNotebook(true)}
+      onSearchChange={setSearch}
+      onForgetCode={handleForgetCode}
+      onRetryTree={() => void treeQuery.refetch()}
+      onToggleExpand={toggleExpand}
+      onCreateChild={(node) =>
+        openModal({
+          mode: 'create',
+          parentId: node.id,
+          parentTitle: node.title,
+          initialKind: 'document',
+        })
+      }
+      onEditPage={(node) =>
+        openModal({
+          mode: 'edit',
+          pageId: node.id,
+          title: node.title,
+          isArchived: node.isArchived,
+        })
+      }
+      onChangeSlug={(node) =>
+        openModal({
+          mode: 'slug',
+          pageId: node.id,
+          title: node.title,
+          slug: node.slug,
+        })
+      }
+      onToggleArchive={(node) =>
+        editMutation.mutate({
+          pageId: node.id,
+          title: node.title,
+          isArchived: !node.isArchived,
+        })
+      }
+      onTrashPage={(node) => setTrashConfirmNode(node)}
+      onMovePage={(pageId, move) => moveMutation.mutate({ pageId, move })}
+    />
   );
 
   const visibleOutline =
@@ -970,12 +663,7 @@ function NotebookWorkspaceContent({
       : [];
 
   function handleSelectOutline(item: OutlineItem): void {
-    const pmDom = document.querySelector('.sn-editor .ProseMirror');
-    pmDom?.dispatchEvent(new CustomEvent('sharpnote:reveal-heading'));
-    window.requestAnimationFrame(() => {
-      const target = document.querySelector(`[data-block-id="${CSS.escape(item.id)}"]`);
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
+    editorRef.current?.revealBlock(item.id);
   }
 
   function handleWorkspaceClickCapture(event: ReactMouseEvent<HTMLDivElement>): void {
@@ -1028,178 +716,22 @@ function NotebookWorkspaceContent({
       )}
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-surface/45 backdrop-blur-xs">
-        <header className="relative z-20 grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-ink/8 px-3 sm:px-4">
-          <div className="flex min-w-0 items-center justify-start gap-1.5 overflow-hidden">
-            <button
-              type="button"
-              className="btn btn--icon h-8 w-8 shrink-0 lg:hidden"
-              aria-label={t('pages.openSidebar')}
-              onClick={() => setMobileSidebarOpen(true)}
-            >
-              <svg
-                className="h-4.5 w-4.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="3" y="4" width="18" height="16" rx="2" />
-                <path d="M9 4v16" />
-              </svg>
-            </button>
-
-            <button
-              type="button"
-              className="btn btn--icon hidden h-8 w-8 shrink-0 lg:inline-flex"
-              aria-label={t('pages.toggleLeftSidebar')}
-              aria-pressed={leftOpen}
-              title={t('pages.toggleLeftSidebar')}
-              onClick={() => setLeftOpen((open) => !open)}
-            >
-              <svg
-                className="h-4.5 w-4.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="3" y="4" width="18" height="16" rx="2" />
-                <path d="M9 4v16" />
-              </svg>
-            </button>
-
-            {activePage && (
-              <nav
-                aria-label="Breadcrumb"
-                className="hidden min-w-0 items-center gap-1.5 overflow-hidden text-xs text-muted sm:flex"
-              >
-                <Link
-                  to={baseUrl}
-                  className="max-w-36 truncate transition-colors hover:text-ink"
-                >
-                  {notebook.title}
-                </Link>
-                {breadcrumbs.slice(0, -1).map((crumb) => (
-                  <span key={crumb.id} className="flex min-w-0 items-center gap-1.5">
-                    <span aria-hidden="true">/</span>
-                    <Link
-                      to={`${baseUrl}/${encodeURIComponent(crumb.slug)}`}
-                      className="max-w-32 truncate transition-colors hover:text-ink"
-                    >
-                      {crumb.title}
-                    </Link>
-                  </span>
-                ))}
-              </nav>
-            )}
-          </div>
-
-          <div className="flex min-w-0 max-w-full items-center justify-center gap-2 overflow-hidden">
-            <h1
-              className="truncate text-sm font-medium text-ink"
-              title={activePage ? activePage.title : notebook.title}
-            >
-              {activePage ? activePage.title : notebook.title}
-            </h1>
-            {activePage?.isArchived && (
-              <span className="shrink-0 rounded-full bg-ink/8 px-2 py-0.5 text-[0.6875rem] font-medium text-muted">
-                {t('editor.archivedReadOnly')}
-              </span>
-            )}
-          </div>
-
-          <div className="flex shrink-0 items-center justify-end gap-1">
-            <div ref={setHeaderActionsSlot} className="flex items-center gap-1" />
-            <button
-              type="button"
-              className="btn btn--icon h-8 w-8"
-              aria-label={fullWidth ? t('pages.widthContainer') : t('pages.widthFull')}
-              aria-pressed={fullWidth}
-              title={fullWidth ? t('pages.widthContainer') : t('pages.widthFull')}
-              onClick={toggleFullWidth}
-            >
-              {fullWidth ? (
-                <svg
-                  className="h-4.5 w-4.5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.8}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M4 12h6m0 0-2.5-2.5M10 12l-2.5 2.5M20 12h-6m0 0 2.5-2.5M14 12l2.5 2.5" />
-                </svg>
-              ) : (
-                <svg
-                  className="h-4.5 w-4.5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.8}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M10 12H4m0 0 2.5-2.5M4 12l2.5 2.5M14 12h6m0 0-2.5-2.5M20 12l-2.5 2.5" />
-                </svg>
-              )}
-            </button>
-
-            <button
-              type="button"
-              className="btn btn--icon h-8 w-8 md:hidden"
-              aria-label={t('pages.toggleRightPanel')}
-              aria-pressed={mobileRightOpen}
-              title={t('pages.toggleRightPanel')}
-              onClick={() => setMobileRightOpen(true)}
-            >
-              <svg
-                className="h-4.5 w-4.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="3" y="4" width="18" height="16" rx="2" />
-                <path d="M15 4v16" />
-              </svg>
-            </button>
-
-            <button
-              type="button"
-              className="btn btn--icon hidden h-8 w-8 md:inline-flex"
-              aria-label={t('pages.toggleRightPanel')}
-              aria-pressed={rightOpen}
-              title={t('pages.toggleRightPanel')}
-              onClick={() => setRightOpen((open) => !open)}
-            >
-              <svg
-                className="h-4.5 w-4.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="3" y="4" width="18" height="16" rx="2" />
-                <path d="M15 4v16" />
-              </svg>
-            </button>
-          </div>
-        </header>
+        <WorkspaceHeader
+          notebook={notebook}
+          baseUrl={baseUrl}
+          activePage={activePage}
+          breadcrumbs={breadcrumbs}
+          leftOpen={leftOpen}
+          rightOpen={rightOpen}
+          mobileRightOpen={mobileRightOpen}
+          fullWidth={fullWidth}
+          onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
+          onToggleLeftSidebar={() => setLeftOpen((open) => !open)}
+          onToggleFullWidth={toggleFullWidth}
+          onOpenMobileRightPanel={() => setMobileRightOpen(true)}
+          onToggleRightPanel={() => setRightOpen((open) => !open)}
+          onHeaderActionsSlot={setHeaderActionsSlot}
+        />
 
         <section className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-6 sm:px-10 sm:py-8">
           {actionFailure && (
@@ -1246,16 +778,27 @@ function NotebookWorkspaceContent({
           ) : (
             <div className={`mx-auto w-full flex-1 ${fullWidth ? '' : 'max-w-3xl'}`}>
               {activePage.kind === 'document' && (
-                <PageEditor
-                  key={activePage.id}
-                  page={activePage}
-                  accessCode={accessCode}
-                  canWrite={canWrite}
-                  headerActionsSlot={headerActionsSlot}
-                  onPageUpdated={invalidatePages}
-                  onOutlineChange={handleOutlineChange}
-                  onDirtyChange={setEditorDirty}
-                />
+                <Suspense
+                  fallback={
+                    <div className="flex flex-1 items-center justify-center py-12">
+                      <p className="text-sm text-muted" role="status">
+                        {t('notebooks.loading')}
+                      </p>
+                    </div>
+                  }
+                >
+                  <LazyPageEditor
+                    key={activePage.id}
+                    ref={editorRef}
+                    page={activePage}
+                    accessCode={accessCode}
+                    canWrite={canWrite}
+                    headerActionsSlot={headerActionsSlot}
+                    onPageUpdated={invalidatePages}
+                    onOutlineChange={handleOutlineChange}
+                    onDirtyChange={setEditorDirty}
+                  />
+                </Suspense>
               )}
             </div>
           )}

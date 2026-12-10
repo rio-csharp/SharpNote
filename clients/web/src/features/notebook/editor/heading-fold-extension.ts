@@ -1,8 +1,13 @@
-import { Extension } from '@tiptap/react';
+import { Extension, type Editor } from '@tiptap/react';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 
 const headingFoldPluginKey = new PluginKey<Set<string>>('sharpnoteHeadingFold');
+
+export function expandAllFoldedHeadings(editor: Editor): void {
+  if (editor.isDestroyed || !editor.isInitialized) return;
+  editor.view.dispatch(editor.state.tr.setMeta(headingFoldPluginKey, { expandAll: true }));
+}
 
 interface FoldMeta {
   toggle?: string;
@@ -61,20 +66,6 @@ export const HeadingFoldExtension = Extension.create<HeadingFoldOptions>({
             }
             return next;
           },
-        },
-
-        view(editorView) {
-          const onReveal = () => {
-            editorView.dispatch(
-              editorView.state.tr.setMeta(headingFoldPluginKey, { expandAll: true }),
-            );
-          };
-          editorView.dom.addEventListener('sharpnote:reveal-heading', onReveal);
-          return {
-            destroy() {
-              editorView.dom.removeEventListener('sharpnote:reveal-heading', onReveal);
-            },
-          };
         },
 
         props: {

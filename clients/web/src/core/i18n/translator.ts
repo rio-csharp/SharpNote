@@ -454,7 +454,6 @@ const MESSAGES = {
     zh: '输入正文，或按 / 插入内容块…',
     en: 'Write something, or press / for commands…',
   },
-  'editor.titlePlaceholder': { zh: '无标题页面', en: 'Untitled page' },
   'editor.unsavedTitle': { zh: '放弃未保存的修改？', en: 'Discard unsaved changes?' },
   'editor.unsavedBody': {
     zh: '当前编辑的内容尚未保存，离开或取消将会丢失这些修改。',
@@ -519,7 +518,6 @@ const MESSAGES = {
   'editor.markHighlight': { zh: '背景高亮', en: 'Highlight' },
   'editor.markFootnoteRef': { zh: '脚注引用', en: 'Footnote ref' },
   'editor.linkPrompt': { zh: '输入链接地址（http(s)://、mailto: 或 #锚点）', en: 'Enter URL (http(s)://, mailto:, or #anchor)' },
-  'editor.linkRemove': { zh: '移除链接', en: 'Remove link' },
   'editor.footnoteRefPrompt': { zh: '输入脚注编号（如 1、note）', en: 'Enter footnote ID (e.g. 1, note)' },
   'editor.colorDefault': { zh: '默认', en: 'Default' },
   'editor.calloutNote': { zh: '注释', en: 'Note' },

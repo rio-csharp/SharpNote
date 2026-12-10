@@ -1,0 +1,181 @@
+import { NodeViewWrapper, useEditorState, type NodeViewProps } from '@tiptap/react';
+import katex from 'katex';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslator } from '@core/i18n/translator';
+
+function renderKatexSafe(expression: string, displayMode: boolean): string | null {
+  try {
+    return katex.renderToString(expression, {
+      displayMode,
+      throwOnError: false,
+      strict: false,
+    });
+  } catch {
+    return null;
+  }
+}
+
+export function InlineMathView({ node, editor, updateAttributes }: NodeViewProps) {
+  const rawExpression: unknown = node.attrs['expression'];
+  const expression = typeof rawExpression === 'string' ? rawExpression : '';
+  const editable = useEditorState({
+    editor,
+    selector: (ctx) => Boolean(ctx.editor.options.editable),
+  });
+  const [editing, setEditing] = useState(editable && expression.length === 0);
+  const [draft, setDraft] = useState(expression);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (editing && inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    }
+  }, [editing]);
+
+  function commit(): void {
+    const trimmed = draft.trim();
+    if (trimmed) {
+      updateAttributes({ expression: trimmed });
+    }
+    setEditing(false);
+  }
+
+  if (editable && editing) {
+    return (
+      <NodeViewWrapper as="span" className="inline-flex items-center align-baseline">
+        <input
+          ref={inputRef}
+          type="text"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+              e.preventDefault();
+              commit();
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              setDraft(expression);
+              setEditing(false);
+            }
+          }}
+          placeholder="x^2"
+          className="h-6 min-w-16 rounded-md border border-primary/50 bg-card px-1.5 font-mono text-xs text-ink outline-none"
+        />
+      </NodeViewWrapper>
+    );
+  }
+
+  const html = expression ? renderKatexSafe(expression, false) : null;
+
+  return (
+    <NodeViewWrapper
+      as="span"
+      className={`sn-inline-math ${editable ? 'cursor-pointer rounded px-1 hover:bg-primary/10' : ''}`}
+      onClick={() => {
+        if (editable) {
+          setDraft(expression);
+          setEditing(true);
+        }
+      }}
+    >
+      {html ? (
+        <span dangerouslySetInnerHTML={{ __html: html }} />
+      ) : expression ? (
+        <span className="font-mono text-xs text-error">{expression}</span>
+      ) : (
+        <span className="font-mono text-xs text-muted">$...$</span>
+      )}
+    </NodeViewWrapper>
+  );
+}
+
+export function MathBlockView({ node, editor, updateAttributes }: NodeViewProps) {
+  const t = useTranslator();
+  const rawExpression: unknown = node.attrs['expression'];
+  const expression = typeof rawExpression === 'string' ? rawExpression : '';
+  const editable = useEditorState({
+    editor,
+    selector: (ctx) => Boolean(ctx.editor.options.editable),
+  });
+  const [editing, setEditing] = useState(editable && expression.length === 0);
+  const [draft, setDraft] = useState(expression);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (editing && textareaRef.current) {
+      textareaRef.current.focus();
+    }
+  }, [editing]);
+
+  function commit(): void {
+    updateAttributes({ expression: draft });
+    setEditing(false);
+  }
+
+  const activeSource = editing ? draft : expression;
+  const previewHtml = activeSource.trim() ? renderKatexSafe(activeSource, true) : null;
+
+  return (
+    <NodeViewWrapper className="sn-math-block my-4" contentEditable={false}>
+      {editable && editing ? (
+        <div className="flex flex-col gap-2 rounded-2xl border border-primary/40 bg-card/85 p-3">
+          <textarea
+            ref={textareaRef}
+            rows={3}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                e.preventDefault();
+                e.stopPropagation();
+                commit();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                setDraft(expression);
+                setEditing(false);
+              }
+            }}
+            placeholder={t('editor.mathPlaceholder')}
+            className="w-full resize-y rounded-xl border border-ink/12 bg-surface-soft p-2.5 font-mono text-xs text-ink outline-none focus:border-primary"
+          />
+          {previewHtml ? (
+            <div
+              className="overflow-x-auto rounded-xl bg-surface-soft/60 px-3 py-2 text-center"
+              dangerouslySetInnerHTML={{ __html: previewHtml }}
+            />
+          ) : activeSource.trim() ? (
+            <div className="overflow-x-auto rounded-xl bg-surface-soft/60 px-3 py-2 text-center font-mono text-xs text-error">
+              {activeSource}
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <div
+          onClick={() => {
+            if (editable) {
+              setDraft(expression);
+              setEditing(true);
+            }
+          }}
+          className={`overflow-x-auto rounded-2xl border border-ink/8 bg-card/55 px-4 py-3 text-center ${
+            editable ? 'cursor-pointer transition-colors hover:border-primary/40' : ''
+          }`}
+        >
+          {previewHtml ? (
+            <div dangerouslySetInnerHTML={{ __html: previewHtml }} />
+          ) : activeSource.trim() ? (
+            <span className="font-mono text-xs text-error">{activeSource}</span>
+          ) : (
+            <span className="text-xs text-muted">
+              {editable ? t('editor.mathClickToEdit') : t('editor.mathEmpty')}
+            </span>
+          )}
+        </div>
+      )}
+    </NodeViewWrapper>
+  );
+}

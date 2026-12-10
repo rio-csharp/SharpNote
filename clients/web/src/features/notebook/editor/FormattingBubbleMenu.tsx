@@ -1,8 +1,9 @@
 import type { Editor } from '@tiptap/react';
 import { useEffect, useState } from 'react';
-import type { PaletteColor, TableColumnAlignment } from '@core/blocks/block-api';
+import type { PaletteColor } from '@core/blocks/block-api';
 import { useTranslator } from '@core/i18n/translator';
 import { PALETTE_COLORS } from './custom-marks';
+import { TableToolbar } from './TableToolbar';
 
 interface BubblePos {
   top: number;
@@ -16,11 +17,11 @@ export interface FormattingBubbleMenuProps {
 
 const COLOR_DOT: Record<PaletteColor, string> = {
   primary: 'bg-primary',
-  info: 'bg-sky-500',
-  success: 'bg-emerald-500',
-  warning: 'bg-amber-500',
-  danger: 'bg-rose-500',
-  muted: 'bg-slate-400',
+  info: 'bg-info',
+  success: 'bg-success',
+  warning: 'bg-warning',
+  danger: 'bg-error',
+  muted: 'bg-muted',
 };
 
 export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleMenuProps) {
@@ -106,57 +107,6 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
       .run();
   }
 
-  function setColumnAlignment(align: TableColumnAlignment): void {
-    const { state, view } = editor;
-    const { $from } = state.selection;
-    let tableDepth = -1;
-    let rowDepth = -1;
-    let cellDepth = -1;
-
-    for (let d = $from.depth; d > 0; d -= 1) {
-      const name = $from.node(d).type.name;
-      if (cellDepth === -1 && (name === 'tableCell' || name === 'tableHeader')) {
-        cellDepth = d;
-      } else if (rowDepth === -1 && name === 'tableRow') {
-        rowDepth = d;
-      } else if (tableDepth === -1 && name === 'table') {
-        tableDepth = d;
-        break;
-      }
-    }
-
-    if (tableDepth === -1 || rowDepth === -1 || cellDepth === -1) {
-      editor.chain().focus().setCellAttribute('align', align).run();
-      return;
-    }
-
-    const colIndex = $from.index(rowDepth);
-    const tableNode = $from.node(tableDepth);
-    const tableStart = $from.start(tableDepth);
-    const tr = state.tr;
-    let rowPos = tableStart;
-
-    for (let r = 0; r < tableNode.childCount; r += 1) {
-      const rowNode = tableNode.child(r);
-      let cellPos = rowPos + 1;
-      for (let c = 0; c < rowNode.childCount; c += 1) {
-        const cellNode = rowNode.child(c);
-        if (c === colIndex) {
-          tr.setNodeMarkup(cellPos, undefined, {
-            ...cellNode.attrs,
-            align,
-          });
-          break;
-        }
-        cellPos += cellNode.nodeSize;
-      }
-      rowPos += rowNode.nodeSize;
-    }
-
-    view.dispatch(tr);
-    editor.commands.focus();
-  }
-
   const btnClass = (active: boolean) =>
     `inline-flex h-7 min-w-7 cursor-pointer items-center justify-center rounded-lg px-1.5 text-xs font-medium transition-colors ${
       active ? 'bg-primary/18 text-primary' : 'text-ink hover:bg-ink/8'
@@ -164,71 +114,7 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
 
   return (
     <>
-      {inTable && editor.isEditable && (
-        <div className="mb-3 flex flex-wrap items-center gap-1 rounded-xl border border-line-strong/30 bg-card/85 px-2 py-1.5 text-xs">
-          <button
-            type="button"
-            className={btnClass(false)}
-            onClick={() => editor.chain().focus().addRowAfter().run()}
-          >
-            + {t('editor.tableAddRow')}
-          </button>
-          <button
-            type="button"
-            className={btnClass(false)}
-            onClick={() => editor.chain().focus().deleteRow().run()}
-          >
-            - {t('editor.tableDeleteRow')}
-          </button>
-          <button
-            type="button"
-            className={btnClass(false)}
-            onClick={() => editor.chain().focus().addColumnAfter().run()}
-          >
-            + {t('editor.tableAddCol')}
-          </button>
-          <button
-            type="button"
-            className={btnClass(false)}
-            onClick={() => editor.chain().focus().deleteColumn().run()}
-          >
-            - {t('editor.tableDeleteCol')}
-          </button>
-          <span className="mx-1 h-4 w-px bg-ink/12" />
-          <button
-            type="button"
-            className={btnClass(false)}
-            onClick={() => setColumnAlignment('left')}
-            title={t('editor.tableAlignLeft')}
-          >
-            L
-          </button>
-          <button
-            type="button"
-            className={btnClass(false)}
-            onClick={() => setColumnAlignment('center')}
-            title={t('editor.tableAlignCenter')}
-          >
-            C
-          </button>
-          <button
-            type="button"
-            className={btnClass(false)}
-            onClick={() => setColumnAlignment('right')}
-            title={t('editor.tableAlignRight')}
-          >
-            R
-          </button>
-          <span className="mx-1 h-4 w-px bg-ink/12" />
-          <button
-            type="button"
-            className="inline-flex h-7 cursor-pointer items-center rounded-lg px-2 text-xs text-error hover:bg-error-soft"
-            onClick={() => editor.chain().focus().deleteTable().run()}
-          >
-            {t('editor.tableDelete')}
-          </button>
-        </div>
-      )}
+      {inTable && editor.isEditable && <TableToolbar editor={editor} />}
 
       {pos && (
         <div
@@ -339,7 +225,7 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
               className={btnClass(editor.isActive('textHighlight') || subPanel === 'highlight')}
               onClick={() => setSubPanel((p) => (p === 'highlight' ? 'none' : 'highlight'))}
             >
-              <span className="rounded bg-amber-300/50 px-1">H</span>
+              <span className="rounded bg-warning/35 px-1">H</span>
             </button>
             <button
               type="button"
@@ -362,7 +248,7 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
                 value={inputDraft}
                 onChange={(e) => setInputDraft(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                     e.preventDefault();
                     applyLink();
                   }
@@ -383,7 +269,7 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
                 value={inputDraft}
                 onChange={(e) => setInputDraft(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                     e.preventDefault();
                     applyFootnoteRef();
                   }
