@@ -52,6 +52,8 @@ export interface PageEditorProps {
   accessCode: string | null;
   canWrite: boolean;
   headerActionsSlot?: HTMLElement | null;
+  initialRevealBlockId?: string | null;
+  onRevealHandled?: () => void;
   onPageUpdated: () => void;
   onOutlineChange: (items: OutlineItem[]) => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -67,6 +69,8 @@ export function PageEditor({
   accessCode,
   canWrite,
   headerActionsSlot = null,
+  initialRevealBlockId = null,
+  onRevealHandled,
   onPageUpdated,
   onOutlineChange,
   onDirtyChange,
@@ -119,6 +123,8 @@ export function PageEditor({
       accessCode={accessCode}
       canWrite={canWrite}
       headerActionsSlot={headerActionsSlot}
+      initialRevealBlockId={initialRevealBlockId}
+      onRevealHandled={onRevealHandled}
       onPageUpdated={onPageUpdated}
       onOutlineChange={onOutlineChange}
       onDirtyChange={onDirtyChange}
@@ -147,6 +153,8 @@ interface PageEditorCanvasProps {
   accessCode: string | null;
   canWrite: boolean;
   headerActionsSlot: HTMLElement | null;
+  initialRevealBlockId: string | null;
+  onRevealHandled?: () => void;
   onPageUpdated: () => void;
   onOutlineChange: (items: OutlineItem[]) => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -161,6 +169,8 @@ function PageEditorCanvas({
   accessCode,
   canWrite,
   headerActionsSlot,
+  initialRevealBlockId,
+  onRevealHandled,
   onPageUpdated,
   onOutlineChange,
   onDirtyChange,
@@ -250,23 +260,63 @@ function PageEditorCanvas({
     [extensions],
   );
 
+  const revealBlock = useCallback(
+    (blockId: string): boolean => {
+      if (!editor || editor.isDestroyed || !editor.isInitialized) {
+        return false;
+      }
+
+      expandAllFoldedHeadings(editor);
+
+      let targetPos: number | null = null;
+      editor.state.doc.descendants((node, pos) => {
+        if (targetPos !== null) {
+          return false;
+        }
+        if ((node.attrs as { blockId?: unknown } | null)?.blockId === blockId) {
+          targetPos = pos;
+          return false;
+        }
+        return true;
+      });
+
+      const domNode = targetPos !== null ? editor.view.nodeDOM(targetPos) : null;
+      const target =
+        domNode instanceof Element
+          ? domNode
+          : (editorContainerRef.current?.querySelector(`[data-block-id="${CSS.escape(blockId)}"]`) ??
+            null);
+
+      if (!target) {
+        return false;
+      }
+
+      window.requestAnimationFrame(() => {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+      return true;
+    },
+    [editor],
+  );
+
   useImperativeHandle(
     ref,
     () => ({
       revealBlock(blockId: string) {
-        if (editor && !editor.isDestroyed) {
-          expandAllFoldedHeadings(editor);
-        }
-        window.requestAnimationFrame(() => {
-          const target = editorContainerRef.current?.querySelector(
-            `[data-block-id="${CSS.escape(blockId)}"]`,
-          );
-          target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        });
+        revealBlock(blockId);
       },
     }),
-    [editor],
+    [revealBlock],
   );
+
+  useEffect(() => {
+    if (!initialRevealBlockId || !editor || editor.isDestroyed) {
+      return;
+    }
+    if (revealBlock(initialRevealBlockId)) {
+      onRevealHandled?.();
+    }
+  }, [initialRevealBlockId, editor, blocks, revealBlock, onRevealHandled]);
 
   useEffect(() => {
     if (!effectiveEditing) {

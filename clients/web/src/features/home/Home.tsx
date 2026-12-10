@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useNavigate } from 'react-router';
 import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
 import { useI18nStore, useTranslator, type MessageKey } from '@core/i18n/translator';
@@ -15,6 +16,8 @@ import {
 } from '@core/notebooks/NotebookFormModal';
 import { NotebookPanel } from '@core/notebooks/NotebookPanel';
 import type { PanelMode } from '@core/notebooks/notebook-roles';
+import { searchApi } from '@core/search/search-api';
+import { HighlightedText, SearchHitIcon } from '@core/search/SearchHitParts';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import { NotebookCard } from './NotebookCard';
 import { NotebookInvitations } from './NotebookInvitations';
@@ -161,6 +164,7 @@ function HomeWorkspace() {
   const t = useTranslator();
   const locale = useI18nStore((state) => state.locale);
   const { isAuthenticated: signedIn, user } = useAuth();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -266,6 +270,16 @@ function HomeWorkspace() {
       }
     };
   }, []);
+
+  const contentSearchQuery = useQuery({
+    queryKey: ['notes-search', 'home', userId, appliedQuery] as const,
+    queryFn: ({ signal }) => searchApi.search({ query: appliedQuery, limit: 8, signal }),
+    enabled: signedIn && appliedQuery.length > 0,
+    retry: false,
+    staleTime: 15_000,
+  });
+
+  const contentHits = signedIn && appliedQuery.length > 0 ? (contentSearchQuery.data?.items ?? []) : [];
 
   useDismissibleMenu(menuId !== null, () => setMenuId(null), '[data-card-menu]');
 
@@ -578,6 +592,55 @@ function HomeWorkspace() {
 
         {effectiveScope === 'shared' && user && (
           <NotebookInvitations key={user.id} userId={user.id} />
+        )}
+
+        {contentHits.length > 0 && (
+          <div className="mt-4 overflow-hidden rounded-2xl border border-line-strong/30 bg-card/75 backdrop-blur-md">
+            <div className="flex items-center justify-between border-b border-ink/6 bg-ink/2 px-4 py-2">
+              <span className="text-xs font-medium text-muted">{t('search.matchingPages')}</span>
+              <span className="text-[0.6875rem] text-muted">{contentHits.length}</span>
+            </div>
+            <ul className="divide-y divide-ink/6 p-1.5">
+              {contentHits.map((hit) => (
+                <li key={`${hit.pageId}-${hit.blockId ?? 'title'}`}>
+                  <button
+                    type="button"
+                    className="flex w-full cursor-pointer items-start gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-primary/8"
+                    onClick={() => {
+                      const url = `/n/${encodeURIComponent(hit.ownerUserName)}/${encodeURIComponent(hit.notebookSlug)}/${encodeURIComponent(hit.pageSlug)}`;
+                      void navigate(
+                        url,
+                        hit.blockId ? { state: { revealBlockId: hit.blockId } } : undefined,
+                      );
+                    }}
+                  >
+                    <span className="mt-0.5">
+                      <SearchHitIcon hit={hit} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate text-sm font-medium text-ink">
+                          <HighlightedText text={hit.pageTitle} query={appliedQuery} />
+                        </span>
+                        <span className="ml-auto shrink-0 truncate rounded-md bg-ink/5 px-1.5 py-0.5 text-[0.6875rem] text-muted">
+                          {hit.notebookTitle}
+                        </span>
+                      </div>
+                      {hit.blockId ? (
+                        <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted">
+                          <HighlightedText text={hit.snippet} query={appliedQuery} />
+                        </p>
+                      ) : (
+                        <p className="mt-0.5 text-[0.6875rem] text-muted/80">
+                          {t('search.titleMatch')}
+                        </p>
+                      )}
+                    </div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         <div className="mt-4 flex-1" aria-busy={loading}>
