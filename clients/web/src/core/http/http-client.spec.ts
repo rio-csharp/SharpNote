@@ -425,4 +425,29 @@ describe('httpClient', () => {
 
     await expect(call).resolves.toEqual([]);
   });
+
+  it('returns raw text without JSON parsing or undefined for getText', async () => {
+    tokenStorage.save(FRESH);
+
+    const jsonTextCall = httpClient.getText('/api/pages/p-1/markdown');
+    (await nextRequest('/api/pages/p-1/markdown')).resolve(
+      new Response('{"a":1}', { status: 200, headers: { 'Content-Type': 'text/markdown' } }),
+    );
+    await expect(jsonTextCall).resolves.toBe('{"a":1}');
+
+    const emptyCall = httpClient.getText('/api/pages/p-1/markdown');
+    (await nextRequest('/api/pages/p-1/markdown')).resolve(
+      new Response('', { status: 200, headers: { 'Content-Type': 'text/markdown' } }),
+    );
+    await expect(emptyCall).resolves.toBe('');
+
+    const errorCall = httpClient.getText('/api/pages/p-1/markdown');
+    (await nextRequest('/api/pages/p-1/markdown')).resolve(
+      jsonResponse({ code: 'page_not_found', detail: 'Not found' }, 404),
+    );
+    await expect(errorCall).rejects.toMatchObject({
+      status: 404,
+      body: { code: 'page_not_found' },
+    });
+  });
 });
