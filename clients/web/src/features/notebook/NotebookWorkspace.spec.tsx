@@ -116,7 +116,7 @@ describe('NotebookWorkspace', () => {
         expect.any(AbortSignal),
       );
     });
-    expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent('Roadmap');
+    expect(screen.getByRole('heading', { name: 'Roadmap' })).toBeInTheDocument();
   });
 
   it('creates a new page and navigates to it', async () => {
@@ -156,9 +156,7 @@ describe('NotebookWorkspace', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByRole('navigation', { name: 'Breadcrumb' })).toHaveTextContent(
-        'Release Checklist',
-      );
+      expect(screen.getByRole('heading', { name: 'Release Checklist' })).toBeInTheDocument();
     });
   });
 
@@ -365,8 +363,10 @@ describe('NotebookWorkspace', () => {
     await user.dblClick(folderButton);
     expect(screen.queryByRole('link', { name: 'Getting Started' })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'New folder: Guides' }));
-    expect(screen.getByRole('radio', { name: 'Folder' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: 'New page: Roadmap' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'New page: Guides' }));
+    expect(screen.getByRole('radio', { name: 'Document' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'Folder' })).toBeInTheDocument();
     expect(screen.getByText('Parent: Guides')).toBeInTheDocument();
   });
 });
