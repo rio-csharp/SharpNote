@@ -5,6 +5,11 @@ import { translate } from '@core/i18n/translator';
 import { App } from './App';
 
 const Home = lazy(() => import('@features/home/Home').then((module) => ({ default: module.Home })));
+const NotebookWorkspace = lazy(() =>
+  import('@features/notebook/NotebookWorkspace').then((module) => ({
+    default: module.NotebookWorkspace,
+  })),
+);
 const Login = lazy(() =>
   import('@features/login/Login').then((module) => ({ default: module.Login })),
 );
@@ -73,6 +78,8 @@ export function AppRoutes() {
         <Routes>
           <Route element={<App />}>
             <Route index element={<Home />} />
+            <Route path="/n/:userName/:notebookSlug" element={<NotebookWorkspace />} />
+            <Route path="/n/:userName/:notebookSlug/:pageSlug" element={<NotebookWorkspace />} />
             <Route
               path="/login"
               element={
