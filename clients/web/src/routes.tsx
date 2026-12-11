@@ -19,6 +19,11 @@ const Register = lazy(() =>
 const TokensPage = lazy(() =>
   import('@features/tokens/TokensPage').then((module) => ({ default: module.TokensPage })),
 );
+const OAuthAuthorizePage = lazy(() =>
+  import('@features/oauth/OAuthAuthorizePage').then((module) => ({
+    default: module.OAuthAuthorizePage,
+  })),
+);
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -104,6 +109,14 @@ export function AppRoutes() {
               element={
                 <AuthRoute>
                   <TokensPage />
+                </AuthRoute>
+              }
+            />
+            <Route
+              path="/oauth/authorize"
+              element={
+                <AuthRoute>
+                  <OAuthAuthorizePage />
                 </AuthRoute>
               }
             />

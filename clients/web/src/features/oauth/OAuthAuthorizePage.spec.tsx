@@ -1,0 +1,76 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { OAuthAuthorizePage } from './OAuthAuthorizePage';
+
+const { getContextMock, approveMock } = vi.hoisted(() => ({
+  getContextMock: vi.fn(),
+  approveMock: vi.fn(),
+}));
+
+vi.mock('@core/oauth/oauth-api', () => ({
+  oauthApi: {
+    getContext: getContextMock,
+    approve: approveMock,
+  },
+}));
+
+function renderPage(initialEntry: string) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <OAuthAuthorizePage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe('OAuthAuthorizePage', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('displays client permissions and submits approval', async () => {
+    getContextMock.mockResolvedValue({
+      clientId: 'sn_client_1',
+      clientName: 'Gemini MCP',
+      redirectUri: 'https://vertexaisearch.cloud.google.com/oauth-redirect',
+      scopes: ['mcp:read', 'mcp:write'],
+      resource: 'https://note.example.com/mcp',
+      state: 'xyz',
+    });
+    approveMock.mockResolvedValue({
+      redirectUrl: 'https://vertexaisearch.cloud.google.com/oauth-redirect?code=abc&state=xyz',
+    });
+
+    const assignSpy = vi.fn();
+    Object.defineProperty(window, 'location', {
+      value: { assign: assignSpy },
+      writable: true,
+    });
+
+    renderPage(
+      '/oauth/authorize?client_id=sn_client_1&redirect_uri=https%3A%2F%2Fvertexaisearch.cloud.google.com%2Foauth-redirect&response_type=code&code_challenge=challenge&code_challenge_method=S256&state=xyz',
+    );
+
+    expect(await screen.findByText(/Gemini MCP/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
+
+    await waitFor(() => {
+      expect(approveMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          clientId: 'sn_client_1',
+          approve: true,
+        }),
+      );
+    });
+    expect(assignSpy).toHaveBeenCalledWith(
+      'https://vertexaisearch.cloud.google.com/oauth-redirect?code=abc&state=xyz',
+    );
+  });
+});
