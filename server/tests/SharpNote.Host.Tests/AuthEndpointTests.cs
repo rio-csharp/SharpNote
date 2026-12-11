@@ -100,6 +100,8 @@ public class AuthEndpointTests(NotebookSharingDatabase database) : IClassFixture
                 "Host=localhost;Port=5432;Database=sharpnote_tests;Username=sharpnote;Password=sharpnote_dev_password"
             );
             builder.UseSetting("AllowedHosts", "*");
+            builder.UseSetting("OAuth:PublicBaseUrl", "https://note.example.com");
+            builder.UseSetting("OAuth:WebBaseUrl", "https://note.example.com");
         });
 
         Assert.Throws<InvalidOperationException>(() => factory.CreateClient());

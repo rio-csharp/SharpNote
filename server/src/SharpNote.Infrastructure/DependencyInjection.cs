@@ -7,11 +7,13 @@ using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Blocks.Abstractions;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Notebooks.Abstractions;
+using SharpNote.Application.OAuth.Abstractions;
 using SharpNote.Application.Pages.Abstractions;
 using SharpNote.Application.PersonalAccessTokens.Abstractions;
 using SharpNote.Application.Search.Abstractions;
 using SharpNote.Infrastructure.Auth;
 using SharpNote.Infrastructure.Notebooks;
+using SharpNote.Infrastructure.OAuth;
 using SharpNote.Infrastructure.Persistence;
 
 namespace SharpNote.Infrastructure;
@@ -25,6 +27,7 @@ public static class DependencyInjection
             services.TryAddSingleton(TimeProvider.System);
             services.AddPersistence(configuration);
             services.AddAuthInfrastructure(configuration);
+            services.AddOAuthInfrastructure(configuration);
             services.AddNotebookInfrastructure(configuration);
 
             return services;
@@ -44,6 +47,9 @@ public static class DependencyInjection
             services.AddScoped<IDatabaseReadinessProbe, DatabaseReadinessProbe>();
             services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<IPersonalAccessTokenRepository, PersonalAccessTokenRepository>();
+            services.AddScoped<IOAuthClientStore, OAuthClientStore>();
+            services.AddScoped<IOAuthAuthorizationCodeStore, OAuthAuthorizationCodeStore>();
+            services.AddScoped<IOAuthRefreshTokenStore, OAuthRefreshTokenStore>();
             services.AddScoped<INotebookRepository, NotebookRepository>();
             services.AddScoped<INotebookReadStore, NotebookReadStore>();
             services.AddScoped<INotebookShareRepository, NotebookShareRepository>();
@@ -78,6 +84,17 @@ public static class DependencyInjection
 
             services.AddSingleton<IPersonalAccessTokenHasher, PersonalAccessTokenHasher>();
             services.AddScoped<IPersonalAccessTokenAuthenticator, PersonalAccessTokenAuthenticator>();
+        }
+
+        private void AddOAuthInfrastructure(IConfiguration configuration)
+        {
+            services.AddOptions<OAuthOptions>().Bind(configuration.GetRequiredSection(OAuthOptions.SectionName)).ValidateOnStart();
+            services.AddSingleton<IValidateOptions<OAuthOptions>, OAuthOptionsValidator>();
+            services.AddSingleton<IOAuthSettings, OAuthSettings>();
+            services.AddSingleton<IOAuthJwtValidationParametersProvider, OAuthJwtValidationParametersProvider>();
+            services.AddSingleton<IOAuthTokenGenerator, OAuthTokenGenerator>();
+            services.AddSingleton<ICimdDocumentFetcher, HttpCimdDocumentFetcher>();
+            services.AddScoped<IOAuthClientMetadataResolver, OAuthClientMetadataResolver>();
         }
 
         private void AddNotebookInfrastructure(IConfiguration configuration)
