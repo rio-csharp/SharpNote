@@ -12,6 +12,8 @@ public sealed class SharpNoteDbContext(DbContextOptions<SharpNoteDbContext> opti
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    public DbSet<PersonalAccessToken> PersonalAccessTokens => Set<PersonalAccessToken>();
+
     public DbSet<Notebook> Notebooks => Set<Notebook>();
 
     public DbSet<NotebookShare> NotebookShares => Set<NotebookShare>();
