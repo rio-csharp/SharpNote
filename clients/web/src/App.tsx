@@ -64,6 +64,8 @@ export function App() {
       document.title = `${t('login.title')} · SharpNote`;
     } else if (location.pathname.startsWith('/register')) {
       document.title = `${t('register.title')} · SharpNote`;
+    } else if (location.pathname.startsWith('/settings/tokens')) {
+      document.title = `${t('tokens.title')} · SharpNote`;
     } else if (!location.pathname.startsWith('/n/')) {
       document.title = 'SharpNote';
     }

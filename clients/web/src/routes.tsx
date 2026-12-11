@@ -16,6 +16,9 @@ const Login = lazy(() =>
 const Register = lazy(() =>
   import('@features/register/Register').then((module) => ({ default: module.Register })),
 );
+const TokensPage = lazy(() =>
+  import('@features/tokens/TokensPage').then((module) => ({ default: module.TokensPage })),
+);
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -94,6 +97,14 @@ export function AppRoutes() {
                 <GuestRoute>
                   <Register />
                 </GuestRoute>
+              }
+            />
+            <Route
+              path="/settings/tokens"
+              element={
+                <AuthRoute>
+                  <TokensPage />
+                </AuthRoute>
               }
             />
             <Route path="*" element={<Navigate to="/" replace />} />
