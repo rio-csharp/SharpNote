@@ -63,18 +63,19 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
 
         using var ctxReq = new HttpRequestMessage(
             HttpMethod.Get,
-            $"/api/oauth/authorize/context?client_id={Uri.EscapeDataString(clientId)}&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&code_challenge={codeChallenge}&code_challenge_method=S256&scope=mcp:read%20mcp:write&state=xyz&resource=https://note.example.com/mcp"
+            $"/api/oauth/authorize/context?client_id={Uri.EscapeDataString(clientId)}&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&code_challenge={codeChallenge}&code_challenge_method=S256&scope=mcp%3Amanage&state=xyz&resource=https://note.example.com/mcp"
         );
         ctxReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
         using var ctxRes = await client.SendAsync(ctxReq);
         Assert.Equal(HttpStatusCode.OK, ctxRes.StatusCode);
         using var ctxDoc = await ReadAsync(ctxRes);
         Assert.Equal("Gemini MCP", ctxDoc.RootElement.GetProperty("clientName").GetString());
+        Assert.Equal([AuthClaims.McpReadScope, AuthClaims.McpWriteScope, AuthClaims.McpManageScope], ReadScopes(ctxDoc.RootElement));
 
         using var approveReq = new HttpRequestMessage(HttpMethod.Post, "/api/oauth/authorize/approve")
         {
             Content = Json(
-                $$"""{"clientId":"{{clientId}}","redirectUri":"{{redirectUri}}","responseType":"code","scope":"mcp:read mcp:write","state":"xyz","codeChallenge":"{{codeChallenge}}","codeChallengeMethod":"S256","resource":"https://note.example.com/mcp","approve":true}"""
+                $$"""{"clientId":"{{clientId}}","redirectUri":"{{redirectUri}}","responseType":"code","scope":"mcp:manage","approvedScope":"mcp:write","state":"xyz","codeChallenge":"{{codeChallenge}}","codeChallengeMethod":"S256","resource":"https://note.example.com/mcp","approve":true}"""
             ),
         };
         approveReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
@@ -118,6 +119,7 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
         );
         Assert.Equal(HttpStatusCode.OK, tokenRes.StatusCode);
         using var tokenDoc = await ReadAsync(tokenRes);
+        Assert.Equal("mcp:read mcp:write", tokenDoc.RootElement.GetProperty("scope").GetString());
         var oauthAccessToken = tokenDoc.RootElement.GetProperty("access_token").GetString()!;
         var oauthRefreshToken = tokenDoc.RootElement.GetProperty("refresh_token").GetString()!;
 
@@ -129,8 +131,7 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
             Assert.True(authResult.Succeeded);
             Assert.Equal(userId, authResult.Principal!.FindFirst(AuthClaims.Subject)?.Value);
             var scopes = authResult.Principal.FindAll(AuthClaims.Scope).Select(c => c.Value).ToArray();
-            Assert.Contains(AuthClaims.McpReadScope, scopes);
-            Assert.Contains(AuthClaims.McpWriteScope, scopes);
+            Assert.Equal([AuthClaims.McpReadScope, AuthClaims.McpWriteScope], scopes);
         }
 
         using var oauthOnSpaTokens = new HttpRequestMessage(HttpMethod.Get, "/api/tokens");
@@ -151,6 +152,7 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
         );
         Assert.Equal(HttpStatusCode.OK, refreshRes.StatusCode);
         using var rotatedDoc = await ReadAsync(refreshRes);
+        Assert.Equal("mcp:read mcp:write", rotatedDoc.RootElement.GetProperty("scope").GetString());
         var rotatedRefresh = rotatedDoc.RootElement.GetProperty("refresh_token").GetString()!;
         Assert.NotEqual(oauthRefreshToken, rotatedRefresh);
 
@@ -159,8 +161,9 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
         using var grantsRes = await client.SendAsync(grantsReq);
         Assert.Equal(HttpStatusCode.OK, grantsRes.StatusCode);
         using var grantsDoc = await ReadAsync(grantsRes);
-        Assert.Equal(1, grantsDoc.RootElement.GetArrayLength());
-        var familyId = grantsDoc.RootElement[0].GetProperty("familyId").GetString()!;
+        var grant = Assert.Single(grantsDoc.RootElement.EnumerateArray());
+        Assert.Equal([AuthClaims.McpReadScope, AuthClaims.McpWriteScope], ReadScopes(grant));
+        var familyId = grant.GetProperty("familyId").GetString()!;
 
         using var revokeGrantReq = new HttpRequestMessage(HttpMethod.Delete, $"/api/oauth/grants/{familyId}");
         revokeGrantReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
@@ -211,7 +214,7 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
         using var approveReq = new HttpRequestMessage(HttpMethod.Post, "/api/oauth/authorize/approve")
         {
             Content = Json(
-                $$"""{"clientId":"{{clientId}}","redirectUri":"{{redirectUri}}","responseType":"code","scope":"mcp:read","state":"s","codeChallenge":"{{challenge}}","codeChallengeMethod":"S256","resource":"https://note.example.com","approve":true}"""
+                $$"""{"clientId":"{{clientId}}","redirectUri":"{{redirectUri}}","responseType":"code","approvedScope":"mcp:read","state":"s","codeChallenge":"{{challenge}}","codeChallengeMethod":"S256","resource":"https://note.example.com","approve":true}"""
             ),
         };
         approveReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
@@ -292,6 +295,9 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
             r.Dispose();
         }
     }
+
+    private static string[] ReadScopes(JsonElement element) =>
+        element.GetProperty("scopes").EnumerateArray().Select(scope => scope.GetString()!).ToArray();
 
     private static StringContent Json(string payload) => new(payload, Encoding.UTF8, "application/json");
 

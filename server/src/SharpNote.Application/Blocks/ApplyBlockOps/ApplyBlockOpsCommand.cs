@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Text.Json;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Messaging;
@@ -18,7 +19,10 @@ public sealed record BlockOpRequest(
     string? TempId = null,
     string? Type = null,
     string? ParentBlockId = null,
-    string? AfterBlockId = null,
+    [property: Description(
+        "Place the block after this sibling's ID or temporary ID. For move, null or omission puts it first among its destination siblings. To move it to the end, pass the last other sibling's ID. For insert, null or omission appends it, and an empty string puts it first."
+    )]
+        string? AfterBlockId = null,
     JsonElement? Content = null,
     long? BaseVersion = null
 );

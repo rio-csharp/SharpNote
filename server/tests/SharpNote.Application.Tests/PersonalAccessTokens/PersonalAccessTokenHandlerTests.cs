@@ -21,7 +21,7 @@ public sealed class PersonalAccessTokenHandlerTests
 
         var expiresAt = Now.AddDays(30);
         var result = await handler.Handle(
-            new CreatePersonalAccessTokenCommand("Claude Code", "read_write", expiresAt),
+            new CreatePersonalAccessTokenCommand("Claude Code", PersonalAccessTokenScope.Write, expiresAt),
             CancellationToken.None
         );
 
@@ -29,7 +29,7 @@ public sealed class PersonalAccessTokenHandlerTests
         Assert.Equal("sn_pat_testpref_secret1", result.Value!.PlaintextToken);
         Assert.Equal("Claude Code", result.Value.Token.Name);
         Assert.Equal("sn_pat_testpref", result.Value.Token.TokenPrefix);
-        Assert.Equal("read_write", result.Value.Token.Scope);
+        Assert.Equal(PersonalAccessTokenScope.Write, result.Value.Token.Scope);
         Assert.Equal(expiresAt, result.Value.Token.ExpiresAtUtc);
         Assert.Equal(1, uow.SaveChangesCount);
         Assert.Single(repo.Items);
@@ -42,7 +42,10 @@ public sealed class PersonalAccessTokenHandlerTests
         var (currentUser, _, repo, hasher, uow, clock, _) = CreateHarness();
         var handler = new CreatePersonalAccessTokenCommandHandler(currentUser, repo, hasher, uow, clock);
 
-        var result = await handler.Handle(new CreatePersonalAccessTokenCommand("Cursor", "read", Now), CancellationToken.None);
+        var result = await handler.Handle(
+            new CreatePersonalAccessTokenCommand("Cursor", PersonalAccessTokenScope.Read, Now),
+            CancellationToken.None
+        );
 
         Assert.False(result.IsSuccess);
         Assert.Equal(PersonalAccessTokenErrors.InvalidExpiration.Code, result.Error!.Code);
@@ -61,7 +64,7 @@ public sealed class PersonalAccessTokenHandlerTests
                     $"Token {i}",
                     $"sn_pat_{i:D8}",
                     $"{i:D64}",
-                    PersonalAccessTokenScope.ReadOnly,
+                    PersonalAccessTokenScope.Read,
                     Now.AddMinutes(-10),
                     null
                 )
@@ -69,7 +72,10 @@ public sealed class PersonalAccessTokenHandlerTests
         }
 
         var handler = new CreatePersonalAccessTokenCommandHandler(currentUser, repo, hasher, uow, clock);
-        var result = await handler.Handle(new CreatePersonalAccessTokenCommand("Overflow", "read", null), CancellationToken.None);
+        var result = await handler.Handle(
+            new CreatePersonalAccessTokenCommand("Overflow", PersonalAccessTokenScope.Read, null),
+            CancellationToken.None
+        );
 
         Assert.False(result.IsSuccess);
         Assert.Equal(PersonalAccessTokenErrors.LimitReached.Code, result.Error!.Code);
@@ -82,15 +88,7 @@ public sealed class PersonalAccessTokenHandlerTests
         var otherUserId = Guid.CreateVersion7();
 
         repo.Add(
-            PersonalAccessToken.Create(
-                user.Id,
-                "Mine",
-                "sn_pat_11111111",
-                new string('1', 64),
-                PersonalAccessTokenScope.ReadOnly,
-                Now,
-                null
-            )
+            PersonalAccessToken.Create(user.Id, "Mine", "sn_pat_11111111", new string('1', 64), PersonalAccessTokenScope.Read, Now, null)
         );
         repo.Add(
             PersonalAccessToken.Create(
@@ -98,7 +96,7 @@ public sealed class PersonalAccessTokenHandlerTests
                 "Theirs",
                 "sn_pat_22222222",
                 new string('2', 64),
-                PersonalAccessTokenScope.ReadWrite,
+                PersonalAccessTokenScope.Write,
                 Now,
                 null
             )
@@ -110,7 +108,7 @@ public sealed class PersonalAccessTokenHandlerTests
         Assert.True(result.IsSuccess);
         var item = Assert.Single(result.Value!);
         Assert.Equal("Mine", item.Name);
-        Assert.Equal("read", item.Scope);
+        Assert.Equal(PersonalAccessTokenScope.Read, item.Scope);
     }
 
     [Fact]
@@ -122,7 +120,7 @@ public sealed class PersonalAccessTokenHandlerTests
             "Cursor",
             "sn_pat_11111111",
             new string('1', 64),
-            PersonalAccessTokenScope.ReadWrite,
+            PersonalAccessTokenScope.Write,
             Now.AddHours(-1),
             null
         );
@@ -148,7 +146,7 @@ public sealed class PersonalAccessTokenHandlerTests
             "Other",
             "sn_pat_11111111",
             new string('1', 64),
-            PersonalAccessTokenScope.ReadOnly,
+            PersonalAccessTokenScope.Read,
             Now.AddHours(-1),
             null
         );
@@ -167,11 +165,12 @@ public sealed class PersonalAccessTokenHandlerTests
     {
         var validator = new CreatePersonalAccessTokenCommandValidator();
 
-        Assert.False(validator.Validate(new CreatePersonalAccessTokenCommand("   ", "read", null)).IsValid);
-        Assert.False(validator.Validate(new CreatePersonalAccessTokenCommand("bad\0name", "read", null)).IsValid);
-        Assert.False(validator.Validate(new CreatePersonalAccessTokenCommand("Valid", "admin", null)).IsValid);
-        Assert.True(validator.Validate(new CreatePersonalAccessTokenCommand("Valid", "read", null)).IsValid);
-        Assert.True(validator.Validate(new CreatePersonalAccessTokenCommand("Valid", "read_write", null)).IsValid);
+        Assert.False(validator.Validate(new CreatePersonalAccessTokenCommand("   ", PersonalAccessTokenScope.Read, null)).IsValid);
+        Assert.False(validator.Validate(new CreatePersonalAccessTokenCommand("bad\0name", PersonalAccessTokenScope.Read, null)).IsValid);
+        Assert.False(validator.Validate(new CreatePersonalAccessTokenCommand("Valid", (PersonalAccessTokenScope)999, null)).IsValid);
+        Assert.True(validator.Validate(new CreatePersonalAccessTokenCommand("Valid", PersonalAccessTokenScope.Read, null)).IsValid);
+        Assert.True(validator.Validate(new CreatePersonalAccessTokenCommand("Valid", PersonalAccessTokenScope.Write, null)).IsValid);
+        Assert.True(validator.Validate(new CreatePersonalAccessTokenCommand("Valid", PersonalAccessTokenScope.Manage, null)).IsValid);
     }
 
     private static (

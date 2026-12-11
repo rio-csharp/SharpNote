@@ -15,6 +15,7 @@ using SharpNote.Application.Notebooks.RenameNotebook;
 using SharpNote.Application.Notebooks.RestoreNotebook;
 using SharpNote.Application.Notebooks.TrashNotebook;
 using SharpNote.Application.Notebooks.UpdateNotebook;
+using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Host.Mcp.Tools;
 
@@ -25,7 +26,10 @@ public sealed class NotebookMcpTools(ISender sender, IHttpContextAccessor httpCo
     [Description("List the current user's active notebooks with optional search, sort, and pagination.")]
     public async Task<string> ListNotebooks(
         [Description("Optional title/description filter.")] string? search = null,
-        [Description("Optional sort key.")] string? sort = null,
+        [Description(
+            $"Sort by last update ('{NotebookSortNames.UpdatedDesc}', default), creation date ('{NotebookSortNames.CreatedDesc}'), or title ('{NotebookSortNames.TitleAsc}')."
+        )]
+            string? sort = null,
         [Description("1-based page number.")] int page = 1,
         [Description("Page size.")] int pageSize = Paging.DefaultPageSize,
         CancellationToken cancellationToken = default
@@ -91,7 +95,15 @@ public sealed class NotebookMcpTools(ISender sender, IHttpContextAccessor httpCo
         CancellationToken cancellationToken = default
     )
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
+        if (NotebookVisibilityNames.TryParse(visibility, out var requestedVisibility) && requestedVisibility == NotebookVisibility.Public)
+        {
+            McpExecution.RequireManageScope(httpContextAccessor);
+        }
+        else
+        {
+            McpExecution.RequireWriteScope(httpContextAccessor);
+        }
+
         return McpExecution.UnwrapToJson(
             await sender.Send(new CreateNotebookCommand(title, description, slug, visibility), cancellationToken)
         );
@@ -110,11 +122,15 @@ public sealed class NotebookMcpTools(ISender sender, IHttpContextAccessor httpCo
         return McpExecution.UnwrapToJson(await sender.Send(new UpdateNotebookCommand(notebookId, title, description), cancellationToken));
     }
 
-    [McpServerTool(Name = "rename_notebook")]
-    [Description("Change a notebook's URL slug.")]
-    public async Task<string> RenameNotebook(Guid notebookId, string slug, CancellationToken cancellationToken = default)
+    [McpServerTool(Name = "change_notebook_slug")]
+    [Description("Change a notebook's URL slug. Use update_notebook to edit its title or description.")]
+    public async Task<string> ChangeNotebookSlug(
+        Guid notebookId,
+        [Description("New URL slug (lowercase letters, digits, single dashes).")] string slug,
+        CancellationToken cancellationToken = default
+    )
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
+        McpExecution.RequireManageScope(httpContextAccessor);
         return McpExecution.UnwrapToJson(await sender.Send(new RenameNotebookCommand(notebookId, slug), cancellationToken));
     }
 
@@ -122,7 +138,7 @@ public sealed class NotebookMcpTools(ISender sender, IHttpContextAccessor httpCo
     [Description("Change a notebook's visibility ('private' or 'public').")]
     public async Task<string> ChangeNotebookVisibility(Guid notebookId, string visibility, CancellationToken cancellationToken = default)
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
+        McpExecution.RequireManageScope(httpContextAccessor);
         return McpExecution.UnwrapToJson(await sender.Send(new ChangeNotebookVisibilityCommand(notebookId, visibility), cancellationToken));
     }
 
@@ -130,7 +146,7 @@ public sealed class NotebookMcpTools(ISender sender, IHttpContextAccessor httpCo
     [Description("Move a notebook to the trash (revokes shares and access codes).")]
     public async Task<string> TrashNotebook(Guid notebookId, CancellationToken cancellationToken = default)
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
+        McpExecution.RequireManageScope(httpContextAccessor);
         return McpExecution.UnwrapUnit(
             await sender.Send(new TrashNotebookCommand(notebookId), cancellationToken),
             "Notebook moved to trash."
@@ -141,7 +157,7 @@ public sealed class NotebookMcpTools(ISender sender, IHttpContextAccessor httpCo
     [Description("Restore a trashed notebook.")]
     public async Task<string> RestoreNotebook(Guid notebookId, CancellationToken cancellationToken = default)
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
+        McpExecution.RequireManageScope(httpContextAccessor);
         return McpExecution.UnwrapToJson(await sender.Send(new RestoreNotebookCommand(notebookId), cancellationToken));
     }
 
@@ -149,7 +165,7 @@ public sealed class NotebookMcpTools(ISender sender, IHttpContextAccessor httpCo
     [Description("Permanently delete a trashed notebook.")]
     public async Task<string> DeleteNotebook(Guid notebookId, CancellationToken cancellationToken = default)
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
+        McpExecution.RequireManageScope(httpContextAccessor);
         return McpExecution.UnwrapUnit(await sender.Send(new DeleteNotebookCommand(notebookId), cancellationToken), "Notebook deleted.");
     }
 }

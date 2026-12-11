@@ -17,7 +17,7 @@ public sealed class PersonalAccessTokenTests
             "  Claude Code  ",
             "sn_pat_AbCdEfGh",
             new string('A', 64),
-            PersonalAccessTokenScope.ReadWrite,
+            PersonalAccessTokenScope.Write,
             CreatedAt,
             expiresAt
         );
@@ -26,7 +26,7 @@ public sealed class PersonalAccessTokenTests
         Assert.Equal(userId, token.UserId);
         Assert.Equal("Claude Code", token.Name);
         Assert.Equal("sn_pat_AbCdEfGh", token.TokenPrefix);
-        Assert.Equal(PersonalAccessTokenScope.ReadWrite, token.Scope);
+        Assert.Equal(PersonalAccessTokenScope.Write, token.Scope);
         Assert.Equal(CreatedAt, token.CreatedAtUtc);
         Assert.Equal(expiresAt, token.ExpiresAtUtc);
         Assert.Null(token.LastUsedAtUtc);
@@ -44,7 +44,7 @@ public sealed class PersonalAccessTokenTests
             "Cursor",
             "sn_pat_12345678",
             new string('B', 64),
-            PersonalAccessTokenScope.ReadOnly,
+            PersonalAccessTokenScope.Read,
             CreatedAt,
             null
         );
@@ -60,11 +60,11 @@ public sealed class PersonalAccessTokenTests
         var hash = new string('A', 64);
 
         Assert.Throws<ArgumentException>(() =>
-            PersonalAccessToken.Create(Guid.Empty, "Test", "sn_pat_12345678", hash, PersonalAccessTokenScope.ReadOnly, CreatedAt, null)
+            PersonalAccessToken.Create(Guid.Empty, "Test", "sn_pat_12345678", hash, PersonalAccessTokenScope.Read, CreatedAt, null)
         );
 
         Assert.Throws<ArgumentException>(() =>
-            PersonalAccessToken.Create(userId, "   ", "sn_pat_12345678", hash, PersonalAccessTokenScope.ReadOnly, CreatedAt, null)
+            PersonalAccessToken.Create(userId, "   ", "sn_pat_12345678", hash, PersonalAccessTokenScope.Read, CreatedAt, null)
         );
 
         Assert.Throws<ArgumentException>(() =>
@@ -73,14 +73,14 @@ public sealed class PersonalAccessTokenTests
                 new string('x', PersonalAccessToken.MaxNameLength + 1),
                 "sn_pat_12345678",
                 hash,
-                PersonalAccessTokenScope.ReadOnly,
+                PersonalAccessTokenScope.Read,
                 CreatedAt,
                 null
             )
         );
 
         Assert.Throws<ArgumentException>(() =>
-            PersonalAccessToken.Create(userId, "Test", "sn_pat_12345678", hash, PersonalAccessTokenScope.ReadOnly, CreatedAt, CreatedAt)
+            PersonalAccessToken.Create(userId, "Test", "sn_pat_12345678", hash, PersonalAccessTokenScope.Read, CreatedAt, CreatedAt)
         );
 
         Assert.Throws<ArgumentOutOfRangeException>(() =>
@@ -96,7 +96,7 @@ public sealed class PersonalAccessTokenTests
             "Cursor",
             "sn_pat_12345678",
             new string('C', 64),
-            PersonalAccessTokenScope.ReadOnly,
+            PersonalAccessTokenScope.Read,
             CreatedAt,
             null
         );
@@ -119,7 +119,7 @@ public sealed class PersonalAccessTokenTests
             "Cursor",
             "sn_pat_12345678",
             new string('D', 64),
-            PersonalAccessTokenScope.ReadOnly,
+            PersonalAccessTokenScope.Read,
             CreatedAt,
             null
         );
@@ -136,9 +136,13 @@ public sealed class PersonalAccessTokenTests
     [Fact]
     public void ScopeGrants_FollowsHierarchy()
     {
-        Assert.True(PersonalAccessTokenScope.ReadOnly.Grants(PersonalAccessTokenScope.ReadOnly));
-        Assert.False(PersonalAccessTokenScope.ReadOnly.Grants(PersonalAccessTokenScope.ReadWrite));
-        Assert.True(PersonalAccessTokenScope.ReadWrite.Grants(PersonalAccessTokenScope.ReadOnly));
-        Assert.True(PersonalAccessTokenScope.ReadWrite.Grants(PersonalAccessTokenScope.ReadWrite));
+        Assert.True(PersonalAccessTokenScope.Read.Grants(PersonalAccessTokenScope.Read));
+        Assert.False(PersonalAccessTokenScope.Read.Grants(PersonalAccessTokenScope.Write));
+        Assert.True(PersonalAccessTokenScope.Write.Grants(PersonalAccessTokenScope.Read));
+        Assert.True(PersonalAccessTokenScope.Write.Grants(PersonalAccessTokenScope.Write));
+        Assert.True(PersonalAccessTokenScope.Manage.Grants(PersonalAccessTokenScope.Read));
+        Assert.True(PersonalAccessTokenScope.Manage.Grants(PersonalAccessTokenScope.Write));
+        Assert.True(PersonalAccessTokenScope.Manage.Grants(PersonalAccessTokenScope.Manage));
+        Assert.False(PersonalAccessTokenScope.Write.Grants(PersonalAccessTokenScope.Manage));
     }
 }

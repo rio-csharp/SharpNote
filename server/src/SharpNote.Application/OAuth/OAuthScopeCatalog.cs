@@ -4,50 +4,34 @@ namespace SharpNote.Application.OAuth;
 
 public static class OAuthScopeCatalog
 {
-    public static readonly IReadOnlyList<string> SupportedScopes = [AuthClaims.McpReadScope, AuthClaims.McpWriteScope];
+    private static readonly string[] OrderedScopes = [AuthClaims.McpReadScope, AuthClaims.McpWriteScope, AuthClaims.McpManageScope];
 
-    public const string DefaultScope = $"{AuthClaims.McpReadScope} {AuthClaims.McpWriteScope}";
+    public static IReadOnlyList<string> SupportedScopes { get; } = Array.AsReadOnly(OrderedScopes);
 
-    public static bool TryNormalize(string? rawScope, out string normalizedScope, out IReadOnlyList<string> scopes)
+    public static bool TryNormalizeRequest(string? rawScope, out IReadOnlyList<string> scopes)
     {
-        if (string.IsNullOrWhiteSpace(rawScope))
+        var highest = -1;
+        foreach (var part in Split(rawScope ?? string.Empty))
         {
-            scopes = SupportedScopes;
-            normalizedScope = DefaultScope;
-            return true;
-        }
-
-        var parts = rawScope.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var accepted = new HashSet<string>(StringComparer.Ordinal);
-
-        foreach (var part in parts)
-        {
-            if (part is not (AuthClaims.McpReadScope or AuthClaims.McpWriteScope))
+            var index = Array.IndexOf(OrderedScopes, part);
+            if (index < 0)
             {
-                normalizedScope = string.Empty;
                 scopes = [];
                 return false;
             }
 
-            accepted.Add(part);
+            highest = Math.Max(highest, index);
         }
 
-        if (accepted.Count == 0)
-        {
-            scopes = SupportedScopes;
-            normalizedScope = DefaultScope;
-            return true;
-        }
-
-        if (accepted.Contains(AuthClaims.McpWriteScope))
-        {
-            accepted.Add(AuthClaims.McpReadScope);
-        }
-
-        var ordered = SupportedScopes.Where(accepted.Contains).ToArray();
-        scopes = ordered;
-        normalizedScope = string.Join(' ', ordered);
+        scopes = highest < 0 ? SupportedScopes : OrderedScopes[..(highest + 1)];
         return true;
+    }
+
+    public static bool TryNormalizeSelection(string? selectedScope, out IReadOnlyList<string> scopes)
+    {
+        var highest = Array.IndexOf(OrderedScopes, selectedScope);
+        scopes = OrderedScopes[..(highest + 1)];
+        return highest >= 0;
     }
 
     public static IReadOnlyList<string> Split(string normalizedScope) =>

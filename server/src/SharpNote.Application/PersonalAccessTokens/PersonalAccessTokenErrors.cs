@@ -8,7 +8,7 @@ public static class PersonalAccessTokenErrors
 
     public static readonly Error InvalidScope = Error.Validation(
         "invalid_personal_access_token_scope",
-        "The personal access token scope must be 'read' or 'read_write'."
+        "The personal access token scope must be 'read', 'write', or 'manage'."
     );
 
     public static readonly Error InvalidExpiration = Error.Validation(

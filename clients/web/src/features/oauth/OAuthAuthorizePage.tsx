@@ -1,10 +1,17 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import type { PersonalAccessTokenScope } from '@core/api';
 import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 import { oauthApi } from '@core/oauth/oauth-api';
+import {
+  DEFAULT_TOKEN_SCOPE,
+  TOKEN_PERMISSIONS,
+  TOKEN_SCOPES,
+  toMcpScope,
+} from '@core/tokens/token-permissions';
 
 function extractOrigin(url: string): string {
   try {
@@ -18,6 +25,7 @@ export function OAuthAuthorizePage() {
   const t = useTranslator();
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
+  const [selection, setSelection] = useState<{ request: string; tier: PersonalAccessTokenScope }>();
   const [pendingDecision, setPendingDecision] = useState<'allow' | 'deny' | null>(null);
 
   const rawSearch = searchParams.toString();
@@ -27,6 +35,15 @@ export function OAuthAuthorizePage() {
     queryFn: () => oauthApi.getContext(rawSearch),
     retry: false,
   });
+
+  const context = contextQuery.data;
+  const availableTiers = TOKEN_SCOPES.filter((tier) => context?.scopes.includes(toMcpScope(tier)));
+  const selectedTier =
+    selection?.request === rawSearch && availableTiers.includes(selection.tier)
+      ? selection.tier
+      : availableTiers.includes(DEFAULT_TOKEN_SCOPE)
+        ? DEFAULT_TOKEN_SCOPE
+        : availableTiers[0];
 
   const decisionMutation = useMutation({
     mutationFn: (approve: boolean) => {
@@ -41,6 +58,7 @@ export function OAuthAuthorizePage() {
         codeChallengeMethod: searchParams.get('code_challenge_method') ?? 'S256',
         resource: searchParams.get('resource'),
         approve,
+        approvedScope: approve && selectedTier ? toMcpScope(selectedTier) : null,
       });
     },
     onSuccess: (response) => {
@@ -50,8 +68,6 @@ export function OAuthAuthorizePage() {
       setPendingDecision(null);
     },
   });
-
-  const context = contextQuery.data;
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-10">
@@ -69,7 +85,10 @@ export function OAuthAuthorizePage() {
           <p className="text-sm text-muted">{t('oauth.loading')}</p>
         ) : contextQuery.isError ? (
           <div className="flex flex-col gap-3">
-            <p className="rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm text-danger" role="alert">
+            <p
+              className="rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm text-danger"
+              role="alert"
+            >
               {describeProblem(contextQuery.error, t).message}
             </p>
             <Link to="/" className="btn btn--tonal self-start">
@@ -83,13 +102,35 @@ export function OAuthAuthorizePage() {
                 {t('oauth.requestingAccess', { client: context.clientName })}
               </p>
 
-              <div className="flex flex-col gap-2 rounded-xl border border-line/60 bg-ink/3 p-3.5">
-                <span className="text-xs font-medium text-muted">{t('oauth.permissionsTitle')}</span>
-                <ul className="flex flex-col gap-1.5 text-sm text-ink">
-                  {context.scopes.includes('mcp:read') && <li>• {t('oauth.scopeRead')}</li>}
-                  {context.scopes.includes('mcp:write') && <li>• {t('oauth.scopeWrite')}</li>}
-                </ul>
-              </div>
+              <fieldset
+                className="flex flex-col gap-2 rounded-xl border border-line/60 bg-ink/3 px-3.5 pb-3.5"
+                disabled={decisionMutation.isPending}
+              >
+                <legend className="px-1 text-xs font-medium text-muted">
+                  {t('oauth.permissionsTitle')}
+                </legend>
+                {availableTiers.map((tier) => (
+                  <div key={tier} className="px-1 py-1 text-sm text-ink">
+                    <label className="flex cursor-pointer items-center gap-2 font-medium">
+                      <input
+                        type="radio"
+                        name="oauth-permission"
+                        value={tier}
+                        checked={selectedTier === tier}
+                        aria-describedby={`oauth-permission-${tier}-description`}
+                        onChange={() => setSelection({ request: rawSearch, tier })}
+                      />
+                      {t(TOKEN_PERMISSIONS[tier].label)}
+                    </label>
+                    <p
+                      id={`oauth-permission-${tier}-description`}
+                      className="pl-5 text-xs text-muted"
+                    >
+                      {t(TOKEN_PERMISSIONS[tier].description)}
+                    </p>
+                  </div>
+                ))}
+              </fieldset>
 
               <p className="text-xs text-muted">
                 {t('oauth.redirectHint', { origin: extractOrigin(context.redirectUri) })}
@@ -113,7 +154,7 @@ export function OAuthAuthorizePage() {
                 <button
                   type="button"
                   className="btn btn--filled"
-                  disabled={decisionMutation.isPending}
+                  disabled={!selectedTier || decisionMutation.isPending}
                   onClick={() => decisionMutation.mutate(true)}
                 >
                   {pendingDecision === 'allow' ? t('oauth.allowing') : t('oauth.allow')}
