@@ -77,6 +77,14 @@ export function HeaderControls({
           }`}
           role="menu"
         >
+          <Link
+            className="btn btn--text w-full justify-start text-ink hover:bg-ink/8"
+            to="/settings/tokens"
+            role="menuitem"
+            onClick={() => setMenuOpen(false)}
+          >
+            {t('header.tokens')}
+          </Link>
           <button
             className="btn btn--text w-full justify-start bg-ink/4 text-ink hover:bg-ink/8"
             type="button"
