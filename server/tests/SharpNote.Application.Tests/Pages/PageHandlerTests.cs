@@ -197,8 +197,34 @@ public class PageHandlerTests
         Assert.Equal(created.Id, anonByUrl.Value!.Id);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RestorePage_keeps_the_original_sort_key_and_position_when_free(bool nested)
+    {
+        var (s, pages, access, slugs, notebook) = Setup();
+        var create = new CreatePageCommandHandler(access, pages, slugs, s.UnitOfWork, s.Clock);
+        var trash = new TrashPageCommandHandler(access, pages, s.UnitOfWork, s.Clock);
+        var restore = new RestorePageCommandHandler(access, pages, s.UnitOfWork, s.Clock);
+
+        Guid? parentId = nested
+            ? (await create.Handle(new CreatePageCommand(notebook.Id, "Folder", null, "folder", "folder", null), default)).Value!.Id
+            : null;
+        var a = (await create.Handle(new CreatePageCommand(notebook.Id, "A", parentId, "document", "a", null), default)).Value!;
+        var b = (await create.Handle(new CreatePageCommand(notebook.Id, "B", parentId, "document", "b", null), default)).Value!;
+        var c = (await create.Handle(new CreatePageCommand(notebook.Id, "C", parentId, "document", "c", null), default)).Value!;
+        Assert.True((await trash.Handle(new TrashPageCommand(b.Id), default)).IsSuccess);
+
+        var restored = await restore.Handle(new RestorePageCommand(b.Id), default);
+        Assert.True(restored.IsSuccess);
+        Assert.Equal(parentId, restored.Value!.ParentId);
+        Assert.Equal(b.SortKey, restored.Value.SortKey);
+        var siblings = await pages.ListActiveSiblingsAsync(notebook.Id, parentId, default);
+        Assert.Equal([a.Id, b.Id, c.Id], siblings.Select(page => page.Id));
+    }
+
     [Fact]
-    public async Task RestorePage_reassigns_sort_key_so_inserting_between_siblings_succeeds()
+    public async Task RestorePage_inserts_before_the_sibling_that_reused_its_sort_key()
     {
         var (s, pages, access, slugs, notebook) = Setup();
         var create = new CreatePageCommandHandler(access, pages, slugs, s.UnitOfWork, s.Clock);
@@ -209,14 +235,17 @@ public class PageHandlerTests
         Assert.True((await trash.Handle(new TrashPageCommand(a.Id), default)).IsSuccess);
 
         var b = (await create.Handle(new CreatePageCommand(notebook.Id, "B", null, "document", "b", null), default)).Value!;
+        Assert.Equal(a.SortKey, b.SortKey);
+        var tail = (await create.Handle(new CreatePageCommand(notebook.Id, "Tail", null, "document", "tail", null), default)).Value!;
+
         var restoredA = await restore.Handle(new RestorePageCommand(a.Id), default);
         Assert.True(restoredA.IsSuccess);
-        Assert.NotEqual(b.SortKey, restoredA.Value!.SortKey);
+        Assert.True(string.CompareOrdinal(restoredA.Value!.SortKey, b.SortKey) < 0);
 
-        var between = await create.Handle(new CreatePageCommand(notebook.Id, "C", null, "document", "c", b.Id), default);
+        var between = await create.Handle(new CreatePageCommand(notebook.Id, "C", null, "document", "c", a.Id), default);
         Assert.True(between.IsSuccess);
-        Assert.True(string.CompareOrdinal(b.SortKey, between.Value!.SortKey) < 0);
-        Assert.True(string.CompareOrdinal(between.Value.SortKey, restoredA.Value.SortKey) < 0);
+        var siblings = await pages.ListActiveSiblingsAsync(notebook.Id, null, default);
+        Assert.Equal([a.Id, between.Value!.Id, b.Id, tail.Id], siblings.Select(page => page.Id));
     }
 
     [Fact]

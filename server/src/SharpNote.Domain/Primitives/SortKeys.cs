@@ -25,7 +25,11 @@ public static class SortKeys
         if (hasValidGap)
         {
             var key = Between(before, after);
-            if (key.Length <= RebalanceThreshold)
+            if (
+                key.Length <= RebalanceThreshold
+                && (before is null || string.CompareOrdinal(before, key) < 0)
+                && (after is null || string.CompareOrdinal(key, after) < 0)
+            )
             {
                 return key;
             }

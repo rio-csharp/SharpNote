@@ -104,12 +104,14 @@ public class PageTests
         }
     }
 
-    [Fact]
-    public void PageSortKeys_rebalances_when_siblings_have_duplicate_sort_keys()
+    [Theory]
+    [InlineData("i", "i")]
+    [InlineData("1", "10")]
+    public void PageSortKeys_rebalances_when_siblings_have_no_ordered_gap(string lower, string upper)
     {
         var notebookId = Guid.CreateVersion7();
-        var a = Page.Create(notebookId, null, PageKind.Document, "A", "a", "i", CreatedAt);
-        var b = Page.Create(notebookId, null, PageKind.Document, "B", "b", "i", CreatedAt);
+        var a = Page.Create(notebookId, null, PageKind.Document, "A", "a", lower, CreatedAt);
+        var b = Page.Create(notebookId, null, PageKind.Document, "B", "b", upper, CreatedAt);
         var siblings = new[] { a, b };
 
         var middle = SortKeys.KeyForInsert(siblings, 1);

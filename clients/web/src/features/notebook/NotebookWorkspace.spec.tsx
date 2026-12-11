@@ -97,7 +97,7 @@ describe('NotebookWorkspace', () => {
     vi.restoreAllMocks();
   });
 
-  it('loads notebook and page tree, then opens a page', async () => {
+  it('opens a page and keeps the row actions separate from its link', async () => {
     vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
     vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
     const getByUrlSpy = vi.spyOn(pageApi, 'getByUrl').mockResolvedValue(ROADMAP_DETAIL);
@@ -105,7 +105,9 @@ describe('NotebookWorkspace', () => {
     const user = userEvent.setup();
     renderWorkspace();
 
-    await user.click(await screen.findByRole('link', { name: 'Roadmap' }));
+    const roadmap = await screen.findByRole('link', { name: 'Roadmap' });
+    expect(screen.getByRole('button', { name: 'Page actions: Roadmap' }).closest('a')).toBeNull();
+    await user.click(roadmap);
 
     await waitFor(() => {
       expect(getByUrlSpy).toHaveBeenCalledWith(
@@ -320,11 +322,11 @@ describe('NotebookWorkspace', () => {
     renderWorkspace();
 
     await screen.findByRole('link', { name: 'Roadmap' });
-    expect(screen.queryByRole('link', { name: 'Old Notes' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^Old Notes/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Notebook menu' }));
     await user.click(screen.getByRole('menuitem', { name: 'Show archived' }));
-    expect(await screen.findByRole('link', { name: 'Old Notes' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /^Old Notes/ })).toHaveTextContent('Archived');
 
     await user.type(screen.getByLabelText('Search pages…'), 'Started');
     const matchedLink = screen.getByRole('link', { name: 'Getting Started' });
