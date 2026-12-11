@@ -208,6 +208,7 @@ internal sealed class OAuthClientMetadataResolver(IOAuthClientStore clientStore,
             || doc.RedirectUris.Count == 0
             || doc.RedirectUris.Count > OAuthClient.MaxRedirectUris
             || doc.RedirectUris.Any(u => !OAuthRedirectUriValidator.IsValid(u))
+            || (doc.ApplicationType is not null and not "web" and not "native")
         )
         {
             return null;
@@ -219,7 +220,9 @@ internal sealed class OAuthClientMetadataResolver(IOAuthClientStore clientStore,
             name = name[..OAuthClient.MaxClientNameLength];
         }
 
-        return new ResolvedOAuthClient(uri.OriginalString, name, doc.RedirectUris.Select(u => u.Trim()).ToArray());
+        var allowsLoopbackPort = doc.ApplicationType == "native" || (doc.ApplicationType is null && doc.TokenEndpointAuthMethod == "none");
+
+        return new ResolvedOAuthClient(uri.OriginalString, name, doc.RedirectUris.Select(u => u.Trim()).ToArray(), allowsLoopbackPort);
     }
 
     internal static bool IsPublicIp(IPAddress address)
@@ -265,6 +268,8 @@ internal sealed class OAuthClientMetadataResolver(IOAuthClientStore clientStore,
     private sealed record CimdDocument(
         [property: JsonPropertyName("client_id")] string? ClientId,
         [property: JsonPropertyName("client_name")] string? ClientName,
-        [property: JsonPropertyName("redirect_uris")] List<string>? RedirectUris
+        [property: JsonPropertyName("redirect_uris")] List<string>? RedirectUris,
+        [property: JsonPropertyName("application_type")] string? ApplicationType,
+        [property: JsonPropertyName("token_endpoint_auth_method")] string? TokenEndpointAuthMethod
     );
 }

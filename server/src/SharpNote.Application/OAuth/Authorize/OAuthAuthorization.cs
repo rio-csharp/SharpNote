@@ -91,7 +91,13 @@ internal static class OAuthAuthorizationValidator
         }
 
         var trimmedRedirect = redirectUri.Trim();
-        if (!client.RedirectUris.Contains(trimmedRedirect, StringComparer.Ordinal))
+        if (
+            !client.RedirectUris.Contains(trimmedRedirect, StringComparer.Ordinal)
+            && !(
+                client.AllowsLoopbackPortVariation
+                && client.RedirectUris.Any(registered => OAuthRedirectUriValidator.IsNativeLoopbackMatch(registered, trimmedRedirect))
+            )
+        )
         {
             return OAuthErrors.InvalidRequest("The redirect_uri is not registered for this client.");
         }
