@@ -176,7 +176,7 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
                 new Dictionary<string, object?>
                 {
                     ["pageId"] = pageId,
-                    ["markdown"] = "Appended paragraph via MCP.",
+                    ["markdown"] = "Appended paragraph via MCP.\n\n> 引用第一行\n> 引用第二行",
                     ["mode"] = "append",
                 }
             );
@@ -187,6 +187,7 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
             var markdown = Assert.IsType<TextContentBlock>(exported.Content[0]).Text;
             Assert.Contains("SharpNote supports MCP.", markdown);
             Assert.Contains("Appended paragraph via MCP.", markdown);
+            Assert.Contains("> 引用第一行  \n> 引用第二行", markdown);
 
             var searchResult = await rwMcp.CallToolAsync("search_notes", new Dictionary<string, object?> { ["query"] = "Appended" });
             Assert.NotEqual(true, searchResult.IsError);
