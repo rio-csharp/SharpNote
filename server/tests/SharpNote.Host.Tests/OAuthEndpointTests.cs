@@ -7,9 +7,11 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using SharpNote.Application.Auth;
 using SharpNote.Host.Authentication;
+using SharpNote.Infrastructure.OAuth;
 
 namespace SharpNote.Host.Tests;
 
@@ -293,6 +295,135 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
         foreach (var r in refreshResponses)
         {
             r.Dispose();
+        }
+    }
+
+    [Theory]
+    [InlineData("native", "127.0.0.1", true)]
+    [InlineData(null, "localhost", true)]
+    [InlineData("web", "localhost", false)]
+    public async Task Client_metadata_allows_only_the_loopback_port_to_vary_for_native_and_public_clients(
+        string? applicationType,
+        string callbackHost,
+        bool allowsLoopbackPort
+    )
+    {
+        database.SkipIfUnavailable();
+        using var host = database.NewHost(registrationEnabled: true);
+        using var factory = host.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+                services.AddSingleton<ICimdDocumentFetcher>(new LoopbackClientMetadataFetcher(applicationType))
+            )
+        );
+        using var client = factory.CreateClient();
+
+        var userName = $"native_{Guid.CreateVersion7().ToString("N")[..10]}";
+        using var register = await client.PostAsync(
+            "/api/auth/register",
+            Json(
+                $$"""{"email":"{{userName}}@example.com","userName":"{{userName}}","password":"Passw0rd!","displayName":"Native Client User"}"""
+            )
+        );
+        Assert.Equal(HttpStatusCode.OK, register.StatusCode);
+        using var userDoc = await ReadAsync(register);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            userDoc.RootElement.GetProperty("accessToken").GetString()
+        );
+
+        const string clientId = LoopbackClientMetadataFetcher.ClientId;
+        var acceptedRedirect = $"http://{callbackHost}:49152/callback";
+        var verifier = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
+        var challenge = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
+
+        Task<HttpResponseMessage> Prepare(string redirect) =>
+            client.GetAsync(
+                $"/api/oauth/authorize/context?client_id={Uri.EscapeDataString(clientId)}&redirect_uri={Uri.EscapeDataString(redirect)}&response_type=code&code_challenge={challenge}&code_challenge_method=S256&scope=mcp%3Aread"
+            );
+
+        using var prepared = await Prepare(acceptedRedirect);
+        if (!allowsLoopbackPort)
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, prepared.StatusCode);
+            using var exactMatch = await Prepare($"http://{callbackHost}/callback");
+            Assert.Equal(HttpStatusCode.OK, exactMatch.StatusCode);
+            return;
+        }
+
+        Assert.Equal(HttpStatusCode.OK, prepared.StatusCode);
+        using var preparedDoc = await ReadAsync(prepared);
+        Assert.Equal([AuthClaims.McpReadScope], ReadScopes(preparedDoc.RootElement));
+
+        foreach (
+            var unregistered in new[]
+            {
+                $"http://{callbackHost}:49152/other",
+                $"http://{callbackHost}:49152/other/../callback",
+                $"http://{callbackHost}:49152/callback?other=1",
+                "http://127.0.0.2:49152/callback",
+            }
+        )
+        {
+            using var invalid = await Prepare(unregistered);
+            Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        }
+
+        Task<HttpResponseMessage> Approve(string? selected) =>
+            client.PostAsync(
+                "/api/oauth/authorize/approve",
+                Json(
+                    $$"""{"clientId":"{{clientId}}","redirectUri":"{{acceptedRedirect}}","responseType":"code","scope":"mcp:read","approvedScope":{{JsonSerializer.Serialize(selected)}},"codeChallenge":"{{challenge}}","codeChallengeMethod":"S256","approve":true}"""
+                )
+            );
+
+        foreach (var invalidScope in new[] { null, AuthClaims.McpWriteScope, AuthClaims.McpManageScope, "mcp:read mcp:write" })
+        {
+            using var rejected = await Approve(invalidScope);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+        }
+
+        using var approved = await Approve(AuthClaims.McpReadScope);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        using var approvedDoc = await ReadAsync(approved);
+        var callback = new Uri(approvedDoc.RootElement.GetProperty("redirectUrl").GetString()!);
+        Assert.Equal(acceptedRedirect, callback.GetLeftPart(UriPartial.Path));
+        var code = System.Web.HttpUtility.ParseQueryString(callback.Query)["code"]!;
+
+        Task<HttpResponseMessage> Exchange(string redirect) =>
+            client.PostAsync(
+                "/oauth/token",
+                new FormUrlEncodedContent(
+                    new Dictionary<string, string>
+                    {
+                        ["grant_type"] = "authorization_code",
+                        ["code"] = code,
+                        ["redirect_uri"] = redirect,
+                        ["client_id"] = clientId,
+                        ["code_verifier"] = verifier,
+                    }
+                )
+            );
+
+        using var wrongPort = await Exchange($"http://{callbackHost}:49153/callback");
+        Assert.Equal(HttpStatusCode.BadRequest, wrongPort.StatusCode);
+        using var token = await Exchange(acceptedRedirect);
+        Assert.Equal(HttpStatusCode.OK, token.StatusCode);
+        using var tokenDoc = await ReadAsync(token);
+        Assert.Equal(AuthClaims.McpReadScope, tokenDoc.RootElement.GetProperty("scope").GetString());
+    }
+
+    private sealed class LoopbackClientMetadataFetcher(string? applicationType) : ICimdDocumentFetcher
+    {
+        public const string ClientId = "https://1.1.1.1/oauth/client.json";
+
+        public Task<string?> FetchJsonAsync(Uri uri, CancellationToken cancellationToken)
+        {
+            var applicationTypeProperty = applicationType is null
+                ? ""
+                : $"\"application_type\":{JsonSerializer.Serialize(applicationType)},";
+            return Task.FromResult<string?>(
+                $$"""{"client_id":"{{ClientId}}","client_name":"Loopback client",{{applicationTypeProperty}}"redirect_uris":["http://127.0.0.1/callback","http://localhost/callback"],"token_endpoint_auth_method":"none"}"""
+            );
         }
     }
 

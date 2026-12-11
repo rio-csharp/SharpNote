@@ -9,7 +9,12 @@ public interface IOAuthClientStore
     Task<OAuthClient?> FindByClientIdAsync(string clientId, CancellationToken cancellationToken);
 }
 
-public sealed record ResolvedOAuthClient(string ClientId, string ClientName, IReadOnlyList<string> RedirectUris);
+public sealed record ResolvedOAuthClient(
+    string ClientId,
+    string ClientName,
+    IReadOnlyList<string> RedirectUris,
+    bool AllowsLoopbackPortVariation = false
+);
 
 public interface IOAuthClientMetadataResolver
 {
