@@ -31,6 +31,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         // The default environment is Development, whose appsettings file enables registration.
         // Tests must not depend on that, so the value is pinned to the appsettings.json default.
         builder.UseSetting("Auth:RegistrationEnabled", bool.FalseString);
+        builder.UseSetting("OAuth:PublicBaseUrl", "https://note.example.com");
+        builder.UseSetting("OAuth:WebBaseUrl", "https://note.example.com");
     }
 }
 

@@ -127,6 +127,8 @@ public class HealthCheckTests
                 .UseSetting("Jwt:SigningKey", ApiFactory.SigningKey)
                 .UseSetting("AccessCodeEncryption:Key", ApiFactory.AccessCodeEncryptionKey)
                 .UseSetting("ConnectionStrings:SharpNote", connectionString)
+                .UseSetting("OAuth:PublicBaseUrl", "https://note.example.com")
+                .UseSetting("OAuth:WebBaseUrl", "https://note.example.com")
                 .UseSetting("HealthChecks:ReadyTimeoutSeconds", readyTimeoutSeconds);
     }
 }
