@@ -7,4 +7,5 @@ public static class AuthClaims
     public const string Scope = "scope";
     public const string McpReadScope = "mcp:read";
     public const string McpWriteScope = "mcp:write";
+    public const string McpManageScope = "mcp:manage";
 }

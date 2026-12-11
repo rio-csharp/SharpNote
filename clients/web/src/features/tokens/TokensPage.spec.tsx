@@ -48,56 +48,64 @@ describe('TokensPage', () => {
     listGrantsMock.mockResolvedValue([]);
   });
 
-  it('lists tokens, creates a new token showing plaintext once, and revokes a token', async () => {
-    const existing: PersonalAccessTokenResponse = {
-      id: 'tok-1',
-      name: 'Cursor',
-      tokenPrefix: 'sn_pat_11111111',
-      scope: 'read',
-      createdAtUtc: '2026-12-01T00:00:00Z',
-      expiresAtUtc: null,
-      lastUsedAtUtc: null,
-      revokedAtUtc: null,
-    };
-
-    listMock.mockResolvedValue([existing]);
-    createMock.mockResolvedValue({
-      token: {
-        id: 'tok-2',
-        name: 'Claude Code',
-        tokenPrefix: 'sn_pat_22222222',
-        scope: 'read_write',
-        createdAtUtc: '2026-12-10T00:00:00Z',
+  it.each(['write', 'manage'] as const)(
+    'creates a %s token, shows plaintext once, and revokes a token',
+    async (scope) => {
+      const existing: PersonalAccessTokenResponse = {
+        id: 'tok-1',
+        name: 'Cursor',
+        tokenPrefix: 'sn_pat_11111111',
+        scope: 'read',
+        createdAtUtc: '2026-12-01T00:00:00Z',
         expiresAtUtc: null,
         lastUsedAtUtc: null,
         revokedAtUtc: null,
-      },
-      plaintextToken: 'sn_pat_22222222_full_secret_value',
-    });
-    revokeMock.mockResolvedValue(undefined);
+      };
 
-    renderTokensPage();
+      listMock.mockResolvedValue([existing]);
+      createMock.mockResolvedValue({
+        token: {
+          id: 'tok-2',
+          name: 'Claude Code',
+          tokenPrefix: 'sn_pat_22222222',
+          scope,
+          createdAtUtc: '2026-12-10T00:00:00Z',
+          expiresAtUtc: null,
+          lastUsedAtUtc: null,
+          revokedAtUtc: null,
+        },
+        plaintextToken: 'sn_pat_22222222_full_secret_value',
+      });
+      revokeMock.mockResolvedValue(undefined);
 
-    expect(await screen.findByText('Cursor')).toBeInTheDocument();
-    expect(screen.getByText('sn_pat_11111111…')).toBeInTheDocument();
+      renderTokensPage();
 
-    fireEvent.click(screen.getByRole('button', { name: 'New token' }));
-    fireEvent.change(screen.getByLabelText('Token name'), { target: { value: 'Claude Code' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create token' }));
+      expect(await screen.findByText('Cursor')).toBeInTheDocument();
+      expect(screen.getByText('sn_pat_11111111…')).toBeInTheDocument();
 
-    expect(await screen.findByText('sn_pat_22222222_full_secret_value')).toBeInTheDocument();
-    expect(createMock).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'Claude Code', scope: 'read_write' }),
-    );
+      fireEvent.click(screen.getByRole('button', { name: 'New token' }));
+      const permissions = screen.getByLabelText('Permissions');
+      expect(permissions).toHaveValue('write');
+      if (scope === 'manage') {
+        fireEvent.change(permissions, { target: { value: 'manage' } });
+      }
+      fireEvent.change(screen.getByLabelText('Token name'), { target: { value: 'Claude Code' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Create token' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
-    const confirmButtons = screen.getAllByRole('button', { name: 'Revoke' });
-    const confirmButton = confirmButtons.at(-1);
-    expect(confirmButton).toBeDefined();
-    fireEvent.click(confirmButton!);
+      expect(await screen.findByText('sn_pat_22222222_full_secret_value')).toBeInTheDocument();
+      expect(createMock).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Claude Code', scope }),
+      );
 
-    await waitFor(() => {
-      expect(revokeMock).toHaveBeenCalledWith('tok-1');
-    });
-  });
+      fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+      const confirmButtons = screen.getAllByRole('button', { name: 'Revoke' });
+      const confirmButton = confirmButtons.at(-1);
+      expect(confirmButton).toBeDefined();
+      fireEvent.click(confirmButton!);
+
+      await waitFor(() => {
+        expect(revokeMock).toHaveBeenCalledWith('tok-1');
+      });
+    },
+  );
 });

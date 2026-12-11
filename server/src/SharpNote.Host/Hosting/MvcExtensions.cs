@@ -1,6 +1,9 @@
 using System.Diagnostics;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Authorization;
+using SharpNote.Domain.Identity;
 using SharpNote.Host.ErrorHandling;
 
 namespace SharpNote.Host.Hosting;
@@ -11,7 +14,14 @@ internal static class MvcExtensions
     {
         public IServiceCollection AddSharpNoteMvc()
         {
-            services.AddControllers(options => options.Filters.Add(new AuthorizeFilter()));
+            var tokenScopeConverter = new JsonStringEnumConverter<PersonalAccessTokenScope>(
+                JsonNamingPolicy.CamelCase,
+                allowIntegerValues: false
+            );
+            services
+                .AddControllers(options => options.Filters.Add(new AuthorizeFilter()))
+                .AddJsonOptions(options => options.JsonSerializerOptions.Converters.Add(tokenScopeConverter));
+            services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(tokenScopeConverter));
 
             services.Configure<ApiBehaviorOptions>(options =>
                 options.InvalidModelStateResponseFactory = context => new BadRequestObjectResult(

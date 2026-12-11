@@ -24,6 +24,7 @@ export type ApproveOAuthAuthorizationRequest = {
     codeChallengeMethod: string;
     resource: null | string;
     approve: boolean;
+    approvedScope?: null | string;
 };
 
 export type ApproveOAuthAuthorizationResponse = {
@@ -93,7 +94,7 @@ export type CreatePageRequest = {
 
 export type CreatePersonalAccessTokenRequest = {
     name: string;
-    scope: string;
+    scope?: PersonalAccessTokenScope;
     expiresAtUtc?: null | string;
 };
 
@@ -252,12 +253,14 @@ export type PersonalAccessTokenResponse = {
     id: string;
     name: string;
     tokenPrefix: string;
-    scope: string;
+    scope: PersonalAccessTokenScope;
     createdAtUtc: string;
     expiresAtUtc: null | string;
     lastUsedAtUtc: null | string;
     revokedAtUtc: null | string;
 };
+
+export type PersonalAccessTokenScope = 'read' | 'write' | 'manage';
 
 export type ProblemDetails = {
     type?: null | string;

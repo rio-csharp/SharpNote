@@ -38,7 +38,7 @@ public sealed class PersonalAccessTokenInfrastructureTests(LocalDatabase databas
             "Claude Code",
             activePrefix,
             activeHash,
-            PersonalAccessTokenScope.ReadWrite,
+            PersonalAccessTokenScope.Write,
             now.AddMinutes(-10),
             now.AddDays(7)
         );
@@ -49,7 +49,7 @@ public sealed class PersonalAccessTokenInfrastructureTests(LocalDatabase databas
             "Expired",
             expiredPrefix,
             expiredHash,
-            PersonalAccessTokenScope.ReadOnly,
+            PersonalAccessTokenScope.Read,
             now.AddDays(-2),
             now.AddDays(-1)
         );
@@ -69,7 +69,7 @@ public sealed class PersonalAccessTokenInfrastructureTests(LocalDatabase databas
             Assert.NotNull(authenticated);
             Assert.Equal(activeToken.Id, authenticated.TokenId);
             Assert.Equal(user.Id, authenticated.UserId);
-            Assert.Equal(PersonalAccessTokenScope.ReadWrite, authenticated.Scope);
+            Assert.Equal(PersonalAccessTokenScope.Write, authenticated.Scope);
 
             Assert.Null(await authenticator.AuthenticateAsync(expiredPlaintext, CancellationToken.None));
         }

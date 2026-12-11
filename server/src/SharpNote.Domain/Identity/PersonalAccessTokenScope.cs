@@ -2,8 +2,9 @@ namespace SharpNote.Domain.Identity;
 
 public enum PersonalAccessTokenScope
 {
-    ReadOnly,
-    ReadWrite,
+    Read,
+    Write,
+    Manage,
 }
 
 public static class PersonalAccessTokenScopeExtensions

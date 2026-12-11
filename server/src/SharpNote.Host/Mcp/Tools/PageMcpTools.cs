@@ -2,6 +2,7 @@ using System.ComponentModel;
 using MediatR;
 using ModelContextProtocol.Server;
 using SharpNote.Application.Common;
+using SharpNote.Application.Pages;
 using SharpNote.Application.Pages.ChangePageSlug;
 using SharpNote.Application.Pages.CreatePage;
 using SharpNote.Application.Pages.DeletePage;
@@ -46,12 +47,13 @@ public sealed class PageMcpTools(ISender sender, IHttpContextAccessor httpContex
         );
 
     [McpServerTool(Name = "create_page")]
-    [Description("Create a new page or section folder inside a notebook.")]
+    [Description("Create a new document or folder inside a notebook.")]
     public async Task<string> CreatePage(
         Guid notebookId,
         [Description("Page title.")] string title,
-        [Description("Optional parent page/section ID.")] Guid? parentId = null,
-        [Description("Page kind: 'page' or 'section'. Defaults to 'page'.")] string? kind = null,
+        [Description("Optional parent page ID.")] Guid? parentId = null,
+        [Description($"Page kind: '{PageKindNames.Document}' or '{PageKindNames.Folder}'. Defaults to '{PageKindNames.Document}'.")]
+            string? kind = null,
         [Description("Optional URL slug.")] string? slug = null,
         [Description("Optional sibling page ID to insert after.")] Guid? afterPageId = null,
         CancellationToken cancellationToken = default

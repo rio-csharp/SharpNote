@@ -32,7 +32,7 @@ public sealed class PersonalAccessTokenEndpointTests(NotebookSharingDatabase dat
 
         using var createRequest = new HttpRequestMessage(HttpMethod.Post, "/api/tokens")
         {
-            Content = Json("""{"name":"Claude Code","scope":"read_write"}"""),
+            Content = Json("""{"name":"Claude Code","scope":"manage"}"""),
         };
         createRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
         using var createResponse = await client.SendAsync(createRequest);
@@ -43,14 +43,24 @@ public sealed class PersonalAccessTokenEndpointTests(NotebookSharingDatabase dat
         var tokenId = tokenElement.GetProperty("id").GetString()!;
         Assert.StartsWith("sn_pat_", plaintext, StringComparison.Ordinal);
         Assert.Equal("Claude Code", tokenElement.GetProperty("name").GetString());
-        Assert.Equal("read_write", tokenElement.GetProperty("scope").GetString());
+        Assert.Equal("manage", tokenElement.GetProperty("scope").GetString());
+
+        using var defaultScopeRequest = new HttpRequestMessage(HttpMethod.Post, "/api/tokens")
+        {
+            Content = Json("""{"name":"Default scope"}"""),
+        };
+        defaultScopeRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
+        using var defaultScopeResponse = await client.SendAsync(defaultScopeRequest);
+        Assert.Equal(HttpStatusCode.OK, defaultScopeResponse.StatusCode);
+        using var defaultScopeDoc = await ReadAsync(defaultScopeResponse);
+        Assert.Equal("write", defaultScopeDoc.RootElement.GetProperty("token").GetProperty("scope").GetString());
 
         using var listRequest = new HttpRequestMessage(HttpMethod.Get, "/api/tokens");
         listRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
         using var listResponse = await client.SendAsync(listRequest);
         Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
         using var listDoc = await ReadAsync(listResponse);
-        Assert.Equal(1, listDoc.RootElement.GetArrayLength());
+        Assert.Equal(2, listDoc.RootElement.GetArrayLength());
 
         using var patOnTokenMgmt = new HttpRequestMessage(HttpMethod.Get, "/api/tokens");
         patOnTokenMgmt.Headers.Authorization = new AuthenticationHeaderValue("Bearer", plaintext);
@@ -68,6 +78,7 @@ public sealed class PersonalAccessTokenEndpointTests(NotebookSharingDatabase dat
             var scopes = authResult.Principal.FindAll(AuthClaims.Scope).Select(c => c.Value).ToArray();
             Assert.Contains(AuthClaims.McpReadScope, scopes);
             Assert.Contains(AuthClaims.McpWriteScope, scopes);
+            Assert.Contains(AuthClaims.McpManageScope, scopes);
         }
 
         using var revokeRequest = new HttpRequestMessage(HttpMethod.Delete, $"/api/tokens/{tokenId}");

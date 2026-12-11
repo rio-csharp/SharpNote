@@ -9,13 +9,17 @@ internal static class McpExecution
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = false };
 
-    public static void RequireWriteScope(IHttpContextAccessor httpContextAccessor)
+    public static void RequireWriteScope(IHttpContextAccessor httpContextAccessor) =>
+        RequireScope(httpContextAccessor, AuthClaims.McpWriteScope);
+
+    public static void RequireManageScope(IHttpContextAccessor httpContextAccessor) =>
+        RequireScope(httpContextAccessor, AuthClaims.McpManageScope);
+
+    private static void RequireScope(IHttpContextAccessor httpContextAccessor, string scope)
     {
-        var user = httpContextAccessor.HttpContext?.User;
-        var hasWrite = user?.Claims.Any(c => c.Type == AuthClaims.Scope && c.Value == AuthClaims.McpWriteScope) == true;
-        if (!hasWrite)
+        if (httpContextAccessor.HttpContext?.User.HasClaim(AuthClaims.Scope, scope) != true)
         {
-            throw new McpException("insufficient_scope: This operation requires 'mcp:write' permission.");
+            throw new McpException($"insufficient_scope: This operation requires '{scope}' permission.");
         }
     }
 

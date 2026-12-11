@@ -1,11 +1,21 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import type { OAuthGrantResponse, PersonalAccessTokenResponse } from '@core/api';
+import type {
+  OAuthGrantResponse,
+  PersonalAccessTokenResponse,
+  PersonalAccessTokenScope,
+} from '@core/api';
 import { describeProblem } from '@core/http/api-problem';
 import { useI18nStore, useTranslator } from '@core/i18n/translator';
 import { oauthApi } from '@core/oauth/oauth-api';
-import { tokenApi, type PersonalAccessTokenScope } from '@core/tokens/token-api';
+import { tokenApi } from '@core/tokens/token-api';
+import {
+  DEFAULT_TOKEN_SCOPE,
+  getGrantedTier,
+  TOKEN_PERMISSIONS,
+  TOKEN_SCOPES,
+} from '@core/tokens/token-permissions';
 import { ConfirmModal } from '@core/ui/ConfirmModal';
 import { Modal } from '@core/ui/Modal';
 
@@ -43,7 +53,7 @@ export function TokensPage() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState('');
-  const [scope, setScope] = useState<PersonalAccessTokenScope>('read_write');
+  const [scope, setScope] = useState<PersonalAccessTokenScope>(DEFAULT_TOKEN_SCOPE);
   const [expiration, setExpiration] = useState<ExpirationOption>('90d');
   const [nameError, setNameError] = useState<string | null>(null);
   const [createdPlaintext, setCreatedPlaintext] = useState<string | null>(null);
@@ -71,7 +81,7 @@ export function TokensPage() {
     onSuccess: (response) => {
       setCreateOpen(false);
       setName('');
-      setScope('read_write');
+      setScope(DEFAULT_TOKEN_SCOPE);
       setExpiration('90d');
       setNameError(null);
       setCopied(false);
@@ -107,7 +117,7 @@ export function TokensPage() {
   function openCreateModal(): void {
     createMutation.reset();
     setName('');
-    setScope('read_write');
+    setScope(DEFAULT_TOKEN_SCOPE);
     setExpiration('90d');
     setNameError(null);
     setCreateOpen(true);
@@ -209,8 +219,7 @@ export function TokensPage() {
         <ul className="flex flex-col gap-3">
           {tokens.map((token) => {
             const status = getTokenStatus(token);
-            const scopeLabel =
-              token.scope === 'read_write' ? t('tokens.scopeReadWrite') : t('tokens.scopeRead');
+            const scopeLabel = t(TOKEN_PERMISSIONS[token.scope].label);
             const statusLabel =
               status === 'active'
                 ? t('tokens.statusActive')
@@ -293,9 +302,7 @@ export function TokensPage() {
         ) : (
           <ul className="flex flex-col gap-3">
             {grants.map((grant) => {
-              const scopeLabel = grant.scopes.includes('mcp:write')
-                ? t('tokens.scopeReadWrite')
-                : t('tokens.scopeRead');
+              const tier = getGrantedTier(grant.scopes);
 
               return (
                 <li
@@ -305,9 +312,11 @@ export function TokensPage() {
                   <div className="flex min-w-0 flex-col gap-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate font-medium text-ink">{grant.clientName}</span>
-                      <span className="rounded-full bg-ink/6 px-2 py-0.5 text-xs text-muted">
-                        {scopeLabel}
-                      </span>
+                      {tier && (
+                        <span className="rounded-full bg-ink/6 px-2 py-0.5 text-xs text-muted">
+                          {t(TOKEN_PERMISSIONS[tier].label)}
+                        </span>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                       <span>{t('tokens.metaCreated', { date: formatDate(grant.createdAtUtc) })}</span>
@@ -371,9 +380,13 @@ export function TokensPage() {
                 value={scope}
                 onChange={(event) => setScope(event.target.value as PersonalAccessTokenScope)}
               >
-                <option value="read_write">{t('tokens.scopeReadWrite')}</option>
-                <option value="read">{t('tokens.scopeRead')}</option>
+                {TOKEN_SCOPES.map((tier) => (
+                  <option key={tier} value={tier}>
+                    {t(TOKEN_PERMISSIONS[tier].label)}
+                  </option>
+                ))}
               </select>
+              <p className="text-xs text-muted">{t(TOKEN_PERMISSIONS[scope].description)}</p>
             </div>
 
             <div className="flex flex-col gap-1.5">

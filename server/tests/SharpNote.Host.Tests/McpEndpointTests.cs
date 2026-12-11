@@ -29,7 +29,7 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
     }
 
     [Fact]
-    public async Task Mcp_works_with_pat_read_only_pat_read_write_and_oauth_tokens_end_to_end()
+    public async Task Mcp_enforces_the_three_pat_tiers_and_the_approved_oauth_scope()
     {
         database.SkipIfUnavailable();
         using var factory = database.NewHost(registrationEnabled: true);
@@ -45,7 +45,8 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
         var spaJwt = regDoc.RootElement.GetProperty("accessToken").GetString()!;
 
         var readPat = await CreatePatAsync(apiClient, spaJwt, "ReadOnly Agent", "read");
-        var writePat = await CreatePatAsync(apiClient, spaJwt, "ReadWrite Agent", "read_write");
+        var writePat = await CreatePatAsync(apiClient, spaJwt, "ReadWrite Agent", "write");
+        var managePat = await CreatePatAsync(apiClient, spaJwt, "Manage Agent", "manage");
 
         await using (var readOnlyMcp = await ConnectMcpAsync(factory, readPat))
         {
@@ -54,6 +55,39 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
             Assert.Contains(tools, t => t.Name == "search_notes");
             Assert.Contains(tools, t => t.Name == "export_page_markdown");
             Assert.Contains(tools, t => t.Name == "import_page_markdown");
+
+            var listNotebooks = Assert.Single(tools, t => t.Name == "list_notebooks");
+            var sortDescription = listNotebooks
+                .JsonSchema.GetProperty("properties")
+                .GetProperty("sort")
+                .GetProperty("description")
+                .GetString();
+            Assert.Contains("'updated_desc', default", sortDescription);
+            Assert.Contains("'created_desc'", sortDescription);
+            Assert.Contains("'title_asc'", sortDescription);
+
+            var changeSlug = Assert.Single(tools, t => t.Name == "change_notebook_slug");
+            Assert.Contains("update_notebook", changeSlug.Description);
+            Assert.DoesNotContain(tools, t => t.Name == "rename_notebook");
+
+            var applyOps = Assert.Single(tools, t => t.Name == "apply_block_ops");
+            var afterBlockDescription = applyOps
+                .JsonSchema.GetProperty("properties")
+                .GetProperty("ops")
+                .GetProperty("items")
+                .GetProperty("properties")
+                .GetProperty("afterBlockId")
+                .GetProperty("description")
+                .GetString();
+            Assert.Contains("For move, null or omission puts it first", afterBlockDescription);
+
+            var createPage = Assert.Single(tools, t => t.Name == "create_page");
+            var kindDescription = createPage
+                .JsonSchema.GetProperty("properties")
+                .GetProperty("kind")
+                .GetProperty("description")
+                .GetString();
+            Assert.Equal("Page kind: 'document' or 'folder'. Defaults to 'document'.", kindDescription);
 
             var prompts = await readOnlyMcp.ListPromptsAsync();
             Assert.Contains(prompts, p => p.Name == "summarize_page");
@@ -81,13 +115,50 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
             using var nbDoc = JsonDocument.Parse(Assert.IsType<TextContentBlock>(createdNb.Content[0]).Text);
             var notebookId = nbDoc.RootElement.GetProperty("id").GetGuid();
 
+            var forbiddenManagement = await rwMcp.CallToolAsync(
+                "change_notebook_visibility",
+                new Dictionary<string, object?> { ["notebookId"] = notebookId, ["visibility"] = "public" }
+            );
+            Assert.True(forbiddenManagement.IsError);
+
+            var blockedPublicCreate = await rwMcp.CallToolAsync(
+                "create_notebook",
+                new Dictionary<string, object?>
+                {
+                    ["title"] = "Blocked Public",
+                    ["slug"] = "blocked-public",
+                    ["visibility"] = " PUBLIC ",
+                }
+            );
+            Assert.True(blockedPublicCreate.IsError);
+
+            var blockedAccessCode = await rwMcp.CallToolAsync(
+                "get_notebook_access_code",
+                new Dictionary<string, object?> { ["notebookId"] = notebookId }
+            );
+            Assert.True(blockedAccessCode.IsError);
+
             var createdPage = await rwMcp.CallToolAsync(
                 "create_page",
                 new Dictionary<string, object?> { ["notebookId"] = notebookId, ["title"] = "Architecture" }
             );
             Assert.NotEqual(true, createdPage.IsError);
             using var pageDoc = JsonDocument.Parse(Assert.IsType<TextContentBlock>(createdPage.Content[0]).Text);
+            Assert.Equal("document", pageDoc.RootElement.GetProperty("kind").GetString());
             pageId = pageDoc.RootElement.GetProperty("id").GetGuid();
+
+            var createdFolder = await rwMcp.CallToolAsync(
+                "create_page",
+                new Dictionary<string, object?>
+                {
+                    ["notebookId"] = notebookId,
+                    ["title"] = "References",
+                    ["kind"] = "folder",
+                }
+            );
+            Assert.NotEqual(true, createdFolder.IsError);
+            using var folderDoc = JsonDocument.Parse(Assert.IsType<TextContentBlock>(createdFolder.Content[0]).Text);
+            Assert.Equal("folder", folderDoc.RootElement.GetProperty("kind").GetString());
 
             var replaced = await rwMcp.CallToolAsync(
                 "import_page_markdown",
@@ -129,6 +200,36 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
             Assert.NotEmpty(prompt.Messages);
         }
 
+        await using (var manageMcp = await ConnectMcpAsync(factory, managePat))
+        {
+            var createdNb = await manageMcp.CallToolAsync(
+                "create_notebook",
+                new Dictionary<string, object?>
+                {
+                    ["title"] = "Managed",
+                    ["slug"] = "managed",
+                    ["visibility"] = "public",
+                }
+            );
+            Assert.NotEqual(true, createdNb.IsError);
+            using var nbDoc = JsonDocument.Parse(Assert.IsType<TextContentBlock>(createdNb.Content[0]).Text);
+            var notebookId = nbDoc.RootElement.GetProperty("id").GetGuid();
+            var changedSlug = await manageMcp.CallToolAsync(
+                "change_notebook_slug",
+                new Dictionary<string, object?> { ["notebookId"] = notebookId, ["slug"] = "new-managed-slug" }
+            );
+            Assert.NotEqual(true, changedSlug.IsError);
+            using var changedDoc = JsonDocument.Parse(Assert.IsType<TextContentBlock>(changedSlug.Content[0]).Text);
+            Assert.Equal("new-managed-slug", changedDoc.RootElement.GetProperty("slug").GetString());
+            Assert.Equal("Managed", changedDoc.RootElement.GetProperty("title").GetString());
+
+            var code = await manageMcp.CallToolAsync(
+                "get_notebook_access_code",
+                new Dictionary<string, object?> { ["notebookId"] = notebookId }
+            );
+            Assert.NotEqual(true, code.IsError);
+        }
+
         var oauthToken = await IssueOAuthTokenAsync(apiClient, spaJwt);
         await using (var oauthMcp = await ConnectMcpAsync(factory, oauthToken))
         {
@@ -139,6 +240,12 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
             var exported = await oauthMcp.CallToolAsync("export_page_markdown", new Dictionary<string, object?> { ["pageId"] = pageId });
             Assert.NotEqual(true, exported.IsError);
             Assert.Contains("SharpNote supports MCP.", Assert.IsType<TextContentBlock>(exported.Content[0]).Text);
+
+            var forbiddenWrite = await oauthMcp.CallToolAsync(
+                "create_notebook",
+                new Dictionary<string, object?> { ["title"] = "Blocked OAuth", ["slug"] = "blocked-oauth" }
+            );
+            Assert.True(forbiddenWrite.IsError);
         }
     }
 
@@ -187,7 +294,7 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
         using var approveReq = new HttpRequestMessage(HttpMethod.Post, "/api/oauth/authorize/approve")
         {
             Content = Json(
-                $$"""{"clientId":"{{clientId}}","redirectUri":"{{redirectUri}}","responseType":"code","scope":"mcp:read mcp:write","state":"s1","codeChallenge":"{{challenge}}","codeChallengeMethod":"S256","resource":"https://note.example.com/mcp","approve":true}"""
+                $$"""{"clientId":"{{clientId}}","redirectUri":"{{redirectUri}}","responseType":"code","scope":"mcp:manage","approvedScope":"mcp:read","state":"s1","codeChallenge":"{{challenge}}","codeChallengeMethod":"S256","resource":"https://note.example.com/mcp","approve":true}"""
             ),
         };
         approveReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);

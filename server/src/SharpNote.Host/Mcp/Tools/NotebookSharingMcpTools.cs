@@ -17,14 +17,17 @@ public sealed class NotebookSharingMcpTools(ISender sender, IHttpContextAccessor
 {
     [McpServerTool(Name = "list_notebook_shares", ReadOnly = true, Idempotent = true)]
     [Description("List members a notebook is shared with.")]
-    public async Task<string> ListNotebookShares(Guid notebookId, CancellationToken cancellationToken = default) =>
-        McpExecution.UnwrapToJson(await sender.Send(new ListNotebookSharesQuery(notebookId), cancellationToken));
+    public async Task<string> ListNotebookShares(Guid notebookId, CancellationToken cancellationToken = default)
+    {
+        McpExecution.RequireManageScope(httpContextAccessor);
+        return McpExecution.UnwrapToJson(await sender.Send(new ListNotebookSharesQuery(notebookId), cancellationToken));
+    }
 
     [McpServerTool(Name = "share_notebook")]
     [Description("Share a notebook with another user by username or email with role 'read', 'write', or 'manage'.")]
     public async Task<string> ShareNotebook(Guid notebookId, string recipient, string role, CancellationToken cancellationToken = default)
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
+        McpExecution.RequireManageScope(httpContextAccessor);
         return McpExecution.UnwrapToJson(await sender.Send(new ShareNotebookCommand(notebookId, recipient, role), cancellationToken));
     }
 
@@ -32,7 +35,7 @@ public sealed class NotebookSharingMcpTools(ISender sender, IHttpContextAccessor
     [Description("Revoke a user's shared access to a notebook.")]
     public async Task<string> RevokeNotebookShare(Guid notebookId, string recipient, CancellationToken cancellationToken = default)
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
+        McpExecution.RequireManageScope(httpContextAccessor);
         return McpExecution.UnwrapUnit(
             await sender.Send(new RevokeNotebookShareCommand(notebookId, recipient), cancellationToken),
             "Share revoked."
@@ -57,14 +60,17 @@ public sealed class NotebookSharingMcpTools(ISender sender, IHttpContextAccessor
 
     [McpServerTool(Name = "get_notebook_access_code", ReadOnly = true, Idempotent = true)]
     [Description("Get a notebook's access code status and current code if enabled.")]
-    public async Task<string> GetNotebookAccessCode(Guid notebookId, CancellationToken cancellationToken = default) =>
-        McpExecution.UnwrapToJson(await sender.Send(new GetNotebookAccessCodeQuery(notebookId), cancellationToken));
+    public async Task<string> GetNotebookAccessCode(Guid notebookId, CancellationToken cancellationToken = default)
+    {
+        McpExecution.RequireManageScope(httpContextAccessor);
+        return McpExecution.UnwrapToJson(await sender.Send(new GetNotebookAccessCodeQuery(notebookId), cancellationToken));
+    }
 
     [McpServerTool(Name = "issue_notebook_access_code")]
     [Description("Enable or regenerate a notebook's read-only access code.")]
     public async Task<string> IssueNotebookAccessCode(Guid notebookId, CancellationToken cancellationToken = default)
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
+        McpExecution.RequireManageScope(httpContextAccessor);
         return McpExecution.UnwrapToJson(await sender.Send(new IssueNotebookAccessCodeCommand(notebookId), cancellationToken));
     }
 
@@ -72,7 +78,7 @@ public sealed class NotebookSharingMcpTools(ISender sender, IHttpContextAccessor
     [Description("Disable a notebook's access code.")]
     public async Task<string> DisableNotebookAccessCode(Guid notebookId, CancellationToken cancellationToken = default)
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
+        McpExecution.RequireManageScope(httpContextAccessor);
         return McpExecution.UnwrapUnit(
             await sender.Send(new DisableNotebookAccessCodeCommand(notebookId), cancellationToken),
             "Access code disabled."

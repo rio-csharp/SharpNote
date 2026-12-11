@@ -7,8 +7,6 @@ import { httpClient } from '@core/http/http-client';
 
 const BASE_URL = '/api/tokens';
 
-export type PersonalAccessTokenScope = 'read' | 'read_write';
-
 export const tokenApi = {
   list(): Promise<PersonalAccessTokenResponse[]> {
     return httpClient.get<PersonalAccessTokenResponse[]>(BASE_URL);

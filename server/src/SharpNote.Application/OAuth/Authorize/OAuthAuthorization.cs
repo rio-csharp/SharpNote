@@ -36,7 +36,8 @@ public sealed record ApproveOAuthAuthorizationRequest(
     string CodeChallenge,
     string CodeChallengeMethod,
     string? Resource,
-    bool Approve
+    bool Approve,
+    string? ApprovedScope = null
 );
 
 public sealed record ApproveOAuthAuthorizationResponse(string RedirectUrl);
@@ -46,9 +47,7 @@ public sealed record ApproveOAuthAuthorizationCommand(ApproveOAuthAuthorizationR
 
 internal static class OAuthAuthorizationValidator
 {
-    public static async Task<
-        Result<(ResolvedOAuthClient Client, string NormalizedScope, IReadOnlyList<string> Scopes, string Resource)>
-    > ValidateAsync(
+    public static async Task<Result<(ResolvedOAuthClient Client, IReadOnlyList<string> Scopes, string Resource)>> ValidateAsync(
         string? clientId,
         string? redirectUri,
         string? responseType,
@@ -97,7 +96,7 @@ internal static class OAuthAuthorizationValidator
             return OAuthErrors.InvalidRequest("The redirect_uri is not registered for this client.");
         }
 
-        if (!OAuthScopeCatalog.TryNormalize(scope, out var normalizedScope, out var scopes))
+        if (!OAuthScopeCatalog.TryNormalizeRequest(scope, out var scopes))
         {
             return OAuthErrors.InvalidScope("One or more requested scopes are not supported.");
         }
@@ -107,7 +106,7 @@ internal static class OAuthAuthorizationValidator
             return OAuthErrors.InvalidRequest("The requested resource does not match this MCP server.");
         }
 
-        return Result.Success((client, normalizedScope, scopes, normalizedResource));
+        return Result.Success((client, scopes, normalizedResource));
     }
 
     public static string BuildRedirectUrl(string redirectUri, IDictionary<string, string?> parameters)
@@ -159,7 +158,7 @@ public sealed class PrepareOAuthAuthorizationQueryHandler(
             return validated.Error;
         }
 
-        var (client, _, scopes, resource) = validated.Value!;
+        var (client, scopes, resource) = validated.Value!;
         return Result.Success(
             new OAuthAuthorizationContextResponse(
                 client.ClientId,
@@ -213,7 +212,7 @@ public sealed class ApproveOAuthAuthorizationCommandHandler(
             return validated.Error;
         }
 
-        var (client, normalizedScope, _, resource) = validated.Value!;
+        var (client, requestedScopes, resource) = validated.Value!;
         var redirectUri = req.RedirectUri.Trim();
         var issuer = settings.PublicBaseUrl.TrimEnd('/');
 
@@ -232,6 +231,16 @@ public sealed class ApproveOAuthAuthorizationCommandHandler(
             return Result.Success(new ApproveOAuthAuthorizationResponse(deniedUrl));
         }
 
+        if (!OAuthScopeCatalog.TryNormalizeSelection(req.ApprovedScope, out var approvedScopes))
+        {
+            return OAuthErrors.InvalidScope("A valid approved scope selection is required.");
+        }
+
+        if (approvedScopes.Any(scope => !requestedScopes.Contains(scope, StringComparer.Ordinal)))
+        {
+            return OAuthErrors.InvalidScope("The approved scope selection exceeds the requested scopes.");
+        }
+
         var nowUtc = timeProvider.GetUtcNow();
         var (plaintextCode, codeHash) = tokenGenerator.GenerateOpaqueToken();
         var authCode = OAuthAuthorizationCode.Create(
@@ -240,7 +249,7 @@ public sealed class ApproveOAuthAuthorizationCommandHandler(
             client.ClientName,
             user.Value!.Id,
             redirectUri,
-            normalizedScope,
+            string.Join(' ', approvedScopes),
             resource,
             req.CodeChallenge.Trim(),
             nowUtc,

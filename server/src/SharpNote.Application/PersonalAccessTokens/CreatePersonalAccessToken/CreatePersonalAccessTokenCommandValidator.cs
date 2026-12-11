@@ -15,7 +15,7 @@ public sealed class CreatePersonalAccessTokenCommandValidator : AbstractValidato
             .WithMessage($"Name must be at most {PersonalAccessToken.MaxNameLength} characters.");
 
         RuleFor(command => command.Scope)
-            .Must(scope => PersonalAccessTokenScopeNames.TryParse(scope, out _))
+            .IsInEnum()
             .WithErrorCode(PersonalAccessTokenErrors.InvalidScope.Code)
             .WithMessage(PersonalAccessTokenErrors.InvalidScope.Message);
     }

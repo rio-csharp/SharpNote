@@ -28,7 +28,7 @@ public sealed class CreatePersonalAccessTokenCommandHandler(
             return user.Error;
         }
 
-        if (!PersonalAccessTokenScopeNames.TryParse(command.Scope, out var scope))
+        if (!Enum.IsDefined(command.Scope))
         {
             return PersonalAccessTokenErrors.InvalidScope;
         }
@@ -46,7 +46,7 @@ public sealed class CreatePersonalAccessTokenCommandHandler(
         }
 
         var (plaintext, prefix, hash) = hasher.Generate();
-        var token = PersonalAccessToken.Create(user.Value.Id, command.Name, prefix, hash, scope, nowUtc, command.ExpiresAtUtc);
+        var token = PersonalAccessToken.Create(user.Value.Id, command.Name, prefix, hash, command.Scope, nowUtc, command.ExpiresAtUtc);
 
         tokens.Add(token);
         await unitOfWork.SaveChangesAsync(cancellationToken);

@@ -54,9 +54,14 @@ internal sealed class PersonalAccessTokenAuthenticationHandler(
             new(AuthClaims.Scope, AuthClaims.McpReadScope),
         };
 
-        if (authenticated.Scope.Grants(PersonalAccessTokenScope.ReadWrite))
+        if (authenticated.Scope.Grants(PersonalAccessTokenScope.Write))
         {
             claims.Add(new Claim(AuthClaims.Scope, AuthClaims.McpWriteScope));
+        }
+
+        if (authenticated.Scope.Grants(PersonalAccessTokenScope.Manage))
+        {
+            claims.Add(new Claim(AuthClaims.Scope, AuthClaims.McpManageScope));
         }
 
         var identity = new ClaimsIdentity(claims, Scheme.Name);
