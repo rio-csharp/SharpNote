@@ -2,6 +2,11 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using SharpNote.Application.Auth;
+using SharpNote.Host.Authentication;
 
 namespace SharpNote.Host.Tests;
 
@@ -23,6 +28,7 @@ public sealed class PersonalAccessTokenEndpointTests(NotebookSharingDatabase dat
         Assert.Equal(HttpStatusCode.OK, register.StatusCode);
         using var registerDoc = await ReadAsync(register);
         var jwt = registerDoc.RootElement.GetProperty("accessToken").GetString()!;
+        var userId = registerDoc.RootElement.GetProperty("user").GetProperty("id").GetString()!;
 
         using var createRequest = new HttpRequestMessage(HttpMethod.Post, "/api/tokens")
         {
@@ -51,10 +57,31 @@ public sealed class PersonalAccessTokenEndpointTests(NotebookSharingDatabase dat
         using var patRejected = await client.SendAsync(patOnTokenMgmt);
         Assert.Equal(HttpStatusCode.Unauthorized, patRejected.StatusCode);
 
+        using (var scope = factory.Services.CreateScope())
+        {
+            var httpContext = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+            httpContext.Request.Headers.Authorization = $"Bearer {plaintext}";
+            var authResult = await httpContext.AuthenticateAsync(PersonalAccessTokenDefaults.AuthenticationScheme);
+            Assert.True(authResult.Succeeded);
+            Assert.Equal(userId, authResult.Principal!.FindFirst(AuthClaims.Subject)?.Value);
+            Assert.Equal(tokenId, authResult.Principal.FindFirst(AuthClaims.TokenId)?.Value);
+            var scopes = authResult.Principal.FindAll(AuthClaims.Scope).Select(c => c.Value).ToArray();
+            Assert.Contains(AuthClaims.McpReadScope, scopes);
+            Assert.Contains(AuthClaims.McpWriteScope, scopes);
+        }
+
         using var revokeRequest = new HttpRequestMessage(HttpMethod.Delete, $"/api/tokens/{tokenId}");
         revokeRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
         using var revokeResponse = await client.SendAsync(revokeRequest);
         Assert.Equal(HttpStatusCode.NoContent, revokeResponse.StatusCode);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var httpContext = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+            httpContext.Request.Headers.Authorization = $"Bearer {plaintext}";
+            var authResult = await httpContext.AuthenticateAsync(PersonalAccessTokenDefaults.AuthenticationScheme);
+            Assert.False(authResult.Succeeded);
+        }
     }
 
     private static StringContent Json(string payload) => new(payload, Encoding.UTF8, "application/json");
