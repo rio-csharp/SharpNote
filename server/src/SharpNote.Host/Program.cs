@@ -1,5 +1,6 @@
 using SharpNote.Host.Hosting;
 using SharpNote.Host.Logging;
+using SharpNote.Host.Mcp;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,6 +24,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapControllers();
+app.MapSharpNoteMcp();
 
 app.Run();
 

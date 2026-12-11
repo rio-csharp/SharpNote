@@ -1,4 +1,5 @@
 using SharpNote.Application;
+using SharpNote.Host.Mcp;
 using SharpNote.Infrastructure;
 
 namespace SharpNote.Host.Hosting;
@@ -22,6 +23,7 @@ internal static class ServiceCollectionExtensions
             services.AddSharpNoteRateLimiter(configuration);
             services.AddSharpNoteHealthChecks(configuration);
             services.AddSharpNoteAuthentication();
+            services.AddSharpNoteMcp();
 
             services.AddSharpNoteApplication();
             services.AddSharpNoteInfrastructure(configuration);

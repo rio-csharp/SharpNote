@@ -4,10 +4,12 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.IdentityModel.JsonWebTokens;
-using SharpNote.Infrastructure.OAuth;
+using SharpNote.Application.Auth;
+using SharpNote.Host.Authentication;
 
 namespace SharpNote.Host.Tests;
 
@@ -39,6 +41,7 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
         Assert.Equal(HttpStatusCode.OK, registerUser.StatusCode);
         using var userDoc = await ReadAsync(registerUser);
         var spaJwt = userDoc.RootElement.GetProperty("accessToken").GetString()!;
+        var userId = userDoc.RootElement.GetProperty("user").GetProperty("id").GetString()!;
 
         using var dcr = await client.PostAsync(
             "/oauth/register",
@@ -120,12 +123,15 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
 
         using (var scope = factory.Services.CreateScope())
         {
-            var validationParameters = scope.ServiceProvider.GetRequiredService<IOAuthJwtValidationParametersProvider>().CreateParameters();
-            var validation = await new JsonWebTokenHandler().ValidateTokenAsync(oauthAccessToken, validationParameters);
-            Assert.True(validation.IsValid);
+            var httpContext = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+            httpContext.Request.Headers.Authorization = $"Bearer {oauthAccessToken}";
+            var authResult = await httpContext.AuthenticateAsync(McpAuthenticationDefaults.McpBearerScheme);
+            Assert.True(authResult.Succeeded);
+            Assert.Equal(userId, authResult.Principal!.FindFirst(AuthClaims.Subject)?.Value);
+            var scopes = authResult.Principal.FindAll(AuthClaims.Scope).Select(c => c.Value).ToArray();
+            Assert.Contains(AuthClaims.McpReadScope, scopes);
+            Assert.Contains(AuthClaims.McpWriteScope, scopes);
         }
-
-        Assert.Equal("mcp:read mcp:write", tokenDoc.RootElement.GetProperty("scope").GetString());
 
         using var oauthOnSpaTokens = new HttpRequestMessage(HttpMethod.Get, "/api/tokens");
         oauthOnSpaTokens.Headers.Authorization = new AuthenticationHeaderValue("Bearer", oauthAccessToken);
