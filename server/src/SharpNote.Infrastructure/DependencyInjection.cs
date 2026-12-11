@@ -8,6 +8,7 @@ using SharpNote.Application.Blocks.Abstractions;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.Pages.Abstractions;
+using SharpNote.Application.PersonalAccessTokens.Abstractions;
 using SharpNote.Application.Search.Abstractions;
 using SharpNote.Infrastructure.Auth;
 using SharpNote.Infrastructure.Notebooks;
@@ -42,6 +43,7 @@ public static class DependencyInjection
             services.AddScoped<IUnitOfWork, UnitOfWork>();
             services.AddScoped<IDatabaseReadinessProbe, DatabaseReadinessProbe>();
             services.AddScoped<IUserRepository, UserRepository>();
+            services.AddScoped<IPersonalAccessTokenRepository, PersonalAccessTokenRepository>();
             services.AddScoped<INotebookRepository, NotebookRepository>();
             services.AddScoped<INotebookReadStore, NotebookReadStore>();
             services.AddScoped<INotebookShareRepository, NotebookShareRepository>();
@@ -73,6 +75,9 @@ public static class DependencyInjection
             services.AddScoped<IExpiredRefreshTokenCleaner>(provider => provider.GetRequiredService<RefreshTokenStore>());
             services.AddScoped<IRefreshTokenService, RefreshTokenService>();
             services.AddHostedService<RefreshTokenCleanupService>();
+
+            services.AddSingleton<IPersonalAccessTokenHasher, PersonalAccessTokenHasher>();
+            services.AddScoped<IPersonalAccessTokenAuthenticator, PersonalAccessTokenAuthenticator>();
         }
 
         private void AddNotebookInfrastructure(IConfiguration configuration)
