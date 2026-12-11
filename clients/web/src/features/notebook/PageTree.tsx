@@ -35,6 +35,8 @@ interface DropIndicator {
 }
 
 const DRAG_MIME = 'application/x-sharpnote-page-id';
+const ROW_ACTION_CLASS =
+  'opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100';
 
 function resolveDropPosition(event: DragEvent<HTMLDivElement>): DropPosition {
   const rect = event.currentTarget.getBoundingClientRect();
@@ -227,7 +229,7 @@ export function PageTree({
 
   function renderNodes(list: readonly PageTreeNode[], depth: number) {
     return (
-      <ul role={depth === 0 ? 'tree' : 'group'} className="flex flex-col gap-0.5">
+      <ul role={depth === 0 ? 'tree' : 'group'} className="flex flex-col">
         {list.map((node) => {
           const isFolder = node.kind === 'folder';
           const hasChildren = node.children.length > 0;
@@ -236,6 +238,15 @@ export function PageTree({
           const isMenuOpen = menuId === node.id;
           const isDragging = draggedId === node.id;
           const indicator = dropIndicator?.targetId === node.id ? dropIndicator.position : null;
+          const rowControlClass = `flex w-full min-w-0 cursor-pointer items-center gap-1.5 py-1.5 text-left select-none outline-none focus-visible:underline ${
+            canWrite ? 'pr-14' : hasChildren ? 'pr-9' : 'pr-1.5'
+          } ${node.isArchived ? 'opacity-60' : ''} ${isDragging ? 'cursor-grabbing!' : ''}`;
+          const indentation = { paddingLeft: `${depth * 14 + 6}px` };
+          const archivedBadge = node.isArchived && (
+            <span className="shrink-0 rounded-full bg-ink/8 px-1.5 py-0.5 text-[0.625rem] font-medium text-muted">
+              {t('pages.archived')}
+            </span>
+          );
 
           return (
             <li
@@ -251,12 +262,9 @@ export function PageTree({
                 onDragEnd={clearDragState}
                 onDragOver={(event) => handleNodeDragOver(event, node.id)}
                 onDrop={(event) => handleNodeDrop(event, node.id)}
-                style={{ paddingLeft: `${depth * 14 + 6}px` }}
                 data-page-id={node.id}
                 data-drop-position={indicator ?? undefined}
-                className={`group relative flex items-center gap-1 rounded-xl pr-1.5 py-1.5 text-sm transition-colors ${
-                  canDrag ? 'cursor-grab active:cursor-grabbing' : ''
-                } ${
+                className={`group relative rounded-xl text-sm transition-colors ${isMenuOpen ? 'z-20' : ''} ${
                   isActive
                     ? 'bg-primary/14 font-medium text-primary'
                     : 'text-ink hover:bg-ink/5'
@@ -281,9 +289,8 @@ export function PageTree({
                   <button
                     type="button"
                     onDoubleClick={() => onToggleExpand(node.id)}
-                    className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left select-none outline-none focus-visible:underline ${
-                      node.isArchived ? 'opacity-60' : ''
-                    }`}
+                    style={indentation}
+                    className={rowControlClass}
                   >
                     <span
                       className="flex h-5 w-5 shrink-0 items-center justify-center text-muted"
@@ -319,6 +326,7 @@ export function PageTree({
                     <span className="min-w-0 flex-1 truncate py-0.5" title={node.title}>
                       {renderHighlightedTitle(node.title, highlightQuery)}
                     </span>
+                    {archivedBadge}
                   </button>
                 ) : (
                   <Link
@@ -326,9 +334,8 @@ export function PageTree({
                     onClick={onSelectPage}
                     onDoubleClick={() => onToggleExpand(node.id)}
                     title={node.title}
-                    className={`flex min-w-0 flex-1 items-center gap-1.5 select-none outline-none focus-visible:underline ${
-                      node.isArchived ? 'opacity-60' : ''
-                    }`}
+                    style={indentation}
+                    className={rowControlClass}
                   >
                     <span
                       className={`flex h-5 w-5 shrink-0 items-center justify-center ${
@@ -352,19 +359,14 @@ export function PageTree({
                     <span className="min-w-0 flex-1 truncate py-0.5">
                       {renderHighlightedTitle(node.title, highlightQuery)}
                     </span>
+                    {archivedBadge}
                   </Link>
-                )}
-
-                {node.isArchived && (
-                  <span className="shrink-0 rounded-full bg-ink/8 px-1.5 py-0.5 text-[0.625rem] font-medium text-muted">
-                    {t('pages.archived')}
-                  </span>
                 )}
 
                 {hasChildren && (
                   <span
-                    className={`shrink-0 rounded-full bg-ink/6 px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none text-muted tabular-nums ${
-                      canWrite ? (isMenuOpen ? 'hidden' : 'group-hover:hidden group-focus-within:hidden') : ''
+                    className={`pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full bg-ink/6 px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none text-muted tabular-nums ${
+                      canWrite ? 'group-hover:invisible group-has-[[data-page-actions]_:focus-visible]:invisible [@media(hover:none)]:invisible' : ''
                     }`}
                     aria-label={t('pages.childrenCount', { count: node.children.length })}
                   >
@@ -374,15 +376,12 @@ export function PageTree({
 
                 {canWrite && (
                   <div
-                    className={`shrink-0 items-center gap-0.5 ${
-                      isMenuOpen
-                        ? 'flex'
-                        : 'hidden group-hover:flex group-focus-within:flex'
-                    }`}
+                    data-page-actions
+                    className="pointer-events-none absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center gap-0.5"
                   >
                     <button
                       type="button"
-                      className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-ink/8 hover:text-ink"
+                      className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-ink/8 hover:text-ink ${ROW_ACTION_CLASS}`}
                       aria-label={`${t('pages.newPage')}: ${node.title}`}
                       title={t('pages.newPage')}
                       disabled={busy}
@@ -405,7 +404,7 @@ export function PageTree({
                     <div data-page-menu className="relative">
                       <button
                         type="button"
-                        className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-ink/8 hover:text-ink"
+                        className={`flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-ink/8 hover:text-ink ${ROW_ACTION_CLASS}`}
                         aria-haspopup="menu"
                         aria-expanded={isMenuOpen}
                         aria-label={`${t('pages.menu')}: ${node.title}`}
@@ -421,7 +420,7 @@ export function PageTree({
 
                       {isMenuOpen && (
                         <div
-                          className="menu-pop absolute top-full right-0 z-30 mt-1 flex min-w-44 flex-col overflow-hidden rounded-xl border border-line-strong/40 bg-elevated p-1 shadow-lg backdrop-blur-md"
+                          className="menu-pop pointer-events-auto absolute top-full right-0 z-30 mt-1 flex min-w-44 flex-col overflow-hidden rounded-xl border border-line-strong/40 bg-elevated p-1 shadow-lg backdrop-blur-md"
                           role="menu"
                         >
                           <button
@@ -486,9 +485,7 @@ export function PageTree({
                 )}
               </div>
 
-              {hasChildren && isExpanded && (
-                <div className="mt-0.5">{renderNodes(node.children, depth + 1)}</div>
-              )}
+              {hasChildren && isExpanded && renderNodes(node.children, depth + 1)}
             </li>
           );
         })}

@@ -58,14 +58,29 @@ public sealed class RestorePageCommandHandler(
         var targetSiblings = activePages is not null
             ? activePages.Where(candidate => candidate.ParentId == targetParentId).ToList()
             : await pages.ListActiveSiblingsAsync(page.NotebookId, targetParentId, cancellationToken);
-        var sortKey = SortKeys.KeyForInsert(targetSiblings, targetSiblings.Count);
-
         if (restoreToRoot)
         {
-            page.RestoreToRoot(sortKey, restoredAtUtc);
+            page.RestoreToRoot(SortKeys.KeyForInsert(targetSiblings, targetSiblings.Count), restoredAtUtc);
         }
         else
         {
+            var sortKey = page.SortKey;
+            for (var index = 0; index < targetSiblings.Count; index++)
+            {
+                var comparison = string.CompareOrdinal(targetSiblings[index].SortKey, sortKey);
+                if (comparison < 0)
+                {
+                    continue;
+                }
+
+                if (comparison == 0)
+                {
+                    sortKey = SortKeys.KeyForInsert(targetSiblings, index);
+                }
+
+                break;
+            }
+
             page.Restore(sortKey, restoredAtUtc);
         }
 
