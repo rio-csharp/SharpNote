@@ -175,6 +175,28 @@ public class MarkdownBlockRoundTripTests
     }
 
     [Fact]
+    public void Quoted_paragraphs_preserve_wrapped_lines_through_export_and_reimport()
+    {
+        const string markdown = "> **引用第一行\n> 引用第二行**\n>\n> 引用第三行\n> 引用第四行\n\n普通第一行\n普通第二行";
+
+        var parsed = MarkdownBlockImporter.Parse(markdown);
+        Assert.True(parsed.IsSuccess);
+        var quote = parsed.Value![0];
+        Assert.Equal(BlockTypes.Quote, quote.Type);
+        Assert.Equal("引用第一行\n引用第二行", quote.PlainText);
+        Assert.Equal("引用第三行\n引用第四行", Assert.Single(quote.Children).PlainText);
+        Assert.Equal("普通第一行 普通第二行", parsed.Value[1].PlainText);
+
+        var exported = MarkdownBlockExporter.Export(Materialize(parsed.Value));
+        Assert.Contains("> **引用第一行  \n> 引用第二行**", exported);
+        Assert.Contains("> 引用第三行  \n> 引用第四行", exported);
+        var reimported = MarkdownBlockImporter.Parse(exported);
+        Assert.True(reimported.IsSuccess);
+        Assert.Equal(quote.ContentJson, reimported.Value![0].ContentJson);
+        Assert.Equal(quote.Children[0].ContentJson, Assert.Single(reimported.Value[0].Children).ContentJson);
+    }
+
+    [Fact]
     public void Importer_rejects_oversized_single_block_and_oversized_tables()
     {
         var hugeCode = "```txt\n" + new string('a', Block.MaxContentJsonLength + 1024) + "\n```";

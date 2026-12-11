@@ -141,7 +141,7 @@ public static partial class MarkdownBlockImporter
                 }
                 else
                 {
-                    output.Add(Make(BlockTypes.Paragraph, new ParagraphPayload(ConvertInlines(paragraph.Inline))));
+                    output.Add(Make(BlockTypes.Paragraph, new ParagraphPayload(ConvertParagraphInlines(paragraph))));
                 }
                 break;
 
@@ -255,7 +255,7 @@ public static partial class MarkdownBlockImporter
 
         if (rawChildren.Count > 0 && rawChildren[0] is ParagraphBlock firstParagraph)
         {
-            firstSpans = ConvertInlines(firstParagraph.Inline);
+            firstSpans = ConvertParagraphInlines(firstParagraph);
             startIndex = 1;
         }
 
@@ -649,7 +649,10 @@ public static partial class MarkdownBlockImporter
         return Spans.FromPlainText(markdown);
     }
 
-    private static Spans ConvertInlines(ContainerInline? container, bool inTableCell = false)
+    private static Spans ConvertParagraphInlines(ParagraphBlock paragraph) =>
+        ConvertInlines(paragraph.Inline, preserveSoftBreaks: paragraph.Parent is QuoteBlock and not AlertBlock);
+
+    private static Spans ConvertInlines(ContainerInline? container, bool inTableCell = false, bool preserveSoftBreaks = false)
     {
         if (container is null)
         {
@@ -660,13 +663,19 @@ public static partial class MarkdownBlockImporter
         var activeMarks = new List<ActiveMark>();
         foreach (var inline in container)
         {
-            WalkInline(inline, activeMarks, collected, inTableCell);
+            WalkInline(inline, activeMarks, collected, inTableCell, preserveSoftBreaks);
         }
 
         return Spans.Create(collected);
     }
 
-    private static void WalkInline(Inline inline, List<ActiveMark> activeMarks, List<TextSpan> output, bool inTableCell = false)
+    private static void WalkInline(
+        Inline inline,
+        List<ActiveMark> activeMarks,
+        List<TextSpan> output,
+        bool inTableCell = false,
+        bool preserveSoftBreaks = false
+    )
     {
         switch (inline)
         {
@@ -699,7 +708,7 @@ public static partial class MarkdownBlockImporter
                 break;
 
             case LineBreakInline lineBreak:
-                output.Add(new TextSpan(lineBreak.IsHard ? "\n" : " ", SnapshotMarks(activeMarks)));
+                output.Add(new TextSpan(lineBreak.IsHard || preserveSoftBreaks ? "\n" : " ", SnapshotMarks(activeMarks)));
                 break;
 
             case EmphasisInline emphasis:
@@ -710,7 +719,7 @@ public static partial class MarkdownBlockImporter
                 }
                 foreach (var child in emphasis)
                 {
-                    WalkInline(child, activeMarks, output);
+                    WalkInline(child, activeMarks, output, preserveSoftBreaks: preserveSoftBreaks);
                 }
                 if (mark is not null)
                 {
@@ -743,7 +752,7 @@ public static partial class MarkdownBlockImporter
                     activeMarks.Add(new ActiveMark(Mark.CreateLink(validHref), FromHtml: false));
                     foreach (var child in link)
                     {
-                        WalkInline(child, activeMarks, output);
+                        WalkInline(child, activeMarks, output, preserveSoftBreaks: preserveSoftBreaks);
                     }
                     RemoveLastMark(activeMarks, MarkKinds.Link, fromHtml: false);
                 }
@@ -751,7 +760,7 @@ public static partial class MarkdownBlockImporter
                 {
                     foreach (var child in link)
                     {
-                        WalkInline(child, activeMarks, output);
+                        WalkInline(child, activeMarks, output, preserveSoftBreaks: preserveSoftBreaks);
                     }
                 }
                 break;
@@ -794,7 +803,7 @@ public static partial class MarkdownBlockImporter
             case ContainerInline nested:
                 foreach (var child in nested)
                 {
-                    WalkInline(child, activeMarks, output);
+                    WalkInline(child, activeMarks, output, preserveSoftBreaks: preserveSoftBreaks);
                 }
                 break;
         }
