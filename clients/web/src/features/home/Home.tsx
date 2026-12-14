@@ -217,6 +217,13 @@ function HomeWorkspace() {
     }
   }
 
+  function invalidateNotebooks() {
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['notebooks'] }),
+      queryClient.invalidateQueries({ queryKey: ['notes-search'] }),
+    ]);
+  }
+
   const saveMutation = useMutation({
     mutationFn: async (payload: {
       creating: boolean;
@@ -246,14 +253,14 @@ function HomeWorkspace() {
       return false;
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['notebooks'] });
+      void invalidateNotebooks();
     },
   });
 
   const actionMutation = useMutation({
     mutationFn: async (payload: { id: string; run: () => Promise<unknown> }) => payload.run(),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['notebooks'] });
+      await invalidateNotebooks();
     },
     onError: (error) => {
       setActionError(error);
@@ -577,7 +584,7 @@ function HomeWorkspace() {
             notebook={effectivePanel.notebook}
             mode={effectivePanel.mode}
             onClose={() => setPanel(null)}
-            onChanged={() => void queryClient.invalidateQueries({ queryKey: ['notebooks'] })}
+            onChanged={() => void invalidateNotebooks()}
           />
         )}
 

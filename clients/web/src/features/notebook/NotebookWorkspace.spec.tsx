@@ -10,6 +10,10 @@ import { pageApi, type PageDetail, type PageTreeNode } from '@core/pages/page-ap
 import { createQueryClient } from '@core/query/query-client';
 import { NotebookWorkspace } from './NotebookWorkspace';
 
+vi.mock('./editor/PageEditor', () => ({
+  PageEditor: () => <textarea aria-label="Editor" />,
+}));
+
 const OWNER_NOTEBOOK: NotebookRead = {
   id: 'nb-1',
   ownerUserName: 'rio',
@@ -71,8 +75,7 @@ const ROADMAP_DETAIL: PageDetail = {
   updatedAtUtc: '2026-01-02T00:00:00Z',
 };
 
-function renderWorkspace(initialEntry = '/n/rio/notes') {
-  const queryClient = createQueryClient();
+function renderWorkspace(initialEntry = '/n/rio/notes', queryClient = createQueryClient()) {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialEntry]}>
@@ -100,7 +103,7 @@ describe('NotebookWorkspace', () => {
   it('opens a page and keeps the row actions separate from its link', async () => {
     vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
     vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
-    const getByUrlSpy = vi.spyOn(pageApi, 'getByUrl').mockResolvedValue(ROADMAP_DETAIL);
+    const getSpy = vi.spyOn(pageApi, 'get').mockResolvedValue(ROADMAP_DETAIL);
 
     const user = userEvent.setup();
     renderWorkspace();
@@ -110,15 +113,49 @@ describe('NotebookWorkspace', () => {
     await user.click(roadmap);
 
     await waitFor(() => {
-      expect(getByUrlSpy).toHaveBeenCalledWith(
-        'rio',
-        'notes',
-        'roadmap',
-        null,
-        expect.any(AbortSignal),
-      );
+      expect(getSpy).toHaveBeenCalledWith('p-3', null, expect.any(AbortSignal));
     });
-    expect(screen.getByRole('heading', { name: 'Roadmap' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Roadmap' })).toBeInTheDocument();
+  });
+
+  it('shows a missing page without requesting an unresolved ID', async () => {
+    vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
+    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
+    const get = vi.spyOn(pageApi, 'get');
+    renderWorkspace('/n/rio/notes/missing');
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('keeps the editor mounted while the renamed slug reaches the tree and invalidates search', async () => {
+    const updated = { ...ROADMAP_DETAIL, slug: 'plans' };
+    let resolveTree!: (tree: PageTreeNode[]) => void;
+    const refresh = new Promise<PageTreeNode[]>((resolve) => {
+      resolveTree = resolve;
+    });
+    vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
+    vi.spyOn(pageApi, 'tree').mockResolvedValueOnce(TREE).mockReturnValue(refresh);
+    vi.spyOn(pageApi, 'get').mockResolvedValueOnce(ROADMAP_DETAIL).mockResolvedValue(updated);
+    vi.spyOn(pageApi, 'changeSlug').mockResolvedValue(updated);
+    const client = createQueryClient();
+    const searchKey = ['notes-search', 'home', 'rio', 'roadmap'];
+    client.setQueryData(searchKey, []);
+    const user = userEvent.setup();
+    renderWorkspace('/n/rio/notes/roadmap', client);
+    const editor = await screen.findByLabelText('Editor');
+    await user.click(screen.getByRole('button', { name: 'Page actions: Roadmap' }));
+    await user.click(screen.getByText('Change URL slug'));
+    const input = screen.getByLabelText('URL slug');
+    await user.clear(input);
+    await user.type(input, 'plans');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(client.getQueryState(searchKey)?.isInvalidated).toBe(true));
+    expect(editor).toBeInTheDocument();
+    resolveTree([{ ...updated, children: [] }]);
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Roadmap' })).toHaveAttribute('href', '/n/rio/notes/plans'),
+    );
+    expect(editor).toBeInTheDocument();
   });
 
   it('creates a new page and navigates to it', async () => {
@@ -136,9 +173,11 @@ describe('NotebookWorkspace', () => {
     };
 
     vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
-    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
+    vi.spyOn(pageApi, 'tree')
+      .mockResolvedValueOnce(TREE)
+      .mockResolvedValue([...TREE, { ...created, children: [] }]);
     const createSpy = vi.spyOn(pageApi, 'create').mockResolvedValue(created);
-    vi.spyOn(pageApi, 'getByUrl').mockResolvedValue(created);
+    vi.spyOn(pageApi, 'get').mockResolvedValue(created);
 
     const user = userEvent.setup();
     renderWorkspace();
@@ -257,7 +296,7 @@ describe('NotebookWorkspace', () => {
   it('trashes a page after confirmation and restores from page trash modal', async () => {
     vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
     vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
-    vi.spyOn(pageApi, 'getByUrl').mockResolvedValue(ROADMAP_DETAIL);
+    vi.spyOn(pageApi, 'get').mockResolvedValue(ROADMAP_DETAIL);
     const trashSpy = vi.spyOn(pageApi, 'trash').mockResolvedValue(undefined);
     vi.spyOn(pageApi, 'listTrash').mockResolvedValue({
       items: [
