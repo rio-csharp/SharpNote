@@ -5,12 +5,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PersonalAccessTokenResponse } from '@core/api';
 import { TokensPage } from './TokensPage';
 
-const { listMock, createMock, revokeMock, listGrantsMock, revokeGrantMock } = vi.hoisted(() => ({
+const {
+  listMock,
+  createMock,
+  revokeMock,
+  listGrantsMock,
+  revokeGrantMock,
+  deleteGrantHistoryMock,
+} = vi.hoisted(() => ({
   listMock: vi.fn(),
   createMock: vi.fn(),
   revokeMock: vi.fn(),
   listGrantsMock: vi.fn(),
   revokeGrantMock: vi.fn(),
+  deleteGrantHistoryMock: vi.fn(),
 }));
 
 vi.mock('@core/tokens/token-api', () => ({
@@ -25,6 +33,7 @@ vi.mock('@core/oauth/oauth-api', () => ({
   oauthApi: {
     listGrants: listGrantsMock,
     revokeGrant: revokeGrantMock,
+    deleteGrantHistory: deleteGrantHistoryMock,
   },
 }));
 
@@ -108,4 +117,34 @@ describe('TokensPage', () => {
       });
     },
   );
+
+  it('shows separate delete and revoke actions for active grants', async () => {
+    listMock.mockResolvedValue([]);
+    listGrantsMock.mockResolvedValue([
+      {
+        familyId: 'family-1',
+        clientName: 'Example App',
+        scopes: ['read'],
+        createdAtUtc: '2026-12-01T00:00:00Z',
+        expiresAtUtc: '2027-01-01T00:00:00Z',
+        isRevoked: false,
+      },
+    ]);
+    revokeGrantMock.mockResolvedValue(undefined);
+    deleteGrantHistoryMock.mockResolvedValue(undefined);
+
+    renderTokensPage();
+
+    expect(await screen.findByText('Example App')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Revoke' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Revoke' }).at(-1)!);
+    await waitFor(() => expect(revokeGrantMock).toHaveBeenCalledWith('family-1'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' }).at(-1)!);
+    await waitFor(() => expect(deleteGrantHistoryMock).toHaveBeenCalledWith('family-1'));
+  });
 });

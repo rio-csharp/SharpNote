@@ -25,4 +25,8 @@ export const oauthApi = {
   revokeGrant(familyId: string): Promise<void> {
     return httpClient.delete<void>(`${BASE_URL}/grants/${familyId}`);
   },
+
+  deleteGrantHistory(familyId: string): Promise<void> {
+    return httpClient.delete<void>(`${BASE_URL}/grants/${familyId}/history`);
+  },
 };

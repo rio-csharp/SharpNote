@@ -12,7 +12,8 @@ public sealed record OAuthGrantResponse(
     string ClientName,
     IReadOnlyList<string> Scopes,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset ExpiresAtUtc
+    DateTimeOffset ExpiresAtUtc,
+    bool IsRevoked
 );
 
 public sealed record ListOAuthGrantsQuery : IQuery<Result<IReadOnlyList<OAuthGrantResponse>>>;
@@ -33,26 +34,45 @@ public sealed class ListOAuthGrantsQueryHandler(
             return user.Error;
         }
 
-        var tokens = await refreshTokenStore.ListActiveByUserAsync(user.Value!.Id, timeProvider.GetUtcNow(), cancellationToken);
-        IReadOnlyList<OAuthGrantResponse> grants = tokens
-            .GroupBy(t => t.FamilyId)
-            .Select(group =>
-            {
-                var latest = group.OrderByDescending(t => t.CreatedAtUtc).First();
-                var earliest = group.OrderBy(t => t.CreatedAtUtc).First();
-                return new OAuthGrantResponse(
-                    latest.FamilyId,
-                    latest.ClientId,
-                    latest.ClientName,
-                    OAuthScopeCatalog.Split(latest.Scope),
-                    earliest.CreatedAtUtc,
-                    latest.ExpiresAtUtc
-                );
-            })
-            .OrderByDescending(g => g.CreatedAtUtc)
+        var families = await refreshTokenStore.ListFamiliesByUserAsync(user.Value!.Id, timeProvider.GetUtcNow(), cancellationToken);
+        IReadOnlyList<OAuthGrantResponse> grants = families
+            .Select(f => new OAuthGrantResponse(
+                f.FamilyId,
+                f.ClientId,
+                f.ClientName,
+                OAuthScopeCatalog.Split(f.Scope),
+                f.CreatedAtUtc,
+                f.ExpiresAtUtc,
+                f.IsRevoked
+            ))
             .ToArray();
 
         return Result.Success(grants);
+    }
+}
+
+public sealed record DeleteOAuthGrantHistoryCommand(Guid FamilyId) : ICommand<Result>;
+
+public sealed class DeleteOAuthGrantHistoryCommandHandler(
+    ICurrentUserService currentUser,
+    IOAuthRefreshTokenStore refreshTokenStore,
+    IUnitOfWork unitOfWork
+) : ICommandHandler<DeleteOAuthGrantHistoryCommand, Result>
+{
+    public async Task<Result> Handle(DeleteOAuthGrantHistoryCommand command, CancellationToken cancellationToken)
+    {
+        var user = await currentUser.RequireAsync(cancellationToken);
+        if (!user.IsSuccess)
+        {
+            return user.Error;
+        }
+
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        await refreshTokenStore.AcquireFamilyLockAsync(command.FamilyId, cancellationToken);
+        var affected = await refreshTokenStore.DeleteFamilyForUserAsync(command.FamilyId, user.Value!.Id, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return affected > 0 ? Result.Success() : OAuthErrors.GrantNotFound;
     }
 }
 
