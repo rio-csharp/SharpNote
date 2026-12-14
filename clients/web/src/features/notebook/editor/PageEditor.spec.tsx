@@ -6,6 +6,8 @@ import { blockApi, type BlockResponse } from '@core/blocks/block-api';
 import { HttpError } from '@core/http/http-error';
 import { resetI18nStoreForTest, useI18nStore } from '@core/i18n/translator';
 import type { PageDetail } from '@core/pages/page-api';
+import * as auth from '@core/auth/auth-store';
+import * as storage from '@core/drafts/draft-storage';
 import { PageEditor } from './PageEditor';
 
 function makePage(overrides?: Partial<PageDetail>): PageDetail {
@@ -76,6 +78,47 @@ describe('PageEditor', () => {
     resetI18nStoreForTest();
   });
 
+  it('imports a native file in append mode by default and displays the returned blocks', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(blockApi, 'list').mockResolvedValue([]);
+    const upload = vi.spyOn(blockApi, 'importNative').mockResolvedValue(makeBlocks());
+    const updated = vi.fn();
+    renderEditor({ onPageUpdated: updated });
+    await user.click(await screen.findByRole('button', { name: 'Page actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Import SharpNote' }));
+    const text = '{"schemaVersion":1,"blocks":[]}';
+    const file = new File([text], 'backup.sharpnote');
+    Object.defineProperty(file, 'text', { value: () => Promise.resolve(text) });
+    await user.upload(screen.getByLabelText('Choose a .sharpnote file'), file);
+    await user.click(screen.getByRole('button', { name: 'Import' }));
+    expect(await screen.findByText('Hello SharpNote')).toBeInTheDocument();
+    expect(upload).toHaveBeenCalledWith('page-1', { document: text, mode: 'append' });
+    expect(updated).toHaveBeenCalledOnce();
+  });
+
+  it('retries only the read after a successful write and failed refresh', async () => {
+    const user = userEvent.setup();
+    const blocks = makeBlocks();
+    blocks[1]!.type = 'code';
+    blocks[1]!.content = { code: 'x', language: 'python', caption: null };
+    vi.spyOn(blockApi, 'list')
+      .mockResolvedValueOnce(blocks)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(makeBlocks());
+    const save = vi
+      .spyOn(blockApi, 'applyBatch')
+      .mockResolvedValue({ results: [], rekeyed: [], pageUpdatedAtUtc: '' });
+    renderEditor();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.selectOptions(screen.getByLabelText('Language'), 'typescript');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    const reload = await screen.findByRole('button', { name: 'Reload latest' });
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    await user.click(reload);
+    expect(await screen.findByText('Hello SharpNote')).toBeInTheDocument();
+    expect(save).toHaveBeenCalledOnce();
+  });
+
   it('defaults to read mode, renders blocks, and emits outline headings', async () => {
     vi.spyOn(blockApi, 'list').mockResolvedValue(makeBlocks());
     const onOutlineChange = vi.fn();
@@ -91,6 +134,82 @@ describe('PageEditor', () => {
         { id: '00000000-0000-0000-0000-000000000001', level: 2, text: 'Overview' },
       ]);
     });
+  });
+
+  it('autosaves by account and page, keeps archived drafts read-only, restores and clears on save', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(auth, 'useAuth').mockReturnValue({
+      user: {
+        id: 'u1',
+        userName: 'rio',
+        displayName: 'Rio',
+        email: 'rio@example.com',
+        createdAtUtc: '',
+      },
+      sessionId: 'session',
+      isAuthenticated: true,
+    });
+    const get = vi.spyOn(storage, 'getDraft').mockResolvedValue(null);
+    const put = vi.spyOn(storage, 'putDraft').mockResolvedValue();
+    const remove = vi.spyOn(storage, 'deleteDraft').mockResolvedValue();
+    const blocks = makeBlocks();
+    blocks[1]!.type = 'code';
+    blocks[1]!.content = { code: 'x', language: 'python', caption: null };
+    vi.spyOn(blockApi, 'list').mockResolvedValue(blocks);
+    const save = vi
+      .spyOn(blockApi, 'applyBatch')
+      .mockResolvedValue({ results: [], rekeyed: [], pageUpdatedAtUtc: '' });
+    const first = renderEditor();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.selectOptions(screen.getByLabelText('Language'), 'typescript');
+    await waitFor(() => expect(put).toHaveBeenCalled(), { timeout: 2000 });
+    const draft = put.mock.calls[0]![0];
+    expect(draft).toMatchObject({ userId: 'u1', pageId: 'page-1' });
+    first.unmount();
+    get.mockResolvedValue(draft);
+    const archived = renderEditor({ page: makePage({ isArchived: true }) });
+    expect(await screen.findByText(/local draft is kept/)).toBeInTheDocument();
+    expect(screen.queryByText('Restore draft')).toBeNull();
+    expect(remove).not.toHaveBeenCalled();
+    archived.unmount();
+    renderEditor();
+    await user.click(await screen.findByText('Restore draft'));
+    expect(screen.getByLabelText('Language')).toHaveValue('typescript');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(remove).toHaveBeenCalledWith('u1', 'page-1'));
+    expect(save).toHaveBeenCalledOnce();
+  });
+
+  it('blocks conflicting restores and requires confirmation before deleting a draft', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(auth, 'useAuth').mockReturnValue({
+      user: {
+        id: 'u1',
+        userName: 'rio',
+        displayName: 'Rio',
+        email: 'rio@example.com',
+        createdAtUtc: '',
+      },
+      sessionId: 'session',
+      isAuthenticated: true,
+    });
+    vi.spyOn(blockApi, 'list').mockResolvedValue(makeBlocks());
+    vi.spyOn(storage, 'getDraft').mockResolvedValue({
+      userId: 'u1',
+      pageId: 'page-1',
+      baseline: '[]',
+      content: '{}',
+      updatedAt: Date.now(),
+    });
+    const remove = vi.spyOn(storage, 'deleteDraft').mockResolvedValue();
+    renderEditor();
+    expect(await screen.findByText(/page has changed/)).toBeInTheDocument();
+    expect(screen.queryByText('Restore draft')).toBeNull();
+    await user.click(screen.getByText('Discard draft'));
+    expect(remove).not.toHaveBeenCalled();
+    await user.click(screen.getByText('Discard changes'));
+    expect(remove).toHaveBeenCalledWith('u1', 'page-1');
+    expect(screen.getByText('Hello SharpNote')).toBeInTheDocument();
   });
 
   it('locks archived pages in read-only mode', async () => {

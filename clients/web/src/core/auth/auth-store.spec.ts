@@ -1,4 +1,5 @@
 import type { AuthSessionResponse, UserProfileResponse } from '../api';
+import * as drafts from '../drafts/draft-storage';
 import { authStore } from './auth-store';
 import { sessionRefresher } from './session-refresher';
 import { tokenStorage } from './token-storage';
@@ -111,7 +112,10 @@ describe('authStore', () => {
   it('drops the local session before the server answers', async () => {
     tokenStorage.save(SESSION);
 
+    const clear = vi.spyOn(drafts, 'clearUserDrafts').mockResolvedValue();
     const loggedOut = authStore.logout();
+    expect(clear).toHaveBeenCalledWith(USER.id);
+    clear.mockRestore();
 
     expect(tokenStorage.isAuthenticated()).toBe(false);
 

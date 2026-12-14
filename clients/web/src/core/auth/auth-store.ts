@@ -1,4 +1,10 @@
-import type { AuthSessionResponse, LoginRequest, RegisterRequest, UserProfileResponse } from '../api';
+import type {
+  AuthSessionResponse,
+  LoginRequest,
+  RegisterRequest,
+  UserProfileResponse,
+} from '../api';
+import { clearUserDrafts } from '../drafts/draft-storage';
 import { authApi } from './auth-api';
 import { sessionRefresher } from './session-refresher';
 import { tokenStorage, useTokenStore } from './token-storage';
@@ -74,9 +80,14 @@ export const authStore = {
     const generation = tokenStorage.sessionGeneration();
     const refreshToken = tokenStorage.refreshToken();
 
+    const userId = tokenStorage.user()?.id;
     tokenStorage.clear();
 
-    await Promise.all([sessionRefresher.settle(generation), revoke(refreshToken)]);
+    await Promise.all([
+      sessionRefresher.settle(generation),
+      revoke(refreshToken),
+      userId && clearUserDrafts(userId).catch(() => undefined),
+    ]);
   },
 };
 

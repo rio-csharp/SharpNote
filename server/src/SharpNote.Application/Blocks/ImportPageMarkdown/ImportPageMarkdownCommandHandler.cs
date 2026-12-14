@@ -1,5 +1,6 @@
 using SharpNote.Application.Blocks.Abstractions;
 using SharpNote.Application.Blocks.Markdown;
+using SharpNote.Application.Blocks.Native;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Messaging;
@@ -15,12 +16,27 @@ public sealed class ImportPageMarkdownCommandHandler(
     IBlockRepository blockRepository,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider
-) : ICommandHandler<ImportPageMarkdownCommand, Result<IReadOnlyList<BlockResponse>>>
+)
+    : ICommandHandler<ImportPageMarkdownCommand, Result<IReadOnlyList<BlockResponse>>>,
+        ICommandHandler<ImportPageNativeCommand, Result<IReadOnlyList<BlockResponse>>>
 {
-    public async Task<Result<IReadOnlyList<BlockResponse>>> Handle(ImportPageMarkdownCommand command, CancellationToken cancellationToken)
+    public Task<Result<IReadOnlyList<BlockResponse>>> Handle(ImportPageMarkdownCommand command, CancellationToken cancellationToken) =>
+        ImportAsync(command.PageId, command.Mode, () => MarkdownBlockImporter.Parse(command.Markdown), cancellationToken);
+
+    public Task<Result<IReadOnlyList<BlockResponse>>> Handle(ImportPageNativeCommand command, CancellationToken cancellationToken) =>
+        ImportAsync(command.PageId, command.Mode, () => NativeDocument.Parse(command.Document), cancellationToken);
+
+    private async Task<Result<IReadOnlyList<BlockResponse>>> ImportAsync(
+        Guid pageId,
+        string mode,
+        Func<Result<IReadOnlyList<ParsedMarkdownBlock>>> parse,
+        CancellationToken cancellationToken
+    )
     {
+        if (mode is not (MarkdownImportModes.Append or MarkdownImportModes.Replace))
+            return BlockErrors.InvalidPayload("Invalid import mode.");
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var grant = await accessResolver.RequireWritePageAsync(command.PageId, cancellationToken, lockForUpdate: true);
+        var grant = await accessResolver.RequireWritePageAsync(pageId, cancellationToken, lockForUpdate: true);
         if (!grant.IsSuccess)
         {
             return grant.Error;
@@ -42,7 +58,7 @@ public sealed class ImportPageMarkdownCommandHandler(
             return BlockErrors.PageArchived;
         }
 
-        var parsedResult = MarkdownBlockImporter.Parse(command.Markdown);
+        var parsedResult = parse();
         if (!parsedResult.IsSuccess)
         {
             return parsedResult.Error;
@@ -52,7 +68,7 @@ public sealed class ImportPageMarkdownCommandHandler(
         var parsedCount = CountNodes(parsed);
 
         var existing = await blockRepository.ListByPageAsync(page.Id, cancellationToken);
-        var isReplace = command.Mode == MarkdownImportModes.Replace;
+        var isReplace = mode == MarkdownImportModes.Replace;
 
         var totalCount = isReplace ? parsedCount : existing.Count + parsedCount;
         if (totalCount > Block.MaxBlocksPerPage)
