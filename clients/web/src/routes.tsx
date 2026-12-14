@@ -2,6 +2,7 @@ import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useAuth } from '@core/auth/auth-store';
 import { translate } from '@core/i18n/translator';
+import { authLink, safeDestination } from '@core/routing/return-url';
 import { App } from './App';
 
 const Home = lazy(() => import('@features/home/Home').then((module) => ({ default: module.Home })));
@@ -64,18 +65,20 @@ class RouteErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundar
 
 export function GuestRoute({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth();
-  return isAuthenticated ? <Navigate to="/" replace /> : <>{children}</>;
+  const { search } = useLocation();
+  const destination = safeDestination(new URLSearchParams(search).get('returnUrl'));
+  return isAuthenticated ? <Navigate to={destination} replace /> : <>{children}</>;
 }
 
 export function AuthRoute({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
-  const returnUrl = location.pathname + location.search;
+  const returnUrl = location.pathname + location.search + location.hash;
 
   return isAuthenticated ? (
     <>{children}</>
   ) : (
-    <Navigate to={`/login?returnUrl=${encodeURIComponent(returnUrl)}`} replace />
+    <Navigate to={authLink('/login', returnUrl)} replace />
   );
 }
 
@@ -113,7 +116,7 @@ export function AppRoutes() {
               }
             />
             <Route
-              path="/oauth/authorize"
+              path="/connect/authorize"
               element={
                 <AuthRoute>
                   <OAuthAuthorizePage />

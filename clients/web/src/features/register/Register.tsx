@@ -1,10 +1,11 @@
 import { useMutation } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import type { RegisterRequest } from '@core/api';
 import { authStore } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
+import { authLink, safeDestination } from '@core/routing/return-url';
 
 const MAX_EMAIL_LENGTH = 256;
 const MIN_USER_NAME_LENGTH = 3;
@@ -18,6 +19,8 @@ const USER_NAME_PATTERN = /^[A-Za-z0-9_]+$/;
 export function Register() {
   const t = useTranslator();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const destination = safeDestination(searchParams.get('returnUrl'));
 
   const [email, setEmail] = useState('');
   const [userName, setUserName] = useState('');
@@ -39,7 +42,7 @@ export function Register() {
     mutationFn: (request: RegisterRequest) => authStore.register(request),
     onSuccess: (saved) => {
       if (saved) {
-        void navigate('/', { replace: true });
+        void navigate(destination, { replace: true });
       }
     },
   });
@@ -297,7 +300,10 @@ export function Register() {
           </div>
         </div>
 
-        <Link to="/login" className="text-center text-sm font-medium text-primary">
+        <Link
+          to={authLink('/login', destination)}
+          className="text-center text-sm font-medium text-primary"
+        >
           {t('register.toLogin')}
         </Link>
       </div>

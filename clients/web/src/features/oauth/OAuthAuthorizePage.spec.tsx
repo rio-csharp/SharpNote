@@ -55,7 +55,7 @@ describe('OAuthAuthorizePage', () => {
     });
 
     renderPage(
-      '/oauth/authorize?client_id=sn_client_1&redirect_uri=https%3A%2F%2Fvertexaisearch.cloud.google.com%2Foauth-redirect&response_type=code&scope=mcp%3Aread+mcp%3Awrite+mcp%3Amanage&code_challenge=challenge&code_challenge_method=S256&state=xyz',
+      '/connect/authorize?client_id=sn_client_1&redirect_uri=https%3A%2F%2Fvertexaisearch.cloud.google.com%2Foauth-redirect&response_type=code&scope=mcp%3Aread+mcp%3Awrite+mcp%3Amanage&code_challenge=challenge&code_challenge_method=S256&state=xyz',
     );
 
     expect(await screen.findByText(/Gemini MCP/)).toBeInTheDocument();
@@ -89,7 +89,7 @@ describe('OAuthAuthorizePage', () => {
     });
     approveMock.mockResolvedValue({ redirectUrl: 'http://127.0.0.1:49152/callback?code=abc' });
 
-    renderPage('/oauth/authorize?client_id=sn_client_1&scope=mcp%3Aread');
+    renderPage('/connect/authorize?client_id=sn_client_1&scope=mcp%3Aread');
 
     expect(await screen.findByRole('radio', { name: 'Read only' })).toBeChecked();
     expect(screen.getAllByRole('radio')).toHaveLength(1);
