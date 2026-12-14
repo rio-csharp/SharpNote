@@ -60,6 +60,7 @@ export function TokensPage() {
   const [copied, setCopied] = useState(false);
   const [revokeTarget, setRevokeTarget] = useState<PersonalAccessTokenResponse | null>(null);
   const [revokeGrantTarget, setRevokeGrantTarget] = useState<OAuthGrantResponse | null>(null);
+  const [deleteGrantTarget, setDeleteGrantTarget] = useState<OAuthGrantResponse | null>(null);
 
   const tokensQuery = useQuery({
     queryKey: TOKENS_QUERY_KEY,
@@ -102,6 +103,14 @@ export function TokensPage() {
     mutationFn: (familyId: string) => oauthApi.revokeGrant(familyId),
     onSuccess: () => {
       setRevokeGrantTarget(null);
+      void queryClient.invalidateQueries({ queryKey: GRANTS_QUERY_KEY });
+    },
+  });
+
+  const deleteGrantMutation = useMutation({
+    mutationFn: (familyId: string) => oauthApi.deleteGrantHistory(familyId),
+    onSuccess: () => {
+      setDeleteGrantTarget(null);
       void queryClient.invalidateQueries({ queryKey: GRANTS_QUERY_KEY });
     },
   });
@@ -195,7 +204,11 @@ export function TokensPage() {
             <code className="min-w-0 flex-1 overflow-x-auto rounded-xl border border-line-strong/30 bg-elevated px-3 py-2 font-mono text-xs text-ink select-all">
               {createdPlaintext}
             </code>
-            <button type="button" className="btn btn--tonal shrink-0" onClick={() => void handleCopyPlaintext()}>
+            <button
+              type="button"
+              className="btn btn--tonal shrink-0"
+              onClick={() => void handleCopyPlaintext()}
+            >
               {copied ? t('notebooks.copied') : t('notebooks.copy')}
             </button>
           </div>
@@ -207,7 +220,11 @@ export function TokensPage() {
       ) : tokensQuery.isError ? (
         <div className="flex items-center gap-3 rounded-2xl border border-danger/30 bg-danger/5 p-4 text-sm text-danger">
           <span>{describeProblem(tokensQuery.error, t).message}</span>
-          <button type="button" className="btn btn--text" onClick={() => void tokensQuery.refetch()}>
+          <button
+            type="button"
+            className="btn btn--text"
+            onClick={() => void tokensQuery.refetch()}
+          >
             {t('notebooks.retry')}
           </button>
         </div>
@@ -303,6 +320,7 @@ export function TokensPage() {
           <ul className="flex flex-col gap-3">
             {grants.map((grant) => {
               const tier = getGrantedTier(grant.scopes);
+              const isRevoked = grant.isRevoked;
 
               return (
                 <li
@@ -312,28 +330,51 @@ export function TokensPage() {
                   <div className="flex min-w-0 flex-col gap-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate font-medium text-ink">{grant.clientName}</span>
-                      {tier && (
+                      {tier && !isRevoked && (
                         <span className="rounded-full bg-ink/6 px-2 py-0.5 text-xs text-muted">
                           {t(TOKEN_PERMISSIONS[tier].label)}
                         </span>
                       )}
+                      {isRevoked && (
+                        <span className="rounded-full bg-ink/10 px-2 py-0.5 text-xs font-medium text-muted">
+                          {t('oauth.revoked')}
+                        </span>
+                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-                      <span>{t('tokens.metaCreated', { date: formatDate(grant.createdAtUtc) })}</span>
-                      <span>{t('tokens.metaExpires', { date: formatDate(grant.expiresAtUtc) })}</span>
+                      <span>
+                        {t('tokens.metaCreated', { date: formatDate(grant.createdAtUtc) })}
+                      </span>
+                      <span>
+                        {t('tokens.metaExpires', { date: formatDate(grant.expiresAtUtc) })}
+                      </span>
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    className="btn btn--text text-danger hover:bg-danger/10"
-                    onClick={() => {
-                      revokeGrantMutation.reset();
-                      setRevokeGrantTarget(grant);
-                    }}
-                  >
-                    {t('tokens.revoke')}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="btn btn--text text-danger hover:bg-danger/10"
+                      onClick={() => {
+                        deleteGrantMutation.reset();
+                        setDeleteGrantTarget(grant);
+                      }}
+                    >
+                      {t('oauth.delete')}
+                    </button>
+                    {!isRevoked && (
+                      <button
+                        type="button"
+                        className="btn btn--text text-danger hover:bg-danger/10"
+                        onClick={() => {
+                          revokeGrantMutation.reset();
+                          setRevokeGrantTarget(grant);
+                        }}
+                      >
+                        {t('tokens.revoke')}
+                      </button>
+                    )}
+                  </div>
                 </li>
               );
             })}
@@ -459,13 +500,31 @@ export function TokensPage() {
           pending={revokeGrantMutation.isPending}
           error={
             revokeGrantMutation.isError ? (
-              <p className="text-xs text-danger" role="alert">
-                {describeProblem(revokeGrantMutation.error, t).message}
-              </p>
+              <p role="alert">{describeProblem(revokeGrantMutation.error, t).message}</p>
             ) : undefined
           }
           onCancel={() => setRevokeGrantTarget(null)}
           onConfirm={() => revokeGrantMutation.mutate(revokeGrantTarget.familyId)}
+        />
+      )}
+
+      {deleteGrantTarget !== null && (
+        <ConfirmModal
+          title={t('oauth.confirmDeleteTitle')}
+          body={t('oauth.confirmDeleteBody', { name: deleteGrantTarget.clientName })}
+          cancelLabel={t('notebooks.cancel')}
+          confirmLabel={deleteGrantMutation.isPending ? t('oauth.deleting') : t('oauth.delete')}
+          confirmTone="danger"
+          pending={deleteGrantMutation.isPending}
+          error={
+            deleteGrantMutation.isError ? (
+              <p className="text-xs text-danger" role="alert">
+                {describeProblem(deleteGrantMutation.error, t).message}
+              </p>
+            ) : undefined
+          }
+          onCancel={() => setDeleteGrantTarget(null)}
+          onConfirm={() => deleteGrantMutation.mutate(deleteGrantTarget.familyId)}
         />
       )}
     </div>

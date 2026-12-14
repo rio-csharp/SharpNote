@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SharpNote.Application.Auth;
 using SharpNote.Host.Authentication;
@@ -18,7 +19,24 @@ namespace SharpNote.Host.Tests;
 public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClassFixture<NotebookSharingDatabase>
 {
     [Fact]
-    public async Task Discovery_dcr_pkce_authorize_token_refresh_and_grant_revoke_work_end_to_end()
+    public async Task Public_authorization_endpoint_redirects_to_the_same_origin_consent_page()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using var metadata = await client.GetAsync("/.well-known/oauth-authorization-server");
+        using var document = await ReadAsync(metadata);
+        Assert.Equal("https://note.example.com/oauth/authorize", document.RootElement.GetProperty("authorization_endpoint").GetString());
+
+        const string query = "?client_id=test&redirect_uri=https%3A%2F%2Fexample.com%2Fcallback&state=a%2Bb";
+        using var response = await client.GetAsync($"/oauth/authorize{query}");
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal($"https://note.example.com/connect/authorize{query}", response.Headers.Location?.OriginalString);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Discovery_dcr_pkce_authorize_token_refresh_and_grant_deletion_work_end_to_end(bool revokeFirst)
     {
         database.SkipIfUnavailable();
         using var factory = database.NewHost(registrationEnabled: true);
@@ -165,12 +183,45 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
         using var grantsDoc = await ReadAsync(grantsRes);
         var grant = Assert.Single(grantsDoc.RootElement.EnumerateArray());
         Assert.Equal([AuthClaims.McpReadScope, AuthClaims.McpWriteScope], ReadScopes(grant));
-        var familyId = grant.GetProperty("familyId").GetString()!;
+        Assert.False(grant.GetProperty("isRevoked").GetBoolean());
+        var familyId = grant.GetProperty("familyId").GetGuid();
+        var historyUrl = $"/api/oauth/grants/{familyId}/history";
+        using var other = factory.CreateClient();
+        var otherName = $"other_{Guid.NewGuid():N}"[..16];
+        using var registration = await other.PostAsync(
+            "/api/auth/register",
+            Json($$"""{"email":"{{otherName}}@example.com","userName":"{{otherName}}","password":"Passw0rd!","displayName":"Other"}""")
+        );
+        using var otherDoc = await ReadAsync(registration);
+        other.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            otherDoc.RootElement.GetProperty("accessToken").GetString()
+        );
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
+        if (revokeFirst)
+        {
+            using var revokeGrantRes = await client.DeleteAsync($"/api/oauth/grants/{familyId}");
+            Assert.Equal(HttpStatusCode.NoContent, revokeGrantRes.StatusCode);
+            using var revokedList = await client.GetAsync("/api/oauth/grants");
+            using var revokedDoc = await ReadAsync(revokedList);
+            var revoked = Assert.Single(revokedDoc.RootElement.EnumerateArray());
+            Assert.True(revoked.GetProperty("isRevoked").GetBoolean());
+            Assert.Equal(familyId, revoked.GetProperty("familyId").GetGuid());
+        }
 
-        using var revokeGrantReq = new HttpRequestMessage(HttpMethod.Delete, $"/api/oauth/grants/{familyId}");
-        revokeGrantReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
-        using var revokeGrantRes = await client.SendAsync(revokeGrantReq);
-        Assert.Equal(HttpStatusCode.NoContent, revokeGrantRes.StatusCode);
+        using var otherList = await other.GetAsync("/api/oauth/grants");
+        using var otherGrants = await ReadAsync(otherList);
+        Assert.Empty(otherGrants.RootElement.EnumerateArray());
+        using var denied = await other.DeleteAsync(historyUrl);
+        Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+        await using var db = database.CreateContext();
+        var rows = db.OAuthRefreshTokens.Where(t => t.FamilyId == familyId);
+        Assert.Equal(2, await rows.CountAsync(TestContext.Current.CancellationToken));
+        if (!revokeFirst)
+        {
+            await DeleteHistoryAsync();
+        }
+        client.DefaultRequestHeaders.Authorization = null;
 
         using var refreshAfterRevoke = await client.PostAsync(
             "/oauth/token",
@@ -184,6 +235,23 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
             )
         );
         Assert.Equal(HttpStatusCode.BadRequest, refreshAfterRevoke.StatusCode);
+        if (revokeFirst)
+        {
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
+            await DeleteHistoryAsync();
+        }
+
+        async Task DeleteHistoryAsync()
+        {
+            using var deleted = await client.DeleteAsync(historyUrl);
+            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+            Assert.False(await rows.AnyAsync(TestContext.Current.CancellationToken));
+            using var repeated = await client.DeleteAsync(historyUrl);
+            Assert.Equal(HttpStatusCode.NotFound, repeated.StatusCode);
+            using var remaining = await client.GetAsync("/api/oauth/grants");
+            using var remainingDoc = await ReadAsync(remaining);
+            Assert.Empty(remainingDoc.RootElement.EnumerateArray());
+        }
     }
 
     [Fact]

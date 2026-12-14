@@ -59,6 +59,12 @@ public sealed class OAuthManagementController(ISender sender) : ControllerBase
     public Task<ActionResult<IReadOnlyList<OAuthGrantResponse>>> ListGrants(CancellationToken cancellationToken) =>
         sender.Send(new ListOAuthGrantsQuery(), cancellationToken).ToActionResult(this);
 
+    [HttpDelete("grants/{familyId:guid}/history")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> DeleteGrantHistory(Guid familyId, CancellationToken cancellationToken) =>
+        sender.Send(new DeleteOAuthGrantHistoryCommand(familyId), cancellationToken).ToActionResult(this);
+
     [HttpDelete("grants/{familyId:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

@@ -67,13 +67,28 @@ internal sealed class OAuthRefreshTokenStore(SharpNoteDbContext dbContext) : IOA
             .OAuthRefreshTokens.Where(t => t.FamilyId == familyId && t.UserId == userId && t.RevokedAtUtc == null)
             .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAtUtc, revokedAtUtc), cancellationToken);
 
-    public async Task<IReadOnlyList<OAuthRefreshToken>> ListActiveByUserAsync(
+    public Task<int> DeleteFamilyForUserAsync(Guid familyId, Guid userId, CancellationToken cancellationToken) =>
+        dbContext.OAuthRefreshTokens.Where(t => t.FamilyId == familyId && t.UserId == userId).ExecuteDeleteAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<OAuthGrantFamily>> ListFamiliesByUserAsync(
         Guid userId,
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken
     ) =>
         await dbContext
             .OAuthRefreshTokens.AsNoTracking()
-            .Where(t => t.UserId == userId && t.RevokedAtUtc == null && t.ExpiresAtUtc > nowUtc)
+            .Where(t => t.UserId == userId)
+            .GroupBy(t => t.FamilyId)
+            .Where(g => g.All(t => t.RevokedAtUtc != null) || g.Any(t => t.RevokedAtUtc == null && t.ExpiresAtUtc > nowUtc))
+            .OrderByDescending(g => g.Min(t => t.CreatedAtUtc))
+            .Select(g => new OAuthGrantFamily(
+                g.Key,
+                g.OrderByDescending(t => t.CreatedAtUtc).First().ClientId,
+                g.OrderByDescending(t => t.CreatedAtUtc).First().ClientName,
+                g.OrderByDescending(t => t.CreatedAtUtc).First().Scope,
+                g.Min(t => t.CreatedAtUtc),
+                g.OrderByDescending(t => t.CreatedAtUtc).First().ExpiresAtUtc,
+                g.All(t => t.RevokedAtUtc != null)
+            ))
             .ToListAsync(cancellationToken);
 }

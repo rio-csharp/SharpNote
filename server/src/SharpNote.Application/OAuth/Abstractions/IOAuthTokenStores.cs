@@ -25,8 +25,20 @@ public interface IOAuthRefreshTokenStore
 
     Task<int> RevokeFamilyForUserAsync(Guid familyId, Guid userId, DateTimeOffset revokedAtUtc, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<OAuthRefreshToken>> ListActiveByUserAsync(Guid userId, DateTimeOffset nowUtc, CancellationToken cancellationToken);
+    Task<int> DeleteFamilyForUserAsync(Guid familyId, Guid userId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<OAuthGrantFamily>> ListFamiliesByUserAsync(Guid userId, DateTimeOffset nowUtc, CancellationToken cancellationToken);
 }
+
+public sealed record OAuthGrantFamily(
+    Guid FamilyId,
+    string ClientId,
+    string ClientName,
+    string Scope,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset ExpiresAtUtc,
+    bool IsRevoked
+);
 
 public interface IOAuthTokenGenerator
 {
