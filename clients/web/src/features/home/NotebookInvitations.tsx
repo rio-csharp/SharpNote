@@ -16,6 +16,7 @@ export function NotebookInvitations({ userId }: { userId: string }) {
     mutationFn: ({ id, notebookId }: NotebookInvitation) =>
       notebookApi.acceptInvitation(notebookId, id),
     onSuccess: async () => {
+      void queryClient.invalidateQueries({ queryKey: ['notes-search'] });
       await queryClient.invalidateQueries({ queryKey: ['notebooks', userId, true, 'shared'] });
     },
     onSettled: async () => {

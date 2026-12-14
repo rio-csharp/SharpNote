@@ -57,23 +57,6 @@ export const pageApi = {
     });
   },
 
-  getByUrl(
-    userName: string,
-    notebookSlug: string,
-    pageSlug: string,
-    code?: string | null,
-    signal?: AbortSignal,
-  ): Promise<PageDetail> {
-    return httpClient.get<PageDetail>(
-      `/api/notebooks/by-url/${encodeURIComponent(userName)}/${encodeURIComponent(notebookSlug)}/pages/${encodeURIComponent(pageSlug)}`,
-      {
-        headers: notebookCodeHeaders(code),
-        auth: 'optional',
-        signal,
-      },
-    );
-  },
-
   create(notebookId: string, body: CreatePageRequest): Promise<PageDetail> {
     return httpClient.post<PageDetail>(`/api/notebooks/${notebookId}/pages`, body);
   },

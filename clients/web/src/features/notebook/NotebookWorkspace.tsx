@@ -181,11 +181,24 @@ function NotebookWorkspaceContent({
     [tree, pageSlug],
   );
 
+  const [renamingPage, setRenamingPage] = useState<{
+    id: string;
+    from: string;
+    to: string;
+  } | null>(null);
+  if (
+    renamingPage &&
+    ((pageSlug !== renamingPage.from && pageSlug !== renamingPage.to) ||
+      (pageSlug === renamingPage.to && activeTreeNode?.id === renamingPage.id))
+  ) {
+    setRenamingPage(null);
+  }
+  const pageId = activeTreeNode?.id ?? renamingPage?.id ?? null;
+
   const pageQuery = useQuery({
-    queryKey: ['pages', notebookId, 'by-url', pageSlug, userId, accessCode],
-    queryFn: ({ signal }) =>
-      pageApi.getByUrl(userName, notebookSlug, pageSlug!, accessCode, signal),
-    enabled: notebookId !== null && pageSlug !== null,
+    queryKey: ['pages', notebookId, 'by-id', pageId, userId, accessCode],
+    queryFn: ({ signal }) => pageApi.get(pageId!, accessCode, signal),
+    enabled: notebookId !== null && pageId !== null,
     retry: false,
   });
 
@@ -253,12 +266,18 @@ function NotebookWorkspaceContent({
   function invalidatePages(): void {
     if (notebookId) {
       void queryClient.invalidateQueries({ queryKey: ['pages', notebookId] });
+      void queryClient.invalidateQueries({ queryKey: ['notes-search'] });
     }
+  }
+
+  function invalidateNotebooks(): void {
+    void queryClient.invalidateQueries({ queryKey: ['notebooks'] });
+    void queryClient.invalidateQueries({ queryKey: ['notes-search'] });
   }
 
   function invalidateNotebook(): void {
     void queryClient.invalidateQueries({ queryKey: notebookQueryKey });
-    void queryClient.invalidateQueries({ queryKey: ['notebooks'] });
+    invalidateNotebooks();
   }
 
   const updateNotebookMutation = useMutation({
@@ -284,7 +303,7 @@ function NotebookWorkspaceContent({
     onMutate: () => setActionError(null),
     onSuccess: () => {
       setConfirmTrashNotebook(false);
-      void queryClient.invalidateQueries({ queryKey: ['notebooks'] });
+      invalidateNotebooks();
       void navigate('/', { replace: true });
     },
     onError: (error) => {
@@ -357,7 +376,8 @@ function NotebookWorkspaceContent({
       setModalState(null);
       setActionError(null);
       invalidatePages();
-      if (wasActive) {
+      if (wasActive && pageSlug) {
+        setRenamingPage({ id: updated.id, from: pageSlug, to: updated.slug });
         void navigate(`${baseUrl}/${encodeURIComponent(updated.slug)}`, { replace: true });
       }
     },
@@ -532,10 +552,8 @@ function NotebookWorkspaceContent({
 
   const actionFailure = actionError ? describeProblem(actionError, t) : null;
   const pageNotFound =
-    pageSlug !== null &&
-    pageQuery.isError &&
-    pageQuery.error instanceof HttpError &&
-    pageQuery.error.status === 404;
+    (pageId === null && treeQuery.isSuccess && !treeQuery.isFetching) ||
+    (pageQuery.error instanceof HttpError && pageQuery.error.status === 404);
 
   const sidebarContent = (
     <WorkspaceSidebar
@@ -723,7 +741,7 @@ function NotebookWorkspaceContent({
 
           {pageSlug === null ? (
             <div className={`mx-auto w-full flex-1 ${fullWidth ? '' : 'max-w-3xl'}`} />
-          ) : pageQuery.isPending ? (
+          ) : pageQuery.isPending && !pageNotFound && (pageId !== null || !treeQuery.isError) ? (
             <div className="flex flex-1 items-center justify-center py-12">
               <p className="text-sm text-muted" role="status">
                 {t('notebooks.loading')}
@@ -743,12 +761,12 @@ function NotebookWorkspaceContent({
                 className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft"
                 role="alert"
               >
-                {describeProblem(pageQuery.error, t).message}
+                {describeProblem(pageId ? pageQuery.error : treeQuery.error, t).message}
               </p>
               <button
                 className="btn btn--tonal"
                 type="button"
-                onClick={() => void pageQuery.refetch()}
+                onClick={() => void (pageId ? pageQuery : treeQuery).refetch()}
               >
                 {t('notebooks.retry')}
               </button>
@@ -837,6 +855,7 @@ function NotebookWorkspaceContent({
             setPendingNavState(null);
           }}
           onConfirm={() => {
+            editorRef.current?.discardDraft();
             const target = pendingNavHref;
             const nextState = pendingNavState;
             setPendingNavHref(null);
