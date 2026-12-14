@@ -5,24 +5,7 @@ import type { LoginRequest } from '@core/api';
 import { authStore } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
-
-function safeDestination(raw: string | null): string {
-  if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) {
-    return '/';
-  }
-
-  const path = raw.split(/[?#]/)[0] ?? '/';
-  if (
-    path === '/login' ||
-    path.startsWith('/login/') ||
-    path === '/register' ||
-    path.startsWith('/register/')
-  ) {
-    return '/';
-  }
-
-  return raw;
-}
+import { authLink, safeDestination } from '@core/routing/return-url';
 
 export function Login() {
   const t = useTranslator();
@@ -182,7 +165,10 @@ export function Login() {
           </div>
         </div>
 
-        <Link to="/register" className="text-center text-sm font-medium text-primary">
+        <Link
+          to={authLink('/register', destination)}
+          className="text-center text-sm font-medium text-primary"
+        >
           {t('login.toRegister')}
         </Link>
       </div>

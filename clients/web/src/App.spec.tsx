@@ -9,7 +9,7 @@ import { resetI18nStoreForTest, translate } from '@core/i18n/translator';
 import { createQueryClient } from '@core/query/query-client';
 import { resetThemeStoreForTest } from '@core/theme/theme-store';
 import { App } from './App';
-import { AuthRoute, GuestRoute } from './routes';
+import { AppRoutes, AuthRoute, GuestRoute } from './routes';
 
 const SESSION: AuthSessionResponse = {
   user: {
@@ -27,7 +27,7 @@ const SESSION: AuthSessionResponse = {
 
 function LocationProbe() {
   const location = useLocation();
-  return <div data-testid="location">{location.pathname + location.search}</div>;
+  return <div data-testid="location">{location.pathname + location.search + location.hash}</div>;
 }
 
 function jsonResponse(data: unknown, status = 200): Response {
@@ -94,6 +94,40 @@ describe('App', () => {
 
     const signIn = screen.getByRole('link', { name: translate('header.signIn') });
     expect(signIn).toHaveAttribute('href', '/login?returnUrl=%2Fnotes');
+    expect(screen.getByRole('link', { name: translate('header.signUp') })).toHaveAttribute(
+      'href',
+      '/register?returnUrl=%2Fnotes',
+    );
+  });
+
+  it('resumes OAuth consent after switching from login to registration', async () => {
+    const user = userEvent.setup();
+    const destination = '/connect/authorize?client_id=client&state=a%2Bb#consent';
+    const search = `?returnUrl=${encodeURIComponent(destination)}`;
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(SESSION));
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <MemoryRouter initialEntries={[destination]}>
+          <LocationProbe />
+          <AppRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent(`/login${search}`),
+    );
+    await user.click(await screen.findByRole('link', { name: translate('login.toRegister') }));
+    expect(screen.getByTestId('location')).toHaveTextContent(`/register${search}`);
+    await user.type(await screen.findByLabelText('Email'), 'rio@example.com');
+    expect(screen.getByRole('link', { name: translate('register.toLogin') })).toHaveAttribute(
+      'href',
+      `/login${search}`,
+    );
+    await user.type(screen.getByLabelText('Username'), 'rio');
+    await user.type(screen.getByLabelText('Display name'), 'Rio');
+    await user.type(screen.getByLabelText('Password'), 'secret123');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(destination));
   });
 
   it('redirects anonymous visitors away from protected routes and signed-in users away from guest routes', () => {
@@ -103,8 +137,8 @@ describe('App', () => {
     tokenStorage.save(SESSION);
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(SESSION.user));
 
-    renderApp(['/login']);
-    expect(screen.getAllByTestId('location')[1]).toHaveTextContent('/');
+    renderApp(['/login?returnUrl=%2Fnotes%3Fa%3D1']);
+    expect(screen.getAllByTestId('location')[1]).toHaveTextContent('/notes?a=1');
   });
 
   it('hydrates a stored refresh session on reload without flashing sign-in controls', async () => {
@@ -134,9 +168,7 @@ describe('App', () => {
     expect(
       screen.queryByRole('link', { name: translate('header.signIn') }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: translate('header.account') }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: translate('header.account') })).toBeInTheDocument();
 
     resolveRefresh(jsonResponse(SESSION));
 
@@ -198,9 +230,7 @@ describe('App', () => {
     );
 
     await user.click(screen.getByRole('button', { name: /Rio/i }));
-    await user.click(
-      screen.getByRole('menuitem', { name: translate('header.signOut') }),
-    );
+    await user.click(screen.getByRole('menuitem', { name: translate('header.signOut') }));
 
     await waitFor(() => {
       expect(screen.getByTestId('location')).toHaveTextContent('/login');

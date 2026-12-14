@@ -57,11 +57,11 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
         var codeVerifier = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
         var codeChallenge = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(codeVerifier)));
 
-        using var authorizeRedirect = await client.GetAsync(
-            $"/oauth/authorize?client_id={Uri.EscapeDataString(clientId)}&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&code_challenge={codeChallenge}&code_challenge_method=S256&state=xyz"
-        );
+        var authorizeQuery =
+            $"?client_id={Uri.EscapeDataString(clientId)}&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&code_challenge={codeChallenge}&code_challenge_method=S256&state=xyz";
+        using var authorizeRedirect = await client.GetAsync($"/oauth/authorize{authorizeQuery}");
         Assert.Equal(HttpStatusCode.Redirect, authorizeRedirect.StatusCode);
-        Assert.StartsWith("https://note.example.com/oauth/authorize?", authorizeRedirect.Headers.Location?.ToString());
+        Assert.Equal($"https://note.example.com/connect/authorize{authorizeQuery}", authorizeRedirect.Headers.Location?.OriginalString);
 
         using var ctxReq = new HttpRequestMessage(
             HttpMethod.Get,

@@ -63,7 +63,8 @@ public sealed class OAuthController(ISender sender, IOAuthSettings settings) : C
     [HttpGet("/oauth/authorize")]
     public IActionResult Authorize()
     {
-        var target = $"{settings.WebBaseUrl}/oauth/authorize{Request.QueryString}";
+        // On a shared origin, route /oauth/authorize to the backend and /connect/authorize to the SPA to avoid a redirect loop.
+        var target = $"{settings.WebBaseUrl}/connect/authorize{Request.QueryString}";
         return Redirect(target);
     }
 

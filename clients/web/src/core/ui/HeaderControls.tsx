@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { authStore, useAuth } from '@core/auth/auth-store';
 import { useI18nStore, useTranslator } from '@core/i18n/translator';
+import { authLink } from '@core/routing/return-url';
 import { isPublicPath } from '@core/routing/public-route';
 import { useThemeStore } from '@core/theme/theme-store';
 import { useDismissibleMenu } from './use-dismissible-menu';
@@ -12,10 +13,7 @@ export interface HeaderControlsProps {
   variant?: 'header' | 'sidebar';
 }
 
-export function HeaderControls({
-  hideAuthLinks = false,
-  variant = 'header',
-}: HeaderControlsProps) {
+export function HeaderControls({ hideAuthLinks = false, variant = 'header' }: HeaderControlsProps) {
   const { user, isAuthenticated } = useAuth();
   const isDark = useThemeStore((state) => state.isDark);
   const toggleTheme = useThemeStore((state) => state.toggle);
@@ -99,14 +97,11 @@ export function HeaderControls({
   ) : (
     !hideAuthLinks && (
       <div className={`flex items-center gap-1 ${isSidebar ? 'min-w-0 flex-1' : ''}`}>
-        <Link
-          className="btn btn--text px-2 text-ink"
-          to={`/login?returnUrl=${encodeURIComponent(currentUrl)}`}
-        >
+        <Link className="btn btn--text px-2 text-ink" to={authLink('/login', currentUrl)}>
           {t('header.signIn')}
         </Link>
         {!isSidebar && (
-          <Link className="btn btn--tonal" to="/register">
+          <Link className="btn btn--tonal" to={authLink('/register', currentUrl)}>
             {t('header.signUp')}
           </Link>
         )}
