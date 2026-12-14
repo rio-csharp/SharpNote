@@ -180,6 +180,72 @@ public class BlockEndpointTests(NotebookSharingDatabase database) : IClassFixtur
         );
         Assert.Equal(HttpStatusCode.OK, nestedAgainRes.StatusCode);
 
+        var nativeUrl = $"/api/pages/{pageId}/native";
+        var snapshot = await client.GetStringAsync(nativeUrl);
+        using var malformed = await SendAsync(
+            client,
+            HttpMethod.Post,
+            nativeUrl,
+            token,
+            JsonSerializer.Serialize(new { document = "{}", mode = "replace" })
+        );
+        Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
+        Assert.Equal(snapshot, await client.GetStringAsync(nativeUrl));
+        using var append = await SendAsync(
+            client,
+            HttpMethod.Post,
+            nativeUrl,
+            token,
+            JsonSerializer.Serialize(new { document = snapshot, mode = "append" })
+        );
+        Assert.Equal(HttpStatusCode.OK, append.StatusCode);
+        using var appended = await ReadAsync(append);
+        Assert.Equal(6, appended.RootElement.GetArrayLength());
+        using var replace = await SendAsync(
+            client,
+            HttpMethod.Post,
+            nativeUrl,
+            token,
+            JsonSerializer.Serialize(new { document = snapshot, mode = "replace" })
+        );
+        Assert.Equal(HttpStatusCode.OK, replace.StatusCode);
+        Assert.Equal(snapshot, await client.GetStringAsync(nativeUrl));
+
+        var largeDocument = JsonSerializer.Serialize(
+            new
+            {
+                schemaVersion = 1,
+                blocks = Enumerable.Repeat(
+                    new
+                    {
+                        type = "code",
+                        content = new { code = new string('x', 60000), language = "math" },
+                        children = Array.Empty<object>(),
+                    },
+                    20
+                ),
+            }
+        );
+        using var largeImport = await SendAsync(
+            client,
+            HttpMethod.Post,
+            nativeUrl,
+            token,
+            JsonSerializer.Serialize(new { document = largeDocument, mode = "replace" })
+        );
+        Assert.Equal(HttpStatusCode.OK, largeImport.StatusCode);
+        var largeSnapshot = await client.GetStringAsync(nativeUrl);
+        Assert.True(largeSnapshot.Length > 1_100_000);
+        using var restore = await SendAsync(
+            client,
+            HttpMethod.Post,
+            nativeUrl,
+            token,
+            JsonSerializer.Serialize(new { document = largeSnapshot, mode = "replace" })
+        );
+        Assert.Equal(HttpStatusCode.OK, restore.StatusCode);
+        Assert.Equal(largeSnapshot, await client.GetStringAsync(nativeUrl));
+
         using var replaceNestedRes = await SendAsync(
             client,
             HttpMethod.Post,

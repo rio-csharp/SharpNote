@@ -6,6 +6,7 @@ using SharpNote.Application.Blocks.ApplyBlockOps;
 using SharpNote.Application.Blocks.ExportPageMarkdown;
 using SharpNote.Application.Blocks.ImportPageMarkdown;
 using SharpNote.Application.Blocks.ListPageBlocks;
+using SharpNote.Application.Blocks.Native;
 using SharpNote.Host.ErrorHandling;
 using SharpNote.Host.Hosting;
 
@@ -40,6 +41,30 @@ public sealed class BlocksController(ISender sender) : ControllerBase
         ApplyBlockOpsRequest request,
         CancellationToken cancellationToken = default
     ) => sender.Send(new ApplyBlockOpsCommand(pageId, request.Ops), cancellationToken).ToActionResult(this);
+
+    [HttpGet("pages/{pageId:guid}/native")]
+    [AllowAnonymous]
+    [ProducesResponseType<string>(StatusCodes.Status200OK, "application/json")]
+    public async Task<IActionResult> ExportNative(
+        Guid pageId,
+        [FromHeader(Name = SharpNoteHeaders.NotebookAccessCode)] string? code = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var result = await sender.Send(new ListPageBlocksQuery(pageId, code), cancellationToken);
+        if (result.Error is { } error)
+            return this.ToProblem(error);
+        return Content(NativeDocument.Export(result.Value!), "application/json; charset=utf-8");
+    }
+
+    [HttpPost("pages/{pageId:guid}/native")]
+    [RequestSizeLimit(3L * SharpNote.Domain.Blocks.Block.MaxBlocksPerPage * (SharpNote.Domain.Blocks.Block.MaxContentJsonLength + 256))]
+    [ProducesResponseType<IReadOnlyList<BlockResponse>>(StatusCodes.Status200OK)]
+    public Task<ActionResult<IReadOnlyList<BlockResponse>>> ImportNative(
+        Guid pageId,
+        ImportPageNativeRequest request,
+        CancellationToken cancellationToken = default
+    ) => sender.Send(new ImportPageNativeCommand(pageId, request.Document, request.Mode), cancellationToken).ToActionResult(this);
 
     [HttpGet("pages/{pageId:guid}/markdown")]
     [AllowAnonymous]

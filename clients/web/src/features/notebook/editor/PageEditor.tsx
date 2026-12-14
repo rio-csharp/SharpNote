@@ -12,11 +12,8 @@ import {
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
-import {
-  blockApi,
-  type BlockResponse,
-  type MarkdownImportMode,
-} from '@core/blocks/block-api';
+import { blockApi, type BlockResponse, type MarkdownImportMode } from '@core/blocks/block-api';
+import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
 import { HttpError } from '@core/http/http-error';
 import { translate, useTranslator } from '@core/i18n/translator';
@@ -33,16 +30,18 @@ import { diffBlocksToOps, hasBlockChanges } from './block-diff';
 import { BlockDragHandle } from './BlockDragHandle';
 import { createEditorExtensions } from './create-extensions';
 import './editor-styles.css';
-import { EditorHeaderActions } from './EditorHeaderActions';
+import { EditorHeaderActions, type PageFileFormat } from './EditorHeaderActions';
 import { FormattingBubbleMenu } from './FormattingBubbleMenu';
 import { expandAllFoldedHeadings } from './heading-fold-extension';
-import { MarkdownImportModal } from './MarkdownImportModal';
+import { PageImportModal } from './PageImportModal';
+import { draftBaseline, usePageDraft } from './use-page-draft';
 import { SlashCommandMenu } from './SlashCommandMenu';
 
 const MAX_OPS_PER_BATCH = 500;
 const OUTLINE_DEBOUNCE_MS = 180;
 
 export interface PageEditorHandle {
+  discardDraft: () => void;
   revealBlock: (blockId: string) => void;
 }
 
@@ -76,6 +75,7 @@ export function PageEditor({
   onDirtyChange,
 }: PageEditorProps) {
   const t = useTranslator();
+  const { user } = useAuth();
   const blocksQueryKey = useMemo(
     () => ['pages', page.id, 'blocks', accessCode] as const,
     [page.id, accessCode],
@@ -84,6 +84,7 @@ export function PageEditor({
   const blocksQuery = useQuery({
     queryKey: blocksQueryKey,
     queryFn: ({ signal }) => blockApi.list(page.id, accessCode, signal),
+    refetchOnMount: user && canWrite && !page.isArchived ? 'always' : true,
     retry: false,
   });
 
@@ -103,11 +104,7 @@ export function PageEditor({
         <p className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft" role="alert">
           {describeProblem(blocksQuery.error, t).message}
         </p>
-        <button
-          className="btn btn--tonal"
-          type="button"
-          onClick={() => void blocksQuery.refetch()}
-        >
+        <button className="btn btn--tonal" type="button" onClick={() => void blocksQuery.refetch()}>
           {t('notebooks.retry')}
         </button>
       </div>
@@ -116,6 +113,9 @@ export function PageEditor({
 
   return (
     <PageEditorCanvas
+      key={JSON.stringify([user?.id, page.id, page.isArchived, canWrite])}
+      userId={user?.id}
+      blocksVerified={blocksQuery.isSuccess && blocksQuery.fetchStatus === 'idle'}
       ref={ref}
       page={page}
       blocks={blocksQuery.data ?? []}
@@ -146,6 +146,8 @@ interface RefetchBlocksResult {
 }
 
 interface PageEditorCanvasProps {
+  userId: string | undefined;
+  blocksVerified: boolean;
   ref?: Ref<PageEditorHandle>;
   page: PageDetail;
   blocks: BlockResponse[];
@@ -162,6 +164,8 @@ interface PageEditorCanvasProps {
 }
 
 function PageEditorCanvas({
+  userId,
+  blocksVerified,
   ref,
   page,
   blocks,
@@ -177,6 +181,9 @@ function PageEditorCanvas({
   onRefetchBlocks,
 }: PageEditorCanvasProps) {
   const t = useTranslator();
+  const drafts = usePageDraft(userId, page.id);
+  const { draft } = drafts;
+  const [invalidDraft, setInvalidDraft] = useState(false);
   const queryClient = useQueryClient();
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const baselineRef = useRef<BlockResponse[]>(blocks);
@@ -212,7 +219,7 @@ function PageEditorCanvas({
   const [exportError, setExportError] = useState<string | null>(null);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
+  const [importFormat, setImportFormat] = useState<PageFileFormat | null>(null);
   const [exporting, setExporting] = useState(false);
 
   const effectiveEditing = isEditing && !page.isArchived;
@@ -221,7 +228,9 @@ function PageEditorCanvas({
     isEditingRef.current = effectiveEditing;
   }, [effectiveEditing]);
 
-  const canEdit = canWrite && !page.isArchived;
+  const [syncFailed, setSyncFailed] = useState(false);
+  const canEdit = canWrite && !page.isArchived && draft === null && !syncFailed;
+  const draftConflict = draft && draft.baseline !== draftBaseline(blocks);
 
   const extensions = useMemo(
     () =>
@@ -240,8 +249,9 @@ function PageEditorCanvas({
       extensions,
       content: initialDoc,
       editable: false,
-      onUpdate: ({ editor: instance }) => {
-        if (instance.isDestroyed) return;
+      onUpdate: ({ editor: instance, transaction }) => {
+        if (instance.isDestroyed || !transaction.docChanged) return;
+        if (isEditingRef.current) drafts.schedule(instance, baselineRef.current);
         if (isEditingRef.current && !isDirtyRef.current) {
           isDirtyRef.current = true;
           onDirtyChangeRef.current?.(true);
@@ -284,8 +294,9 @@ function PageEditorCanvas({
       const target =
         domNode instanceof Element
           ? domNode
-          : (editorContainerRef.current?.querySelector(`[data-block-id="${CSS.escape(blockId)}"]`) ??
-            null);
+          : (editorContainerRef.current?.querySelector(
+              `[data-block-id="${CSS.escape(blockId)}"]`,
+            ) ?? null);
 
       if (!target) {
         return false;
@@ -302,11 +313,12 @@ function PageEditorCanvas({
   useImperativeHandle(
     ref,
     () => ({
+      discardDraft: drafts.remove,
       revealBlock(blockId: string) {
         revealBlock(blockId);
       },
     }),
-    [revealBlock],
+    [drafts.remove, revealBlock],
   );
 
   useEffect(() => {
@@ -378,6 +390,7 @@ function PageEditorCanvas({
       }
     },
     onMutate: () => {
+      drafts.flush();
       setSaveError(null);
       setSaveValidationMessage(null);
       if (editor && !editor.isDestroyed) {
@@ -385,7 +398,9 @@ function PageEditorCanvas({
       }
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: blocksQueryKey });
+      const refreshed = await onRefetchBlocks();
+      setSyncFailed(!refreshed.ok);
+      drafts.remove();
       isDirtyRef.current = false;
       onDirtyChangeRef.current?.(false);
       setIsEditing(false);
@@ -407,11 +422,13 @@ function PageEditorCanvas({
   });
 
   const importMutation = useMutation({
-    mutationFn: (payload: { markdown: string; mode: MarkdownImportMode }) =>
-      blockApi.importMarkdown(page.id, payload),
+    mutationFn: ({ text, mode }: { text: string; mode: MarkdownImportMode }) =>
+      importFormat === 'native'
+        ? blockApi.importNative(page.id, { document: text, mode })
+        : blockApi.importMarkdown(page.id, { markdown: text, mode }),
     onSuccess: (importedBlocks) => {
       queryClient.setQueryData(blocksQueryKey, importedBlocks);
-      setImportOpen(false);
+      setImportFormat(null);
       onPageUpdated();
     },
   });
@@ -444,11 +461,24 @@ function PageEditorCanvas({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isEditing, triggerSave]);
 
-  function startEditing(): void {
-    if (!canEdit || !editor || editor.isDestroyed) return;
+  function startEditing(restore = false): void {
+    if (!editor || editor.isDestroyed) return;
+    if (restore) {
+      if (!draft || !blocksVerified || draftConflict || !canWrite || page.isArchived) return;
+      try {
+        const doc = editor.schema.nodeFromJSON(JSON.parse(draft.content));
+        doc.check();
+        if (doc.type !== editor.schema.topNodeType) throw new Error('Invalid document');
+        editor.commands.setContent(doc, { emitUpdate: false, errorOnInvalidContent: true });
+        onOutlineChangeRef.current(extractOutlineFromDoc(editor.getJSON()));
+      } catch {
+        setInvalidDraft(true);
+        return;
+      }
+    } else if (!canEdit) return;
     baselineRef.current = blocks;
-    isDirtyRef.current = false;
-    onDirtyChangeRef.current?.(false);
+    isDirtyRef.current = restore;
+    onDirtyChangeRef.current?.(restore);
     setSaveError(null);
     setSaveValidationMessage(null);
     setMenuOpen(false);
@@ -468,6 +498,7 @@ function PageEditorCanvas({
   }
 
   function finishDiscard(): void {
+    drafts.remove();
     setConfirmDiscardOpen(false);
     isDirtyRef.current = false;
     onDirtyChangeRef.current?.(false);
@@ -498,6 +529,7 @@ function PageEditorCanvas({
       setSaveError(result.error ?? new Error('Reload failed'));
       return;
     }
+    drafts.remove();
     if (editor && !editor.isDestroyed) {
       baselineRef.current = result.data;
       lastSyncedBlocksRef.current = result.data;
@@ -511,17 +543,22 @@ function PageEditorCanvas({
     setIsEditing(false);
   }
 
-  async function handleExportMarkdown(): Promise<void> {
+  async function handleExport(format: PageFileFormat): Promise<void> {
     setMenuOpen(false);
     setExportError(null);
     setExporting(true);
     try {
-      const markdown = await blockApi.exportMarkdown(page.id, accessCode);
-      const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+      const native = format === 'native';
+      const content = native
+        ? await blockApi.exportNative(page.id, accessCode)
+        : await blockApi.exportMarkdown(page.id, accessCode);
+      const blob = new Blob([content], {
+        type: native ? 'application/json' : 'text/markdown;charset=utf-8',
+      });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${page.slug || 'page'}.md`;
+      link.download = `${page.slug || 'page'}.${native ? 'sharpnote' : 'md'}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -546,7 +583,7 @@ function PageEditorCanvas({
     target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
-  const showEmptyReadState = !effectiveEditing && blocks.length === 0;
+  const showEmptyReadState = !effectiveEditing && !syncFailed && blocks.length === 0;
   const conflictFailure = isConflictError(saveError);
 
   const actionControls = (
@@ -556,16 +593,16 @@ function PageEditorCanvas({
       saving={saveMutation.isPending}
       exporting={exporting}
       menuOpen={menuOpen}
-      onStartEditing={startEditing}
+      onStartEditing={() => startEditing()}
       onCancel={handleCancelClick}
       onSave={triggerSave}
       onToggleMenu={() => setMenuOpen((o) => !o)}
-      onOpenImport={() => {
+      onOpenImport={(format) => {
         setMenuOpen(false);
         importMutation.reset();
-        setImportOpen(true);
+        setImportFormat(format);
       }}
-      onExportMarkdown={() => void handleExportMarkdown()}
+      onExport={(format) => void handleExport(format)}
     />
   );
 
@@ -581,6 +618,62 @@ function PageEditorCanvas({
             </span>
           )}
           {actionControls}
+        </div>
+      )}
+
+      {syncFailed && (
+        <div role="alert" className="flex items-center justify-between gap-2 text-sm">
+          {t('editor.syncFailed')}
+          <button
+            type="button"
+            className="btn btn--tonal"
+            onClick={() => void onRefetchBlocks().then((result) => setSyncFailed(!result.ok))}
+          >
+            {t('editor.reloadLatest')}
+          </button>
+        </div>
+      )}
+      {drafts.failed && <p role="alert">{t('editor.draft.storageError')}</p>}
+      {draft && !effectiveEditing && canWrite && (
+        <div
+          className="flex flex-wrap items-center gap-3 rounded-xl bg-card px-4 py-3 text-sm"
+          role="status"
+        >
+          {page.isArchived ? (
+            t('editor.draft.archived')
+          ) : (
+            <>
+              <span>
+                {t(
+                  invalidDraft
+                    ? 'editor.draft.invalid'
+                    : draftConflict
+                      ? 'editor.draft.conflict'
+                      : 'editor.draft.available',
+                )}
+              </span>
+              {!draftConflict && !invalidDraft && (
+                <button
+                  className="btn btn--tonal"
+                  type="button"
+                  disabled={!blocksVerified}
+                  onClick={() => startEditing(true)}
+                >
+                  {t('editor.draft.restore')}
+                </button>
+              )}
+              <a
+                className="btn btn--tonal"
+                download={`${page.slug}.draft.json`}
+                href={`data:application/json;charset=utf-8,${encodeURIComponent(draft.content)}`}
+              >
+                {t('editor.draft.download')}
+              </a>
+              <button type="button" onClick={() => setConfirmDiscardOpen(true)}>
+                {t('editor.draft.discard')}
+              </button>
+            </>
+          )}
         </div>
       )}
 
@@ -641,12 +734,13 @@ function PageEditorCanvas({
         />
       )}
 
-      {importOpen && (
-        <MarkdownImportModal
+      {importFormat && canEdit && (
+        <PageImportModal
+          format={importFormat}
           pending={importMutation.isPending}
           error={importMutation.error}
-          onClose={() => setImportOpen(false)}
-          onSubmit={(markdown, mode) => importMutation.mutate({ markdown, mode })}
+          onClose={() => setImportFormat(null)}
+          onSubmit={(text, mode) => importMutation.mutate({ text, mode })}
         />
       )}
     </div>

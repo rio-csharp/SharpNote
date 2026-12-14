@@ -4,9 +4,10 @@ import type {
   BlockOpRequest as ApiBlockOpRequest,
   BlockOpResultResponse,
   BlockResponse as ApiBlockResponse,
+  ImportPageNativeRequest,
   ImportPageMarkdownRequest as ApiImportPageMarkdownRequest,
   RekeyedBlockResponse,
-} from '../api';
+} from '@core/api';
 import { httpClient } from '../http/http-client';
 import { notebookCodeHeaders } from '../notebooks/notebook-api';
 
@@ -33,15 +34,7 @@ export type CalloutVariant = 'note' | 'tip' | 'important' | 'warning' | 'caution
 export type TableColumnAlignment = 'none' | 'left' | 'center' | 'right';
 
 export type SimpleMarkKind =
-  | 'bold'
-  | 'italic'
-  | 'underline'
-  | 'strike'
-  | 'code'
-  | 'kbd'
-  | 'sup'
-  | 'sub'
-  | 'math';
+  'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'kbd' | 'sup' | 'sub' | 'math';
 
 export type BlockMark =
   | { kind: SimpleMarkKind }
@@ -198,6 +191,17 @@ export const blockApi = {
       auth: 'optional',
       signal,
     });
+  },
+
+  exportNative(pageId: string, code?: string | null): Promise<string> {
+    return httpClient.getText(`/api/pages/${pageId}/native`, {
+      headers: notebookCodeHeaders(code),
+      auth: 'optional',
+    });
+  },
+
+  importNative(pageId: string, body: ImportPageNativeRequest): Promise<BlockResponse[]> {
+    return httpClient.post<BlockResponse[]>(`/api/pages/${pageId}/native`, body);
   },
 
   importMarkdown(pageId: string, body: ImportPageMarkdownRequest): Promise<BlockResponse[]> {
