@@ -11,6 +11,8 @@ internal sealed class CorsSettings
 
 internal static class CorsExtensions
 {
+    public const string McpPolicy = "Mcp";
+
     extension(IServiceCollection services)
     {
         public IServiceCollection AddSharpNoteCors(IConfiguration configuration, IHostEnvironment environment)
@@ -35,6 +37,22 @@ internal static class CorsExtensions
                     (options, settingsAccessor) =>
                     {
                         var origins = settingsAccessor.Value.AllowedOrigins;
+                        options.AddPolicy(McpPolicy, policy =>
+                            policy
+                                .WithOrigins(origins)
+                                .WithMethods("POST")
+                                .WithHeaders(
+                                    "Authorization",
+                                    "Content-Type",
+                                    "Accept",
+                                    "Mcp-Session-Id",
+                                    "MCP-Protocol-Version",
+                                    "Last-Event-ID",
+                                    "Mcp-Method",
+                                    "Mcp-Name"
+                                )
+                                .WithExposedHeaders("Mcp-Session-Id", "MCP-Protocol-Version", "WWW-Authenticate")
+                        );
                         options.AddDefaultPolicy(policy =>
                         {
                             if (origins.Length > 0)

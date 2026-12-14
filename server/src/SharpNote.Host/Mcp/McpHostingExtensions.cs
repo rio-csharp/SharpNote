@@ -1,4 +1,5 @@
 using SharpNote.Host.Authentication;
+using SharpNote.Host.Hosting;
 
 namespace SharpNote.Host.Mcp;
 
@@ -28,7 +29,7 @@ internal static class McpHostingExtensions
     {
         public WebApplication MapSharpNoteMcp()
         {
-            app.MapMcp("/mcp").RequireAuthorization(McpAuthenticationDefaults.ReadPolicy);
+            app.MapMcp("/mcp").RequireCors(CorsExtensions.McpPolicy).RequireAuthorization(McpAuthenticationDefaults.ReadPolicy);
             return app;
         }
     }
