@@ -18,7 +18,6 @@ using Npgsql;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
 using SharpNote.Infrastructure.Persistence;
-using Xunit.Sdk;
 
 namespace SharpNote.Host.Tests;
 
@@ -38,9 +37,9 @@ public sealed class NotebookSharingDatabase : IAsyncLifetime
     public SharpNoteDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<SharpNoteDbContext>().UseNpgsql(_connectionString).Options);
 
-    public Task InitializeAsync() => InitializeAsync(applyMigrations: true);
+    public ValueTask InitializeAsync() => InitializeAsync(applyMigrations: true);
 
-    internal async Task InitializeAsync(bool applyMigrations)
+    internal async ValueTask InitializeAsync(bool applyMigrations)
     {
         if (!await CanConnectToServerAsync())
         {
@@ -67,14 +66,14 @@ public sealed class NotebookSharingDatabase : IAsyncLifetime
             await connection.OpenAsync();
             return true;
         }
-        catch (Exception exception) when (exception is NpgsqlException or SocketException or InvalidOperationException)
+        catch (Exception exception) when (exception.GetBaseException() is SocketException or TimeoutException)
         {
             _failure = exception;
             return false;
         }
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (_failure is not null)
         {
@@ -94,7 +93,7 @@ public sealed class NotebookSharingDatabase : IAsyncLifetime
     {
         if (_failure is not null)
         {
-            throw SkipException.ForSkip($"PostgreSQL is not available: {_failure.Message}");
+            Assert.Skip($"PostgreSQL is not available: {_failure.Message}");
         }
     }
 

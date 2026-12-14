@@ -2,7 +2,6 @@ using System.Net.Sockets;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using SharpNote.Infrastructure.Persistence;
-using Xunit.Sdk;
 
 namespace SharpNote.Infrastructure.Tests.Persistence;
 
@@ -24,7 +23,7 @@ public sealed class LocalDatabase : IAsyncLifetime
     public SharpNoteDbContext CreateContext() =>
         new(new DbContextOptionsBuilder<SharpNoteDbContext>().UseNpgsql(_connectionString).Options);
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         if (!await CanConnectToServerAsync())
         {
@@ -45,14 +44,14 @@ public sealed class LocalDatabase : IAsyncLifetime
             await connection.OpenAsync();
             return true;
         }
-        catch (Exception exception) when (exception is NpgsqlException or SocketException or InvalidOperationException)
+        catch (Exception exception) when (exception.GetBaseException() is SocketException or TimeoutException)
         {
             Failure = exception;
             return false;
         }
     }
 
-    public async Task DisposeAsync()
+    public async ValueTask DisposeAsync()
     {
         if (!IsAvailable)
         {
@@ -70,9 +69,9 @@ public sealed class LocalDatabase : IAsyncLifetime
 
     public void SkipIfUnavailable()
     {
-        if (!IsAvailable)
+        if (Failure is not null)
         {
-            throw SkipException.ForSkip($"PostgreSQL is not available: {Failure?.Message}");
+            Assert.Skip($"PostgreSQL is not available: {Failure.Message}");
         }
     }
 
