@@ -41,7 +41,6 @@ public class PageHandlerTests
         var access = new PageAccessResolver(
             scenario.CurrentUserService,
             scenario.Notebooks,
-            scenario.Notebooks,
             scenario.AccessResolver,
             scenario.ReadAccessEvaluator,
             pages,

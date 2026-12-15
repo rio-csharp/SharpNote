@@ -54,7 +54,7 @@ internal sealed class FakeNotebookRepository : INotebookRepository, INotebookRea
         if (notebook.OwnerId == userId)
         {
             var owner = OwnerOf(notebook.OwnerId);
-            return Task.FromResult<NotebookAccess?>(new NotebookAccess(notebook, owner.UserName, owner.DisplayName, NotebookRole.Manage));
+            return Task.FromResult<NotebookAccess?>(new NotebookAccess(notebook, owner.UserName, owner.DisplayName, ShareRole: null));
         }
 
         if (ShareRoleOf(notebookId, userId) is { } role)

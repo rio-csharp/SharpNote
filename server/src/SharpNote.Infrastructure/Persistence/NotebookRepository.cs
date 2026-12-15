@@ -41,12 +41,7 @@ internal sealed class NotebookRepository(SharpNoteDbContext dbContext) : INotebo
             return null;
         }
 
-        return new NotebookAccess(
-            accessible.Notebook,
-            accessible.OwnerUserName,
-            accessible.OwnerDisplayName,
-            accessible.Notebook.OwnerId == userId ? NotebookRole.Manage : accessible.ShareRole!.Value
-        );
+        return new NotebookAccess(accessible.Notebook, accessible.OwnerUserName, accessible.OwnerDisplayName, accessible.ShareRole);
     }
 
     public Task<Notebook?> FindForUpdateAsync(Guid notebookId, CancellationToken cancellationToken) =>

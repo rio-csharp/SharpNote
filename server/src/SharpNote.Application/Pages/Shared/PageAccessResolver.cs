@@ -13,7 +13,6 @@ public sealed record PageWriteGrant(NotebookGrant NotebookGrant, Page Page);
 
 internal sealed class PageAccessResolver(
     ICurrentUserService currentUser,
-    INotebookRepository notebooks,
     INotebookReadStore notebookReadStore,
     INotebookAccessResolver notebookAccess,
     INotebookReadAccessEvaluator readAccessEvaluator,
@@ -101,20 +100,10 @@ internal sealed class PageAccessResolver(
             return PageErrors.NotFound;
         }
 
-        var access = await notebooks.FindAccessibleAsync(
-            actor.Value!.Id,
-            notebookId.Value,
-            cancellationToken,
-            lockForUpdate: lockForUpdate
-        );
-        if (access is null || !access.Role.Grants(NotebookRole.Write))
+        var grant = await RequireWriteNotebookAsync(notebookId.Value, cancellationToken, lockForUpdate: lockForUpdate);
+        if (!grant.IsSuccess)
         {
-            return PageErrors.NotFound;
-        }
-
-        if (access.Notebook.IsTrashed)
-        {
-            return NotebookErrors.InTrash;
+            return grant.Error == NotebookErrors.NotFound ? PageErrors.NotFound : grant.Error;
         }
 
         var page = await pages.FindTrackedByIdAsync(pageId, cancellationToken);
@@ -123,11 +112,6 @@ internal sealed class PageAccessResolver(
             return PageErrors.NotFound;
         }
 
-        return Result.Success(
-            new PageWriteGrant(
-                new NotebookGrant(actor.Value, access.Notebook, access.OwnerUserName, access.OwnerDisplayName, access.Role),
-                page
-            )
-        );
+        return Result.Success(new PageWriteGrant(grant.Value!, page));
     }
 }

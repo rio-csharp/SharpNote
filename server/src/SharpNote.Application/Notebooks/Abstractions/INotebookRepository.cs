@@ -8,8 +8,8 @@ namespace SharpNote.Application.Notebooks.Abstractions;
 public interface INotebookRepository
 {
     /// <summary>
-    /// The notebook and the role the caller holds on it: <see cref="NotebookRole.Manage"/> for the owner,
-    /// otherwise the role of their share, or null when neither applies.
+    /// The notebook and the share role the caller holds on it (or null when the caller is the owner),
+    /// or null when the caller is neither the owner nor a share recipient.
     /// </summary>
     /// <remarks>
     /// With <paramref name="lockForUpdate"/> enabled, the notebook is locked before access is checked.
@@ -32,4 +32,4 @@ public interface INotebookRepository
     void Remove(Notebook notebook);
 }
 
-public sealed record NotebookAccess(Notebook Notebook, string OwnerUserName, string OwnerDisplayName, NotebookRole Role);
+public sealed record NotebookAccess(Notebook Notebook, string OwnerUserName, string OwnerDisplayName, NotebookRole? ShareRole);
