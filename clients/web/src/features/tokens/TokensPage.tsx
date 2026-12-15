@@ -184,7 +184,7 @@ export function TokensPage() {
       {createdPlaintext !== null && (
         <section
           aria-live="polite"
-          className="flex flex-col gap-3 rounded-2xl border border-accent/35 bg-accent/8 p-4"
+          className="flex flex-col gap-3 rounded-2xl border border-primary/35 bg-primary/8 p-4"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex flex-col gap-1">
@@ -218,7 +218,7 @@ export function TokensPage() {
       {tokensQuery.isPending ? (
         <p className="text-sm text-muted">{t('tokens.loading')}</p>
       ) : tokensQuery.isError ? (
-        <div className="flex items-center gap-3 rounded-2xl border border-danger/30 bg-danger/5 p-4 text-sm text-danger">
+        <div className="flex items-center gap-3 rounded-2xl border border-error/30 bg-error/5 p-4 text-sm text-error">
           <span>{describeProblem(tokensQuery.error, t).message}</span>
           <button
             type="button"
@@ -229,7 +229,7 @@ export function TokensPage() {
           </button>
         </div>
       ) : tokens.length === 0 ? (
-        <div className="rounded-2xl border border-line/60 bg-elevated/60 px-6 py-12 text-center text-sm text-muted">
+        <div className="rounded-2xl border border-line-strong/40 bg-elevated/60 px-6 py-12 text-center text-sm text-muted">
           {t('tokens.empty')}
         </div>
       ) : (
@@ -245,15 +245,15 @@ export function TokensPage() {
                   : t('tokens.statusRevoked');
             const statusClass =
               status === 'active'
-                ? 'bg-accent/15 text-accent'
+                ? 'bg-primary/15 text-primary'
                 : status === 'expired'
                   ? 'bg-ink/10 text-muted'
-                  : 'bg-danger/12 text-danger';
+                  : 'bg-error/12 text-error';
 
             return (
               <li
                 key={token.id}
-                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line/60 bg-elevated/80 px-4 py-3.5"
+                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line-strong/40 bg-elevated/80 px-4 py-3.5"
               >
                 <div className="flex min-w-0 flex-col gap-1.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -285,7 +285,7 @@ export function TokensPage() {
                 {token.revokedAtUtc === null && (
                   <button
                     type="button"
-                    className="btn btn--text text-danger hover:bg-danger/10"
+                    className="btn btn--text text-error hover:bg-error/10"
                     onClick={() => {
                       revokeMutation.reset();
                       setRevokeTarget(token);
@@ -311,9 +311,9 @@ export function TokensPage() {
         {grantsQuery.isPending ? (
           <p className="text-sm text-muted">{t('tokens.loading')}</p>
         ) : grantsQuery.isError ? (
-          <p className="text-sm text-danger">{describeProblem(grantsQuery.error, t).message}</p>
+          <p className="text-sm text-error">{describeProblem(grantsQuery.error, t).message}</p>
         ) : grants.length === 0 ? (
-          <div className="rounded-2xl border border-line/60 bg-elevated/60 px-6 py-8 text-center text-sm text-muted">
+          <div className="rounded-2xl border border-line-strong/40 bg-elevated/60 px-6 py-8 text-center text-sm text-muted">
             {t('oauth.connectedAppsEmpty')}
           </div>
         ) : (
@@ -325,7 +325,7 @@ export function TokensPage() {
               return (
                 <li
                   key={grant.familyId}
-                  className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line/60 bg-elevated/80 px-4 py-3.5"
+                  className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line-strong/40 bg-elevated/80 px-4 py-3.5"
                 >
                   <div className="flex min-w-0 flex-col gap-1.5">
                     <div className="flex flex-wrap items-center gap-2">
@@ -354,7 +354,7 @@ export function TokensPage() {
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      className="btn btn--text text-danger hover:bg-danger/10"
+                      className="btn btn--text text-error hover:bg-error/10"
                       onClick={() => {
                         deleteGrantMutation.reset();
                         setDeleteGrantTarget(grant);
@@ -365,7 +365,7 @@ export function TokensPage() {
                     {!isRevoked && (
                       <button
                         type="button"
-                        className="btn btn--text text-danger hover:bg-danger/10"
+                        className="btn btn--text text-error hover:bg-error/10"
                         onClick={() => {
                           revokeGrantMutation.reset();
                           setRevokeGrantTarget(grant);
@@ -392,7 +392,7 @@ export function TokensPage() {
               <input
                 id="pat-name"
                 type="text"
-                className="field"
+                className="text-input"
                 value={name}
                 maxLength={MAX_NAME_LENGTH}
                 placeholder={t('tokens.fieldNamePlaceholder')}
@@ -405,7 +405,7 @@ export function TokensPage() {
                 autoFocus
               />
               {nameError && (
-                <p className="text-xs text-danger" role="alert">
+                <p className="text-xs text-error" role="alert">
                   {nameError}
                 </p>
               )}
@@ -417,7 +417,7 @@ export function TokensPage() {
               </label>
               <select
                 id="pat-scope"
-                className="field"
+                className="text-input"
                 value={scope}
                 onChange={(event) => setScope(event.target.value as PersonalAccessTokenScope)}
               >
@@ -436,7 +436,7 @@ export function TokensPage() {
               </label>
               <select
                 id="pat-expiration"
-                className="field"
+                className="text-input"
                 value={expiration}
                 onChange={(event) => setExpiration(event.target.value as ExpirationOption)}
               >
@@ -448,7 +448,7 @@ export function TokensPage() {
             </div>
 
             {createMutation.isError && (
-              <p className="text-xs text-danger" role="alert">
+              <p className="text-xs text-error" role="alert">
                 {describeProblem(createMutation.error, t).message}
               </p>
             )}
@@ -480,7 +480,7 @@ export function TokensPage() {
           pending={revokeMutation.isPending}
           error={
             revokeMutation.isError ? (
-              <p className="text-xs text-danger" role="alert">
+              <p className="text-xs text-error" role="alert">
                 {describeProblem(revokeMutation.error, t).message}
               </p>
             ) : undefined
@@ -518,7 +518,7 @@ export function TokensPage() {
           pending={deleteGrantMutation.isPending}
           error={
             deleteGrantMutation.isError ? (
-              <p className="text-xs text-danger" role="alert">
+              <p className="text-xs text-error" role="alert">
                 {describeProblem(deleteGrantMutation.error, t).message}
               </p>
             ) : undefined

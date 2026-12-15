@@ -29,8 +29,6 @@ function rememberDark(dark: boolean): void {
 }
 
 function paintedTheme(): boolean | null {
-  // index.html pins the first paint before React boots; adopting that decision means the
-  // store and the page can never disagree about which theme is showing.
   const theme = document.documentElement.dataset['theme'];
 
   if (theme === 'dark') {
@@ -44,12 +42,17 @@ function systemPrefersDark(): boolean {
   return globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 }
 
-function applyTheme(dark: boolean, persist = true): void {
+function applyPinnedTheme(dark: boolean, persist = true): void {
   document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
   document.documentElement.dataset['theme'] = dark ? 'dark' : 'light';
   if (persist) {
     rememberDark(dark);
   }
+}
+
+function clearPinnedTheme(): void {
+  document.documentElement.style.colorScheme = '';
+  delete document.documentElement.dataset['theme'];
 }
 
 function initialDark(): boolean {
@@ -62,8 +65,11 @@ export interface ThemeState {
 }
 
 export const useThemeStore = create<ThemeState>((set, get) => {
+  const stored = storedDark();
   const dark = initialDark();
-  applyTheme(dark, false);
+  if (stored !== null) {
+    applyPinnedTheme(stored, false);
+  }
 
   return {
     isDark: dark,
@@ -71,7 +77,7 @@ export const useThemeStore = create<ThemeState>((set, get) => {
       const next = !get().isDark;
       const update = () => {
         flushSync(() => set({ isDark: next }));
-        applyTheme(next);
+        applyPinnedTheme(next);
       };
 
       const startTransition = document.startViewTransition?.bind(document);
@@ -95,14 +101,29 @@ if (typeof window !== 'undefined') {
       return;
     }
 
-    const next = storedDark() ?? systemPrefersDark();
-    applyTheme(next, false);
-    useThemeStore.setState({ isDark: next });
+    const stored = storedDark();
+    if (stored !== null) {
+      applyPinnedTheme(stored, false);
+      useThemeStore.setState({ isDark: stored });
+    } else {
+      clearPinnedTheme();
+      useThemeStore.setState({ isDark: systemPrefersDark() });
+    }
+  });
+
+  const mediaQuery = window.matchMedia?.('(prefers-color-scheme: dark)');
+  mediaQuery?.addEventListener?.('change', (event: MediaQueryListEvent) => {
+    if (storedDark() === null && !document.documentElement.dataset['theme']) {
+      useThemeStore.setState({ isDark: event.matches });
+    }
   });
 }
 
 export function resetThemeStoreForTest(): void {
+  const stored = storedDark();
   const dark = initialDark();
-  applyTheme(dark, false);
+  if (stored !== null) {
+    applyPinnedTheme(stored, false);
+  }
   useThemeStore.setState({ isDark: dark });
 }
