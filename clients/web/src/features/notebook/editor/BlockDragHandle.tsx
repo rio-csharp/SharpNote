@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslator } from '@core/i18n/translator';
+import { handleMenuKeyDown } from '@core/ui/roving-focus';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import { createTempBlockId } from './block-adapter';
 
@@ -39,6 +40,7 @@ export function BlockDragHandle({ editor, containerRef }: BlockDragHandleProps) 
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null);
   const dropIndexRef = useRef<number | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const moveTopLevelBlock = useCallback(
     (fromIndex: number, toIndex: number): void => {
@@ -109,11 +111,41 @@ export function BlockDragHandle({ editor, containerRef }: BlockDragHandleProps) 
       }
     };
 
+    const updateFromSelection = () => {
+      if (menuOpen || draggingIndex !== null || editor.isDestroyed || !editor.isInitialized) {
+        return;
+      }
+      const { $from } = editor.state.selection;
+      if ($from.depth < 1) {
+        return;
+      }
+      const topIndex = $from.index(0);
+      const pmDom = editor.view.dom;
+      const el = pmDom.children[topIndex];
+      const blocks = getTopLevelBlocks(editor);
+      const info = blocks[topIndex];
+      if (!el || !info) {
+        return;
+      }
+      const containerRect = container.getBoundingClientRect();
+      const rect = el.getBoundingClientRect();
+      setHovered({
+        index: info.index,
+        pos: info.pos,
+        nodeSize: info.nodeSize,
+        top: rect.top - containerRect.top + 3,
+      });
+    };
+
     container.addEventListener('mousemove', onMouseMove);
     container.addEventListener('mouseleave', onMouseLeave);
+    editor.on('selectionUpdate', updateFromSelection);
+    editor.on('focus', updateFromSelection);
     return () => {
       container.removeEventListener('mousemove', onMouseMove);
       container.removeEventListener('mouseleave', onMouseLeave);
+      editor.off('selectionUpdate', updateFromSelection);
+      editor.off('focus', updateFromSelection);
     };
   }, [editor, containerRef, menuOpen, draggingIndex]);
 
@@ -236,6 +268,8 @@ export function BlockDragHandle({ editor, containerRef }: BlockDragHandleProps) 
           <button
             type="button"
             draggable
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
             aria-label={t('editor.blockHandle')}
             title={t('editor.blockHandle')}
             onDragStart={(e) => {
@@ -265,7 +299,9 @@ export function BlockDragHandle({ editor, containerRef }: BlockDragHandleProps) 
 
           {menuOpen && (
             <div
+              ref={menuRef}
               role="menu"
+              onKeyDown={(event) => handleMenuKeyDown(event, menuRef, () => setMenuOpen(false))}
               className="menu-pop absolute top-7 left-0 z-30 w-44 rounded-xl border border-line-strong/35 bg-elevated p-1 shadow-xl backdrop-blur-md"
             >
               <button

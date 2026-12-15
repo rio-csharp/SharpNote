@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 import type { PageKind } from '@core/pages/page-api';
 import { Modal } from '@core/ui/Modal';
+import { handleRovingKeyDown } from '@core/ui/roving-focus';
 
 export const MAX_PAGE_TITLE = 200;
 export const MAX_PAGE_SLUG = 80;
@@ -40,6 +41,7 @@ export function PageFormModal({
   const t = useTranslator();
 
   const [title, setTitle] = useState(state.mode === 'edit' ? state.title : '');
+  const kindRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [kind, setKind] = useState<PageKind>(state.mode === 'create' ? state.initialKind : 'document');
   const [slug, setSlug] = useState(state.mode === 'slug' ? state.slug : '');
   const [isArchived, setIsArchived] = useState(state.mode === 'edit' ? state.isArchived : false);
@@ -124,22 +126,38 @@ export function PageFormModal({
           <div className="flex flex-col gap-1.5">
             <span className="text-xs font-medium text-muted">{t('pages.fieldKind')}</span>
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('pages.fieldKind')}>
-              {(['document', 'folder'] as const).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  role="radio"
-                  aria-checked={kind === option}
-                  onClick={() => setKind(option)}
-                  className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition-colors ${
-                    kind === option
-                      ? 'border-primary bg-primary/12 text-primary'
-                      : 'border-line-strong/40 bg-ink/3 text-muted hover:text-ink'
-                  }`}
-                >
-                  {option === 'document' ? t('pages.kindDocument') : t('pages.kindFolder')}
-                </button>
-              ))}
+              {(['document', 'folder'] as const).map((option, index, list) => {
+                const selected = kind === option;
+                return (
+                  <button
+                    key={option}
+                    ref={(el) => {
+                      kindRefs.current[index] = el;
+                    }}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    tabIndex={selected ? 0 : -1}
+                    onClick={() => setKind(option)}
+                    onKeyDown={(event) =>
+                      handleRovingKeyDown(event, list.length, index, (next) => {
+                        const value = list[next];
+                        if (value) {
+                          setKind(value);
+                          kindRefs.current[next]?.focus();
+                        }
+                      })
+                    }
+                    className={`flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                      selected
+                        ? 'border-primary bg-primary/12 text-primary'
+                        : 'border-line-strong/40 bg-ink/3 text-muted hover:text-ink'
+                    }`}
+                  >
+                    {option === 'document' ? t('pages.kindDocument') : t('pages.kindFolder')}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}

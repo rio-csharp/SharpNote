@@ -293,12 +293,36 @@ export function SlashCommandMenu({ editor, containerRef }: SlashCommandMenuProps
     itemRefs.current[activeIndex]?.scrollIntoView({ block: 'nearest' });
   }, [slash, activeIndex]);
 
+  useEffect(() => {
+    if (editor.isDestroyed || !editor.isInitialized) {
+      return;
+    }
+    const dom = editor.view.dom;
+    if (!slash) {
+      dom.removeAttribute('aria-controls');
+      dom.removeAttribute('aria-activedescendant');
+      return;
+    }
+    dom.setAttribute('aria-controls', 'slash-command-listbox');
+    const activeItem = filtered[activeIndex];
+    if (activeItem) {
+      dom.setAttribute('aria-activedescendant', `slash-option-${activeItem.id}`);
+    } else {
+      dom.removeAttribute('aria-activedescendant');
+    }
+    return () => {
+      dom.removeAttribute('aria-controls');
+      dom.removeAttribute('aria-activedescendant');
+    };
+  }, [editor, slash, filtered, activeIndex]);
+
   if (!slash) {
     return null;
   }
 
   return (
     <div
+      id="slash-command-listbox"
       role="listbox"
       aria-label={t('editor.slashHeading')}
       style={{ top: slash.top, left: slash.left }}
@@ -310,6 +334,7 @@ export function SlashCommandMenu({ editor, containerRef }: SlashCommandMenuProps
         filtered.map((item, idx) => (
           <button
             key={item.id}
+            id={`slash-option-${item.id}`}
             ref={(el) => {
               itemRefs.current[idx] = el;
             }}

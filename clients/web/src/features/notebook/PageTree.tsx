@@ -1,7 +1,8 @@
-import { useState, type DragEvent } from 'react';
+import { useRef, useState, type DragEvent } from 'react';
 import { Link } from 'react-router';
 import { useTranslator } from '@core/i18n/translator';
 import type { MovePageRequest, PageTreeNode } from '@core/pages/page-api';
+import { handleMenuKeyDown } from '@core/ui/roving-focus';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import {
   computeDropToRootPayload,
@@ -113,6 +114,7 @@ export function PageTree({
 }: PageTreeProps) {
   const t = useTranslator();
   const [menuId, setMenuId] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null);
   const [rootDropActive, setRootDropActive] = useState(false);
@@ -288,7 +290,7 @@ export function PageTree({
                 {isFolder ? (
                   <button
                     type="button"
-                    onDoubleClick={() => onToggleExpand(node.id)}
+                    onClick={() => onToggleExpand(node.id)}
                     style={indentation}
                     className={rowControlClass}
                   >
@@ -368,7 +370,8 @@ export function PageTree({
                     className={`pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 rounded-full bg-ink/6 px-1.5 py-0.5 font-mono text-[0.6875rem] leading-none text-muted tabular-nums ${
                       canWrite ? 'group-hover:invisible group-has-[[data-page-actions]_:focus-visible]:invisible [@media(hover:none)]:invisible' : ''
                     }`}
-                    aria-label={t('pages.childrenCount', { count: node.children.length })}
+                    title={t('pages.childrenCount', { count: node.children.length })}
+                    aria-hidden="true"
                   >
                     {node.children.length}
                   </span>
@@ -420,8 +423,10 @@ export function PageTree({
 
                       {isMenuOpen && (
                         <div
+                          ref={menuRef}
                           className="menu-pop pointer-events-auto absolute top-full right-0 z-30 mt-1 flex min-w-44 flex-col overflow-hidden rounded-xl border border-line-strong/40 bg-elevated p-1 shadow-lg backdrop-blur-md"
                           role="menu"
+                          onKeyDown={(event) => handleMenuKeyDown(event, menuRef, () => setMenuId(null))}
                         >
                           <button
                             className="btn btn--text w-full justify-start"

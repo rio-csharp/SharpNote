@@ -129,78 +129,105 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
           <div className="flex flex-wrap items-center gap-0.5">
             <button
               type="button"
+              aria-label={t('editor.markBold')}
+              aria-pressed={editor.isActive('bold')}
               title={t('editor.markBold')}
               className={btnClass(editor.isActive('bold'))}
               onClick={() => editor.chain().focus().toggleBold().run()}
             >
-              <strong>B</strong>
+              <strong aria-hidden="true">B</strong>
             </button>
             <button
               type="button"
+              aria-label={t('editor.markItalic')}
+              aria-pressed={editor.isActive('italic')}
               title={t('editor.markItalic')}
               className={btnClass(editor.isActive('italic'))}
               onClick={() => editor.chain().focus().toggleItalic().run()}
             >
-              <em>I</em>
+              <em aria-hidden="true">I</em>
             </button>
             <button
               type="button"
+              aria-label={t('editor.markUnderline')}
+              aria-pressed={editor.isActive('underline')}
               title={t('editor.markUnderline')}
               className={btnClass(editor.isActive('underline'))}
               onClick={() => editor.chain().focus().toggleUnderline().run()}
             >
-              <span className="underline">U</span>
+              <span className="underline" aria-hidden="true">
+                U
+              </span>
             </button>
             <button
               type="button"
+              aria-label={t('editor.markStrike')}
+              aria-pressed={editor.isActive('strike')}
               title={t('editor.markStrike')}
               className={btnClass(editor.isActive('strike'))}
               onClick={() => editor.chain().focus().toggleStrike().run()}
             >
-              <span className="line-through">S</span>
+              <span className="line-through" aria-hidden="true">
+                S
+              </span>
             </button>
             <button
               type="button"
+              aria-label={t('editor.markCode')}
+              aria-pressed={editor.isActive('code')}
               title={t('editor.markCode')}
               className={btnClass(editor.isActive('code'))}
               onClick={() => editor.chain().focus().toggleCode().run()}
             >
-              <code>&lt;/&gt;</code>
+              <code aria-hidden="true">&lt;/&gt;</code>
             </button>
             <button
               type="button"
+              aria-label={t('editor.markKbd')}
+              aria-pressed={editor.isActive('kbd')}
               title={t('editor.markKbd')}
               className={btnClass(editor.isActive('kbd'))}
               onClick={() => editor.chain().focus().toggleMark('kbd').run()}
             >
-              Kbd
+              <span aria-hidden="true">Kbd</span>
             </button>
             <button
               type="button"
+              aria-label={t('editor.markSup')}
+              aria-pressed={editor.isActive('superscript')}
               title={t('editor.markSup')}
               className={btnClass(editor.isActive('superscript'))}
               onClick={() => editor.chain().focus().toggleSuperscript().run()}
             >
-              x<sup>2</sup>
+              <span aria-hidden="true">
+                x<sup>2</sup>
+              </span>
             </button>
             <button
               type="button"
+              aria-label={t('editor.markSub')}
+              aria-pressed={editor.isActive('subscript')}
               title={t('editor.markSub')}
               className={btnClass(editor.isActive('subscript'))}
               onClick={() => editor.chain().focus().toggleSubscript().run()}
             >
-              x<sub>2</sub>
+              <span aria-hidden="true">
+                x<sub>2</sub>
+              </span>
             </button>
             <button
               type="button"
+              aria-label={t('editor.markMath')}
               title={t('editor.markMath')}
               className={btnClass(false)}
               onClick={insertInlineMathFromSelection}
             >
-              ∑
+              <span aria-hidden="true">∑</span>
             </button>
             <button
               type="button"
+              aria-label={t('editor.markLink')}
+              aria-pressed={editor.isActive('link') || subPanel === 'link'}
               title={t('editor.markLink')}
               className={btnClass(editor.isActive('link') || subPanel === 'link')}
               onClick={() => {
@@ -209,26 +236,34 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
                 setSubPanel((p) => (p === 'link' ? 'none' : 'link'));
               }}
             >
-              🔗
+              <span aria-hidden="true">🔗</span>
             </button>
             <button
               type="button"
+              aria-label={t('editor.markColor')}
+              aria-pressed={editor.isActive('textColor') || subPanel === 'color'}
               title={t('editor.markColor')}
               className={btnClass(editor.isActive('textColor') || subPanel === 'color')}
               onClick={() => setSubPanel((p) => (p === 'color' ? 'none' : 'color'))}
             >
-              A
+              <span aria-hidden="true">A</span>
             </button>
             <button
               type="button"
+              aria-label={t('editor.markHighlight')}
+              aria-pressed={editor.isActive('textHighlight') || subPanel === 'highlight'}
               title={t('editor.markHighlight')}
               className={btnClass(editor.isActive('textHighlight') || subPanel === 'highlight')}
               onClick={() => setSubPanel((p) => (p === 'highlight' ? 'none' : 'highlight'))}
             >
-              <span className="rounded bg-warning/35 px-1">H</span>
+              <span className="rounded bg-warning/35 px-1" aria-hidden="true">
+                H
+              </span>
             </button>
             <button
               type="button"
+              aria-label={t('editor.markFootnoteRef')}
+              aria-pressed={editor.isActive('footnoteRef') || subPanel === 'fn'}
               title={t('editor.markFootnoteRef')}
               className={btnClass(editor.isActive('footnoteRef') || subPanel === 'fn')}
               onClick={() => {
@@ -237,7 +272,7 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
                 setSubPanel((p) => (p === 'fn' ? 'none' : 'fn'));
               }}
             >
-              [^]
+              <span aria-hidden="true">[^]</span>
             </button>
           </div>
 
@@ -254,7 +289,8 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
                   }
                 }}
                 placeholder={t('editor.linkPrompt')}
-                className="h-7 flex-1 rounded-lg border border-ink/14 bg-surface-soft px-2 text-xs text-ink outline-none focus:border-primary"
+                aria-label={t('editor.linkPrompt')}
+                className="h-7 flex-1 rounded-lg border border-ink/14 bg-surface-soft px-2 text-xs text-ink focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
               />
               <button type="button" className="btn btn--filled h-7 px-2 text-xs" onClick={applyLink}>
                 {t('notebooks.confirm')}
@@ -275,7 +311,8 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
                   }
                 }}
                 placeholder={t('editor.footnoteRefPrompt')}
-                className="h-7 flex-1 rounded-lg border border-ink/14 bg-surface-soft px-2 text-xs text-ink outline-none focus:border-primary"
+                aria-label={t('editor.footnoteRefPrompt')}
+                className="h-7 flex-1 rounded-lg border border-ink/14 bg-surface-soft px-2 text-xs text-ink focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
               />
               <button
                 type="button"
@@ -307,7 +344,7 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
                 <button
                   key={name}
                   type="button"
-                  aria-label={name}
+                  aria-label={`${subPanel === 'color' ? t('editor.markColor') : t('editor.markHighlight')}: ${name}`}
                   onClick={() => {
                     editor
                       .chain()

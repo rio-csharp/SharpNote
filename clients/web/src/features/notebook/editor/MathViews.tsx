@@ -16,6 +16,7 @@ function renderKatexSafe(expression: string, displayMode: boolean): string | nul
 }
 
 export function InlineMathView({ node, editor, updateAttributes }: NodeViewProps) {
+  const t = useTranslator();
   const rawExpression: unknown = node.attrs['expression'];
   const expression = typeof rawExpression === 'string' ? rawExpression : '';
   const editable = useEditorState({
@@ -72,9 +73,19 @@ export function InlineMathView({ node, editor, updateAttributes }: NodeViewProps
   return (
     <NodeViewWrapper
       as="span"
-      className={`sn-inline-math ${editable ? 'cursor-pointer rounded px-1 hover:bg-primary/10' : ''}`}
+      role={editable ? 'button' : undefined}
+      tabIndex={editable ? 0 : undefined}
+      aria-label={editable ? t('editor.mathClickToEdit') : undefined}
+      className={`sn-inline-math ${editable ? 'cursor-pointer rounded px-1 hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary' : ''}`}
       onClick={() => {
         if (editable) {
+          setDraft(expression);
+          setEditing(true);
+        }
+      }}
+      onKeyDown={(e: React.KeyboardEvent<HTMLSpanElement>) => {
+        if (editable && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
           setDraft(expression);
           setEditing(true);
         }
@@ -155,14 +166,26 @@ export function MathBlockView({ node, editor, updateAttributes }: NodeViewProps)
         </div>
       ) : (
         <div
+          role={editable ? 'button' : undefined}
+          tabIndex={editable ? 0 : undefined}
+          aria-label={editable ? t('editor.mathClickToEdit') : undefined}
           onClick={() => {
             if (editable) {
               setDraft(expression);
               setEditing(true);
             }
           }}
+          onKeyDown={(e) => {
+            if (editable && (e.key === 'Enter' || e.key === ' ')) {
+              e.preventDefault();
+              setDraft(expression);
+              setEditing(true);
+            }
+          }}
           className={`overflow-x-auto rounded-2xl border border-ink/8 bg-card/55 px-4 py-3 text-center ${
-            editable ? 'cursor-pointer transition-colors hover:border-primary/40' : ''
+            editable
+              ? 'cursor-pointer transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary'
+              : ''
           }`}
         >
           {previewHtml ? (

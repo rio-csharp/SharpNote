@@ -89,7 +89,7 @@ export function WorkspaceHeader({
 
         {activePage && (
           <nav
-            aria-label="Breadcrumb"
+            aria-label={t('pages.breadcrumb')}
             className="hidden min-w-0 items-center gap-1.5 overflow-hidden text-xs text-muted sm:flex"
           >
             <Link to={baseUrl} className="max-w-36 truncate transition-colors hover:text-ink">

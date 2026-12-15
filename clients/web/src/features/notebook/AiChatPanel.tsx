@@ -7,6 +7,7 @@ import {
   type AiSessionSummaryResponse,
 } from '@core/ai/ai-api';
 import { isAbortError } from '@core/http/http-client';
+import { handleRovingKeyDown } from '@core/ui/roving-focus';
 
 const AI_MODES: readonly AiMode[] = ['read', 'write', 'manage'];
 
@@ -37,6 +38,7 @@ export function AiChatPanel({
   const [toolStatus, setToolStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const modeRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const mountedRef = useRef(true);
   const endRef = useRef<HTMLDivElement | null>(null);
 
@@ -274,7 +276,7 @@ export function AiChatPanel({
       <div className="flex items-center gap-1.5">
         <select
           aria-label={t('pages.aiSessionSelect')}
-          className="input min-w-0 flex-1 py-1 text-xs"
+          className="text-input h-8 min-w-0 flex-1 px-2.5 py-1 text-xs"
           value={activeSessionId ?? ''}
           disabled={running || compacting}
           onChange={(event) => {
@@ -352,7 +354,7 @@ export function AiChatPanel({
           </p>
         )}
         {error && (
-          <p className="text-xs text-danger" role="alert">
+          <p className="text-xs text-error" role="alert">
             {error}
           </p>
         )}
@@ -366,7 +368,7 @@ export function AiChatPanel({
         }}
       >
         <textarea
-          className="input min-h-20 resize-y text-xs"
+          className="text-input h-auto min-h-20 resize-y py-2 text-xs"
           aria-label={t('pages.aiInputPlaceholder')}
           value={input}
           onChange={(event) => setInput(event.target.value)}
@@ -379,17 +381,30 @@ export function AiChatPanel({
             role="radiogroup"
             aria-label={t('pages.aiModeLabel')}
           >
-            {AI_MODES.map((value) => {
+            {AI_MODES.map((value, index) => {
               const selected = mode === value;
               return (
                 <button
                   key={value}
+                  ref={(el) => {
+                    modeRefs.current[index] = el;
+                  }}
                   type="button"
                   role="radio"
                   aria-checked={selected}
+                  tabIndex={selected ? 0 : -1}
                   disabled={running || compacting || activeCompacted}
                   onClick={() => setMode(value)}
-                  className={`cursor-pointer rounded-md px-2 py-1 text-[11px] font-medium transition-colors disabled:opacity-50 ${
+                  onKeyDown={(event) =>
+                    handleRovingKeyDown(event, AI_MODES.length, index, (next) => {
+                      const nextMode = AI_MODES[next];
+                      if (nextMode) {
+                        setMode(nextMode);
+                        modeRefs.current[next]?.focus();
+                      }
+                    })
+                  }
+                  className={`cursor-pointer rounded-md px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 ${
                     selected ? 'bg-surface text-primary shadow-xs' : 'text-muted hover:text-ink'
                   }`}
                 >

@@ -98,25 +98,28 @@ export function TableToolbar({ editor }: TableToolbarProps) {
         type="button"
         className={btnClass}
         onClick={() => setColumnAlignment('left')}
+        aria-label={t('editor.tableAlignLeft')}
         title={t('editor.tableAlignLeft')}
       >
-        L
+        <span aria-hidden="true">L</span>
       </button>
       <button
         type="button"
         className={btnClass}
         onClick={() => setColumnAlignment('center')}
+        aria-label={t('editor.tableAlignCenter')}
         title={t('editor.tableAlignCenter')}
       >
-        C
+        <span aria-hidden="true">C</span>
       </button>
       <button
         type="button"
         className={btnClass}
         onClick={() => setColumnAlignment('right')}
+        aria-label={t('editor.tableAlignRight')}
         title={t('editor.tableAlignRight')}
       >
-        R
+        <span aria-hidden="true">R</span>
       </button>
       <span className="mx-1 h-4 w-px bg-ink/12" />
       <button

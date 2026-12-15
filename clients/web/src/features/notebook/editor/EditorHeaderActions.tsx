@@ -1,4 +1,6 @@
+import { useRef } from 'react';
 import { useTranslator } from '@core/i18n/translator';
+import { handleMenuKeyDown } from '@core/ui/roving-focus';
 
 export type PageFileFormat = 'markdown' | 'native';
 
@@ -30,6 +32,7 @@ export function EditorHeaderActions({
   onExport,
 }: EditorHeaderActionsProps) {
   const t = useTranslator();
+  const menuRef = useRef<HTMLDivElement>(null);
 
   return (
     <div className="flex shrink-0 items-center gap-1">
@@ -83,7 +86,9 @@ export function EditorHeaderActions({
 
             {menuOpen && (
               <div
+                ref={menuRef}
                 role="menu"
+                onKeyDown={(event) => handleMenuKeyDown(event, menuRef, onToggleMenu)}
                 className="menu-pop absolute top-10 right-0 z-30 w-48 rounded-2xl border border-line-strong/35 bg-elevated p-1.5 shadow-xl backdrop-blur-md"
               >
                 {(['native', 'markdown'] as const).map((format) => (
