@@ -3,17 +3,16 @@ using System.Text.Json;
 using SharpNote.Application.Blocks.Markdown;
 using SharpNote.Application.Blocks.Payloads;
 using SharpNote.Application.Common;
-using SharpNote.Application.Common.Messaging;
 using SharpNote.Domain.Blocks;
 
 namespace SharpNote.Application.Blocks.Native;
 
 public sealed record ImportPageNativeRequest(string Document, string Mode);
 
-public sealed record ImportPageNativeCommand(Guid PageId, string Document, string Mode) : ICommand<Result<IReadOnlyList<BlockResponse>>>;
-
 public static class NativeDocument
 {
+    public const long MaxRequestSizeBytes = 3L * Block.MaxBlocksPerPage * (Block.MaxContentJsonLength + 256);
+
     private sealed record Document(int SchemaVersion, Node[] Blocks);
 
     private sealed record Node(string Type, JsonElement Content, Node[] Children);
