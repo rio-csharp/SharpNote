@@ -153,7 +153,10 @@ describe('NotebookWorkspace', () => {
     expect(editor).toBeInTheDocument();
     resolveTree([{ ...updated, children: [] }]);
     await waitFor(() =>
-      expect(screen.getByRole('link', { name: 'Roadmap' })).toHaveAttribute('href', '/n/rio/notes/plans'),
+      expect(screen.getByRole('link', { name: 'Roadmap' })).toHaveAttribute(
+        'href',
+        '/n/rio/notes/plans',
+      ),
     );
     expect(editor).toBeInTheDocument();
   });
@@ -270,7 +273,9 @@ describe('NotebookWorkspace', () => {
             role: null,
           });
         }
-        return Promise.reject(new HttpError(404, 'Not Found', '/api/notebooks/by-url/rio/notes', null));
+        return Promise.reject(
+          new HttpError(404, 'Not Found', '/api/notebooks/by-url/rio/notes', null),
+        );
       });
     const verifySpy = vi.spyOn(notebookApi, 'verifyAccessCode').mockResolvedValue(undefined);
     const treeSpy = vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
@@ -278,7 +283,9 @@ describe('NotebookWorkspace', () => {
     const user = userEvent.setup();
     renderWorkspace();
 
-    expect(await screen.findByRole('heading', { name: 'Notebook not found or locked' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Notebook not found or locked' }),
+    ).toBeInTheDocument();
     await user.type(screen.getByLabelText('Access code'), 'ABCD-1234');
     await user.click(screen.getByRole('button', { name: 'Unlock notebook' }));
 
@@ -288,7 +295,12 @@ describe('NotebookWorkspace', () => {
 
     expect(await screen.findByText('Access code (read-only)')).toBeInTheDocument();
     expect(accessCodeStorage.get('rio', 'notes')).toBe('ABCD-1234');
-    expect(getByUrlSpy).toHaveBeenLastCalledWith('rio', 'notes', 'ABCD-1234', expect.any(AbortSignal));
+    expect(getByUrlSpy).toHaveBeenLastCalledWith(
+      'rio',
+      'notes',
+      'ABCD-1234',
+      expect.any(AbortSignal),
+    );
     expect(treeSpy).toHaveBeenCalledWith('nb-1', 'ABCD-1234', expect.any(AbortSignal));
     expect(screen.queryByRole('button', { name: /New page/i })).not.toBeInTheDocument();
   });
@@ -374,7 +386,9 @@ describe('NotebookWorkspace', () => {
     expect(screen.queryByRole('link', { name: 'Roadmap' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'AI' }));
-    expect(screen.getByText('AI Assistant coming soon')).toBeInTheDocument();
+    expect(
+      screen.getByText('Ask questions, search your notes, or select a page for context.'),
+    ).toBeInTheDocument();
 
     const widthBtn = screen.getByRole('button', { name: 'Switch to full width' });
     await user.click(widthBtn);
