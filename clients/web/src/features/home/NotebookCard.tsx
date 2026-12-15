@@ -66,7 +66,7 @@ export function NotebookCard({
     effectiveScope === 'mine' || (effectiveScope === 'shared' && notebook.role !== 'read');
   const canManage =
     effectiveScope === 'mine' || (effectiveScope === 'shared' && notebook.role === 'manage');
-  const hasMenu = effectiveScope === 'trash' || canEdit;
+  const hasMenu = effectiveScope === 'trash' || effectiveScope === 'shared' || canEdit;
 
   useEffect(() => {
     if (menuOpen && !wasOpenRef.current) {
@@ -207,15 +207,17 @@ export function NotebookCard({
                     </>
                   ) : (
                     <>
-                      <button
-                        className="btn btn--text w-full justify-start"
-                        type="button"
-                        role="menuitem"
-                        disabled={busy}
-                        onClick={onEdit}
-                      >
-                        {t('notebooks.edit')}
-                      </button>
+                      {canEdit && (
+                        <button
+                          className="btn btn--text w-full justify-start"
+                          type="button"
+                          role="menuitem"
+                          disabled={busy}
+                          onClick={onEdit}
+                        >
+                          {t('notebooks.edit')}
+                        </button>
+                      )}
                       {canManage && (
                         <>
                           <button
@@ -280,6 +282,17 @@ export function NotebookCard({
                           )}
                         </>
                       )}
+                      {effectiveScope === 'shared' && (
+                        <button
+                          className="btn btn--text w-full justify-start text-error"
+                          type="button"
+                          role="menuitem"
+                          disabled={busy}
+                          onClick={onRequestConfirmation}
+                        >
+                          {t('notebooks.leave')}
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
@@ -305,28 +318,39 @@ export function NotebookCard({
           <span>{t('notebooks.updated', { date: formattedDate })}</span>
         </footer>
 
-        {(effectiveScope === 'trash' || effectiveScope === 'mine') && confirming && (
-          <div className="relative z-10 flex flex-wrap items-center gap-1 border-t border-line-strong/30 pt-2">
-            <span role="alert" className="px-2.5 text-sm text-error">
-              {t(effectiveScope === 'trash' ? 'notebooks.confirmDelete' : 'notebooks.confirmTrash')}
-            </span>
-            <button
-              className="btn btn--filled"
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                onRunAction(() =>
-                  effectiveScope === 'trash' ? notebookApi.delete(notebook.id) : notebookApi.trash(notebook.id),
-                )
-              }
-            >
-              {t('notebooks.confirm')}
-            </button>
-            <button className="btn btn--text" type="button" onClick={onCancelConfirm}>
-              {t('notebooks.cancel')}
-            </button>
-          </div>
-        )}
+        {(effectiveScope === 'trash' || effectiveScope === 'mine' || effectiveScope === 'shared') &&
+          confirming && (
+            <div className="relative z-10 flex flex-wrap items-center gap-1 border-t border-line-strong/30 pt-2">
+              <span role="alert" className="px-2.5 text-sm text-error">
+                {t(
+                  effectiveScope === 'trash'
+                    ? 'notebooks.confirmDelete'
+                    : effectiveScope === 'shared'
+                      ? 'notebooks.confirmLeave'
+                      : 'notebooks.confirmTrash',
+                )}
+              </span>
+              <button
+                className="btn btn--filled"
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  onRunAction(() =>
+                    effectiveScope === 'trash'
+                      ? notebookApi.delete(notebook.id)
+                      : effectiveScope === 'shared'
+                        ? notebookApi.leaveShared(notebook.id)
+                        : notebookApi.trash(notebook.id),
+                  )
+                }
+              >
+                {t('notebooks.confirm')}
+              </button>
+              <button className="btn btn--text" type="button" onClick={onCancelConfirm}>
+                {t('notebooks.cancel')}
+              </button>
+            </div>
+          )}
       </article>
     </li>
   );

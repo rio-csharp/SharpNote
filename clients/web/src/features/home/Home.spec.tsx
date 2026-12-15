@@ -584,7 +584,7 @@ describe('Home', () => {
     expect(screen.getByRole('searchbox')).toHaveValue('draft-search');
   });
 
-  it('shows manage actions for manage collaborators in Shared with me, Edit only for write, and no menu for read', async () => {
+  it('shows manage actions for manage collaborators in Shared with me, Edit and Leave for write, and Leave only for read', async () => {
     tokenStorage.save(SESSION);
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -652,7 +652,7 @@ describe('Home', () => {
     });
 
     const menuButtons = screen.getAllByRole('button', { name: 'More actions' });
-    expect(menuButtons).toHaveLength(2);
+    expect(menuButtons).toHaveLength(3);
 
     await user.click(menuButtons[0]!);
     let menu = screen.getByRole('menu');
@@ -661,11 +661,106 @@ describe('Home', () => {
     expect(within(menu).getByRole('menuitem', { name: 'Share' })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Access code' })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Make public' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Leave shared notebook' })).toBeInTheDocument();
     expect(within(menu).queryByRole('menuitem', { name: 'Move to trash' })).not.toBeInTheDocument();
 
     await user.click(menuButtons[1]!);
     menu = screen.getByRole('menu');
     expect(within(menu).getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Leave shared notebook' })).toBeInTheDocument();
     expect(within(menu).queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
+
+    await user.click(menuButtons[2]!);
+    menu = screen.getByRole('menu');
+    expect(within(menu).queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Leave shared notebook' })).toBeInTheDocument();
+  });
+
+  it('declines a pending invitation and leaves a shared notebook after confirmation', async () => {
+    tokenStorage.save(SESSION);
+    let declined = false;
+    let left = false;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url === '/api/notebooks/nb-inv/invitations/inv-1/decline' && method === 'POST') {
+        declined = true;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (url === '/api/notebooks/s-read/shares/leave' && method === 'POST') {
+        left = true;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (url === '/api/notebooks/shared/invitations') {
+        return Promise.resolve(
+          jsonResponse(
+            declined
+              ? []
+              : [
+                  {
+                    id: 'inv-1',
+                    notebookId: 'nb-inv',
+                    title: 'Invited Book',
+                    ownerUserName: 'ada',
+                    ownerDisplayName: 'Ada',
+                    role: 'read',
+                    grantedAtUtc: '2026-01-01T00:00:00Z',
+                  },
+                ],
+          ),
+        );
+      }
+      if (url.startsWith('/api/notebooks/shared?')) {
+        return Promise.resolve(
+          jsonResponse({
+            ...EMPTY_PAGE,
+            items: left
+              ? []
+              : [
+                  {
+                    id: 's-read',
+                    ownerUserName: 'ada',
+                    ownerDisplayName: 'Ada',
+                    slug: 'read-doc',
+                    title: 'Read Doc',
+                    visibility: 'private',
+                    updatedAtUtc: '2026-01-01T00:00:00Z',
+                    description: null,
+                    role: 'read',
+                  },
+                ],
+            totalCount: left ? 0 : 1,
+            totalPages: left ? 0 : 1,
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse(EMPTY_PAGE));
+    });
+
+    const user = userEvent.setup();
+    renderHome();
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'Shared with me' })).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('tab', { name: 'Shared with me' }));
+
+    expect(await screen.findByText('Invited Book')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Decline' }));
+    await waitFor(() => expect(screen.queryByText('Invited Book')).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Leave shared notebook' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => expect(screen.queryByText('Read Doc')).not.toBeInTheDocument());
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/notebooks/nb-inv/invitations/inv-1/decline',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/notebooks/s-read/shares/leave',
+      expect.objectContaining({ method: 'POST' }),
+    );
   });
 });
