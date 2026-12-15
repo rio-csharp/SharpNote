@@ -40,7 +40,8 @@ export interface WorkspaceSidebarProps {
   onConfirmTrashNotebook: () => void;
   onSearchChange: (value: string) => void;
   onForgetCode: () => void;
-  onRetryTree: () => void;
+  onRefreshTree: () => void;
+  treeRefreshing: boolean;
   onToggleExpand: (id: string) => void;
   onCreateChild: (node: PageTreeNode) => void;
   onEditPage: (node: PageTreeNode) => void;
@@ -81,7 +82,8 @@ export function WorkspaceSidebar({
   onConfirmTrashNotebook,
   onSearchChange,
   onForgetCode,
-  onRetryTree,
+  onRefreshTree,
+  treeRefreshing,
   onToggleExpand,
   onCreateChild,
   onEditPage,
@@ -124,6 +126,28 @@ export function WorkspaceSidebar({
         >
           {notebook.title}
         </Link>
+
+        <button
+          type="button"
+          className="btn btn--icon h-8 w-8 shrink-0"
+          aria-label={t('pages.refreshTree')}
+          title={t('pages.refreshTree')}
+          disabled={treeRefreshing}
+          onClick={onRefreshTree}
+        >
+          <svg
+            className={`h-4 w-4 ${treeRefreshing ? 'animate-spin' : ''}`}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M20 11a8 8 0 0 0-14.6-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.6L20 16m0 4v-4h-4" />
+          </svg>
+        </button>
 
         <div data-notebook-menu className="relative shrink-0">
           <button
@@ -410,7 +434,7 @@ export function WorkspaceSidebar({
             <button
               className="btn btn--tonal self-start text-xs"
               type="button"
-              onClick={onRetryTree}
+              onClick={onRefreshTree}
             >
               {t('notebooks.retry')}
             </button>

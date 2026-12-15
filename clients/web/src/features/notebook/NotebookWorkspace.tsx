@@ -41,6 +41,7 @@ import {
   findNodeBySlug,
   findPathById,
 } from './page-tree-utils';
+import { PanelResizer } from './PanelResizer';
 import { RightPanel } from './RightPanel';
 import { WorkspaceHeader } from './WorkspaceHeader';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
@@ -62,6 +63,35 @@ function readStoredFullWidth(): boolean {
 function rememberFullWidth(fullWidth: boolean): void {
   try {
     localStorage.setItem(WIDTH_STORAGE_KEY, fullWidth ? 'full' : 'container');
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+}
+
+const SIDEBAR_WIDTH_STORAGE_KEY = 'sharpnote.sidebarWidth';
+const RIGHT_PANEL_WIDTH_STORAGE_KEY = 'sharpnote.rightPanelWidth';
+const DEFAULT_SIDEBAR_WIDTH = 256;
+const DEFAULT_RIGHT_PANEL_WIDTH = 288;
+const MIN_SIDEBAR_WIDTH = 200;
+const MAX_SIDEBAR_WIDTH = 480;
+const MIN_RIGHT_PANEL_WIDTH = 240;
+const MAX_RIGHT_PANEL_WIDTH = 560;
+
+function readStoredWidth(key: string, fallback: number, min: number, max: number): number {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const value = Number(raw);
+    if (!Number.isFinite(value)) return fallback;
+    return Math.min(max, Math.max(min, Math.round(value)));
+  } catch {
+    return fallback;
+  }
+}
+
+function rememberWidth(key: string, value: number): void {
+  try {
+    localStorage.setItem(key, String(value));
   } catch {
     // Ignore storage errors in restricted contexts.
   }
@@ -109,6 +139,23 @@ function NotebookWorkspaceContent({
   const [rightOpen, setRightOpen] = useState(true);
   const [mobileRightOpen, setMobileRightOpen] = useState(false);
   const [fullWidth, setFullWidth] = useState(readStoredFullWidth);
+  const [sidebarWidth, setSidebarWidth] = useState(() =>
+    readStoredWidth(
+      SIDEBAR_WIDTH_STORAGE_KEY,
+      DEFAULT_SIDEBAR_WIDTH,
+      MIN_SIDEBAR_WIDTH,
+      MAX_SIDEBAR_WIDTH,
+    ),
+  );
+  const [rightPanelWidth, setRightPanelWidth] = useState(() =>
+    readStoredWidth(
+      RIGHT_PANEL_WIDTH_STORAGE_KEY,
+      DEFAULT_RIGHT_PANEL_WIDTH,
+      MIN_RIGHT_PANEL_WIDTH,
+      MAX_RIGHT_PANEL_WIDTH,
+    ),
+  );
+  const [pageRefreshing, setPageRefreshing] = useState(false);
   const [search, setSearch] = useState('');
   const [showArchived, setShowArchived] = useState(false);
 
@@ -278,6 +325,27 @@ function NotebookWorkspaceContent({
   function invalidateNotebook(): void {
     void queryClient.invalidateQueries({ queryKey: notebookQueryKey });
     invalidateNotebooks();
+  }
+
+  async function handleRefreshPage(): Promise<void> {
+    if (!activePage) return;
+    setPageRefreshing(true);
+    try {
+      await Promise.all([
+        pageQuery.refetch(),
+        queryClient.refetchQueries({ queryKey: ['pages', activePage.id, 'blocks'] }),
+      ]);
+    } finally {
+      setPageRefreshing(false);
+    }
+  }
+
+  function handleAiWorkspaceMutated(): void {
+    invalidatePages();
+    invalidateNotebook();
+    if (activePage) {
+      void queryClient.invalidateQueries({ queryKey: ['pages', activePage.id, 'blocks'] });
+    }
   }
 
   const updateNotebookMutation = useMutation({
@@ -596,7 +664,8 @@ function NotebookWorkspaceContent({
       onConfirmTrashNotebook={() => setConfirmTrashNotebook(true)}
       onSearchChange={setSearch}
       onForgetCode={handleForgetCode}
-      onRetryTree={() => void treeQuery.refetch()}
+      onRefreshTree={() => void treeQuery.refetch()}
+      treeRefreshing={treeQuery.isFetching}
       onToggleExpand={toggleExpand}
       onCreateChild={(node) =>
         openModal({
@@ -685,12 +754,25 @@ function NotebookWorkspaceContent({
       onClickCapture={handleWorkspaceClickCapture}
     >
       {leftOpen && (
-        <aside
-          aria-label={t('pages.sidebar')}
-          className="hidden w-64 shrink-0 flex-col border-r border-line-strong/30 bg-card/65 backdrop-blur-md lg:flex xl:w-72"
-        >
-          {sidebarContent}
-        </aside>
+        <>
+          <aside
+            aria-label={t('pages.sidebar')}
+            style={{ width: sidebarWidth, maxWidth: '40vw' }}
+            className="hidden shrink-0 flex-col border-r border-line-strong/30 bg-card/65 backdrop-blur-md lg:flex"
+          >
+            {sidebarContent}
+          </aside>
+          <PanelResizer
+            label={t('pages.resizeSidebar')}
+            value={sidebarWidth}
+            min={MIN_SIDEBAR_WIDTH}
+            max={MAX_SIDEBAR_WIDTH}
+            defaultValue={DEFAULT_SIDEBAR_WIDTH}
+            onChange={setSidebarWidth}
+            onCommit={(next) => rememberWidth(SIDEBAR_WIDTH_STORAGE_KEY, next)}
+            className="hidden lg:flex"
+          />
+        </>
       )}
 
       {mobileSidebarOpen && (
@@ -737,6 +819,8 @@ function NotebookWorkspaceContent({
           rightOpen={rightOpen}
           mobileRightOpen={mobileRightOpen}
           fullWidth={fullWidth}
+          pageRefreshing={pageRefreshing}
+          onRefreshPage={() => void handleRefreshPage()}
           onOpenSearch={() => setSearchModalOpen(true)}
           onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
           onToggleLeftSidebar={() => setLeftOpen((open) => !open)}
@@ -824,20 +908,35 @@ function NotebookWorkspaceContent({
       </div>
 
       {rightOpen && (
-        <aside
-          aria-label={t('pages.toggleRightPanel')}
-          className="hidden w-64 shrink-0 flex-col border-l border-line-strong/30 bg-card/65 backdrop-blur-md md:flex xl:w-72"
-        >
-          <RightPanel
-            notebookId={notebook.id}
-            userName={userName}
-            notebookSlug={notebookSlug}
-            activePage={activePage}
-            activeTreeNode={activeTreeNode}
-            outline={visibleOutline}
-            onSelectOutline={handleSelectOutline}
+        <>
+          <PanelResizer
+            label={t('pages.resizeRightPanel')}
+            value={rightPanelWidth}
+            min={MIN_RIGHT_PANEL_WIDTH}
+            max={MAX_RIGHT_PANEL_WIDTH}
+            defaultValue={DEFAULT_RIGHT_PANEL_WIDTH}
+            direction={-1}
+            onChange={setRightPanelWidth}
+            onCommit={(next) => rememberWidth(RIGHT_PANEL_WIDTH_STORAGE_KEY, next)}
+            className="hidden md:flex"
           />
-        </aside>
+          <aside
+            aria-label={t('pages.toggleRightPanel')}
+            style={{ width: rightPanelWidth, maxWidth: '40vw' }}
+            className="hidden shrink-0 flex-col border-l border-line-strong/30 bg-card/65 backdrop-blur-md md:flex"
+          >
+            <RightPanel
+              notebookId={notebook.id}
+              userName={userName}
+              notebookSlug={notebookSlug}
+              activePage={activePage}
+              activeTreeNode={activeTreeNode}
+              outline={visibleOutline}
+              onSelectOutline={handleSelectOutline}
+              onWorkspaceMutated={handleAiWorkspaceMutated}
+            />
+          </aside>
+        </>
       )}
 
       {mobileRightOpen && (
@@ -871,6 +970,7 @@ function NotebookWorkspaceContent({
               activeTreeNode={activeTreeNode}
               outline={visibleOutline}
               onSelectOutline={handleSelectOutline}
+              onWorkspaceMutated={handleAiWorkspaceMutated}
               onClose={() => setMobileRightOpen(false)}
             />
           </aside>

@@ -17,6 +17,7 @@ export interface RightPanelProps {
   activeTreeNode: PageTreeNode | null;
   outline?: readonly OutlineItem[];
   onSelectOutline?: (item: OutlineItem) => void;
+  onWorkspaceMutated?: () => void;
   onClose?: () => void;
 }
 
@@ -28,12 +29,21 @@ export function RightPanel({
   activeTreeNode,
   outline = [],
   onSelectOutline,
+  onWorkspaceMutated,
   onClose,
 }: RightPanelProps) {
   const t = useTranslator();
   const instanceId = useId();
   const [tab, setTab] = useState<RightPanelTab>('outline');
+  const [aiMounted, setAiMounted] = useState(false);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  function selectTab(next: RightPanelTab): void {
+    setTab(next);
+    if (next === 'ai') {
+      setAiMounted(true);
+    }
+  }
 
   const baseUrl = `/n/${encodeURIComponent(userName)}/${encodeURIComponent(notebookSlug)}`;
   const folderChildren = activePage?.kind === 'folder' ? (activeTreeNode?.children ?? []) : [];
@@ -47,7 +57,7 @@ export function RightPanel({
     if (!next) {
       return;
     }
-    setTab(next);
+    selectTab(next);
     tabRefs.current[index]?.focus();
   }
 
@@ -74,7 +84,7 @@ export function RightPanel({
                 aria-selected={selected}
                 aria-controls={panelId(id)}
                 tabIndex={selected ? 0 : -1}
-                onClick={() => setTab(id)}
+                onClick={() => selectTab(id)}
                 onKeyDown={(event) => {
                   let nextIndex: number | null = null;
                   if (event.key === 'ArrowRight') {
@@ -188,7 +198,15 @@ export function RightPanel({
             : 'hidden'
         }
       >
-        <AiChatPanel key={notebookId} notebookId={notebookId} pageId={activePage?.id} />
+        {aiMounted && (
+          <AiChatPanel
+            key={notebookId}
+            notebookId={notebookId}
+            pageId={activePage?.id}
+            active={tab === 'ai'}
+            onWorkspaceMutated={onWorkspaceMutated}
+          />
+        )}
       </div>
     </div>
   );

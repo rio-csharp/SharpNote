@@ -40,7 +40,9 @@ export function handleMenuKeyDown(
   }
 
   const items = Array.from(
-    container.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'),
+    container.querySelectorAll<HTMLElement>(
+      '[role="menuitem"]:not([disabled]), [role="menuitemradio"]:not([disabled]), [role="menuitemcheckbox"]:not([disabled])',
+    ),
   );
   if (items.length === 0) return;
 
