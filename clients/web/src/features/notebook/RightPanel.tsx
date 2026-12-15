@@ -10,6 +10,7 @@ export type RightPanelTab = 'outline' | 'ai';
 const TAB_IDS: readonly RightPanelTab[] = ['outline', 'ai'];
 
 export interface RightPanelProps {
+  notebookId: string;
   userName: string;
   notebookSlug: string;
   activePage: PageDetail | null;
@@ -20,6 +21,7 @@ export interface RightPanelProps {
 }
 
 export function RightPanel({
+  notebookId,
   userName,
   notebookSlug,
   activePage,
@@ -186,7 +188,7 @@ export function RightPanel({
             : 'hidden'
         }
       >
-        <AiChatPanel pageId={activePage?.id} />
+        <AiChatPanel key={notebookId} notebookId={notebookId} pageId={activePage?.id} />
       </div>
     </div>
   );

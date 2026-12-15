@@ -1,22 +1,72 @@
-import type { AiChatRequest, AiInputMessage } from '@core/api';
+import type {
+  AiChatRequest,
+  AiMessageResponse,
+  AiSessionDetailResponse,
+  AiSessionSummaryResponse,
+} from '@core/api';
 import { httpClient } from '@core/http/http-client';
 
-export type AiChatMessage = AiInputMessage;
+export type { AiMessageResponse, AiSessionDetailResponse, AiSessionSummaryResponse };
 
 export type AiMode = 'read' | 'write' | 'manage';
 
 export type AiStreamEvent =
+  | { type: 'session.ready'; data: { sessionId: string; title: string } }
+  | { type: 'session.compacting'; data: { sessionId: string } }
+  | {
+      type: 'session.compacted';
+      data: {
+        previousSessionId: string;
+        sessionId: string;
+        title: string;
+        message: AiMessageResponse;
+      };
+    }
   | { type: 'text.delta'; data: { text: string } }
   | { type: 'tool.started'; data: { id: string; name: string; arguments?: string } }
   | { type: 'tool.finished'; data: { id: string; name: string; isError?: boolean } }
-  | { type: 'run.completed'; data: null }
+  | {
+      type: 'run.completed';
+      data: { sessionId?: string; inputTokens?: number; compactThresholdTokens?: number } | null;
+    }
   | { type: 'run.failed'; data: { message: string } };
 
 export interface StreamAiChatOptions {
+  notebookId: string;
+  content: string;
+  sessionId?: string | null;
   pageId?: string | null;
   mode?: AiMode;
   signal?: AbortSignal;
 }
+
+export const aiApi = {
+  listSessions(notebookId: string, signal?: AbortSignal): Promise<AiSessionSummaryResponse[]> {
+    return httpClient.get<AiSessionSummaryResponse[]>(
+      `/api/notebooks/${encodeURIComponent(notebookId)}/ai/sessions`,
+      { signal },
+    );
+  },
+
+  getSession(sessionId: string, signal?: AbortSignal): Promise<AiSessionDetailResponse> {
+    return httpClient.get<AiSessionDetailResponse>(
+      `/api/ai/sessions/${encodeURIComponent(sessionId)}`,
+      { signal },
+    );
+  },
+
+  compactSession(
+    notebookId: string,
+    sessionId: string,
+    signal?: AbortSignal,
+  ): Promise<AiSessionDetailResponse> {
+    return httpClient.post<AiSessionDetailResponse>(
+      `/api/notebooks/${encodeURIComponent(notebookId)}/ai/sessions/${encodeURIComponent(sessionId)}/compact`,
+      undefined,
+      { signal },
+    );
+  },
+};
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
@@ -46,6 +96,37 @@ function parseSseEvent(raw: string): AiStreamEvent | null {
   const record = asRecord(parsed);
 
   switch (type) {
+    case 'session.ready':
+      return {
+        type,
+        data: { sessionId: readString(record, 'sessionId'), title: readString(record, 'title') },
+      };
+    case 'session.compacting':
+      return { type, data: { sessionId: readString(record, 'sessionId') } };
+    case 'session.compacted': {
+      const msgRecord = asRecord(record?.['message']);
+      const message: AiMessageResponse = {
+        id: readString(msgRecord, 'id'),
+        sequence: typeof msgRecord?.['sequence'] === 'number' ? msgRecord['sequence'] : 1,
+        role: readString(msgRecord, 'role') || 'user',
+        kind: readString(msgRecord, 'kind') || 'compaction',
+        content: readString(msgRecord, 'content'),
+        pageId: typeof msgRecord?.['pageId'] === 'string' ? msgRecord['pageId'] : null,
+        toolNames: Array.isArray(msgRecord?.['toolNames'])
+          ? msgRecord['toolNames'].filter((v): v is string => typeof v === 'string')
+          : [],
+        createdAtUtc: readString(msgRecord, 'createdAtUtc'),
+      };
+      return {
+        type,
+        data: {
+          previousSessionId: readString(record, 'previousSessionId'),
+          sessionId: readString(record, 'sessionId'),
+          title: readString(record, 'title'),
+          message,
+        },
+      };
+    }
     case 'text.delta':
       return { type, data: { text: readString(record, 'text') } };
     case 'tool.started':
@@ -67,7 +148,20 @@ function parseSseEvent(raw: string): AiStreamEvent | null {
         },
       };
     case 'run.completed':
-      return { type, data: null };
+      return {
+        type,
+        data: record
+          ? {
+              ...(typeof record['sessionId'] === 'string' ? { sessionId: record['sessionId'] } : {}),
+              ...(typeof record['inputTokens'] === 'number'
+                ? { inputTokens: record['inputTokens'] }
+                : {}),
+              ...(typeof record['compactThresholdTokens'] === 'number'
+                ? { compactThresholdTokens: record['compactThresholdTokens'] }
+                : {}),
+            }
+          : null,
+      };
     case 'run.failed':
       return { type, data: { message: readString(record, 'message') } };
     default:
@@ -75,13 +169,12 @@ function parseSseEvent(raw: string): AiStreamEvent | null {
   }
 }
 
-export async function* streamAiChat(
-  messages: readonly AiChatMessage[],
-  options: StreamAiChatOptions = {},
-): AsyncGenerator<AiStreamEvent> {
-  const { pageId = null, mode = 'read', signal } = options;
+export async function* streamAiChat(options: StreamAiChatOptions): AsyncGenerator<AiStreamEvent> {
+  const { notebookId, content, sessionId = null, pageId = null, mode = 'read', signal } = options;
   const body: AiChatRequest = {
-    messages: [...messages],
+    notebookId,
+    content,
+    sessionId,
     pageId,
     mode,
   };
