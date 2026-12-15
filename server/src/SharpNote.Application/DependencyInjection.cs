@@ -30,6 +30,7 @@ public static class DependencyInjection
 
             services.AddScoped<ICurrentUserService, CurrentUserService>();
             services.AddScoped<IAuthSessionIssuer, AuthSessionIssuer>();
+            services.AddScoped<IRefreshTokenService, RefreshTokenService>();
 
             services.AddScoped<INotebookAccessResolver, NotebookAccessResolver>();
             services.AddScoped<INotebookAccessCodeVerifier, NotebookAccessCodeVerifier>();
@@ -38,8 +39,10 @@ public static class DependencyInjection
             services.AddScoped<IPageAccessResolver, PageAccessResolver>();
             services.AddScoped<IPageSlugAllocator, PageSlugAllocator>();
 
-            services.AddSingleton<SharpNoteToolRegistry>();
-            services.AddSingleton<IAiToolProvider>(provider => provider.GetRequiredService<SharpNoteToolRegistry>());
+            services.AddScoped<SharpNoteToolRegistry>();
+            services.AddScoped<IAiToolProvider>(provider => provider.GetRequiredService<SharpNoteToolRegistry>());
+            services.AddScoped<AiToolInvoker>();
+            services.AddScoped<AiSessionCompactor>();
             services.AddScoped<AiChatService>();
 
             return services;

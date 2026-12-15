@@ -36,6 +36,16 @@ public sealed class AiMessage : Entity
     )
         : base(id)
     {
+        if (sessionId == Guid.Empty)
+        {
+            throw new ArgumentException("AI message session ID is required.", nameof(sessionId));
+        }
+
+        if (sequence <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sequence), "AI message sequence must be positive.");
+        }
+
         SessionId = sessionId;
         Sequence = sequence;
         Role = role;

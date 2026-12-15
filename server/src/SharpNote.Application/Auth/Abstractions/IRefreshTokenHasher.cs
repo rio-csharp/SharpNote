@@ -1,6 +1,6 @@
-namespace SharpNote.Infrastructure.Auth;
+namespace SharpNote.Application.Auth.Abstractions;
 
-internal interface IRefreshTokenHasher
+public interface IRefreshTokenHasher
 {
     (string Plaintext, string Hash) Generate();
 

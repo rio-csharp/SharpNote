@@ -315,36 +315,39 @@ public sealed class AiChatServiceTests
         IAiToolProvider tools,
         IAiSessionRepository repository,
         int compactThresholdTokens = 64_000
-    ) =>
-        new(
+    )
+    {
+        var clientFactory = new FakeClientFactory(client);
+        var options = new AiOptions
+        {
+            Enabled = true,
+            ApiKey = "sk-test",
+            Model = "test-model",
+            MaxToolIterations = 4,
+            CompactThresholdTokens = compactThresholdTokens,
+        };
+        var unitOfWork = new NoOpUnitOfWork();
+        var toolInvoker = new AiToolInvoker(tools, NullLogger<AiToolInvoker>.Instance);
+        var compactor = new AiSessionCompactor(tools, clientFactory, options, repository, unitOfWork, TimeProvider.System);
+
+        return new(
             tools,
-            new FakeClientFactory(client),
-            new AiOptions
-            {
-                Enabled = true,
-                ApiKey = "sk-test",
-                Model = "test-model",
-                MaxToolIterations = 4,
-                CompactThresholdTokens = compactThresholdTokens,
-            },
+            clientFactory,
+            options,
             repository,
-            new NoOpUnitOfWork(),
+            unitOfWork,
             new StubCurrentUserAccessor(UserId),
             new StubNotebookAccessResolver(),
             TimeProvider.System,
-            new EmptyServiceProvider(),
-            NullLogger<AiChatService>.Instance
+            toolInvoker,
+            compactor
         );
+    }
 
     private static Guid GetGuidProperty(object? data, string name)
     {
         using var doc = JsonDocument.Parse(JsonSerializer.Serialize(data));
         return doc.RootElement.GetProperty(name).GetGuid();
-    }
-
-    private sealed class EmptyServiceProvider : IServiceProvider
-    {
-        public object? GetService(Type serviceType) => null;
     }
 
     private sealed class StubCurrentUserAccessor(Guid userId) : ICurrentUserAccessor

@@ -1,9 +1,7 @@
-using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Logging;
 using SharpNote.Application.Ai.Abstractions;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
@@ -20,6 +18,8 @@ public sealed record AiStreamEvent(string Type, object? Data = null);
 public sealed class AiChatException(string message) : Exception(message);
 
 public sealed record PreparedAiStream(Guid UserId, Guid NotebookId, AiSession? Session, IReadOnlyList<AiMessage> ExistingMessages);
+
+public sealed record ValidatedAiStreamRequest(Guid NotebookId, Guid? SessionId, Guid? PageId, string Content, AiPermissionMode Mode);
 
 public interface IAiToolProvider
 {
@@ -42,21 +42,37 @@ public sealed class AiChatService(
     ICurrentUserAccessor currentUser,
     INotebookAccessResolver notebookAccess,
     TimeProvider timeProvider,
-    IServiceProvider services,
-    ILogger<AiChatService> logger
+    AiToolInvoker toolInvoker,
+    AiSessionCompactor compactor
 )
 {
     public const int MaxMessageLength = 16_000;
     public const int MaxToolCallsPerTurn = 8;
-    public const int MaxToolResultLength = 64_000;
-
-    private const string DefaultCompactPrompt =
-        "Summarize this conversation into a concise, self-contained handoff for the next session. Preserve the user's goals, important notebook/page IDs, key facts and decisions, edits already made, and any remaining tasks. Write clearly in the user's language without meta-commentary.";
-
-    private const string CompactionPreamble =
-        "[Compacted context from the previous session. Use this summary as prior conversation memory.]";
+    public const int MaxToolResultLength = AiToolInvoker.MaxToolResultLength;
 
     public bool IsConfigured => options.Enabled && !string.IsNullOrWhiteSpace(options.ApiKey) && !string.IsNullOrWhiteSpace(options.Model);
+
+    public static Result<ValidatedAiStreamRequest> ValidateStreamRequest(
+        Guid notebookId,
+        Guid? sessionId,
+        Guid? pageId,
+        string? content,
+        string? mode
+    )
+    {
+        if (notebookId == Guid.Empty)
+            return Error.Validation("invalid_request", "NotebookId is required.");
+
+        var trimmedContent = (content ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(trimmedContent))
+            return Error.Validation("invalid_request", "Message content cannot be empty.");
+        if (trimmedContent.Length > MaxMessageLength)
+            return Error.Validation("invalid_request", $"Message exceeds the maximum length of {MaxMessageLength} characters.");
+        if (!AiPermissionModes.TryParse(mode, out var parsedMode))
+            return Error.Validation("invalid_request", "Invalid AI mode. Allowed values are 'read', 'write', and 'manage'.");
+
+        return Result.Success(new ValidatedAiStreamRequest(notebookId, sessionId, pageId, trimmedContent, parsedMode));
+    }
 
     public async Task<Result<IReadOnlyList<AiSessionSummaryResponse>>> ListSessionsAsync(
         Guid notebookId,
@@ -71,7 +87,7 @@ public sealed class AiChatService(
             return Result.Failure<IReadOnlyList<AiSessionSummaryResponse>>(access.Error);
 
         var items = await sessionRepository.ListByNotebookAsync(userId, notebookId, cancellationToken);
-        return Result.Success<IReadOnlyList<AiSessionSummaryResponse>>(items.Select(ToSummary).ToArray());
+        return Result.Success<IReadOnlyList<AiSessionSummaryResponse>>(items.Select(AiMessageMapper.ToSummary).ToArray());
     }
 
     public async Task<Result<AiSessionDetailResponse>> GetSessionAsync(Guid sessionId, CancellationToken cancellationToken = default)
@@ -88,7 +104,7 @@ public sealed class AiChatService(
             return Result.Failure<AiSessionDetailResponse>(access.Error);
 
         var messages = await sessionRepository.ListMessagesAsync(session.Id, cancellationToken);
-        return Result.Success(ToDetail(session, messages));
+        return Result.Success(AiMessageMapper.ToDetail(session, messages));
     }
 
     public async Task<Result<AiSessionDetailResponse>> CompactSessionAsync(
@@ -122,8 +138,8 @@ public sealed class AiChatService(
 
         try
         {
-            var (newSession, compactionMessage) = await PerformCompactAsync(session, existingMessages, cancellationToken);
-            return Result.Success(ToDetail(newSession, [compactionMessage]));
+            var (newSession, compactionMessage) = await compactor.CompactAsync(session, existingMessages, cancellationToken);
+            return Result.Success(AiMessageMapper.ToDetail(newSession, [compactionMessage]));
         }
         catch (Exception ex) when (ex is ConcurrencyConflictException or UniqueConstraintViolationException)
         {
@@ -225,7 +241,7 @@ public sealed class AiChatService(
         {
             var previousSessionId = session.Id;
             yield return new("session.compacting", new { sessionId = previousSessionId });
-            var (newSession, compactionMessage) = await PerformCompactAsync(session, persistedMessages, cancellationToken);
+            var (newSession, compactionMessage) = await compactor.CompactAsync(session, persistedMessages, cancellationToken);
             session = newSession;
             persistedMessages = [compactionMessage];
             yield return new(
@@ -235,13 +251,13 @@ public sealed class AiChatService(
                     previousSessionId,
                     sessionId = session.Id,
                     title = session.Title,
-                    message = ToMessageResponse(compactionMessage),
+                    message = AiMessageMapper.ToMessageResponse(compactionMessage),
                 }
             );
         }
 
         var modeName = AiPermissionModes.ToName(mode);
-        var preamble = BuildContextPreamble(session, pageId, modeName);
+        var preamble = AiMessageMapper.BuildContextPreamble(session, pageId, modeName);
         var nextSequence = persistedMessages.Count == 0 ? 1 : persistedMessages[^1].Sequence + 1;
         var userMessage = AiMessage.CreateUser(session.Id, nextSequence++, content, preamble, pageId, timeProvider.GetUtcNow());
         session.RecordContext(pageId, modeName, userMessage.CreatedAtUtc);
@@ -252,7 +268,7 @@ public sealed class AiChatService(
         history.AddRange(persistedMessages);
         history.Add(userMessage);
 
-        var chatMessages = BuildChatMessages(history);
+        var chatMessages = AiMessageMapper.BuildChatMessages(tools.Instructions, history);
         var client = clientFactory.Create(options.Model);
         var allTools = tools.AllTools;
         var toolsByName = allTools.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
@@ -318,7 +334,7 @@ public sealed class AiChatService(
 
             var latestInputTokens = observedInputTokens is > 0
                 ? (int)Math.Min(int.MaxValue, observedInputTokens.Value)
-                : EstimateTokens(chatMessages);
+                : AiMessageMapper.EstimateTokens(chatMessages);
             session.RecordTokenUsage(latestInputTokens, timeProvider.GetUtcNow());
 
             if (order.Count == 0)
@@ -362,7 +378,7 @@ public sealed class AiChatService(
                         }
                     );
 
-                    (result, isError) = await ExecuteToolAsync(toolsByName, toolName, call.Arguments, mode, cancellationToken);
+                    (result, isError) = await toolInvoker.ExecuteAsync(toolsByName, toolName, call.Arguments, mode, cancellationToken);
                     yield return new(
                         "tool.finished",
                         new
@@ -397,243 +413,4 @@ public sealed class AiChatService(
             throw new AiChatException("This session is busy with another request. Please try again.");
         }
     }
-
-    private async Task<(AiSession NewSession, AiMessage CompactionMessage)> PerformCompactAsync(
-        AiSession oldSession,
-        IReadOnlyList<AiMessage> oldMessages,
-        CancellationToken cancellationToken
-    )
-    {
-        var prompt = string.IsNullOrWhiteSpace(options.CompactPrompt) ? DefaultCompactPrompt : options.CompactPrompt.Trim();
-        var compactMessages = BuildChatMessages(oldMessages);
-        compactMessages.Add(new ChatMessage(ChatRole.User, prompt));
-
-        var client = clientFactory.Create(options.Model);
-        var summaryBuilder = new StringBuilder();
-        await foreach (
-            var update in client.GetStreamingResponseAsync(compactMessages, new ChatOptions { ModelId = options.Model }, cancellationToken)
-        )
-        {
-            foreach (var error in update.Contents.OfType<ErrorContent>())
-                throw new AiChatException(error.Message ?? "Failed to compact conversation.");
-            foreach (var textContent in update.Contents.OfType<TextContent>())
-            {
-                if (!string.IsNullOrEmpty(textContent.Text))
-                    summaryBuilder.Append(textContent.Text);
-            }
-        }
-
-        var summary = summaryBuilder.ToString().Trim();
-        if (string.IsNullOrEmpty(summary))
-            throw new AiChatException("Compaction returned an empty summary.");
-
-        var now = timeProvider.GetUtcNow();
-        oldSession.MarkCompacted(now);
-
-        var newSession = AiSession.Create(oldSession.UserId, oldSession.NotebookId, oldSession.Title, now, oldSession.Id);
-        var compactionMessage = AiMessage.CreateCompaction(newSession.Id, 1, summary, CompactionPreamble, now);
-
-        sessionRepository.AddSession(newSession);
-        sessionRepository.AddMessage(compactionMessage);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return (newSession, compactionMessage);
-    }
-
-    private async Task<(string Result, bool IsError)> ExecuteToolAsync(
-        IReadOnlyDictionary<string, AIFunction> toolsByName,
-        string toolName,
-        IDictionary<string, object?>? arguments,
-        AiPermissionMode mode,
-        CancellationToken cancellationToken
-    )
-    {
-        if (!toolsByName.TryGetValue(toolName, out var function))
-        {
-            return (JsonSerializer.Serialize(new { error = $"Unknown SharpNote tool '{toolName}'." }), true);
-        }
-
-        if (!tools.IsToolAllowed(toolName, mode))
-        {
-            return (
-                JsonSerializer.Serialize(
-                    new { error = $"insufficient_scope: Tool '{toolName}' is not allowed in '{AiPermissionModes.ToName(mode)}' mode." }
-                ),
-                true
-            );
-        }
-
-        try
-        {
-            var invocationArguments = arguments is null
-                ? new AIFunctionArguments { Services = services }
-                : new AIFunctionArguments(arguments) { Services = services };
-            var invocationResult = await function.InvokeAsync(invocationArguments, cancellationToken);
-            var text = invocationResult switch
-            {
-                null => "",
-                string s => s,
-                JsonElement element => element.ValueKind == JsonValueKind.String ? element.GetString() ?? "" : element.GetRawText(),
-                _ => JsonSerializer.Serialize(invocationResult),
-            };
-            if (text.Length > MaxToolResultLength)
-            {
-                text = $"{text[..MaxToolResultLength]}\n...[truncated]";
-            }
-            return (text, false);
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception)
-        {
-            var root = exception is TargetInvocationException { InnerException: { } inner } ? inner : exception;
-            logger.LogWarning(root, "AI tool '{ToolName}' execution failed.", toolName);
-            return (JsonSerializer.Serialize(new { error = root.Message }), true);
-        }
-    }
-
-    private List<ChatMessage> BuildChatMessages(IReadOnlyList<AiMessage> rows)
-    {
-        var list = new List<ChatMessage>(rows.Count + 1) { new(ChatRole.System, BuildImmutableSystemPrompt(tools.Instructions)) };
-
-        foreach (var row in rows)
-        {
-            if (row.Role == AiMessageRoles.User)
-            {
-                var content = string.IsNullOrWhiteSpace(row.ContextPreamble) ? row.Content : $"{row.ContextPreamble}\n\n{row.Content}";
-                list.Add(new ChatMessage(ChatRole.User, content));
-            }
-            else if (row.Role == AiMessageRoles.Assistant)
-            {
-                var msg = new ChatMessage(ChatRole.Assistant, row.Content);
-                if (!string.IsNullOrWhiteSpace(row.ToolCallsJson))
-                {
-                    var calls = JsonSerializer.Deserialize<List<StoredToolCall>>(row.ToolCallsJson) ?? [];
-                    foreach (var call in calls)
-                    {
-                        var args = JsonSerializer.Deserialize<Dictionary<string, object?>>(call.ArgumentsJson) ?? [];
-                        msg.Contents.Add(new FunctionCallContent(call.Id, call.Name, args));
-                    }
-                }
-                list.Add(msg);
-            }
-            else if (row.Role == AiMessageRoles.Tool)
-            {
-                list.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(row.ToolCallId ?? "", row.Content)]));
-            }
-        }
-
-        return list;
-    }
-
-    private static string BuildImmutableSystemPrompt(string instructions)
-    {
-        var sb = new StringBuilder();
-        if (!string.IsNullOrWhiteSpace(instructions))
-            sb.AppendLine(instructions.Trim());
-        sb.AppendLine(
-            "Every tool description begins with its required permission tier: [Permission: read], [Permission: write], or [Permission: manage]."
-        );
-        sb.AppendLine(
-            "Follow the active permission mode reported in user context notes: in 'read' mode only invoke 'read' tools; in 'write' mode invoke 'read' or 'write' tools; in 'manage' mode all tools are permitted. If a user request requires a higher permission mode, briefly tell them which mode to switch to instead of calling a disallowed tool."
-        );
-        sb.Append(
-            "User context notes may include the ID of the page the user is currently viewing, without its content. Only fetch page content via tools when needed to answer the request."
-        );
-        return sb.ToString();
-    }
-
-    private static string? BuildContextPreamble(AiSession session, Guid? pageId, string modeName)
-    {
-        if (!session.HasReportedContext)
-        {
-            var pagePart = pageId is { } id ? $"user is currently viewing page '{id:D}'" : "user is not viewing a specific page";
-            return $"[Context: active permission mode is '{modeName}'; {pagePart}.]";
-        }
-
-        var updates = new List<string>(2);
-        if (!string.Equals(session.LastReportedMode, modeName, StringComparison.Ordinal))
-        {
-            updates.Add($"user switched permission mode to '{modeName}'");
-        }
-        if (session.LastReportedPageId != pageId)
-        {
-            updates.Add(pageId is { } id ? $"user switched to viewing page '{id:D}'" : "user left the page view");
-        }
-
-        return updates.Count == 0 ? null : $"[Context update: {string.Join("; ", updates)}.]";
-    }
-
-    private static int EstimateTokens(IReadOnlyList<ChatMessage> messages)
-    {
-        long chars = 0;
-        foreach (var message in messages)
-        {
-            foreach (var content in message.Contents)
-            {
-                chars += content switch
-                {
-                    TextContent text => text.Text?.Length ?? 0,
-                    FunctionResultContent result => result.Result?.ToString()?.Length ?? 0,
-                    FunctionCallContent call => (call.Name?.Length ?? 0) + 32,
-                    _ => 0,
-                };
-            }
-        }
-        return (int)Math.Min(int.MaxValue, Math.Max(1, chars / 3));
-    }
-
-    private static AiSessionSummaryResponse ToSummary(AiSession session) =>
-        new(
-            session.Id,
-            session.NotebookId,
-            session.Title,
-            session.IsCompacted,
-            session.CompactedFromSessionId,
-            session.LastInputTokens,
-            session.CreatedAtUtc,
-            session.UpdatedAtUtc
-        );
-
-    private static AiSessionDetailResponse ToDetail(AiSession session, IReadOnlyList<AiMessage> messages) =>
-        new(
-            session.Id,
-            session.NotebookId,
-            session.Title,
-            session.IsCompacted,
-            session.CompactedFromSessionId,
-            session.LastInputTokens,
-            session.CreatedAtUtc,
-            session.UpdatedAtUtc,
-            messages
-                .Where(m => m.Role == AiMessageRoles.User || (m.Role == AiMessageRoles.Assistant && !string.IsNullOrWhiteSpace(m.Content)))
-                .Select(ToMessageResponse)
-                .ToArray()
-        );
-
-    private static AiMessageResponse ToMessageResponse(AiMessage message)
-    {
-        IReadOnlyList<string> toolNames = [];
-        if (!string.IsNullOrWhiteSpace(message.ToolCallsJson))
-        {
-            var calls = JsonSerializer.Deserialize<List<StoredToolCall>>(message.ToolCallsJson);
-            if (calls is { Count: > 0 })
-                toolNames = calls.Select(c => c.Name).ToArray();
-        }
-
-        return new(
-            message.Id,
-            message.Sequence,
-            message.Role,
-            message.Kind,
-            message.Content,
-            message.PageId,
-            toolNames,
-            message.CreatedAtUtc
-        );
-    }
-
-    private sealed record StoredToolCall(string Id, string Name, string ArgumentsJson);
 }

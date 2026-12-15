@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Domain.Identity;
 using SharpNote.Infrastructure.Persistence;
 

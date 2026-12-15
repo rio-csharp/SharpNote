@@ -1,10 +1,10 @@
 using System.Security.Claims;
 using System.Text;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
+using SharpNote.Application.Auth.Shared;
 using SharpNote.Domain.Identity;
 using SharpNote.Infrastructure.Auth;
 using SharpNote.Infrastructure.Tests.Persistence;
@@ -35,8 +35,8 @@ public class AuthInfrastructureTests(LocalDatabase database) : IClassFixture<Loc
 
         Assert.False(hasher.Verify("Passw0rd!", "not-base64-@@@", out _));
 
-        var legacyHasher = new PasswordHasher<object>(Options.Create(new PasswordHasherOptions { IterationCount = 10_000 }));
-        var legacyHash = legacyHasher.HashPassword(null!, "Passw0rd!");
+        var legacyHasher = new PasswordHasher(10_000);
+        var legacyHash = legacyHasher.Hash("Passw0rd!");
 
         Assert.True(hasher.Verify("Passw0rd!", legacyHash, out var needsRehash));
         Assert.True(needsRehash);
@@ -108,7 +108,7 @@ public class AuthInfrastructureTests(LocalDatabase database) : IClassFixture<Loc
             var service = new RefreshTokenService(
                 new RefreshTokenStore(setup),
                 new RefreshTokenHasher(),
-                Options.Create(new AuthOptions { RefreshTokenLifetimeDays = 30 }),
+                new RefreshTokenPolicy(Options.Create(new AuthOptions { RefreshTokenLifetimeDays = 30 })),
                 new FixedTimeProvider(now)
             );
             var initial = await service.StartSessionAsync(user.Id, CancellationToken.None);
