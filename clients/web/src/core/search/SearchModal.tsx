@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
+import { handleRovingKeyDown } from '@core/ui/roving-focus';
 import { searchApi, type SearchNoteHit } from './search-api';
 import { HighlightedText, SearchHitIcon } from './SearchHitParts';
 
@@ -25,8 +26,10 @@ export function SearchModal({
   onClose,
 }: SearchModalProps) {
   const t = useTranslator();
+  const listboxId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const scopeRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const onCloseRef = useRef(onClose);
   const ignoreCloseRef = useRef(false);
 
@@ -48,8 +51,6 @@ export function SearchModal({
 
     const previousFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
 
     ignoreCloseRef.current = false;
     if (!dialog.open) {
@@ -58,7 +59,6 @@ export function SearchModal({
     inputRef.current?.focus();
 
     const restoreFocus = () => {
-      document.body.style.overflow = previousOverflow;
       if (previousFocus?.isConnected) {
         previousFocus.focus();
       }
@@ -218,6 +218,13 @@ export function SearchModal({
             <input
               ref={inputRef}
               type="search"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={items.length > 0}
+              aria-controls={items.length > 0 ? listboxId : undefined}
+              aria-activedescendant={
+                items.length > 0 ? `${listboxId}-opt-${activeIndex}` : undefined
+              }
               className="min-w-0 flex-1 bg-transparent text-[0.9375rem] text-ink placeholder:text-muted/75 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
               value={input}
               placeholder={t('search.placeholder')}
@@ -266,38 +273,40 @@ export function SearchModal({
                 role="radiogroup"
                 aria-label={t('search.title')}
               >
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={effectiveScope === 'current'}
-                  className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    effectiveScope === 'current'
-                      ? 'bg-elevated text-ink shadow-xs'
-                      : 'text-muted hover:text-ink'
-                  }`}
-                  onClick={() => {
-                    setScope('current');
-                    setSelectedIndex(0);
-                  }}
-                >
-                  {t('search.scopeCurrent')}
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={effectiveScope === 'all'}
-                  className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    effectiveScope === 'all'
-                      ? 'bg-elevated text-ink shadow-xs'
-                      : 'text-muted hover:text-ink'
-                  }`}
-                  onClick={() => {
-                    setScope('all');
-                    setSelectedIndex(0);
-                  }}
-                >
-                  {t('search.scopeAll')}
-                </button>
+                {(['current', 'all'] as const).map((option, index, list) => {
+                  const selected = effectiveScope === option;
+                  return (
+                    <button
+                      key={option}
+                      ref={(el) => {
+                        scopeRefs.current[index] = el;
+                      }}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      tabIndex={selected ? 0 : -1}
+                      className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                        selected ? 'bg-elevated text-ink shadow-xs' : 'text-muted hover:text-ink'
+                      }`}
+                      onClick={() => {
+                        setScope(option);
+                        setSelectedIndex(0);
+                      }}
+                      onKeyDown={(event) =>
+                        handleRovingKeyDown(event, list.length, index, (next) => {
+                          const nextScope = list[next];
+                          if (nextScope) {
+                            setScope(nextScope);
+                            setSelectedIndex(0);
+                            scopeRefs.current[next]?.focus();
+                          }
+                        })
+                      }
+                    >
+                      {option === 'current' ? t('search.scopeCurrent') : t('search.scopeAll')}
+                    </button>
+                  );
+                })}
               </div>
             ) : (
               <span className="truncate text-xs font-medium text-muted">
@@ -361,7 +370,8 @@ export function SearchModal({
                 <p className="text-xs text-muted">{t('search.empty')}</p>
               </div>
             ) : (
-              <ul
+              <div
+                id={listboxId}
                 className={`flex flex-col gap-0.5 transition-opacity ${isStale ? 'pointer-events-none opacity-50' : ''}`}
                 role="listbox"
                 aria-label={t('search.title')}
@@ -369,61 +379,60 @@ export function SearchModal({
                 {items.map((hit, index) => {
                   const selected = index === activeIndex;
                   return (
-                    <li
+                    <button
                       key={`${hit.pageId}-${hit.blockId ?? 'title'}`}
+                      id={`${listboxId}-opt-${index}`}
+                      type="button"
                       role="option"
                       aria-selected={selected}
+                      tabIndex={-1}
+                      className={`flex w-full cursor-pointer items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
+                        selected ? 'bg-primary/10' : 'hover:bg-ink/4'
+                      }`}
+                      onMouseEnter={() => setSelectedIndex(index)}
+                      onClick={() => onSelectHit(hit)}
                     >
-                      <button
-                        type="button"
-                        className={`flex w-full cursor-pointer items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors ${
-                          selected ? 'bg-primary/10' : 'hover:bg-ink/4'
-                        }`}
-                        onMouseEnter={() => setSelectedIndex(index)}
-                        onClick={() => onSelectHit(hit)}
-                      >
-                        <span className="mt-0.5">
-                          <SearchHitIcon hit={hit} />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <span className="truncate text-sm font-medium text-ink">
-                              <HighlightedText text={hit.pageTitle} query={debouncedQuery} />
+                      <span className="mt-0.5">
+                        <SearchHitIcon hit={hit} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-sm font-medium text-ink">
+                            <HighlightedText text={hit.pageTitle} query={debouncedQuery} />
+                          </span>
+                          {hit.isArchived && (
+                            <span className="shrink-0 rounded-full bg-ink/8 px-1.5 py-0.5 text-[0.625rem] font-medium text-muted">
+                              {t('pages.archived')}
                             </span>
-                            {hit.isArchived && (
-                              <span className="shrink-0 rounded-full bg-ink/8 px-1.5 py-0.5 text-[0.625rem] font-medium text-muted">
-                                {t('pages.archived')}
-                              </span>
-                            )}
-                            {effectiveScope === 'all' && (
-                              <span className="ml-auto shrink-0 truncate rounded-md bg-ink/5 px-1.5 py-0.5 text-[0.6875rem] text-muted">
-                                {hit.notebookTitle}
-                              </span>
-                            )}
-                          </div>
-                          {hit.blockId ? (
-                            <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted">
-                              <HighlightedText text={hit.snippet} query={debouncedQuery} />
-                            </p>
-                          ) : (
-                            <p className="mt-0.5 text-[0.6875rem] text-muted/80">
-                              {t('search.titleMatch')}
-                            </p>
+                          )}
+                          {effectiveScope === 'all' && (
+                            <span className="ml-auto shrink-0 truncate rounded-md bg-ink/5 px-1.5 py-0.5 text-[0.6875rem] text-muted">
+                              {hit.notebookTitle}
+                            </span>
                           )}
                         </div>
-                        {selected && (
-                          <span
-                            className="mt-0.5 hidden shrink-0 self-center rounded border border-ink/12 bg-elevated px-1.5 py-0.5 font-mono text-[0.625rem] text-muted sm:inline-block"
-                            aria-hidden="true"
-                          >
-                            ↵
-                          </span>
+                        {hit.blockId ? (
+                          <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted">
+                            <HighlightedText text={hit.snippet} query={debouncedQuery} />
+                          </p>
+                        ) : (
+                          <p className="mt-0.5 text-[0.6875rem] text-muted/80">
+                            {t('search.titleMatch')}
+                          </p>
                         )}
-                      </button>
-                    </li>
+                      </div>
+                      {selected && (
+                        <span
+                          className="mt-0.5 hidden shrink-0 self-center rounded border border-ink/12 bg-elevated px-1.5 py-0.5 font-mono text-[0.625rem] text-muted sm:inline-block"
+                          aria-hidden="true"
+                        >
+                          ↵
+                        </span>
+                      )}
+                    </button>
                   );
                 })}
-              </ul>
+              </div>
             )}
           </div>
 

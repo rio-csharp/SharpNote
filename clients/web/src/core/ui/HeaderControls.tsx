@@ -6,6 +6,7 @@ import { useI18nStore, useTranslator } from '@core/i18n/translator';
 import { authLink } from '@core/routing/return-url';
 import { isPublicPath } from '@core/routing/public-route';
 import { useThemeStore } from '@core/theme/theme-store';
+import { handleMenuKeyDown } from './roving-focus';
 import { useDismissibleMenu } from './use-dismissible-menu';
 
 export interface HeaderControlsProps {
@@ -25,6 +26,7 @@ export function HeaderControls({ hideAuthLinks = false, variant = 'header' }: He
 
   const [menuOpen, setMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const menuListRef = useRef<HTMLDivElement>(null);
 
   const currentUrl = location.pathname + location.search + location.hash;
 
@@ -70,10 +72,12 @@ export function HeaderControls({ hideAuthLinks = false, variant = 'header' }: He
 
       {menuOpen && (
         <div
+          ref={menuListRef}
           className={`menu-pop absolute z-30 min-w-36 overflow-hidden rounded-xl border border-line-strong/40 bg-elevated p-1 shadow-lg backdrop-blur-md ${
             isSidebar ? 'bottom-full left-0 mb-1' : 'top-full right-0 mt-1'
           }`}
           role="menu"
+          onKeyDown={(event) => handleMenuKeyDown(event, menuListRef, () => setMenuOpen(false))}
         >
           <Link
             className="btn btn--text w-full justify-start text-ink hover:bg-ink/8"
@@ -151,7 +155,7 @@ export function HeaderControls({ hideAuthLinks = false, variant = 'header' }: He
         className={`btn btn--text ${isSidebar ? 'px-2 text-xs' : 'min-w-18'}`}
         type="button"
         onClick={toggleLocale}
-        aria-label={t('header.language')}
+        aria-label={`${t('header.language')}: ${t('language.switch')}`}
       >
         {t('language.switch')}
       </button>

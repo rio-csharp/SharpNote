@@ -49,7 +49,7 @@ describe('SearchModal', () => {
       </QueryClientProvider>,
     );
 
-    const input = screen.getByRole('searchbox');
+    const input = screen.getByRole('combobox');
     await user.type(input, 'full-text');
 
     await waitFor(() => {
@@ -62,7 +62,7 @@ describe('SearchModal', () => {
       );
     });
 
-    await screen.findByRole('button', { name: /System Architecture/i });
+    await screen.findByRole('option', { name: /System Architecture/i });
     await user.click(screen.getByRole('radio', { name: 'All notebooks' }));
 
     await waitFor(() => {
@@ -74,7 +74,7 @@ describe('SearchModal', () => {
       );
     });
 
-    const refreshedOption = await screen.findByRole('button', { name: /System Architecture/i });
+    const refreshedOption = await screen.findByRole('option', { name: /System Architecture/i });
     await user.click(refreshedOption);
     expect(onSelectHit).toHaveBeenCalledWith(HIT);
   });
@@ -96,9 +96,9 @@ describe('SearchModal', () => {
       </QueryClientProvider>,
     );
 
-    const input = screen.getByRole('searchbox');
+    const input = screen.getByRole('combobox');
     await user.type(input, 'full-text');
-    await screen.findByRole('button', { name: /System Architecture/i });
+    await screen.findByRole('option', { name: /System Architecture/i });
 
     await user.type(input, 'x{Enter}');
     expect(onSelectHit).not.toHaveBeenCalled();

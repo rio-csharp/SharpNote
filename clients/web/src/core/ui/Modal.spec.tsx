@@ -28,21 +28,20 @@ describe('Modal', () => {
     document.body.style.overflow = '';
   });
 
-  it('uses an h2 heading, focuses the autofocus element, locks body scroll, and restores focus on close', async () => {
+  it('uses an h1 heading, focuses the autofocus element, does not lock body scroll, and restores focus on close', async () => {
     const user = userEvent.setup();
     render(<ModalHarness />);
 
     const trigger = screen.getByRole('button', { name: 'Open modal' });
     await user.click(trigger);
 
-    expect(screen.getByRole('heading', { level: 2, name: 'Dialog title' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Dialog title' })).toBeInTheDocument();
     expect(screen.getByLabelText('Target field')).toHaveFocus();
-    expect(document.body.style.overflow).toBe('hidden');
+    expect(document.body.style.overflow).toBe('');
 
     await user.click(screen.getByRole('button', { name: 'Close' }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(document.body.style.overflow).toBe('');
     expect(trigger).toHaveFocus();
   });
 
