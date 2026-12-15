@@ -4,7 +4,9 @@ using Microsoft.AspNetCore.Mvc;
 using SharpNote.Application.Blocks;
 using SharpNote.Application.Blocks.ApplyBlockOps;
 using SharpNote.Application.Blocks.ExportPageMarkdown;
+using SharpNote.Application.Blocks.ExportPageNative;
 using SharpNote.Application.Blocks.ImportPageMarkdown;
+using SharpNote.Application.Blocks.ImportPageNative;
 using SharpNote.Application.Blocks.ListPageBlocks;
 using SharpNote.Application.Blocks.Native;
 using SharpNote.Host.ErrorHandling;
@@ -51,14 +53,14 @@ public sealed class BlocksController(ISender sender) : ControllerBase
         CancellationToken cancellationToken = default
     )
     {
-        var result = await sender.Send(new ListPageBlocksQuery(pageId, code), cancellationToken);
+        var result = await sender.Send(new ExportPageNativeQuery(pageId, code), cancellationToken);
         if (result.Error is { } error)
             return this.ToProblem(error);
-        return Content(NativeDocument.Export(result.Value!), "application/json; charset=utf-8");
+        return Content(result.Value!, "application/json; charset=utf-8");
     }
 
     [HttpPost("pages/{pageId:guid}/native")]
-    [RequestSizeLimit(3L * SharpNote.Domain.Blocks.Block.MaxBlocksPerPage * (SharpNote.Domain.Blocks.Block.MaxContentJsonLength + 256))]
+    [RequestSizeLimit(NativeDocument.MaxRequestSizeBytes)]
     [ProducesResponseType<IReadOnlyList<BlockResponse>>(StatusCodes.Status200OK)]
     public Task<ActionResult<IReadOnlyList<BlockResponse>>> ImportNative(
         Guid pageId,
