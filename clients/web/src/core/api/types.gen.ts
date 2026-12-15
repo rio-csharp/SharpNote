@@ -4,6 +4,17 @@ export type ClientOptions = {
     baseUrl: 'http://localhost:5080/' | (string & {});
 };
 
+export type AiChatRequest = {
+    messages: Array<AiInputMessage>;
+    pageId?: null | string;
+    mode?: null | string;
+};
+
+export type AiInputMessage = {
+    role: string;
+    content: string;
+};
+
 export type ApplyBlockOpsRequest = {
     ops: Array<BlockOpRequest>;
 };
@@ -2744,3 +2755,30 @@ export type GetApiSearchResponses = {
 };
 
 export type GetApiSearchResponse = GetApiSearchResponses[keyof GetApiSearchResponses];
+
+export type PostApiAiChatStreamData = {
+    body: AiChatRequest;
+    path?: never;
+    query?: never;
+    url: '/api/ai/chat/stream';
+};
+
+export type PostApiAiChatStreamErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PostApiAiChatStreamError = PostApiAiChatStreamErrors[keyof PostApiAiChatStreamErrors];
+
+export type PostApiAiChatStreamResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
