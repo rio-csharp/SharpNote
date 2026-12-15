@@ -85,6 +85,10 @@
     @apply bg-primary/88 text-on-primary shadow-xs hover:bg-primary;
   }
 
+  .btn--danger {
+    @apply bg-error-soft text-on-error-soft shadow-xs hover:bg-error/22;
+  }
+
   /* The header's call to action. Solid would out-weigh the four quiet controls
      beside it and the search box below. */
   .btn--tonal {
@@ -100,9 +104,9 @@
   }
 
   .text-input {
-    @apply h-11 w-full rounded-xl border border-line-strong bg-surface-soft px-3.5 text-sm text-ink transition-colors outline-none;
+    @apply h-11 w-full rounded-xl border border-line-strong bg-surface-soft px-3.5 text-sm text-ink transition-colors;
     @apply placeholder:text-muted hover:border-primary/50;
-    @apply focus:border-primary focus:bg-card focus:ring-3 focus:ring-primary/20;
+    @apply focus:border-primary focus:bg-card focus:ring-3 focus:ring-primary/20 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary;
     @apply aria-invalid:border-error;
   }
 }

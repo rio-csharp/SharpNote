@@ -71,7 +71,7 @@ export function OAuthAuthorizePage() {
 
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-10">
-      <section className="flex flex-col gap-5 rounded-2xl border border-line/70 bg-elevated/90 p-6 shadow-sm">
+      <section className="flex flex-col gap-5 rounded-2xl border border-line-strong/40 bg-elevated/90 p-6 shadow-sm">
         <div className="flex flex-col gap-1">
           <h1 className="text-xl font-semibold tracking-tight text-ink">{t('oauth.title')}</h1>
           {user && (
@@ -86,7 +86,7 @@ export function OAuthAuthorizePage() {
         ) : contextQuery.isError ? (
           <div className="flex flex-col gap-3">
             <p
-              className="rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm text-danger"
+              className="rounded-xl border border-error/30 bg-error/5 p-3 text-sm text-error"
               role="alert"
             >
               {describeProblem(contextQuery.error, t).message}
@@ -103,7 +103,7 @@ export function OAuthAuthorizePage() {
               </p>
 
               <fieldset
-                className="flex flex-col gap-2 rounded-xl border border-line/60 bg-ink/3 px-3.5 pb-3.5"
+                className="flex flex-col gap-2 rounded-xl border border-line-strong/40 bg-ink/3 px-3.5 pb-3.5"
                 disabled={decisionMutation.isPending}
               >
                 <legend className="px-1 text-xs font-medium text-muted">
@@ -137,7 +137,7 @@ export function OAuthAuthorizePage() {
               </p>
 
               {decisionMutation.isError && (
-                <p className="text-xs text-danger" role="alert">
+                <p className="text-xs text-error" role="alert">
                   {describeProblem(decisionMutation.error, t).message}
                 </p>
               )}
