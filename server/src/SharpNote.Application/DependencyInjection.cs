@@ -5,6 +5,7 @@ using SharpNote.Application.Ai;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common.Behaviors;
+using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.Notebooks.Shared;
 using SharpNote.Application.Pages.Abstractions;
@@ -21,11 +22,7 @@ public static class DependencyInjection
         {
             var assembly = Assembly.GetExecutingAssembly();
 
-            services.AddMediatR(configuration =>
-            {
-                configuration.RegisterServicesFromAssembly(assembly);
-                configuration.AddOpenBehavior(typeof(ValidationBehavior<,>));
-            });
+            services.AddMessaging(assembly, typeof(ValidationBehavior<,>));
             services.AddValidatorsFromAssembly(assembly);
 
             services.AddScoped<ICurrentUserService, CurrentUserService>();

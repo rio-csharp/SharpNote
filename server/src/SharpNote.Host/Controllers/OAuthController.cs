@@ -1,7 +1,7 @@
-using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Net.Http.Headers;
+using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.OAuth;
 using SharpNote.Application.OAuth.Abstractions;
 using SharpNote.Application.OAuth.RegisterClient;

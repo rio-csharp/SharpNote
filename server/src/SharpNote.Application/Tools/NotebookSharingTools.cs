@@ -1,6 +1,6 @@
 using System.ComponentModel;
-using MediatR;
 using SharpNote.Application.Ai;
+using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.AcceptNotebookInvitation;
 using SharpNote.Application.Notebooks.DeclineNotebookInvitation;
 using SharpNote.Application.Notebooks.DisableNotebookAccessCode;

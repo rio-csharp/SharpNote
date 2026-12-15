@@ -1,8 +1,8 @@
 using System.ComponentModel;
-using MediatR;
 using ModelContextProtocol.Server;
 using SharpNote.Application.Blocks.ExportPageMarkdown;
 using SharpNote.Application.Blocks.ListPageBlocks;
+using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.ListNotebooks;
 using SharpNote.Application.Pages.GetNotebookPageTree;

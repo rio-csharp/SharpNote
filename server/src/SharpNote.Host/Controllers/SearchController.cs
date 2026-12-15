@@ -1,6 +1,6 @@
-using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Search;
 using SharpNote.Host.ErrorHandling;
 using SharpNote.Host.Hosting;

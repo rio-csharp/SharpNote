@@ -1,7 +1,7 @@
 using FluentValidation;
 using FluentValidation.Results;
-using MediatR;
 using SharpNote.Application.Common.Errors;
+using SharpNote.Application.Common.Messaging;
 
 namespace SharpNote.Application.Common.Behaviors;
 

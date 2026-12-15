@@ -1,4 +1,3 @@
-using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SharpNote.Application.Blocks;
@@ -9,6 +8,7 @@ using SharpNote.Application.Blocks.ImportPageMarkdown;
 using SharpNote.Application.Blocks.ImportPageNative;
 using SharpNote.Application.Blocks.ListPageBlocks;
 using SharpNote.Application.Blocks.Native;
+using SharpNote.Application.Common.Messaging;
 using SharpNote.Host.ErrorHandling;
 using SharpNote.Host.Hosting;
 

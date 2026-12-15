@@ -1,6 +1,6 @@
 using System.ComponentModel;
-using MediatR;
 using SharpNote.Application.Auth.Profile;
+using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Search;
 
 namespace SharpNote.Application.Tools;
