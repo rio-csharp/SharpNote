@@ -20,8 +20,22 @@ public sealed record SharpNoteToolDescriptor(
 
 public sealed class SharpNoteToolRegistry : IAiToolProvider
 {
-    public const string ToolInstructions =
-        "SharpNote personal knowledge base. Prefer Markdown tools (export_page_markdown / import_page_markdown) for reading and writing page content, and use search_notes or get_notebook_page_tree to discover pages.";
+    public const string ToolInstructions = """
+        SharpNote personal knowledge base.
+        Use Markdown tools (export_page_markdown / import_page_markdown) for normal page reading and writing.
+        Use native JSON tools (export_page_native / import_page_native) when you need exact structure, text color, highlight marks, or formats Markdown cannot express; call get_native_document_schema or export_page_native first when you need the native JSON schema.
+        Use search_notes or get_notebook_page_tree to discover pages, and list_page_blocks / apply_block_ops for fine-grained block edits.
+
+        SharpNote Markdown dialect:
+        - Standard Markdown: headings, bold **x**, italic *x*, strike ~~x~~, links [text](url), images, pipe tables, blockquotes, bulleted/numbered/task lists, and fenced code blocks.
+        - Subscript ~x~, superscript ^x^, inline math $x$, block math $$...$$ or ```math.
+        - Callouts: > [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], or [!CAUTION] followed by quoted content.
+        - Toggles: <details><summary>Title</summary>...</details>.
+        - Footnotes: reference [^id] and definition [^id]: text.
+        - Inline HTML marks: <u>, <kbd>, <sup>, <sub>.
+        - Code fence captions: ```lang title="Caption".
+        - Markdown does not preserve text color or highlight color.
+        """;
 
     public static readonly JsonSerializerOptions ToolSerializerOptions = new(JsonSerializerDefaults.Web)
     {

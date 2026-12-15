@@ -14,12 +14,14 @@ using SharpNote.Application.Ai;
 using SharpNote.Application.Ai.Abstractions;
 using SharpNote.Application.Auth;
 using SharpNote.Application.Blocks.ApplyBlockOps;
+using SharpNote.Application.Blocks.Native;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.Notebooks.Shared;
 using SharpNote.Application.Tools;
 using SharpNote.Domain.Ai;
+using SharpNote.Domain.Blocks;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
 using SharpNote.Host.Authentication;
@@ -40,6 +42,25 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         var exportPage = Assert.Single(allTools, tool => tool.Name == "export_page_markdown");
         Assert.StartsWith("[Permission: read]", exportPage.Description);
         Assert.True(registry.IsToolAllowed("export_page_markdown", AiPermissionMode.Read));
+
+        var getNativeSchema = Assert.Single(allTools, tool => tool.Name == "get_native_document_schema");
+        Assert.StartsWith("[Permission: read]", getNativeSchema.Description);
+        Assert.True(registry.IsToolAllowed("get_native_document_schema", AiPermissionMode.Read));
+
+        var schemaText = NativeDocument.DescribeSchema();
+        foreach (var blockType in BlockTypes.All)
+        {
+            Assert.Contains(blockType, schemaText);
+        }
+
+        var exportNative = Assert.Single(allTools, tool => tool.Name == "export_page_native");
+        Assert.StartsWith("[Permission: read]", exportNative.Description);
+        Assert.True(registry.IsToolAllowed("export_page_native", AiPermissionMode.Read));
+
+        var importNative = Assert.Single(allTools, tool => tool.Name == "import_page_native");
+        Assert.StartsWith("[Permission: write]", importNative.Description);
+        Assert.False(registry.IsToolAllowed("import_page_native", AiPermissionMode.Read));
+        Assert.True(registry.IsToolAllowed("import_page_native", AiPermissionMode.Write));
 
         var applyBlockOps = Assert.Single(allTools, tool => tool.Name == "apply_block_ops");
         Assert.StartsWith("[Permission: write]", applyBlockOps.Description);

@@ -22,6 +22,24 @@ public static class NativeDocument
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    public static string DescribeSchema() => """
+        Native JSON document shape: {"schemaVersion":1,"blocks":[{"type":"paragraph","content":{"spans":[{"text":"Hello","marks":[{"kind":"bold"},{"kind":"color","name":"warning"},{"kind":"highlight","name":"info"}]}]},"children":[]}]}.
+        Block types and content:
+        - paragraph, quote, toggle, bulleted-list: {"spans":[...]}
+        - heading: {"level":1-6,"spans":[...]}
+        - callout: {"variant":"note|tip|important|warning|caution","spans":[...]}
+        - numbered-list: {"spans":[...],"start"?:number}
+        - todo: {"checked":boolean,"spans":[...]}
+        - code: {"code":"...","language":"...","caption"?:"..."}
+        - divider: {}
+        - table: {"alignments":["none|left|center|right"],"header":[...]|null,"rows":[[...]]}
+        - image: {"url":"...","alt"?:"...","caption"?:"..."}
+        - math: {"expression":"..."}
+        - footnote: {"identifier":"...","spans":[...]}
+        Container blocks (may have non-empty children): quote, callout, toggle, bulleted-list, numbered-list, todo, footnote.
+        Inline mark kinds: bold, italic, underline, strike, code, kbd, sup, sub, math, link ({"kind":"link","href":"..."}), color or highlight ({"kind":"color","name":"primary|info|success|warning|danger|muted"}), footnoteRef ({"kind":"footnoteRef","id":"..."}).
+        """;
+
     public static string Export(IReadOnlyList<BlockResponse> blocks)
     {
         var children = blocks.OrderBy(b => b.SortKey, StringComparer.Ordinal).ThenBy(b => b.Id).ToLookup(b => b.ParentBlockId);
