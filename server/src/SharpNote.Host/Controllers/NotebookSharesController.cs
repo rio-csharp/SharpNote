@@ -1,6 +1,6 @@
-using MediatR;
 using Microsoft.AspNetCore.Mvc;
 using SharpNote.Application.Common;
+using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.AcceptNotebookInvitation;
 using SharpNote.Application.Notebooks.DeclineNotebookInvitation;

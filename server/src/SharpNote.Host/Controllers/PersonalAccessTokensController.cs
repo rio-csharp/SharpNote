@@ -1,7 +1,7 @@
-using MediatR;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.PersonalAccessTokens;
 using SharpNote.Application.PersonalAccessTokens.CreatePersonalAccessToken;
 using SharpNote.Application.PersonalAccessTokens.ListPersonalAccessTokens;

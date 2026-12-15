@@ -1,10 +1,10 @@
-using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SharpNote.Application;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
+using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.Notebooks.ShareNotebook;

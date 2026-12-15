@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using MediatR;
 using SharpNote.Application.Ai;
 using SharpNote.Application.Blocks.ApplyBlockOps;
 using SharpNote.Application.Blocks.ExportPageMarkdown;
@@ -8,6 +7,7 @@ using SharpNote.Application.Blocks.ImportPageMarkdown;
 using SharpNote.Application.Blocks.ImportPageNative;
 using SharpNote.Application.Blocks.ListPageBlocks;
 using SharpNote.Application.Blocks.Native;
+using SharpNote.Application.Common.Messaging;
 
 namespace SharpNote.Application.Tools;
 

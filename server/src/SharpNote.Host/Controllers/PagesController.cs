@@ -1,7 +1,7 @@
-using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SharpNote.Application.Common;
+using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Pages;
 using SharpNote.Application.Pages.ChangePageSlug;
 using SharpNote.Application.Pages.CreatePage;

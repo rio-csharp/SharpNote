@@ -1,4 +1,3 @@
-using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -8,6 +7,7 @@ using SharpNote.Application.Auth.Profile;
 using SharpNote.Application.Auth.RefreshSession;
 using SharpNote.Application.Auth.Register;
 using SharpNote.Application.Auth.Shared;
+using SharpNote.Application.Common.Messaging;
 using SharpNote.Host.ErrorHandling;
 using SharpNote.Host.Hosting;
 

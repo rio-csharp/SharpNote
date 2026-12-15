@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using MediatR;
 using SharpNote.Application.Ai;
 using SharpNote.Application.Common;
+using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.ChangeNotebookVisibility;
 using SharpNote.Application.Notebooks.CreateNotebook;
