@@ -8,11 +8,13 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 
 export type RequestAuth = 'required' | 'optional' | 'none';
 
+type ResponseMode = 'json' | 'text' | 'stream';
+
 async function sendAnonymousFallback<T>(
   method: string,
   fullUrl: string,
   options?: RequestOptions,
-  parseJson = true,
+  mode: ResponseMode = 'json',
 ): Promise<T> {
   const fallbackGeneration = tokenStorage.sessionGeneration();
   const result = await rawFetch<T>(
@@ -22,7 +24,7 @@ async function sendAnonymousFallback<T>(
     null,
     options?.headers,
     options?.signal,
-    parseJson,
+    mode,
   );
   if (tokenStorage.sessionGeneration() !== fallbackGeneration) {
     throw new DOMException('Session ended', 'AbortError');
@@ -85,14 +87,18 @@ function buildUrl(url: string, params?: QueryParams): string {
   return url.includes('?') ? `${url}&${query}` : `${url}?${query}`;
 }
 
-function isAbortError(error: unknown): boolean {
+export function isAbortError(error: unknown): boolean {
   return (
     (error instanceof DOMException && error.name === 'AbortError') ||
     (error instanceof Error && error.name === 'AbortError')
   );
 }
 
-function withTimeout(callerSignal?: AbortSignal): { signal: AbortSignal; cleanup: () => void } {
+function withTimeout(callerSignal?: AbortSignal): {
+  signal: AbortSignal;
+  clearTimer: () => void;
+  cleanup: () => void;
+} {
   const controller = new AbortController();
 
   const onCallerAbort = () => {
@@ -102,7 +108,11 @@ function withTimeout(callerSignal?: AbortSignal): { signal: AbortSignal; cleanup
   if (callerSignal) {
     if (callerSignal.aborted) {
       controller.abort(callerSignal.reason);
-      return { signal: controller.signal, cleanup: () => undefined };
+      return {
+        signal: controller.signal,
+        clearTimer: () => undefined,
+        cleanup: () => undefined,
+      };
     }
     callerSignal.addEventListener('abort', onCallerAbort, { once: true });
   }
@@ -113,6 +123,9 @@ function withTimeout(callerSignal?: AbortSignal): { signal: AbortSignal; cleanup
 
   return {
     signal: controller.signal,
+    clearTimer: () => {
+      clearTimeout(timer);
+    },
     cleanup: () => {
       clearTimeout(timer);
       callerSignal?.removeEventListener('abort', onCallerAbort);
@@ -127,7 +140,7 @@ async function rawFetch<T>(
   token: string | null,
   extraHeaders?: Record<string, string | undefined>,
   callerSignal?: AbortSignal,
-  parseJson = true,
+  mode: ResponseMode = 'json',
 ): Promise<T> {
   const headers: Record<string, string> = {};
 
@@ -148,17 +161,23 @@ async function rawFetch<T>(
     headers['Content-Type'] = 'application/json';
   }
 
-  const { signal, cleanup } = withTimeout(callerSignal);
+  const timeout = withTimeout(callerSignal);
   let response: Response;
   let text: string;
+  let keepAbortForwarding = false;
 
   try {
     response = await fetch(fullUrl, {
       method,
       headers,
       body: hasBody ? JSON.stringify(body) : undefined,
-      signal,
+      signal: timeout.signal,
     });
+    if (mode === 'stream' && response.ok) {
+      timeout.clearTimer();
+      keepAbortForwarding = true;
+      return response as T;
+    }
     text = await response.text();
   } catch (error) {
     if (isAbortError(error) && callerSignal?.aborted) {
@@ -167,12 +186,14 @@ async function rawFetch<T>(
 
     throw new HttpError(0, 'Network error', fullUrl, null);
   } finally {
-    cleanup();
+    if (!keepAbortForwarding) {
+      timeout.cleanup();
+    }
   }
 
   let parsed: unknown = null;
 
-  if (text.length > 0 && (parseJson || !response.ok)) {
+  if (text.length > 0 && (mode === 'json' || !response.ok)) {
     try {
       parsed = JSON.parse(text) as unknown;
     } catch {
@@ -184,7 +205,7 @@ async function rawFetch<T>(
     throw new HttpError(response.status, response.statusText, fullUrl, parsed);
   }
 
-  if (!parseJson) {
+  if (mode === 'text') {
     return text as T;
   }
 
@@ -209,7 +230,7 @@ async function request<T>(
   method: string,
   url: string,
   options?: RequestOptions,
-  parseJson = true,
+  mode: ResponseMode = 'json',
 ): Promise<T> {
   const fullUrl = buildUrl(url, options?.params);
   const path = fullUrl.replace(/[?#].*$/, '');
@@ -223,7 +244,7 @@ async function request<T>(
       null,
       options?.headers,
       options?.signal,
-      parseJson,
+      mode,
     );
   }
 
@@ -239,7 +260,7 @@ async function request<T>(
       value,
       options?.headers,
       options?.signal,
-      parseJson,
+      mode,
     );
 
   let spent = false;
@@ -290,7 +311,7 @@ async function request<T>(
 
     if (!renewable) {
       if (canFallback) {
-        return sendAnonymousFallback<T>(method, fullUrl, options, parseJson);
+        return sendAnonymousFallback<T>(method, fullUrl, options, mode);
       }
       throw error;
     }
@@ -305,7 +326,7 @@ async function request<T>(
     }
 
     if (anonymousFallback && renewed === null && !tokenStorage.isAuthenticated()) {
-      return sendAnonymousFallback<T>(method, fullUrl, options, parseJson);
+      return sendAnonymousFallback<T>(method, fullUrl, options, mode);
     }
 
     throw error;
@@ -314,22 +335,30 @@ async function request<T>(
 
 export const httpClient = {
   get<T>(url: string, options?: Omit<RequestOptions, 'body'>): Promise<T> {
-    return request<T>('GET', url, options, true);
+    return request<T>('GET', url, options, 'json');
   },
 
   getText(url: string, options?: Omit<RequestOptions, 'body'>): Promise<string> {
-    return request<string>('GET', url, options, false);
+    return request<string>('GET', url, options, 'text');
   },
 
   post<T>(url: string, body?: unknown, options?: Omit<RequestOptions, 'body'>): Promise<T> {
-    return request<T>('POST', url, { ...options, body });
+    return request<T>('POST', url, { ...options, body }, 'json');
+  },
+
+  postStream(
+    url: string,
+    body?: unknown,
+    options?: Omit<RequestOptions, 'body'>,
+  ): Promise<Response> {
+    return request<Response>('POST', url, { ...options, body }, 'stream');
   },
 
   put<T>(url: string, body?: unknown, options?: Omit<RequestOptions, 'body'>): Promise<T> {
-    return request<T>('PUT', url, { ...options, body });
+    return request<T>('PUT', url, { ...options, body }, 'json');
   },
 
   delete<T>(url: string, options?: Omit<RequestOptions, 'body'>): Promise<T> {
-    return request<T>('DELETE', url, options);
+    return request<T>('DELETE', url, options, 'json');
   },
 };
