@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
+import { aiApi } from '@core/ai/ai-api';
 import { HttpError } from '@core/http/http-error';
 import { resetI18nStoreForTest } from '@core/i18n/translator';
 import { accessCodeStorage } from '@core/notebooks/access-code-storage';
@@ -94,6 +95,7 @@ describe('NotebookWorkspace', () => {
     localStorage.clear();
     sessionStorage.clear();
     resetI18nStoreForTest();
+    vi.spyOn(aiApi, 'listSessions').mockResolvedValue([]);
   });
 
   afterEach(() => {

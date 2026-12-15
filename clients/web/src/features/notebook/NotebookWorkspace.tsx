@@ -809,6 +809,7 @@ function NotebookWorkspaceContent({
           className="hidden w-64 shrink-0 flex-col border-l border-line-strong/30 bg-card/65 backdrop-blur-md md:flex xl:w-72"
         >
           <RightPanel
+            notebookId={notebook.id}
             userName={userName}
             notebookSlug={notebookSlug}
             activePage={activePage}
@@ -832,6 +833,7 @@ function NotebookWorkspaceContent({
             className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-elevated shadow-xl"
           >
             <RightPanel
+              notebookId={notebook.id}
               userName={userName}
               notebookSlug={notebookSlug}
               activePage={activePage}

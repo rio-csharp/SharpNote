@@ -5,14 +5,45 @@ export type ClientOptions = {
 };
 
 export type AiChatRequest = {
-    messages: Array<AiInputMessage>;
+    notebookId: string;
+    content: string;
+    sessionId?: null | string;
     pageId?: null | string;
     mode?: null | string;
 };
 
-export type AiInputMessage = {
+export type AiMessageResponse = {
+    id: string;
+    sequence: number;
     role: string;
+    kind: string;
     content: string;
+    pageId: null | string;
+    toolNames: Array<string>;
+    createdAtUtc: string;
+};
+
+export type AiSessionDetailResponse = {
+    id: string;
+    notebookId: string;
+    title: string;
+    isCompacted: boolean;
+    compactedFromSessionId: null | string;
+    lastInputTokens: number;
+    createdAtUtc: string;
+    updatedAtUtc: string;
+    messages: Array<AiMessageResponse>;
+};
+
+export type AiSessionSummaryResponse = {
+    id: string;
+    notebookId: string;
+    title: string;
+    isCompacted: boolean;
+    compactedFromSessionId: null | string;
+    lastInputTokens: number;
+    createdAtUtc: string;
+    updatedAtUtc: string;
 };
 
 export type ApplyBlockOpsRequest = {
@@ -2755,6 +2786,108 @@ export type GetApiSearchResponses = {
 };
 
 export type GetApiSearchResponse = GetApiSearchResponses[keyof GetApiSearchResponses];
+
+export type GetApiNotebooksByNotebookIdAiSessionsData = {
+    body?: never;
+    path: {
+        notebookId: string;
+    };
+    query?: never;
+    url: '/api/notebooks/{notebookId}/ai/sessions';
+};
+
+export type GetApiNotebooksByNotebookIdAiSessionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+};
+
+export type GetApiNotebooksByNotebookIdAiSessionsError = GetApiNotebooksByNotebookIdAiSessionsErrors[keyof GetApiNotebooksByNotebookIdAiSessionsErrors];
+
+export type GetApiNotebooksByNotebookIdAiSessionsResponses = {
+    /**
+     * OK
+     */
+    200: Array<AiSessionSummaryResponse>;
+};
+
+export type GetApiNotebooksByNotebookIdAiSessionsResponse = GetApiNotebooksByNotebookIdAiSessionsResponses[keyof GetApiNotebooksByNotebookIdAiSessionsResponses];
+
+export type GetApiAiSessionsBySessionIdData = {
+    body?: never;
+    path: {
+        sessionId: string;
+    };
+    query?: never;
+    url: '/api/ai/sessions/{sessionId}';
+};
+
+export type GetApiAiSessionsBySessionIdErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+};
+
+export type GetApiAiSessionsBySessionIdError = GetApiAiSessionsBySessionIdErrors[keyof GetApiAiSessionsBySessionIdErrors];
+
+export type GetApiAiSessionsBySessionIdResponses = {
+    /**
+     * OK
+     */
+    200: AiSessionDetailResponse;
+};
+
+export type GetApiAiSessionsBySessionIdResponse = GetApiAiSessionsBySessionIdResponses[keyof GetApiAiSessionsBySessionIdResponses];
+
+export type PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactData = {
+    body?: never;
+    path: {
+        notebookId: string;
+        sessionId: string;
+    };
+    query?: never;
+    url: '/api/notebooks/{notebookId}/ai/sessions/{sessionId}/compact';
+};
+
+export type PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactError = PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactErrors[keyof PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactErrors];
+
+export type PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactResponses = {
+    /**
+     * OK
+     */
+    200: AiSessionDetailResponse;
+};
+
+export type PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactResponse = PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactResponses[keyof PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactResponses];
 
 export type PostApiAiChatStreamData = {
     body: AiChatRequest;
