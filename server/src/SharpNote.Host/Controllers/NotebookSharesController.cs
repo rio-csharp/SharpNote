@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 using SharpNote.Application.Common;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.AcceptNotebookInvitation;
+using SharpNote.Application.Notebooks.DeclineNotebookInvitation;
+using SharpNote.Application.Notebooks.LeaveSharedNotebook;
 using SharpNote.Application.Notebooks.ListNotebookInvitations;
 using SharpNote.Application.Notebooks.ListNotebookShares;
 using SharpNote.Application.Notebooks.ListSharedNotebooks;
@@ -43,6 +45,12 @@ public sealed class NotebookSharesController(ISender sender) : ControllerBase
     public Task<IActionResult> AcceptInvitation(Guid id, Guid invitationId, CancellationToken cancellationToken) =>
         sender.Send(new AcceptNotebookInvitationCommand(id, invitationId), cancellationToken).ToActionResult(this);
 
+    [HttpPost("{id:guid}/invitations/{invitationId:guid}/decline")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> DeclineInvitation(Guid id, Guid invitationId, CancellationToken cancellationToken) =>
+        sender.Send(new DeclineNotebookInvitationCommand(id, invitationId), cancellationToken).ToActionResult(this);
+
     [HttpGet("{id:guid}/shares")]
     [ProducesResponseType<IReadOnlyList<NotebookShareResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -62,4 +70,10 @@ public sealed class NotebookSharesController(ISender sender) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public Task<IActionResult> RevokeShare(Guid id, RevokeNotebookShareRequest request, CancellationToken cancellationToken) =>
         sender.Send(new RevokeNotebookShareCommand(id, request.Recipient), cancellationToken).ToActionResult(this);
+
+    [HttpPost("{id:guid}/shares/leave")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> LeaveShare(Guid id, CancellationToken cancellationToken) =>
+        sender.Send(new LeaveSharedNotebookCommand(id), cancellationToken).ToActionResult(this);
 }

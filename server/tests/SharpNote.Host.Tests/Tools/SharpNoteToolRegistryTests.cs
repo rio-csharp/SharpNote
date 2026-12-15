@@ -67,6 +67,16 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         Assert.False(registry.IsToolAllowed("apply_block_ops", AiPermissionMode.Read));
         Assert.True(registry.IsToolAllowed("apply_block_ops", AiPermissionMode.Write));
 
+        var declineInvitation = Assert.Single(allTools, tool => tool.Name == "decline_notebook_invitation");
+        Assert.StartsWith("[Permission: write]", declineInvitation.Description);
+        Assert.False(registry.IsToolAllowed("decline_notebook_invitation", AiPermissionMode.Read));
+        Assert.True(registry.IsToolAllowed("decline_notebook_invitation", AiPermissionMode.Write));
+
+        var leaveShared = Assert.Single(allTools, tool => tool.Name == "leave_shared_notebook");
+        Assert.StartsWith("[Permission: write]", leaveShared.Description);
+        Assert.False(registry.IsToolAllowed("leave_shared_notebook", AiPermissionMode.Read));
+        Assert.True(registry.IsToolAllowed("leave_shared_notebook", AiPermissionMode.Write));
+
         var deleteNotebook = Assert.Single(allTools, tool => tool.Name == "delete_notebook");
         Assert.StartsWith("[Permission: manage]", deleteNotebook.Description);
         Assert.False(registry.IsToolAllowed("delete_notebook", AiPermissionMode.Write));

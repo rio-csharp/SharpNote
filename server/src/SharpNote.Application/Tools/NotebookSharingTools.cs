@@ -2,9 +2,11 @@ using System.ComponentModel;
 using MediatR;
 using SharpNote.Application.Ai;
 using SharpNote.Application.Notebooks.AcceptNotebookInvitation;
+using SharpNote.Application.Notebooks.DeclineNotebookInvitation;
 using SharpNote.Application.Notebooks.DisableNotebookAccessCode;
 using SharpNote.Application.Notebooks.GetNotebookAccessCode;
 using SharpNote.Application.Notebooks.IssueNotebookAccessCode;
+using SharpNote.Application.Notebooks.LeaveSharedNotebook;
 using SharpNote.Application.Notebooks.ListNotebookInvitations;
 using SharpNote.Application.Notebooks.ListNotebookShares;
 using SharpNote.Application.Notebooks.RevokeNotebookShare;
@@ -55,6 +57,28 @@ public sealed class NotebookSharingTools(ISender sender, IToolScopeAccessor scop
         return ToolExecution.UnwrapUnit(
             await sender.Send(new AcceptNotebookInvitationCommand(notebookId, invitationId), cancellationToken),
             "Invitation accepted."
+        );
+    }
+
+    [SharpNoteTool(Name = "decline_notebook_invitation", Destructive = true, RequiredMode = AiPermissionMode.Write)]
+    [Description("Decline a pending notebook share invitation.")]
+    public async Task<string> DeclineNotebookInvitation(Guid notebookId, Guid invitationId, CancellationToken cancellationToken = default)
+    {
+        ToolExecution.RequireWriteScope(scopeAccessor);
+        return ToolExecution.UnwrapUnit(
+            await sender.Send(new DeclineNotebookInvitationCommand(notebookId, invitationId), cancellationToken),
+            "Invitation declined."
+        );
+    }
+
+    [SharpNoteTool(Name = "leave_shared_notebook", Destructive = true, RequiredMode = AiPermissionMode.Write)]
+    [Description("Leave a notebook that has been shared with the current user.")]
+    public async Task<string> LeaveSharedNotebook(Guid notebookId, CancellationToken cancellationToken = default)
+    {
+        ToolExecution.RequireWriteScope(scopeAccessor);
+        return ToolExecution.UnwrapUnit(
+            await sender.Send(new LeaveSharedNotebookCommand(notebookId), cancellationToken),
+            "Left shared notebook."
         );
     }
 
