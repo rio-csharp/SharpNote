@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslator } from '@core/i18n/translator';
+import { AiChatPanel } from './AiChatPanel';
 import type { PageDetail, PageTreeNode } from '@core/pages/page-api';
 import type { OutlineItem } from './editor/block-adapter';
 
@@ -123,70 +124,69 @@ export function RightPanel({
       </div>
 
       <div
-        id={panelId(tab)}
+        id={panelId('outline')}
         role="tabpanel"
-        aria-labelledby={tabId(tab)}
+        aria-labelledby={tabId('outline')}
         tabIndex={0}
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 outline-none"
+        hidden={tab !== 'outline'}
+        className={
+          tab === 'outline'
+            ? 'flex min-h-0 flex-1 flex-col overflow-y-auto p-4 outline-none'
+            : 'hidden'
+        }
       >
-        {tab === 'outline' ? (
-          activePage === null ? (
-            <p className="text-xs leading-relaxed text-muted">{t('pages.outlineOverviewHint')}</p>
-          ) : folderChildren.length > 0 ? (
-            <ul className="flex flex-col gap-1">
-              {folderChildren.map((child) => (
-                <li key={child.id}>
-                  <Link
-                    to={`${baseUrl}/${encodeURIComponent(child.slug)}`}
-                    onClick={onClose}
-                    className="block truncate rounded-lg px-2 py-1.5 text-xs text-muted transition-colors hover:bg-ink/5 hover:text-ink"
-                  >
-                    {child.title}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : outline.length > 0 ? (
-            <ul className="flex flex-col gap-0.5">
-              {outline.map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    style={{ paddingLeft: `${(item.level - 1) * 0.75 + 0.5}rem` }}
-                    onClick={() => {
-                      onSelectOutline?.(item);
-                      onClose?.();
-                    }}
-                    className="block w-full cursor-pointer truncate rounded-lg py-1.5 pr-2 text-left text-xs text-muted transition-colors hover:bg-ink/5 hover:text-ink"
-                  >
-                    {item.text}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs leading-relaxed text-muted">{t('pages.outlineEmpty')}</p>
-          )
+        {activePage === null ? (
+          <p className="text-xs leading-relaxed text-muted">{t('pages.outlineOverviewHint')}</p>
+        ) : folderChildren.length > 0 ? (
+          <ul className="flex flex-col gap-1">
+            {folderChildren.map((child) => (
+              <li key={child.id}>
+                <Link
+                  to={`${baseUrl}/${encodeURIComponent(child.slug)}`}
+                  onClick={onClose}
+                  className="block truncate rounded-lg px-2 py-1.5 text-xs text-muted transition-colors hover:bg-ink/5 hover:text-ink"
+                >
+                  {child.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : outline.length > 0 ? (
+          <ul className="flex flex-col gap-0.5">
+            {outline.map((item) => (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  style={{ paddingLeft: `${(item.level - 1) * 0.75 + 0.5}rem` }}
+                  onClick={() => {
+                    onSelectOutline?.(item);
+                    onClose?.();
+                  }}
+                  className="block w-full cursor-pointer truncate rounded-lg py-1.5 pr-2 text-left text-xs text-muted transition-colors hover:bg-ink/5 hover:text-ink"
+                >
+                  {item.text}
+                </button>
+              </li>
+            ))}
+          </ul>
         ) : (
-          <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-dashed border-line-strong/45 bg-card/55 px-4 py-8 text-center">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/14 text-primary">
-              <svg
-                className="h-4.5 w-4.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 3 9.8 8.8 4 11l5.8 2.2L12 19l2.2-5.8L20 11l-5.8-2.2L12 3Z" />
-              </svg>
-            </span>
-            <p className="text-sm font-medium text-ink">{t('pages.aiPlaceholderTitle')}</p>
-            <p className="text-xs leading-relaxed text-muted">{t('pages.aiPlaceholderBody')}</p>
-          </div>
+          <p className="text-xs leading-relaxed text-muted">{t('pages.outlineEmpty')}</p>
         )}
+      </div>
+
+      <div
+        id={panelId('ai')}
+        role="tabpanel"
+        aria-labelledby={tabId('ai')}
+        tabIndex={0}
+        hidden={tab !== 'ai'}
+        className={
+          tab === 'ai'
+            ? 'flex min-h-0 flex-1 flex-col overflow-y-auto p-4 outline-none'
+            : 'hidden'
+        }
+      >
+        <AiChatPanel pageId={activePage?.id} />
       </div>
     </div>
   );
