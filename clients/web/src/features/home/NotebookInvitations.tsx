@@ -23,9 +23,17 @@ export function NotebookInvitations({ userId }: { userId: string }) {
       await queryClient.invalidateQueries({ queryKey });
     },
   });
+  const declineMutation = useMutation({
+    mutationFn: ({ id, notebookId }: NotebookInvitation) =>
+      notebookApi.declineInvitation(notebookId, id),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey });
+    },
+  });
 
   const invitations = invitationsQuery.data ?? [];
-  const error = acceptMutation.error ?? invitationsQuery.error;
+  const busy = acceptMutation.isPending || declineMutation.isPending;
+  const error = acceptMutation.error ?? declineMutation.error ?? invitationsQuery.error;
   if (invitations.length === 0 && error === null) {
     return null;
   }
@@ -70,18 +78,32 @@ export function NotebookInvitations({ userId }: { userId: string }) {
               <span className="rounded-full bg-primary/14 px-2 py-0.5 text-xs font-medium text-primary">
                 {t(ROLE_KEYS[invitation.role])}
               </span>
-              <button
-                className="btn btn--tonal"
-                type="button"
-                disabled={acceptMutation.isPending}
-                onClick={() => acceptMutation.mutate(invitation)}
-              >
-                {t(
-                  acceptMutation.isPending && acceptMutation.variables.id === invitation.id
-                    ? 'notebooks.acceptingInvitation'
-                    : 'notebooks.acceptInvitation',
-                )}
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  className="btn btn--text"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => declineMutation.mutate(invitation)}
+                >
+                  {t(
+                    declineMutation.isPending && declineMutation.variables.id === invitation.id
+                      ? 'notebooks.decliningInvitation'
+                      : 'notebooks.declineInvitation',
+                  )}
+                </button>
+                <button
+                  className="btn btn--tonal"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => acceptMutation.mutate(invitation)}
+                >
+                  {t(
+                    acceptMutation.isPending && acceptMutation.variables.id === invitation.id
+                      ? 'notebooks.acceptingInvitation'
+                      : 'notebooks.acceptInvitation',
+                  )}
+                </button>
+              </div>
             </li>
           ))}
         </ul>

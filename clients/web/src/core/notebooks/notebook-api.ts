@@ -99,6 +99,14 @@ export const notebookApi = {
     return httpClient.post<void>(`${BASE_URL}/${notebookId}/invitations/${invitationId}/accept`);
   },
 
+  declineInvitation(notebookId: string, invitationId: string): Promise<void> {
+    return httpClient.post<void>(`${BASE_URL}/${notebookId}/invitations/${invitationId}/decline`);
+  },
+
+  leaveShared(notebookId: string): Promise<void> {
+    return httpClient.post<void>(`${BASE_URL}/${notebookId}/shares/leave`);
+  },
+
   get(id: string, signal?: AbortSignal): Promise<Notebook> {
     return httpClient.get<Notebook>(`${BASE_URL}/${id}`, { signal });
   },
