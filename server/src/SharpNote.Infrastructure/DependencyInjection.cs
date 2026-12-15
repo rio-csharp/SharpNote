@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using SharpNote.Application.Ai;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Blocks.Abstractions;
 using SharpNote.Application.Common.Abstractions;
@@ -11,6 +12,7 @@ using SharpNote.Application.OAuth.Abstractions;
 using SharpNote.Application.Pages.Abstractions;
 using SharpNote.Application.PersonalAccessTokens.Abstractions;
 using SharpNote.Application.Search.Abstractions;
+using SharpNote.Infrastructure.Ai;
 using SharpNote.Infrastructure.Auth;
 using SharpNote.Infrastructure.Notebooks;
 using SharpNote.Infrastructure.OAuth;
@@ -29,6 +31,11 @@ public static class DependencyInjection
             services.AddAuthInfrastructure(configuration);
             services.AddOAuthInfrastructure(configuration);
             services.AddNotebookInfrastructure(configuration);
+            services.AddOptions<AiOptions>().Bind(configuration.GetRequiredSection(AiOptions.SectionName)).ValidateOnStart();
+            services.AddSingleton<IPostConfigureOptions<AiOptions>, AiOptionsPostConfigure>();
+            services.AddSingleton<IValidateOptions<AiOptions>, AiOptionsValidator>();
+            services.AddSingleton(provider => provider.GetRequiredService<IOptions<AiOptions>>().Value);
+            services.AddSingleton<IAiChatClientFactory, OpenAiChatClientFactory>();
 
             return services;
         }

@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using MediatR;
-using ModelContextProtocol.Server;
+using SharpNote.Application.Ai;
 using SharpNote.Application.Common;
 using SharpNote.Application.Pages;
 using SharpNote.Application.Pages.ChangePageSlug;
@@ -15,25 +15,25 @@ using SharpNote.Application.Pages.RestorePage;
 using SharpNote.Application.Pages.TrashPage;
 using SharpNote.Application.Pages.UpdatePage;
 
-namespace SharpNote.Host.Mcp.Tools;
+namespace SharpNote.Application.Tools;
 
-[McpServerToolType]
-public sealed class PageMcpTools(ISender sender, IHttpContextAccessor httpContextAccessor)
+[SharpNoteToolType]
+public sealed class PageTools(ISender sender, IToolScopeAccessor scopeAccessor)
 {
-    [McpServerTool(Name = "get_notebook_page_tree", ReadOnly = true, Idempotent = true)]
+    [SharpNoteTool(Name = "get_notebook_page_tree", ReadOnly = true, Idempotent = true)]
     [Description("Get the hierarchical page tree for a notebook.")]
     public async Task<string> GetNotebookPageTree(
         Guid notebookId,
         string? accessCode = null,
         CancellationToken cancellationToken = default
-    ) => McpExecution.UnwrapToJson(await sender.Send(new GetNotebookPageTreeQuery(notebookId, accessCode), cancellationToken));
+    ) => ToolExecution.UnwrapToJson(await sender.Send(new GetNotebookPageTreeQuery(notebookId, accessCode), cancellationToken));
 
-    [McpServerTool(Name = "get_page", ReadOnly = true, Idempotent = true)]
+    [SharpNoteTool(Name = "get_page", ReadOnly = true, Idempotent = true)]
     [Description("Get a page's metadata by ID.")]
     public async Task<string> GetPage(Guid pageId, string? accessCode = null, CancellationToken cancellationToken = default) =>
-        McpExecution.UnwrapToJson(await sender.Send(new GetPageQuery(pageId, accessCode), cancellationToken));
+        ToolExecution.UnwrapToJson(await sender.Send(new GetPageQuery(pageId, accessCode), cancellationToken));
 
-    [McpServerTool(Name = "get_page_by_url", ReadOnly = true, Idempotent = true)]
+    [SharpNoteTool(Name = "get_page_by_url", ReadOnly = true, Idempotent = true)]
     [Description("Get a page's metadata by owner username, notebook slug, and page slug.")]
     public async Task<string> GetPageByUrl(
         string userName,
@@ -42,11 +42,11 @@ public sealed class PageMcpTools(ISender sender, IHttpContextAccessor httpContex
         string? accessCode = null,
         CancellationToken cancellationToken = default
     ) =>
-        McpExecution.UnwrapToJson(
+        ToolExecution.UnwrapToJson(
             await sender.Send(new GetPageByUrlQuery(userName, notebookSlug, pageSlug, accessCode), cancellationToken)
         );
 
-    [McpServerTool(Name = "create_page")]
+    [SharpNoteTool(Name = "create_page", RequiredMode = AiPermissionMode.Write)]
     [Description("Create a new document or folder inside a notebook.")]
     public async Task<string> CreatePage(
         Guid notebookId,
@@ -59,29 +59,29 @@ public sealed class PageMcpTools(ISender sender, IHttpContextAccessor httpContex
         CancellationToken cancellationToken = default
     )
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
-        return McpExecution.UnwrapToJson(
+        ToolExecution.RequireWriteScope(scopeAccessor);
+        return ToolExecution.UnwrapToJson(
             await sender.Send(new CreatePageCommand(notebookId, title, parentId, kind, slug, afterPageId), cancellationToken)
         );
     }
 
-    [McpServerTool(Name = "update_page")]
+    [SharpNoteTool(Name = "update_page", RequiredMode = AiPermissionMode.Write)]
     [Description("Update a page's title and/or archived state.")]
     public async Task<string> UpdatePage(Guid pageId, string title, bool? isArchived = null, CancellationToken cancellationToken = default)
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
-        return McpExecution.UnwrapToJson(await sender.Send(new UpdatePageCommand(pageId, title, isArchived), cancellationToken));
+        ToolExecution.RequireWriteScope(scopeAccessor);
+        return ToolExecution.UnwrapToJson(await sender.Send(new UpdatePageCommand(pageId, title, isArchived), cancellationToken));
     }
 
-    [McpServerTool(Name = "change_page_slug")]
+    [SharpNoteTool(Name = "change_page_slug", RequiredMode = AiPermissionMode.Write)]
     [Description("Change a page's URL slug.")]
     public async Task<string> ChangePageSlug(Guid pageId, string slug, CancellationToken cancellationToken = default)
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
-        return McpExecution.UnwrapToJson(await sender.Send(new ChangePageSlugCommand(pageId, slug), cancellationToken));
+        ToolExecution.RequireWriteScope(scopeAccessor);
+        return ToolExecution.UnwrapToJson(await sender.Send(new ChangePageSlugCommand(pageId, slug), cancellationToken));
     }
 
-    [McpServerTool(Name = "move_page")]
+    [SharpNoteTool(Name = "move_page", RequiredMode = AiPermissionMode.Write)]
     [Description("Move a page under a new parent and/or after a specific sibling page.")]
     public async Task<string> MovePage(
         Guid pageId,
@@ -90,40 +90,40 @@ public sealed class PageMcpTools(ISender sender, IHttpContextAccessor httpContex
         CancellationToken cancellationToken = default
     )
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
-        return McpExecution.UnwrapToJson(await sender.Send(new MovePageCommand(pageId, parentId, afterPageId), cancellationToken));
+        ToolExecution.RequireWriteScope(scopeAccessor);
+        return ToolExecution.UnwrapToJson(await sender.Send(new MovePageCommand(pageId, parentId, afterPageId), cancellationToken));
     }
 
-    [McpServerTool(Name = "list_trashed_pages", ReadOnly = true, Idempotent = true)]
+    [SharpNoteTool(Name = "list_trashed_pages", ReadOnly = true, Idempotent = true)]
     [Description("List trashed pages in a notebook.")]
     public async Task<string> ListTrashedPages(
         Guid notebookId,
         int page = 1,
         int pageSize = Paging.DefaultPageSize,
         CancellationToken cancellationToken = default
-    ) => McpExecution.UnwrapToJson(await sender.Send(new ListTrashedPagesQuery(notebookId, page, pageSize), cancellationToken));
+    ) => ToolExecution.UnwrapToJson(await sender.Send(new ListTrashedPagesQuery(notebookId, page, pageSize), cancellationToken));
 
-    [McpServerTool(Name = "trash_page", Destructive = true)]
+    [SharpNoteTool(Name = "trash_page", Destructive = true, RequiredMode = AiPermissionMode.Write)]
     [Description("Move a page (and its children) to the trash.")]
     public async Task<string> TrashPage(Guid pageId, CancellationToken cancellationToken = default)
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
-        return McpExecution.UnwrapUnit(await sender.Send(new TrashPageCommand(pageId), cancellationToken), "Page moved to trash.");
+        ToolExecution.RequireWriteScope(scopeAccessor);
+        return ToolExecution.UnwrapUnit(await sender.Send(new TrashPageCommand(pageId), cancellationToken), "Page moved to trash.");
     }
 
-    [McpServerTool(Name = "restore_page")]
+    [SharpNoteTool(Name = "restore_page", RequiredMode = AiPermissionMode.Write)]
     [Description("Restore a trashed page.")]
     public async Task<string> RestorePage(Guid pageId, CancellationToken cancellationToken = default)
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
-        return McpExecution.UnwrapToJson(await sender.Send(new RestorePageCommand(pageId), cancellationToken));
+        ToolExecution.RequireWriteScope(scopeAccessor);
+        return ToolExecution.UnwrapToJson(await sender.Send(new RestorePageCommand(pageId), cancellationToken));
     }
 
-    [McpServerTool(Name = "delete_page", Destructive = true)]
+    [SharpNoteTool(Name = "delete_page", Destructive = true, RequiredMode = AiPermissionMode.Write)]
     [Description("Permanently delete a trashed page.")]
     public async Task<string> DeletePage(Guid pageId, CancellationToken cancellationToken = default)
     {
-        McpExecution.RequireWriteScope(httpContextAccessor);
-        return McpExecution.UnwrapUnit(await sender.Send(new DeletePageCommand(pageId), cancellationToken), "Page deleted.");
+        ToolExecution.RequireWriteScope(scopeAccessor);
+        return ToolExecution.UnwrapUnit(await sender.Send(new DeletePageCommand(pageId), cancellationToken), "Page deleted.");
     }
 }
