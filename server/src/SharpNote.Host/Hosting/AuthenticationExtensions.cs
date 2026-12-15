@@ -5,6 +5,7 @@ using Microsoft.Net.Http.Headers;
 using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.OAuth.Abstractions;
+using SharpNote.Application.Tools;
 using SharpNote.Host.Authentication;
 using SharpNote.Host.ErrorHandling;
 using SharpNote.Infrastructure.Auth;
@@ -123,6 +124,7 @@ internal static class AuthenticationExtensions
                 );
             services.AddHttpContextAccessor();
             services.AddScoped<ICurrentUserAccessor, HttpCurrentUserAccessor>();
+            services.AddScoped<IToolScopeAccessor, HttpToolScopeAccessor>();
 
             return services;
         }

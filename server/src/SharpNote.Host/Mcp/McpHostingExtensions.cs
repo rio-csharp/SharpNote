@@ -1,3 +1,5 @@
+using ModelContextProtocol.Server;
+using SharpNote.Application.Tools;
 using SharpNote.Host.Authentication;
 using SharpNote.Host.Hosting;
 
@@ -9,15 +11,32 @@ internal static class McpHostingExtensions
     {
         public IServiceCollection AddSharpNoteMcp()
         {
+            var mcpTools = SharpNoteToolRegistry
+                .Descriptors.Select(descriptor =>
+                    McpServerTool.Create(
+                        descriptor.Method,
+                        request => ActivatorUtilities.CreateInstance(request.Services!, descriptor.Method.DeclaringType!),
+                        new McpServerToolCreateOptions
+                        {
+                            Name = descriptor.Name,
+                            Description = descriptor.Description,
+                            ReadOnly = descriptor.ReadOnly,
+                            Idempotent = descriptor.Idempotent,
+                            Destructive = descriptor.Destructive,
+                            SerializerOptions = SharpNoteToolRegistry.ToolSerializerOptions,
+                        }
+                    )
+                )
+                .ToArray();
+
             services
                 .AddMcpServer(options =>
                 {
                     options.ServerInfo = new() { Name = "SharpNote", Version = "1.0.0" };
-                    options.ServerInstructions =
-                        "SharpNote personal knowledge base. Prefer Markdown tools (export_page_markdown / import_page_markdown) for reading and writing page content, and use search_notes or get_notebook_page_tree to discover pages.";
+                    options.ServerInstructions = SharpNoteToolRegistry.ToolInstructions;
                 })
                 .WithHttpTransport()
-                .WithToolsFromAssembly()
+                .WithTools(mcpTools)
                 .WithResourcesFromAssembly()
                 .WithPromptsFromAssembly();
 
