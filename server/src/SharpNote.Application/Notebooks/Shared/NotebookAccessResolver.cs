@@ -46,11 +46,20 @@ internal sealed class NotebookAccessResolver(ICurrentUserService currentUser, IN
         }
 
         var access = await notebooks.FindAccessibleAsync(actor.Value!.Id, notebookId, cancellationToken, lockForUpdate: lockForUpdate);
-        if (access is null || !access.Role.Grants(requiredRole) || (ownerOnly && access.Notebook.OwnerId != actor.Value.Id))
+        if (access is null)
         {
             return NotebookErrors.NotFound;
         }
 
-        return Result.Success(new NotebookGrant(actor.Value, access.Notebook, access.OwnerUserName, access.OwnerDisplayName, access.Role));
+        var isOwner = access.Notebook.OwnerId == actor.Value.Id;
+        var effectiveRole = isOwner ? NotebookRole.Manage : access.ShareRole;
+        if (effectiveRole is null || !effectiveRole.Value.Grants(requiredRole) || (ownerOnly && !isOwner))
+        {
+            return NotebookErrors.NotFound;
+        }
+
+        return Result.Success(
+            new NotebookGrant(actor.Value, access.Notebook, access.OwnerUserName, access.OwnerDisplayName, effectiveRole.Value)
+        );
     }
 }

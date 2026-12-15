@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SharpNote.Application.PersonalAccessTokens.Abstractions;
+using SharpNote.Domain.Identity;
 using SharpNote.Infrastructure.Persistence;
 
 namespace SharpNote.Infrastructure.Auth;
@@ -35,7 +36,7 @@ internal sealed class PersonalAccessTokenAuthenticator(
             })
             .SingleOrDefaultAsync(cancellationToken);
 
-        if (match is null || match.RevokedAtUtc is not null || (match.ExpiresAtUtc is not null && nowUtc >= match.ExpiresAtUtc.Value))
+        if (match is null || !PersonalAccessToken.IsActive(match.ExpiresAtUtc, match.RevokedAtUtc, nowUtc))
         {
             return null;
         }
