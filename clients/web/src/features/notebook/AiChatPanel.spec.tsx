@@ -46,8 +46,10 @@ describe('AiChatPanel', () => {
     const textarea = screen.getByLabelText('Ask SharpNote AI…');
     await waitFor(() => expect(textarea).not.toBeDisabled());
 
-    expect(screen.getByRole('radio', { name: 'Read' })).toHaveAttribute('aria-checked', 'true');
-    await user.click(screen.getByRole('radio', { name: 'Write' }));
+    const modeButton = screen.getByRole('button', { name: 'AI permission mode' });
+    expect(modeButton).toHaveTextContent('Read');
+    await user.click(modeButton);
+    await user.click(screen.getByRole('menuitemradio', { name: 'Write' }));
 
     await user.type(textarea, 'Update this page');
     await user.click(screen.getByRole('button', { name: 'Send' }));
@@ -104,11 +106,68 @@ describe('AiChatPanel', () => {
     render(<AiChatPanel notebookId="nb-1" />);
 
     await waitFor(() =>
-      expect(screen.getByRole('option', { name: 'Old Session (Compacted)' })).toBeInTheDocument(),
+      expect(screen.getByLabelText('Ask SharpNote AI…')).not.toBeDisabled(),
     );
-    await user.selectOptions(screen.getByLabelText('Select AI session'), 's-old');
+    await user.click(screen.getByRole('button', { name: 'Select AI session' }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Old Session (Compacted)' }));
 
     expect(await screen.findByText('Archived question')).toBeInTheDocument();
     expect(screen.getByLabelText('Ask SharpNote AI…')).toBeDisabled();
+  });
+
+  it('sends with Enter and inserts a newline with Shift+Enter', async () => {
+    const user = userEvent.setup();
+    const streamSpy = vi.spyOn(aiApiModule, 'streamAiChat').mockImplementation(async function* () {
+      await Promise.resolve();
+      yield { type: 'run.completed', data: null };
+    });
+
+    render(<AiChatPanel notebookId="nb-1" />);
+
+    const textarea = screen.getByLabelText('Ask SharpNote AI…');
+    await waitFor(() => expect(textarea).not.toBeDisabled());
+
+    await user.type(textarea, 'line one{Shift>}{Enter}{/Shift}line two');
+    expect(textarea).toHaveValue('line one\nline two');
+    expect(streamSpy).not.toHaveBeenCalled();
+
+    await user.type(textarea, '{Enter}');
+    await waitFor(() =>
+      expect(streamSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ notebookId: 'nb-1', content: 'line one\nline two' }),
+      ),
+    );
+  });
+
+  it('notifies workspace mutation only when non-readonly tools succeed', async () => {
+    const user = userEvent.setup();
+    const onWorkspaceMutated = vi.fn();
+    vi.spyOn(aiApiModule, 'streamAiChat').mockImplementation(async function* () {
+      await Promise.resolve();
+      yield { type: 'tool.finished', data: { id: '1', name: 'export_page_markdown' } };
+      yield { type: 'tool.finished', data: { id: '2', name: 'import_page_native', isError: true } };
+      yield { type: 'tool.finished', data: { id: '3', name: 'import_page_native' } };
+      yield { type: 'run.completed', data: null };
+    });
+
+    render(<AiChatPanel notebookId="nb-1" onWorkspaceMutated={onWorkspaceMutated} />);
+
+    const textarea = screen.getByLabelText('Ask SharpNote AI…');
+    await waitFor(() => expect(textarea).not.toBeDisabled());
+    await user.type(textarea, 'Update page{Enter}');
+
+    await waitFor(() => expect(onWorkspaceMutated).toHaveBeenCalledTimes(1));
+  });
+
+  it('scrolls to the latest message when the panel becomes active', async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+
+    const { rerender } = render(<AiChatPanel notebookId="nb-1" active={false} />);
+    await waitFor(() => expect(screen.getByLabelText('Ask SharpNote AI…')).not.toBeDisabled());
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    rerender(<AiChatPanel notebookId="nb-1" active={true} />);
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
   });
 });

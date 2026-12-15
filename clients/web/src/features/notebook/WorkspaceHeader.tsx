@@ -12,6 +12,8 @@ export interface WorkspaceHeaderProps {
   rightOpen: boolean;
   mobileRightOpen: boolean;
   fullWidth: boolean;
+  pageRefreshing: boolean;
+  onRefreshPage: () => void;
   onOpenSearch: () => void;
   onOpenMobileSidebar: () => void;
   onToggleLeftSidebar: () => void;
@@ -30,6 +32,8 @@ export function WorkspaceHeader({
   rightOpen,
   mobileRightOpen,
   fullWidth,
+  pageRefreshing,
+  onRefreshPage,
   onOpenSearch,
   onOpenMobileSidebar,
   onToggleLeftSidebar,
@@ -145,6 +149,29 @@ export function WorkspaceHeader({
             <path d="m20 20-3.6-3.6" />
           </svg>
         </button>
+        {activePage && (
+          <button
+            type="button"
+            className="btn btn--icon h-8 w-8"
+            aria-label={t('pages.refreshPage')}
+            title={t('pages.refreshPage')}
+            disabled={pageRefreshing}
+            onClick={onRefreshPage}
+          >
+            <svg
+              className={`h-4.5 w-4.5 ${pageRefreshing ? 'animate-spin' : ''}`}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M20 11a8 8 0 0 0-14.6-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.6L20 16m0 4v-4h-4" />
+            </svg>
+          </button>
+        )}
         <div ref={onHeaderActionsSlot} className="flex items-center gap-1" />
         <button
           type="button"

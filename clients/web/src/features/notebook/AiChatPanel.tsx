@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslator } from '@core/i18n/translator';
 import {
   aiApi,
@@ -7,9 +7,21 @@ import {
   type AiSessionSummaryResponse,
 } from '@core/ai/ai-api';
 import { isAbortError } from '@core/http/http-client';
-import { handleRovingKeyDown } from '@core/ui/roving-focus';
+import { handleMenuKeyDown } from '@core/ui/roving-focus';
+import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
+import { AiMarkdown } from './AiMarkdown';
 
 const AI_MODES: readonly AiMode[] = ['read', 'write', 'manage'];
+
+type AiRunStatus =
+  | { kind: 'idle' }
+  | { kind: 'thinking' }
+  | { kind: 'compacting' }
+  | { kind: 'tool'; name: string };
+
+function isReadOnlyTool(name: string): boolean {
+  return /^(get|list|export|search)_/.test(name);
+}
 
 interface DisplayMessage {
   id: string;
@@ -18,12 +30,271 @@ interface DisplayMessage {
   content: string;
 }
 
+interface MenuOption<T extends string> {
+  value: T;
+  label: string;
+  description?: string;
+  badge?: string;
+  ariaLabel?: string;
+}
+
+interface SelectMenuProps<T extends string> {
+  label: string;
+  value: T;
+  options: readonly MenuOption<T>[];
+  onChange: (value: T) => void;
+  disabled?: boolean;
+  className?: string;
+  buttonClassName: string;
+  menuClassName?: string;
+  menuPlacement?: 'top' | 'bottom';
+}
+
+function SelectMenu<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  disabled = false,
+  className,
+  buttonClassName,
+  menuClassName = 'left-0 right-0 min-w-52',
+  menuPlacement = 'bottom',
+}: SelectMenuProps<T>) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuOpen = open && !disabled;
+  useDismissibleMenu(menuOpen, () => setOpen(false), rootRef);
+  const selected = options.find((option) => option.value === value);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const container = menuRef.current;
+    if (!container) return;
+    const target =
+      container.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]') ??
+      container.querySelector<HTMLElement>('[role="menuitemradio"]:not([disabled])');
+    target?.focus();
+  }, [menuOpen]);
+
+  return (
+    <div ref={rootRef} className={`relative ${className ?? ''}`}>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        disabled={disabled}
+        onClick={() => setOpen((current) => !current)}
+        className={buttonClassName}
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate">{selected?.label ?? ''}</span>
+          {selected?.badge && (
+            <span className="shrink-0 rounded-full bg-ink/8 px-1.5 py-0.5 text-[10px] text-muted">
+              {selected.badge}
+            </span>
+          )}
+        </span>
+        <svg
+          className={`h-3.5 w-3.5 shrink-0 text-muted transition-transform duration-150 ${menuOpen ? 'rotate-180' : ''}`}
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+
+      {menuOpen && (
+        <div
+          ref={menuRef}
+          role="menu"
+          onKeyDown={(event) =>
+            handleMenuKeyDown(event, menuRef, () => {
+              setOpen(false);
+              buttonRef.current?.focus();
+            })
+          }
+          className={`menu-pop absolute z-30 flex max-h-64 flex-col gap-0.5 overflow-y-auto rounded-xl border border-line-strong/40 bg-elevated p-1 shadow-lg backdrop-blur-md ${
+            menuPlacement === 'top' ? 'bottom-full mb-1' : 'top-full mt-1'
+          } ${menuClassName}`}
+        >
+          {options.map((option) => {
+            const active = option.value === value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={active}
+                aria-label={option.ariaLabel}
+                onClick={() => {
+                  setOpen(false);
+                  onChange(option.value);
+                  buttonRef.current?.focus();
+                }}
+                className={`flex w-full cursor-pointer items-start gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors hover:bg-ink/6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                  active ? 'bg-primary/12 text-primary' : 'text-ink'
+                }`}
+              >
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate font-medium">{option.label}</span>
+                  {option.description && (
+                    <span className="truncate text-[10px] text-muted">{option.description}</span>
+                  )}
+                </span>
+                {option.badge && (
+                  <span className="shrink-0 rounded-full bg-ink/8 px-1.5 py-0.5 text-[10px] text-muted">
+                    {option.badge}
+                  </span>
+                )}
+                {active && (
+                  <svg
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m5 13 4 4L19 7" />
+                  </svg>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface AiMessageListProps {
+  messages: readonly DisplayMessage[];
+  status: AiRunStatus;
+  activeCompacted: boolean;
+  error: string | null;
+  pageId?: string | null;
+  listRef: React.RefObject<HTMLDivElement | null>;
+  endRef: React.RefObject<HTMLDivElement | null>;
+  onScroll: () => void;
+}
+
+const AiMessageList = memo(function AiMessageList({
+  messages,
+  status,
+  activeCompacted,
+  error,
+  pageId,
+  listRef,
+  endRef,
+  onScroll,
+}: AiMessageListProps) {
+  const t = useTranslator();
+  return (
+    <div
+      ref={listRef}
+      onScroll={onScroll}
+      className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-0.5"
+    >
+      {messages.length === 0 && (
+        <p className="text-xs leading-relaxed text-muted">
+          {pageId ? t('pages.aiPageHint') : t('pages.aiPlaceholderBody')}
+        </p>
+      )}
+      {messages.map((message, index) => {
+        if (message.kind === 'compaction') {
+          return (
+            <div
+              key={message.id}
+              className="rounded-xl border border-line-strong/40 bg-ink/3 p-2.5 text-xs leading-relaxed text-muted"
+            >
+              <p className="mb-1 text-[11px] font-medium text-ink/70">
+                {t('pages.aiCompactedContextLabel')}
+              </p>
+              <p className="whitespace-pre-wrap">{message.content}</p>
+            </div>
+          );
+        }
+        if (message.role === 'user') {
+          return (
+            <div
+              key={message.id}
+              className="rounded-xl bg-primary/10 p-2.5 text-xs whitespace-pre-wrap text-ink"
+            >
+              {message.content}
+            </div>
+          );
+        }
+        const isLast = index === messages.length - 1;
+        if (!message.content && isLast) {
+          return null;
+        }
+        return (
+          <div
+            key={message.id}
+            className="rounded-xl bg-ink/5 p-2.5 text-xs leading-relaxed text-ink"
+          >
+            <AiMarkdown content={message.content} />
+          </div>
+        );
+      })}
+      {status.kind === 'compacting' && (
+        <p className="text-xs text-muted">{t('pages.aiCompacting')}</p>
+      )}
+      {status.kind === 'tool' && (
+        <p className="flex items-center gap-1.5 text-xs text-muted" role="status">
+          <span
+            className="h-3 w-3 animate-spin rounded-full border-2 border-primary/25 border-t-primary"
+            aria-hidden="true"
+          />
+          {t('pages.aiUsingTool', { name: status.name })}
+        </p>
+      )}
+      {status.kind === 'thinking' && (
+        <p className="flex items-center gap-1.5 text-xs text-muted" role="status" aria-live="polite">
+          <span
+            className="h-3 w-3 animate-spin rounded-full border-2 border-primary/25 border-t-primary"
+            aria-hidden="true"
+          />
+          {t('pages.aiThinking')}
+        </p>
+      )}
+      {activeCompacted && (
+        <p className="rounded-lg bg-ink/5 p-2 text-xs text-muted">
+          {t('pages.aiCompactedReadOnly')}
+        </p>
+      )}
+      {error && (
+        <p className="text-xs text-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div ref={endRef} />
+    </div>
+  );
+});
+
 export function AiChatPanel({
   notebookId,
   pageId,
+  active = true,
+  onWorkspaceMutated,
 }: {
   notebookId: string;
   pageId?: string | null;
+  active?: boolean;
+  onWorkspaceMutated?: () => void;
 }) {
   const t = useTranslator();
   const [sessions, setSessions] = useState<AiSessionSummaryResponse[]>([]);
@@ -33,20 +304,72 @@ export function AiChatPanel({
   const [mode, setMode] = useState<AiMode>('read');
   const [input, setInput] = useState('');
   const [running, setRunning] = useState(false);
+  const [status, setStatus] = useState<AiRunStatus>({ kind: 'idle' });
   const [loadingSessions, setLoadingSessions] = useState(true);
-  const [compacting, setCompacting] = useState(false);
-  const [toolStatus, setToolStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const compacting = status.kind === 'compacting';
   const abortRef = useRef<AbortController | null>(null);
-  const modeRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const mountedRef = useRef(true);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const stickToBottomRef = useRef(true);
+  const pendingDeltaRef = useRef('');
+  const deltaFrameRef = useRef<number | null>(null);
+
+  const scrollToBottom = useCallback(() => {
+    const list = listRef.current;
+    if (list) {
+      list.scrollTop = list.scrollHeight;
+    }
+    endRef.current?.scrollIntoView?.({ block: 'end' });
+  }, []);
+
+  const handleListScroll = useCallback(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const distance = list.scrollHeight - list.scrollTop - list.clientHeight;
+    stickToBottomRef.current = distance <= 32;
+  }, []);
+
+  const flushPendingDelta = useCallback(() => {
+    if (deltaFrameRef.current !== null) {
+      window.cancelAnimationFrame(deltaFrameRef.current);
+      deltaFrameRef.current = null;
+    }
+    const chunk = pendingDeltaRef.current;
+    if (!chunk) return;
+    pendingDeltaRef.current = '';
+    setMessages((current) =>
+      current.map((message, index) =>
+        index === current.length - 1 ? { ...message, content: message.content + chunk } : message,
+      ),
+    );
+  }, []);
+
+  const scheduleDeltaFlush = useCallback(() => {
+    if (deltaFrameRef.current !== null) return;
+    deltaFrameRef.current = window.requestAnimationFrame(() => {
+      deltaFrameRef.current = null;
+      const chunk = pendingDeltaRef.current;
+      if (!chunk || !mountedRef.current) return;
+      pendingDeltaRef.current = '';
+      setMessages((current) =>
+        current.map((message, index) =>
+          index === current.length - 1 ? { ...message, content: message.content + chunk } : message,
+        ),
+      );
+    });
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       abortRef.current?.abort();
+      if (deltaFrameRef.current !== null) {
+        window.cancelAnimationFrame(deltaFrameRef.current);
+        deltaFrameRef.current = null;
+      }
     };
   }, []);
 
@@ -99,8 +422,17 @@ export function AiChatPanel({
   }, [notebookId, refreshSessions, loadSessionDetail, t]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: 'end' });
-  }, [messages, toolStatus, compacting]);
+    if (!active) return;
+    stickToBottomRef.current = true;
+    scrollToBottom();
+    const frame = window.requestAnimationFrame(scrollToBottom);
+    return () => window.cancelAnimationFrame(frame);
+  }, [active, activeSessionId, scrollToBottom]);
+
+  useEffect(() => {
+    if (!active || !stickToBottomRef.current) return;
+    scrollToBottom();
+  }, [active, messages, status, scrollToBottom]);
 
   function dropTrailingEmptyAssistant(): void {
     setMessages((current) => {
@@ -139,7 +471,7 @@ export function AiChatPanel({
     if (!activeSessionId || activeCompacted || running || compacting || messages.length === 0) {
       return;
     }
-    setCompacting(true);
+    setStatus({ kind: 'compacting' });
     setError(null);
     try {
       const detail = await aiApi.compactSession(notebookId, activeSessionId);
@@ -162,13 +494,12 @@ export function AiChatPanel({
       }
     } finally {
       if (mountedRef.current) {
-        setCompacting(false);
+        setStatus({ kind: 'idle' });
       }
     }
   }
 
-  async function submit(event: React.FormEvent): Promise<void> {
-    event.preventDefault();
+  async function sendMessage(): Promise<void> {
     const content = input.trim();
     if (!content || running || loadingSessions || compacting || activeCompacted) return;
 
@@ -185,10 +516,12 @@ export function AiChatPanel({
       content: '',
     };
 
+    stickToBottomRef.current = true;
     setMessages((current) => [...current, userMsg, assistantMsg]);
     setInput('');
     setError(null);
     setRunning(true);
+    setStatus({ kind: 'thinking' });
     const controller = new AbortController();
     abortRef.current = controller;
 
@@ -208,10 +541,10 @@ export function AiChatPanel({
             setActiveCompacted(false);
             break;
           case 'session.compacting':
-            setCompacting(true);
+            setStatus({ kind: 'compacting' });
             break;
           case 'session.compacted':
-            setCompacting(false);
+            setStatus({ kind: 'thinking' });
             setActiveSessionId(item.data.sessionId);
             setActiveCompacted(false);
             setMessages([
@@ -226,25 +559,30 @@ export function AiChatPanel({
             ]);
             break;
           case 'text.delta':
-            setMessages((current) =>
-              current.map((message, index) =>
-                index === current.length - 1
-                  ? { ...message, content: message.content + item.data.text }
-                  : message,
-              ),
-            );
+            setStatus({ kind: 'idle' });
+            pendingDeltaRef.current += item.data.text;
+            scheduleDeltaFlush();
             break;
           case 'tool.started':
-            setToolStatus(item.data.name);
+            flushPendingDelta();
+            setStatus({ kind: 'tool', name: item.data.name });
             break;
           case 'tool.finished':
-            setToolStatus(null);
+            flushPendingDelta();
+            setStatus({ kind: 'thinking' });
+            if (!item.data.isError && item.data.name && !isReadOnlyTool(item.data.name)) {
+              onWorkspaceMutated?.();
+            }
             break;
           case 'run.failed':
+            flushPendingDelta();
+            setStatus({ kind: 'idle' });
             setError(item.data.message || t('pages.aiError'));
             dropTrailingEmptyAssistant();
             break;
           case 'run.completed':
+            flushPendingDelta();
+            setStatus({ kind: 'idle' });
             void refreshSessions().catch(() => undefined);
             break;
         }
@@ -256,45 +594,74 @@ export function AiChatPanel({
       }
       dropTrailingEmptyAssistant();
     } finally {
+      flushPendingDelta();
       abortRef.current = null;
       if (mountedRef.current) {
         setRunning(false);
-        setCompacting(false);
-        setToolStatus(null);
+        setStatus({ kind: 'idle' });
       }
     }
   }
 
-  function modeLabel(value: AiMode): string {
-    if (value === 'write') return t('pages.aiModeWrite');
-    if (value === 'manage') return t('pages.aiModeManage');
-    return t('pages.aiModeRead');
+  const sessionOptions = useMemo<MenuOption<string>[]>(
+    () => [
+      { value: '', label: t('pages.aiNewSession') },
+      ...sessions.map((session) => ({
+        value: session.id,
+        label: session.title,
+        badge: session.isCompacted ? t('pages.aiCompactedBadge') : undefined,
+        ariaLabel: session.isCompacted
+          ? `${session.title} (${t('pages.aiCompactedBadge')})`
+          : session.title,
+      })),
+    ],
+    [sessions, t],
+  );
+
+  const modeOptions = useMemo<MenuOption<AiMode>[]>(
+    () =>
+      AI_MODES.map((value) => ({
+        value,
+        label:
+          value === 'write'
+            ? t('pages.aiModeWrite')
+            : value === 'manage'
+              ? t('pages.aiModeManage')
+              : t('pages.aiModeRead'),
+      })),
+    [t],
+  );
+
+  const inputDisabled = running || loadingSessions || compacting || activeCompacted;
+
+  function handleInputKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>): void {
+    if (
+      event.key === 'Enter' &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing &&
+      event.keyCode !== 229
+    ) {
+      event.preventDefault();
+      void sendMessage();
+    }
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex items-center gap-1.5">
-        <select
-          aria-label={t('pages.aiSessionSelect')}
-          className="text-input h-8 min-w-0 flex-1 px-2.5 py-1 text-xs"
+        <SelectMenu<string>
+          label={t('pages.aiSessionSelect')}
           value={activeSessionId ?? ''}
+          options={sessionOptions}
+          onChange={(value) => void handleSelectSession(value)}
           disabled={running || compacting}
-          onChange={(event) => {
-            void handleSelectSession(event.target.value);
-          }}
-        >
-          <option value="">{t('pages.aiNewSession')}</option>
-          {sessions.map((session) => (
-            <option key={session.id} value={session.id}>
-              {session.isCompacted
-                ? `${session.title} (${t('pages.aiCompactedBadge')})`
-                : session.title}
-            </option>
-          ))}
-        </select>
+          className="min-w-0 flex-1"
+          buttonClassName="flex h-8 w-full cursor-pointer items-center justify-between gap-1.5 rounded-xl border border-line-strong/60 bg-surface-soft px-2.5 text-left text-xs text-ink transition-colors hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-55"
+          menuClassName="left-0 right-0 min-w-52"
+        />
         <button
           type="button"
-          className="btn btn--text px-2 py-1 text-xs"
+          className="btn btn--text h-8 px-2 text-xs"
           disabled={running || compacting || !activeSessionId || activeCompacted || messages.length === 0}
           onClick={() => {
             void handleCompact();
@@ -304,7 +671,7 @@ export function AiChatPanel({
         </button>
         <button
           type="button"
-          className="btn btn--text px-2 py-1 text-xs"
+          className="btn btn--text h-8 px-2 text-xs"
           aria-label={t('pages.aiNewSession')}
           title={t('pages.aiNewSession')}
           disabled={running || loadingSessions || compacting}
@@ -314,122 +681,66 @@ export function AiChatPanel({
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
-        {messages.length === 0 && (
-          <p className="text-xs leading-relaxed text-muted">
-            {pageId ? t('pages.aiPageHint') : t('pages.aiPlaceholderBody')}
-          </p>
-        )}
-        {messages.map((message, index) =>
-          message.kind === 'compaction' ? (
-            <div
-              key={message.id}
-              className="rounded-xl border border-line-strong/40 bg-ink/3 p-2.5 text-xs leading-relaxed text-muted"
-            >
-              <p className="mb-1 text-[11px] font-medium text-ink/70">
-                {t('pages.aiCompactedContextLabel')}
-              </p>
-              <p className="whitespace-pre-wrap">{message.content}</p>
-            </div>
-          ) : (
-            <div
-              key={message.id}
-              className={
-                message.role === 'user'
-                  ? 'rounded-xl bg-primary/10 p-2.5 text-xs whitespace-pre-wrap text-ink'
-                  : 'rounded-xl bg-ink/5 p-2.5 text-xs leading-relaxed whitespace-pre-wrap text-ink'
-              }
-            >
-              {message.content || (running && index === messages.length - 1 ? '…' : '')}
-            </div>
-          ),
-        )}
-        {compacting && <p className="text-xs text-muted">{t('pages.aiCompacting')}</p>}
-        {toolStatus && (
-          <p className="text-xs text-muted">{t('pages.aiUsingTool', { name: toolStatus })}</p>
-        )}
-        {activeCompacted && (
-          <p className="rounded-lg bg-ink/5 p-2 text-xs text-muted">
-            {t('pages.aiCompactedReadOnly')}
-          </p>
-        )}
-        {error && (
-          <p className="text-xs text-error" role="alert">
-            {error}
-          </p>
-        )}
-        <div ref={endRef} />
-      </div>
+      <AiMessageList
+        messages={messages}
+        status={status}
+        activeCompacted={activeCompacted}
+        error={error}
+        pageId={pageId}
+        listRef={listRef}
+        endRef={endRef}
+        onScroll={handleListScroll}
+      />
 
       <form
-        className="flex flex-col gap-2"
         onSubmit={(event) => {
-          void submit(event);
+          event.preventDefault();
+          void sendMessage();
         }}
       >
-        <textarea
-          className="text-input h-auto min-h-20 resize-y py-2 text-xs"
-          aria-label={t('pages.aiInputPlaceholder')}
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          placeholder={t('pages.aiInputPlaceholder')}
-          disabled={running || loadingSessions || compacting || activeCompacted}
-        />
-        <div className="flex items-center justify-between gap-2">
-          <div
-            className="inline-flex rounded-lg bg-ink/5 p-0.5"
-            role="radiogroup"
-            aria-label={t('pages.aiModeLabel')}
-          >
-            {AI_MODES.map((value, index) => {
-              const selected = mode === value;
-              return (
+        <div
+          className={`flex flex-col gap-2 rounded-2xl border border-line-strong/60 bg-surface-soft p-2 transition-colors focus-within:border-primary focus-within:bg-card focus-within:ring-3 focus-within:ring-primary/20 ${
+            inputDisabled ? 'opacity-60' : ''
+          }`}
+        >
+          <textarea
+            className="min-h-16 w-full resize-y bg-transparent px-1 py-1 text-xs leading-relaxed text-ink outline-none placeholder:text-muted disabled:cursor-not-allowed"
+            aria-label={t('pages.aiInputPlaceholder')}
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={handleInputKeyDown}
+            placeholder={t('pages.aiInputPlaceholder')}
+            disabled={inputDisabled}
+          />
+          <div className="flex items-center justify-between gap-2">
+            <SelectMenu<AiMode>
+              label={t('pages.aiModeLabel')}
+              value={mode}
+              options={modeOptions}
+              onChange={setMode}
+              disabled={running || compacting || activeCompacted}
+              buttonClassName="flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong/60 bg-ink/3 px-2 text-[11px] font-medium text-ink transition-colors hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-55"
+              menuClassName="left-0 w-36"
+              menuPlacement="top"
+            />
+            <div className="flex items-center gap-1.5">
+              {running && (
                 <button
-                  key={value}
-                  ref={(el) => {
-                    modeRefs.current[index] = el;
-                  }}
                   type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  tabIndex={selected ? 0 : -1}
-                  disabled={running || compacting || activeCompacted}
-                  onClick={() => setMode(value)}
-                  onKeyDown={(event) =>
-                    handleRovingKeyDown(event, AI_MODES.length, index, (next) => {
-                      const nextMode = AI_MODES[next];
-                      if (nextMode) {
-                        setMode(nextMode);
-                        modeRefs.current[next]?.focus();
-                      }
-                    })
-                  }
-                  className={`cursor-pointer rounded-md px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 ${
-                    selected ? 'bg-surface text-primary shadow-xs' : 'text-muted hover:text-ink'
-                  }`}
+                  className="btn btn--text h-8 px-2 text-xs"
+                  onClick={() => abortRef.current?.abort()}
                 >
-                  {modeLabel(value)}
+                  {t('pages.aiStop')}
                 </button>
-              );
-            })}
-          </div>
-          <div className="flex justify-end gap-2">
-            {running && (
+              )}
               <button
-                type="button"
-                className="btn btn--text text-xs"
-                onClick={() => abortRef.current?.abort()}
+                type="submit"
+                className="btn btn--tonal h-8 px-3 text-xs"
+                disabled={inputDisabled || !input.trim()}
               >
-                {t('pages.aiStop')}
+                {t('pages.aiSend')}
               </button>
-            )}
-            <button
-              type="submit"
-              className="btn btn--tonal text-xs"
-              disabled={running || loadingSessions || compacting || activeCompacted || !input.trim()}
-            >
-              {t('pages.aiSend')}
-            </button>
+            </div>
           </div>
         </div>
       </form>
