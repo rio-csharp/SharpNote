@@ -751,6 +751,91 @@ public class NotebookSharingEndpointTests(NotebookSharingDatabase database) : IC
         Assert.NotNull(wrongCode.Error);
     }
 
+    [Fact]
+    public async Task Recipient_can_decline_a_pending_invitation_and_strangers_cannot()
+    {
+        database.SkipIfUnavailable();
+        using var factory = database.NewHost();
+        using var client = factory.CreateClient();
+        var (_, ownerId) = NewUser("owner");
+        var (readerName, readerId) = NewUser("reader");
+        var (_, strangerId) = NewUser("stranger");
+        var notebookId = CreateNotebook(ownerId, Unique("decline"));
+        var notebookUrl = $"/api/notebooks/{notebookId}";
+
+        using var shared = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"{notebookUrl}/shares",
+            ownerId,
+            $$"""{"recipient":"{{readerName}}","role":"read"}"""
+        );
+        Assert.Equal(HttpStatusCode.OK, shared.StatusCode);
+
+        var invitationId = await InvitationIdAsync(client, readerId);
+        var declineUrl = $"{notebookUrl}/invitations/{invitationId}/decline";
+
+        using var strangerDecline = await SendAsync(client, HttpMethod.Post, declineUrl, strangerId);
+        Assert.Equal(HttpStatusCode.NotFound, strangerDecline.StatusCode);
+
+        using var ownerDecline = await SendAsync(client, HttpMethod.Post, declineUrl, ownerId);
+        Assert.Equal(HttpStatusCode.NotFound, ownerDecline.StatusCode);
+
+        using var declined = await SendAsync(client, HttpMethod.Post, declineUrl, readerId);
+        Assert.Equal(HttpStatusCode.NoContent, declined.StatusCode);
+
+        using var secondDecline = await SendAsync(client, HttpMethod.Post, declineUrl, readerId);
+        Assert.Equal(HttpStatusCode.NotFound, secondDecline.StatusCode);
+
+        using var remaining = await SendAsync(client, HttpMethod.Get, "/api/notebooks/shared/invitations", readerId);
+        Assert.Equal(HttpStatusCode.OK, remaining.StatusCode);
+        using var remainingBody = await ReadAsync(remaining);
+        Assert.Empty(remainingBody.RootElement.EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Shared_member_can_leave_a_notebook_while_owner_and_non_members_get_not_found()
+    {
+        database.SkipIfUnavailable();
+        using var factory = database.NewHost();
+        using var client = factory.CreateClient();
+        var (_, ownerId) = NewUser("owner");
+        var (readerName, readerId) = NewUser("reader");
+        var (_, strangerId) = NewUser("stranger");
+        var slug = Unique("leave");
+        var notebookId = CreateNotebook(ownerId, slug);
+        var notebookUrl = $"/api/notebooks/{notebookId}";
+        var leaveUrl = $"{notebookUrl}/shares/leave";
+
+        using var shared = await SendAsync(
+            client,
+            HttpMethod.Post,
+            $"{notebookUrl}/shares",
+            ownerId,
+            $$"""{"recipient":"{{readerName}}","role":"read"}"""
+        );
+        Assert.Equal(HttpStatusCode.OK, shared.StatusCode);
+
+        var invitationId = await InvitationIdAsync(client, readerId);
+        using var accepted = await SendAsync(client, HttpMethod.Post, $"{notebookUrl}/invitations/{invitationId}/accept", readerId);
+        Assert.Equal(HttpStatusCode.NoContent, accepted.StatusCode);
+
+        using var ownerLeave = await SendAsync(client, HttpMethod.Post, leaveUrl, ownerId);
+        Assert.Equal(HttpStatusCode.NotFound, ownerLeave.StatusCode);
+
+        using var strangerLeave = await SendAsync(client, HttpMethod.Post, leaveUrl, strangerId);
+        Assert.Equal(HttpStatusCode.NotFound, strangerLeave.StatusCode);
+
+        using var left = await SendAsync(client, HttpMethod.Post, leaveUrl, readerId);
+        Assert.Equal(HttpStatusCode.NoContent, left.StatusCode);
+
+        using var afterLeave = await SendAsync(client, HttpMethod.Get, notebookUrl, readerId);
+        Assert.Equal(HttpStatusCode.NotFound, afterLeave.StatusCode);
+
+        using var secondLeave = await SendAsync(client, HttpMethod.Post, leaveUrl, readerId);
+        Assert.Equal(HttpStatusCode.NotFound, secondLeave.StatusCode);
+    }
+
     private static string Unique(string prefix) => $"{prefix}-{Guid.CreateVersion7().ToString("N")[..12]}";
 
     private (string UserName, Guid UserId) NewUser(string prefix)
