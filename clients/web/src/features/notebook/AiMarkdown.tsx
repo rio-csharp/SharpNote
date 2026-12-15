@@ -1,0 +1,203 @@
+import 'katex/dist/katex.min.css';
+import { memo, type ComponentPropsWithoutRef } from 'react';
+import ReactMarkdown, { type Components } from 'react-markdown';
+import rehypeKatex from 'rehype-katex';
+import remarkGfm from 'remark-gfm';
+import remarkMath from 'remark-math';
+
+const CALLOUT_STYLES: Record<string, { container: string; label: string }> = {
+  NOTE: { container: 'border-l-info', label: 'text-info' },
+  TIP: { container: 'border-l-success', label: 'text-success' },
+  IMPORTANT: { container: 'border-l-primary', label: 'text-primary' },
+  WARNING: { container: 'border-l-warning', label: 'text-warning' },
+  CAUTION: { container: 'border-l-error', label: 'text-error' },
+};
+
+const CALLOUT_PATTERN = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\r?\n|[ \t]+)?/i;
+
+interface MdastNode {
+  type?: string;
+  value?: string;
+  children?: MdastNode[];
+  data?: {
+    hProperties?: Record<string, unknown>;
+    meta?: string;
+  };
+}
+
+function remarkCallouts() {
+  return (tree: MdastNode) => {
+    const visit = (node: MdastNode) => {
+      if (node.type === 'blockquote' && node.children && node.children.length > 0) {
+        const first = node.children[0];
+        const firstText = first?.type === 'paragraph' ? first.children?.[0] : undefined;
+        if (firstText?.type === 'text' && typeof firstText.value === 'string') {
+          const match = CALLOUT_PATTERN.exec(firstText.value);
+          if (match) {
+            const variant = match[1]!.toUpperCase();
+            firstText.value = firstText.value.slice(match[0].length);
+            if (!firstText.value && first?.children?.length === 1) {
+              node.children.shift();
+            }
+            node.data ??= {};
+            node.data.hProperties = {
+              ...node.data.hProperties,
+              'data-callout': variant,
+            };
+          }
+        }
+      }
+      if (node.children) {
+        for (const child of node.children) {
+          visit(child);
+        }
+      }
+    };
+    visit(tree);
+  };
+}
+
+type BlockquoteProps = ComponentPropsWithoutRef<'blockquote'> & {
+  'data-callout'?: string;
+};
+
+type CodeProps = ComponentPropsWithoutRef<'code'> & {
+  node?: {
+    data?: {
+      meta?: string | null;
+    };
+  };
+};
+
+const MARKDOWN_COMPONENTS: Components = {
+  h1: ({ children }) => <h1 className="text-base font-semibold text-ink">{children}</h1>,
+  h2: ({ children }) => <h2 className="text-sm font-semibold text-ink">{children}</h2>,
+  h3: ({ children }) => <h3 className="text-[13px] font-semibold text-ink">{children}</h3>,
+  h4: ({ children }) => <h4 className="text-xs font-semibold text-ink">{children}</h4>,
+  h5: ({ children }) => <h5 className="text-xs font-medium text-muted">{children}</h5>,
+  h6: ({ children }) => (
+    <h6 className="text-[11px] font-medium tracking-wide text-muted uppercase">{children}</h6>
+  ),
+  p: ({ children }) => <p>{children}</p>,
+  a: ({ href, children, title }) => {
+    const isHash = href?.startsWith('#');
+    return (
+      <a
+        href={href}
+        title={title}
+        target={isHash ? undefined : '_blank'}
+        rel={isHash ? undefined : 'noreferrer'}
+        className="text-primary underline underline-offset-2"
+      >
+        {children}
+      </a>
+    );
+  },
+  img: ({ src, alt, title }) => (
+    <img src={src} alt={alt ?? ''} title={title} className="max-w-full rounded-lg" />
+  ),
+  hr: () => <hr className="my-1 border-ink/10" />,
+  ul: ({ children }) => <ul className="list-disc space-y-1 pl-5">{children}</ul>,
+  ol: ({ children }) => <ol className="list-decimal space-y-1 pl-5">{children}</ol>,
+  li: ({ children, className }) => (
+    <li className={className?.includes('task-list-item') ? 'list-none' : undefined}>{children}</li>
+  ),
+  input: ({ type, checked, ...rest }) =>
+    type === 'checkbox' ? (
+      <input
+        type="checkbox"
+        checked={Boolean(checked)}
+        readOnly
+        className="mr-1.5 h-3 w-3 align-middle accent-primary"
+      />
+    ) : (
+      <input type={type} {...rest} />
+    ),
+  blockquote: ({ children, 'data-callout': callout }: BlockquoteProps) => {
+    if (callout) {
+      const style = (CALLOUT_STYLES[callout] ?? CALLOUT_STYLES['NOTE'])!;
+      return (
+        <div
+          className={`rounded-xl border border-ink/10 border-l-[3px] px-2.5 py-2 ${style.container}`}
+        >
+          <div className={`mb-1 text-[10px] font-semibold tracking-wide uppercase ${style.label}`}>
+            {callout}
+          </div>
+          <div className="flex flex-col gap-1.5">{children}</div>
+        </div>
+      );
+    }
+    return (
+      <blockquote className="border-l-2 border-primary/40 pl-2.5 text-muted">
+        <div className="flex flex-col gap-1.5">{children}</div>
+      </blockquote>
+    );
+  },
+  pre: ({ children }) => <>{children}</>,
+  code: ({ className, children, node }: CodeProps) => {
+    const match = /language-([^\s]+)/.exec(className ?? '');
+    const meta = node?.data?.meta ?? '';
+    const titleMatch = /title="([^"]*)"/.exec(meta);
+    const text =
+      typeof children === 'string'
+        ? children
+        : Array.isArray(children)
+          ? children.filter((part): part is string => typeof part === 'string').join('')
+          : '';
+    const isBlock = match !== null || titleMatch !== null || text.includes('\n');
+
+    if (!isBlock) {
+      return (
+        <code className="rounded bg-ink/8 px-1 py-0.5 font-mono text-[0.85em]">{children}</code>
+      );
+    }
+
+    const language = match?.[1] ?? '';
+    return (
+      <div className="overflow-hidden rounded-xl border border-ink/10 bg-ink/5">
+        {(language || titleMatch) && (
+          <div className="flex items-center justify-between gap-2 border-b border-ink/10 px-2.5 py-1 text-[10px] text-muted">
+            <span className="font-mono">{language || 'text'}</span>
+            {titleMatch && <span className="truncate">{titleMatch[1]}</span>}
+          </div>
+        )}
+        <pre className="overflow-x-auto p-2.5 font-mono text-[11px] leading-relaxed">
+          <code>{text.replace(/\n$/, '')}</code>
+        </pre>
+      </div>
+    );
+  },
+  table: ({ children }) => (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-left text-xs">{children}</table>
+    </div>
+  ),
+  th: ({ children, style }) => (
+    <th style={style} className="border border-ink/10 px-2 py-1 font-medium text-ink">
+      {children}
+    </th>
+  ),
+  td: ({ children, style }) => (
+    <td style={style} className="border border-ink/10 px-2 py-1 align-top text-ink">
+      {children}
+    </td>
+  ),
+};
+
+const REMARK_PLUGINS = [remarkGfm, remarkMath, remarkCallouts];
+const REHYPE_PLUGINS = [rehypeKatex];
+
+export const AiMarkdown = memo(function AiMarkdown({ content }: { content: string }) {
+  if (!content.trim()) return null;
+  return (
+    <div className="flex flex-col gap-2 text-xs leading-relaxed break-words text-ink">
+      <ReactMarkdown
+        remarkPlugins={REMARK_PLUGINS}
+        rehypePlugins={REHYPE_PLUGINS}
+        components={MARKDOWN_COMPONENTS}
+      >
+        {content}
+      </ReactMarkdown>
+    </div>
+  );
+});
