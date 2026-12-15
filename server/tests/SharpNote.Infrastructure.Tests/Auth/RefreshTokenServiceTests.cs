@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SharpNote.Application.Auth.Abstractions;
+using SharpNote.Application.Auth.Shared;
 using SharpNote.Domain.Identity;
 using SharpNote.Infrastructure.Auth;
 using SharpNote.Infrastructure.Persistence;
@@ -257,7 +258,7 @@ public class RefreshTokenServiceTests(LocalDatabase database) : IClassFixture<Lo
         new(
             new RefreshTokenStore(context),
             new RefreshTokenHasher(),
-            Options.Create(new AuthOptions { RefreshTokenLifetimeDays = 30 }),
+            new RefreshTokenPolicy(Options.Create(new AuthOptions { RefreshTokenLifetimeDays = 30 })),
             timeProvider
         );
 

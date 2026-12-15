@@ -30,15 +30,19 @@ public sealed class SharpNoteToolRegistry : IAiToolProvider
 
     public static IReadOnlyList<SharpNoteToolDescriptor> Descriptors { get; } = DiscoverTools();
 
-    private readonly IReadOnlyDictionary<string, AiPermissionMode> _requiredModes;
+    private static readonly IReadOnlyDictionary<string, AiPermissionMode> RequiredModes = Descriptors.ToDictionary(
+        d => d.Name,
+        d => d.RequiredMode,
+        StringComparer.Ordinal
+    );
 
-    public SharpNoteToolRegistry(IServiceProvider rootServices)
+    public SharpNoteToolRegistry(IServiceProvider scopedServices)
     {
         AllTools = Descriptors
             .Select(descriptor =>
                 AIFunctionFactory.Create(
                     descriptor.Method,
-                    arguments => ActivatorUtilities.CreateInstance(arguments.Services ?? rootServices, descriptor.Method.DeclaringType!),
+                    arguments => ActivatorUtilities.CreateInstance(arguments.Services ?? scopedServices, descriptor.Method.DeclaringType!),
                     new AIFunctionFactoryOptions
                     {
                         Name = descriptor.Name,
@@ -48,8 +52,6 @@ public sealed class SharpNoteToolRegistry : IAiToolProvider
                 )
             )
             .ToArray();
-
-        _requiredModes = Descriptors.ToDictionary(d => d.Name, d => d.RequiredMode, StringComparer.Ordinal);
     }
 
     public string Instructions => ToolInstructions;
@@ -57,7 +59,7 @@ public sealed class SharpNoteToolRegistry : IAiToolProvider
     public IReadOnlyList<AIFunction> AllTools { get; }
 
     public bool IsToolAllowed(string toolName, AiPermissionMode mode) =>
-        _requiredModes.TryGetValue(toolName, out var required) && required <= mode;
+        RequiredModes.TryGetValue(toolName, out var required) && required <= mode;
 
     private static SharpNoteToolDescriptor[] DiscoverTools() =>
         typeof(SharpNoteToolRegistry)

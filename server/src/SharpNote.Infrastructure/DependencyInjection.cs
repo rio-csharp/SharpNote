@@ -84,11 +84,11 @@ public static class DependencyInjection
             services.AddSingleton<IRegistrationPolicy, RegistrationPolicy>();
             services.AddSingleton<IPasswordHasher, PasswordHasher>();
 
+            services.AddSingleton<IRefreshTokenPolicy, RefreshTokenPolicy>();
             services.AddSingleton<IRefreshTokenHasher, RefreshTokenHasher>();
             services.AddScoped<RefreshTokenStore>();
             services.AddScoped<IRefreshTokenStore>(provider => provider.GetRequiredService<RefreshTokenStore>());
             services.AddScoped<IExpiredRefreshTokenCleaner>(provider => provider.GetRequiredService<RefreshTokenStore>());
-            services.AddScoped<IRefreshTokenService, RefreshTokenService>();
             services.AddHostedService<RefreshTokenCleanupService>();
 
             services.AddSingleton<IPersonalAccessTokenHasher, PersonalAccessTokenHasher>();

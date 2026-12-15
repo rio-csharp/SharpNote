@@ -60,18 +60,28 @@ public sealed class AiController(AiChatService chat, ILogger<AiController> logge
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
     public async Task<IActionResult> Stream([FromBody] AiChatRequest request, CancellationToken cancellationToken)
     {
-        var validationError = ValidateRequest(request, out var trimmedContent, out var mode);
-        if (validationError is not null)
-            return this.ToProblem(Error.Validation("invalid_request", validationError));
+        if (request is null)
+            return this.ToProblem(Error.Validation("invalid_request", "Request body is required."));
+
+        var validated = AiChatService.ValidateStreamRequest(
+            request.NotebookId,
+            request.SessionId,
+            request.PageId,
+            request.Content,
+            request.Mode
+        );
+        if (validated.Error is not null)
+            return this.ToProblem(validated.Error);
 
         if (!chat.IsConfigured)
             return ServiceUnavailableProblem("AI is not configured.");
 
-        var prepared = await chat.PrepareStreamAsync(request.NotebookId, request.SessionId, cancellationToken);
+        var streamRequest = validated.Value!;
+        var prepared = await chat.PrepareStreamAsync(streamRequest.NotebookId, streamRequest.SessionId, cancellationToken);
         if (prepared.Error is not null)
             return this.ToProblem(prepared.Error);
 
-        HttpToolScopeAccessor.SetAiPermissionMode(HttpContext, mode);
+        HttpToolScopeAccessor.SetAiPermissionMode(HttpContext, streamRequest.Mode);
 
         Response.StatusCode = StatusCodes.Status200OK;
         Response.ContentType = "text/event-stream";
@@ -81,7 +91,13 @@ public sealed class AiController(AiChatService chat, ILogger<AiController> logge
         try
         {
             await foreach (
-                var item in chat.StreamPreparedMessageAsync(prepared.Value!, trimmedContent, request.PageId, mode, cancellationToken)
+                var item in chat.StreamPreparedMessageAsync(
+                    prepared.Value!,
+                    streamRequest.Content,
+                    streamRequest.PageId,
+                    streamRequest.Mode,
+                    cancellationToken
+                )
             )
             {
                 await WriteSseEventAsync(item.Type, item.Data, cancellationToken);
@@ -126,24 +142,5 @@ public sealed class AiController(AiChatService chat, ILogger<AiController> logge
     {
         await Response.WriteAsync($"event: {type}\ndata: {JsonSerializer.Serialize(data, SseJsonOptions)}\n\n", cancellationToken);
         await Response.Body.FlushAsync(cancellationToken);
-    }
-
-    private static string? ValidateRequest(AiChatRequest? request, out string trimmedContent, out AiPermissionMode mode)
-    {
-        trimmedContent = string.Empty;
-        mode = AiPermissionMode.Read;
-        if (request is null)
-            return "Request body is required.";
-        if (request.NotebookId == Guid.Empty)
-            return "NotebookId is required.";
-        trimmedContent = (request.Content ?? string.Empty).Trim();
-        if (string.IsNullOrEmpty(trimmedContent))
-            return "Message content cannot be empty.";
-        if (trimmedContent.Length > AiChatService.MaxMessageLength)
-            return $"Message exceeds the maximum length of {AiChatService.MaxMessageLength} characters.";
-        if (!AiPermissionModes.TryParse(request.Mode, out mode))
-            return "Invalid AI mode. Allowed values are 'read', 'write', and 'manage'.";
-
-        return null;
     }
 }

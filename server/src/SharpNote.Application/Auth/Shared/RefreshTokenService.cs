@@ -1,13 +1,12 @@
-using Microsoft.Extensions.Options;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Domain.Identity;
 
-namespace SharpNote.Infrastructure.Auth;
+namespace SharpNote.Application.Auth.Shared;
 
-internal sealed class RefreshTokenService(
+public sealed class RefreshTokenService(
     IRefreshTokenStore store,
     IRefreshTokenHasher hasher,
-    IOptions<AuthOptions> options,
+    IRefreshTokenPolicy policy,
     TimeProvider timeProvider
 ) : IRefreshTokenService
 {
@@ -82,7 +81,7 @@ internal sealed class RefreshTokenService(
     {
         var (plaintext, hash) = hasher.Generate();
         var nowUtc = timeProvider.GetUtcNow();
-        var expiresAtUtc = nowUtc.AddDays(options.Value.RefreshTokenLifetimeDays);
+        var expiresAtUtc = nowUtc.AddDays(policy.LifetimeDays);
 
         var token = familyId is { } id
             ? RefreshToken.CreateInFamily(userId, id, hash, nowUtc, expiresAtUtc)
