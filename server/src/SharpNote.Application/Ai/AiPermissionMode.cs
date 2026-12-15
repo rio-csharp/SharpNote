@@ -13,6 +13,14 @@ public static class AiPermissionModes
     public const string Write = "write";
     public const string Manage = "manage";
 
+    public static string ToName(AiPermissionMode mode) =>
+        mode switch
+        {
+            AiPermissionMode.Write => Write,
+            AiPermissionMode.Manage => Manage,
+            _ => Read,
+        };
+
     public static bool TryParse(string? value, out AiPermissionMode mode)
     {
         if (string.IsNullOrWhiteSpace(value))

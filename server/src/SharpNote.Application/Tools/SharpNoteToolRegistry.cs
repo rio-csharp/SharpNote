@@ -30,44 +30,34 @@ public sealed class SharpNoteToolRegistry : IAiToolProvider
 
     public static IReadOnlyList<SharpNoteToolDescriptor> Descriptors { get; } = DiscoverTools();
 
-    private readonly IReadOnlyList<AIFunction> _readTools;
-    private readonly IReadOnlyList<AIFunction> _writeTools;
-    private readonly IReadOnlyList<AIFunction> _manageTools;
+    private readonly IReadOnlyDictionary<string, AiPermissionMode> _requiredModes;
 
     public SharpNoteToolRegistry(IServiceProvider rootServices)
     {
-        var entries = Descriptors
-            .Select(descriptor => new
-            {
-                descriptor.RequiredMode,
-                Function = AIFunctionFactory.Create(
+        AllTools = Descriptors
+            .Select(descriptor =>
+                AIFunctionFactory.Create(
                     descriptor.Method,
                     arguments => ActivatorUtilities.CreateInstance(arguments.Services ?? rootServices, descriptor.Method.DeclaringType!),
                     new AIFunctionFactoryOptions
                     {
                         Name = descriptor.Name,
-                        Description = descriptor.Description,
+                        Description = $"[Permission: {AiPermissionModes.ToName(descriptor.RequiredMode)}] {descriptor.Description}",
                         SerializerOptions = ToolSerializerOptions,
                     }
-                ),
-            })
+                )
+            )
             .ToArray();
 
-        _readTools = entries.Where(e => e.RequiredMode <= AiPermissionMode.Read).Select(e => e.Function).ToArray();
-        _writeTools = entries.Where(e => e.RequiredMode <= AiPermissionMode.Write).Select(e => e.Function).ToArray();
-        _manageTools = entries.Select(e => e.Function).ToArray();
+        _requiredModes = Descriptors.ToDictionary(d => d.Name, d => d.RequiredMode, StringComparer.Ordinal);
     }
 
     public string Instructions => ToolInstructions;
 
-    public IReadOnlyList<AIFunction> GetTools(AiPermissionMode mode) =>
-        mode switch
-        {
-            AiPermissionMode.Read => _readTools,
-            AiPermissionMode.Write => _writeTools,
-            AiPermissionMode.Manage => _manageTools,
-            _ => _readTools,
-        };
+    public IReadOnlyList<AIFunction> AllTools { get; }
+
+    public bool IsToolAllowed(string toolName, AiPermissionMode mode) =>
+        _requiredModes.TryGetValue(toolName, out var required) && required <= mode;
 
     private static SharpNoteToolDescriptor[] DiscoverTools() =>
         typeof(SharpNoteToolRegistry)
