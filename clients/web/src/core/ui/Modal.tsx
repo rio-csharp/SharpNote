@@ -28,8 +28,6 @@ export function Modal({ title, subtitle = null, onClose, children }: ModalProps)
 
     const previousFocus =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
 
     ignoreCloseRef.current = false;
     if (!dialog.open) {
@@ -37,14 +35,13 @@ export function Modal({ title, subtitle = null, onClose, children }: ModalProps)
     }
 
     const autoTarget =
-      dialog.querySelector<HTMLElement>('[data-autofocus]') ??
+      dialog.querySelector<HTMLElement>('[data-autofocus], [autofocus]') ??
       bodyRef.current?.querySelector<HTMLElement>(
         'input:not([disabled]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
       );
     autoTarget?.focus();
 
     const restoreFocus = () => {
-      document.body.style.overflow = previousOverflow;
       if (previousFocus?.isConnected) {
         previousFocus.focus();
       }
@@ -116,9 +113,9 @@ export function Modal({ title, subtitle = null, onClose, children }: ModalProps)
         <div className="flex flex-col gap-4 rounded-[23px] bg-elevated p-5 backdrop-blur-md">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <h2 id={titleId} className="text-lg font-semibold tracking-tight text-ink">
+              <h1 id={titleId} className="text-lg font-semibold tracking-tight text-ink">
                 {title}
-              </h2>
+              </h1>
               {subtitle && <p className="truncate text-xs text-muted">{subtitle}</p>}
             </div>
             <button

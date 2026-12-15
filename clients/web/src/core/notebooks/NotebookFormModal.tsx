@@ -1,8 +1,9 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 import type { NotebookVisibility } from '@core/notebooks/notebook-api';
 import { Modal } from '@core/ui/Modal';
+import { handleRovingKeyDown } from '@core/ui/roving-focus';
 
 export const MAX_TITLE = 120;
 export const MAX_DESCRIPTION = 2000;
@@ -46,6 +47,8 @@ export function NotebookFormModal({
   onClose,
 }: NotebookFormModalProps) {
   const t = useTranslator();
+  const visibilityLabelId = useId();
+  const visibilityRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [title, setTitle] = useState(initialTitle);
   const [description, setDescription] = useState(initialDescription);
   const [slug, setSlug] = useState('');
@@ -188,24 +191,42 @@ export function NotebookFormModal({
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted">
+              <span id={visibilityLabelId} className="text-xs font-medium text-muted">
                 {t('notebooks.fieldVisibility')}
               </span>
-              <div className="flex h-11 items-center gap-1 rounded-xl bg-ink/4 p-1" role="radiogroup">
-                {VISIBILITIES.map((option) => (
-                  <button
-                    key={option}
-                    className={`btn h-9 flex-1 ${
-                      visibility === option ? 'btn--filled' : 'btn--text'
-                    }`}
-                    type="button"
-                    role="radio"
-                    aria-checked={visibility === option}
-                    onClick={() => setVisibility(option)}
-                  >
-                    {t(option === 'public' ? 'notebooks.public' : 'notebooks.private')}
-                  </button>
-                ))}
+              <div
+                className="flex h-11 items-center gap-1 rounded-xl bg-ink/4 p-1"
+                role="radiogroup"
+                aria-labelledby={visibilityLabelId}
+              >
+                {VISIBILITIES.map((option, index) => {
+                  const selected = visibility === option;
+                  return (
+                    <button
+                      key={option}
+                      ref={(el) => {
+                        visibilityRefs.current[index] = el;
+                      }}
+                      className={`btn h-9 flex-1 ${selected ? 'btn--filled' : 'btn--text'}`}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      tabIndex={selected ? 0 : -1}
+                      onClick={() => setVisibility(option)}
+                      onKeyDown={(event) =>
+                        handleRovingKeyDown(event, VISIBILITIES.length, index, (next) => {
+                          const value = VISIBILITIES[next];
+                          if (value) {
+                            setVisibility(value);
+                            visibilityRefs.current[next]?.focus();
+                          }
+                        })
+                      }
+                    >
+                      {t(option === 'public' ? 'notebooks.public' : 'notebooks.private')}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>

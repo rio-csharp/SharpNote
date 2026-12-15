@@ -26,6 +26,7 @@ export function Register() {
   const [userName, setUserName] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [touched, setTouched] = useState({
     email: false,
     userName: false,
@@ -162,14 +163,15 @@ export function Register() {
             <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-3" noValidate>
               <div className="flex flex-col gap-1.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                  <label htmlFor="email" className="shrink-0 text-xs font-medium text-muted">
+                  <label
+                    htmlFor="email"
+                    className="shrink-0 text-xs font-medium text-muted after:ml-0.5 after:text-error after:content-['*']"
+                  >
                     {t('register.email')}
                   </label>
-                  {emailError && (
-                    <p id="email-error" className="text-right text-xs text-error">
-                      {emailError}
-                    </p>
-                  )}
+                  <p id="email-error" aria-live="polite" className="text-right text-xs text-error">
+                    {emailError}
+                  </p>
                 </div>
                 <input
                   ref={emailRef}
@@ -177,6 +179,7 @@ export function Register() {
                   type="email"
                   className="text-input"
                   autoComplete="email"
+                  required
                   value={email}
                   readOnly={mutation.isPending}
                   onChange={(event) => setEmail(event.target.value)}
@@ -188,20 +191,22 @@ export function Register() {
 
               <div className="flex flex-col gap-1.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                  <label htmlFor="userName" className="shrink-0 text-xs font-medium text-muted">
+                  <label
+                    htmlFor="userName"
+                    className="shrink-0 text-xs font-medium text-muted after:ml-0.5 after:text-error after:content-['*']"
+                  >
                     {t('register.userName')}
                   </label>
-                  {userNameError && (
-                    <p id="userName-error" className="text-right text-xs text-error">
-                      {userNameError}
-                    </p>
-                  )}
+                  <p id="userName-error" aria-live="polite" className="text-right text-xs text-error">
+                    {userNameError}
+                  </p>
                 </div>
                 <input
                   ref={userNameRef}
                   id="userName"
                   className="text-input"
                   autoComplete="username"
+                  required
                   value={userName}
                   readOnly={mutation.isPending}
                   onChange={(event) => setUserName(event.target.value)}
@@ -213,20 +218,22 @@ export function Register() {
 
               <div className="flex flex-col gap-1.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                  <label htmlFor="displayName" className="shrink-0 text-xs font-medium text-muted">
+                  <label
+                    htmlFor="displayName"
+                    className="shrink-0 text-xs font-medium text-muted after:ml-0.5 after:text-error after:content-['*']"
+                  >
                     {t('register.displayName')}
                   </label>
-                  {displayNameError && (
-                    <p id="displayName-error" className="text-right text-xs text-error">
-                      {displayNameError}
-                    </p>
-                  )}
+                  <p id="displayName-error" aria-live="polite" className="text-right text-xs text-error">
+                    {displayNameError}
+                  </p>
                 </div>
                 <input
                   ref={displayNameRef}
                   id="displayName"
                   className="text-input"
                   autoComplete="nickname"
+                  required
                   value={displayName}
                   readOnly={mutation.isPending}
                   onChange={(event) => setDisplayName(event.target.value)}
@@ -238,28 +245,73 @@ export function Register() {
 
               <div className="flex flex-col gap-1.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                  <label htmlFor="password" className="shrink-0 text-xs font-medium text-muted">
+                  <label
+                    htmlFor="password"
+                    className="shrink-0 text-xs font-medium text-muted after:ml-0.5 after:text-error after:content-['*']"
+                  >
                     {t('register.password')}
                   </label>
-                  {passwordError && (
-                    <p id="password-error" className="text-right text-xs text-error">
-                      {passwordError}
-                    </p>
-                  )}
+                  <p id="password-error" aria-live="polite" className="text-right text-xs text-error">
+                    {passwordError}
+                  </p>
                 </div>
-                <input
-                  ref={passwordRef}
-                  id="password"
-                  type="password"
-                  className="text-input"
-                  autoComplete="new-password"
-                  value={password}
-                  readOnly={mutation.isPending}
-                  onChange={(event) => setPassword(event.target.value)}
-                  onBlur={() => setTouched((prev) => ({ ...prev, password: true }))}
-                  aria-invalid={passwordError !== null}
-                  aria-describedby={passwordError ? 'password-error' : undefined}
-                />
+                <div className="relative">
+                  <input
+                    ref={passwordRef}
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    className="text-input pr-10"
+                    autoComplete="new-password"
+                    required
+                    value={password}
+                    readOnly={mutation.isPending}
+                    onChange={(event) => setPassword(event.target.value)}
+                    onBlur={() => setTouched((prev) => ({ ...prev, password: true }))}
+                    aria-invalid={passwordError !== null}
+                    aria-describedby={passwordError ? 'password-hint password-error' : 'password-hint'}
+                  />
+                  <button
+                    type="button"
+                    aria-pressed={showPassword}
+                    aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute top-1/2 right-1.5 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-muted hover:bg-ink/6 hover:text-ink"
+                  >
+                    {showPassword ? (
+                      <svg
+                        className="h-4 w-4"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={1.8}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                        <path d="M1 1l22 22" />
+                      </svg>
+                    ) : (
+                      <svg
+                        className="h-4 w-4"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth={1.8}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+                <p id="password-hint" className="text-xs text-muted">
+                  {t('auth.passwordHint')}
+                </p>
               </div>
 
               {problem && (

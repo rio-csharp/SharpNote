@@ -18,6 +18,7 @@ import { NotebookPanel } from '@core/notebooks/NotebookPanel';
 import type { PanelMode } from '@core/notebooks/notebook-roles';
 import { searchApi } from '@core/search/search-api';
 import { HighlightedText, SearchHitIcon } from '@core/search/SearchHitParts';
+import { handleRovingKeyDown } from '@core/ui/roving-focus';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import { NotebookCard } from './NotebookCard';
 import { NotebookInvitations } from './NotebookInvitations';
@@ -168,6 +169,7 @@ function HomeWorkspace() {
   const queryClient = useQueryClient();
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [scope, setScope] = useState<NotebookScope>(readStoredScope);
@@ -450,13 +452,16 @@ function HomeWorkspace() {
     <div className="flex flex-1 flex-col">
       <section className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 pt-4 pb-16 sm:pt-6">
         <div className="mx-auto w-full max-w-xl text-center">
-          {!signedIn && (
+          {signedIn ? (
+            <h1 className="sr-only">SharpNote</h1>
+          ) : (
             <h1 className="bg-linear-to-r from-brand-1 via-brand-2 to-brand-3 bg-clip-text pt-2 pb-1 text-3xl font-bold tracking-tight text-transparent sm:pt-4 sm:text-4xl">
               SharpNote
             </h1>
           )}
 
-          <form className={`w-full ${signedIn ? '' : 'mt-6'}`} onSubmit={handleSearchSubmit}>
+          <search>
+            <form className={`w-full ${signedIn ? '' : 'mt-6'}`} onSubmit={handleSearchSubmit}>
             <label className="flex items-center gap-3 rounded-full border border-line-strong bg-card/75 px-5 py-3 text-left shadow-xs backdrop-blur-md transition-[border-color,box-shadow,background-color] hover:border-primary/60 focus-within:border-primary focus-within:bg-card focus-within:ring-3 focus-within:ring-primary/20 sm:py-3.5">
               <svg
                 className="h-5 w-5 shrink-0 text-muted"
@@ -509,7 +514,8 @@ function HomeWorkspace() {
                 </kbd>
               )}
             </label>
-          </form>
+            </form>
+          </search>
         </div>
 
         <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -518,16 +524,31 @@ function HomeWorkspace() {
             role="tablist"
             aria-label={t('notebooks.tabs')}
           >
-            {tabs.map((tab) => {
+            {tabs.map((tab, index) => {
               const selected = effectiveScope === tab.scope;
               return (
                 <button
                   key={tab.scope}
+                  ref={(el) => {
+                    tabRefs.current[index] = el;
+                  }}
+                  id={`home-tab-${tab.scope}`}
                   className="relative flex-none cursor-pointer pb-2.5 text-[0.8125rem] font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary after:transition-opacity aria-selected:text-ink aria-selected:after:opacity-100 aria-[selected=false]:text-muted aria-[selected=false]:hover:text-ink aria-[selected=false]:after:opacity-0"
                   type="button"
                   role="tab"
                   aria-selected={selected}
+                  aria-controls="home-notebooks-panel"
+                  tabIndex={selected ? 0 : -1}
                   onClick={() => selectScope(tab.scope)}
+                  onKeyDown={(event) =>
+                    handleRovingKeyDown(event, tabs.length, index, (next) => {
+                      const nextTab = tabs[next];
+                      if (nextTab) {
+                        selectScope(nextTab.scope);
+                        tabRefs.current[next]?.focus();
+                      }
+                    })
+                  }
                 >
                   {t(tab.label)}
                 </button>
@@ -588,7 +609,8 @@ function HomeWorkspace() {
           />
         )}
 
-        {actionFailure && (
+        <div id="home-notebooks-panel" role="tabpanel" aria-labelledby={`home-tab-${effectiveScope}`}>
+          {actionFailure && (
           <p
             className="mt-4 rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft"
             role="alert"
@@ -771,6 +793,7 @@ function HomeWorkspace() {
               )}
             </>
           )}
+        </div>
         </div>
       </section>
     </div>
