@@ -400,7 +400,7 @@ describe('NotebookWorkspace', () => {
     );
   });
 
-  it('toggles folder expand on double-click instead of navigating and exposes quick add folder/page buttons', async () => {
+  it('toggles folder expand on single-click instead of navigating and exposes quick add folder/page buttons', async () => {
     vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
     vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
 
@@ -412,12 +412,9 @@ describe('NotebookWorkspace', () => {
     expect(screen.queryByRole('link', { name: 'Getting Started' })).not.toBeInTheDocument();
 
     await user.click(folderButton);
-    expect(screen.queryByRole('link', { name: 'Getting Started' })).not.toBeInTheDocument();
-
-    await user.dblClick(folderButton);
     expect(screen.getByRole('link', { name: 'Getting Started' })).toBeInTheDocument();
 
-    await user.dblClick(folderButton);
+    await user.click(folderButton);
     expect(screen.queryByRole('link', { name: 'Getting Started' })).not.toBeInTheDocument();
 
     expect(screen.getByRole('button', { name: 'New page: Roadmap' })).toBeInTheDocument();

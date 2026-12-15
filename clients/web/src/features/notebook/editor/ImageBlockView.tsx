@@ -1,9 +1,10 @@
 import { NodeViewWrapper, useEditorState, type NodeViewProps } from '@tiptap/react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslator } from '@core/i18n/translator';
 
 export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps) {
   const t = useTranslator();
+  const idPrefix = useId();
   const rawUrl: unknown = node.attrs['url'];
   const rawAlt: unknown = node.attrs['alt'];
   const rawCaption: unknown = node.attrs['caption'];
@@ -33,8 +34,11 @@ export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps
       {editable && editing ? (
         <div className="flex flex-col gap-2.5 rounded-2xl border border-line-strong/40 bg-card/85 p-4">
           <div className="flex flex-col gap-1">
-            <label className="text-xs font-medium text-muted">{t('editor.imageUrlLabel')}</label>
+            <label htmlFor={`${idPrefix}-url`} className="text-xs font-medium text-muted">
+              {t('editor.imageUrlLabel')}
+            </label>
             <input
+              id={`${idPrefix}-url`}
               type="url"
               value={urlDraft}
               onChange={(e) => setUrlDraft(e.target.value)}
@@ -44,8 +48,11 @@ export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-muted">{t('editor.imageAltLabel')}</label>
+              <label htmlFor={`${idPrefix}-alt`} className="text-xs font-medium text-muted">
+                {t('editor.imageAltLabel')}
+              </label>
               <input
+                id={`${idPrefix}-alt`}
                 type="text"
                 value={altDraft}
                 onChange={(e) => setAltDraft(e.target.value)}
@@ -53,10 +60,11 @@ export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps
               />
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-muted">
+              <label htmlFor={`${idPrefix}-caption`} className="text-xs font-medium text-muted">
                 {t('editor.imageCaptionLabel')}
               </label>
               <input
+                id={`${idPrefix}-caption`}
                 type="text"
                 value={captionDraft}
                 onChange={(e) => setCaptionDraft(e.target.value)}

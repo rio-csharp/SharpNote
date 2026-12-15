@@ -99,7 +99,8 @@ export function CodeBlockNodeView({ node, editor, updateAttributes }: NodeViewPr
               value={caption}
               onChange={(e) => updateAttributes({ caption: e.target.value || null })}
               placeholder={t('editor.codeCaptionPlaceholder')}
-              className="w-full bg-transparent text-xs text-muted outline-none placeholder:text-muted/60 focus:text-ink"
+              aria-label={t('editor.codeCaptionPlaceholder')}
+              className="w-full bg-transparent text-xs text-muted placeholder:text-muted/60 focus:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
             />
           ) : (
             <span>{caption}</span>

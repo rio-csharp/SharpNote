@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { Link } from 'react-router';
 import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
@@ -5,6 +6,7 @@ import type { NotebookRead } from '@core/notebooks/notebook-api';
 import type { PanelMode } from '@core/notebooks/notebook-roles';
 import type { MovePageRequest, PageKind, PageTreeNode } from '@core/pages/page-api';
 import { HeaderControls } from '@core/ui/HeaderControls';
+import { handleMenuKeyDown } from '@core/ui/roving-focus';
 import { PageTree } from './PageTree';
 
 export interface WorkspaceSidebarProps {
@@ -89,6 +91,7 @@ export function WorkspaceSidebar({
   onMovePage,
 }: WorkspaceSidebarProps) {
   const t = useTranslator();
+  const notebookMenuListRef = useRef<HTMLDivElement>(null);
 
   return (
     <div className="flex h-full flex-col">
@@ -141,8 +144,10 @@ export function WorkspaceSidebar({
 
           {notebookMenuOpen && (
             <div
+              ref={notebookMenuListRef}
               className="menu-pop absolute top-full right-0 z-30 mt-1 flex min-w-48 flex-col overflow-hidden rounded-xl border border-line-strong/40 bg-elevated p-1 shadow-lg backdrop-blur-md"
               role="menu"
+              onKeyDown={(event) => handleMenuKeyDown(event, notebookMenuListRef, onCloseNotebookMenu)}
             >
               {canWrite && (
                 <>
@@ -305,7 +310,8 @@ export function WorkspaceSidebar({
 
       <div className="flex flex-col gap-2 border-b border-ink/8 px-2.5 py-2.5">
         <div className="flex items-center gap-1.5">
-          <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-line-strong/40 bg-ink/3 px-2.5 py-1.5 text-xs transition-colors focus-within:border-primary focus-within:bg-card">
+          <search className="flex min-w-0 flex-1">
+            <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-line-strong/40 bg-ink/3 px-2.5 py-1.5 text-xs transition-colors focus-within:border-primary focus-within:bg-card">
             <svg
               className="h-3.5 w-3.5 shrink-0 text-muted"
               viewBox="0 0 24 24"
@@ -346,7 +352,8 @@ export function WorkspaceSidebar({
                 </svg>
               </button>
             )}
-          </label>
+            </label>
+          </search>
 
           {canWrite && (
             <button

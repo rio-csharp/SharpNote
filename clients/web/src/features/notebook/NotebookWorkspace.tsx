@@ -694,7 +694,18 @@ function NotebookWorkspaceContent({
       )}
 
       {mobileSidebarOpen && (
-        <div className="fixed inset-0 z-40 flex lg:hidden">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('pages.sidebar')}
+          className="fixed inset-0 z-40 flex lg:hidden"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              setMobileSidebarOpen(false);
+            }
+          }}
+        >
           <button
             type="button"
             aria-label={t('pages.closeSidebar')}
@@ -711,6 +722,12 @@ function NotebookWorkspaceContent({
       )}
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-surface/45 backdrop-blur-xs">
+        <a
+          href="#workspace-main"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-elevated focus:px-3 focus:py-1.5 focus:text-xs focus:font-medium focus:text-ink focus:shadow-md"
+        >
+          {t('pages.skipToContent')}
+        </a>
         <WorkspaceHeader
           notebook={notebook}
           baseUrl={baseUrl}
@@ -729,7 +746,10 @@ function NotebookWorkspaceContent({
           onHeaderActionsSlot={setHeaderActionsSlot}
         />
 
-        <section className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-6 sm:px-10 sm:py-8">
+        <section
+          id="workspace-main"
+          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-6 sm:px-10 sm:py-8"
+        >
           {actionFailure && (
             <p
               className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft"
@@ -821,7 +841,18 @@ function NotebookWorkspaceContent({
       )}
 
       {mobileRightOpen && (
-        <div className="fixed inset-0 z-40 flex justify-end md:hidden">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('pages.toggleRightPanel')}
+          className="fixed inset-0 z-40 flex justify-end md:hidden"
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              setMobileRightOpen(false);
+            }
+          }}
+        >
           <button
             type="button"
             aria-label={t('notebooks.close')}
@@ -852,6 +883,7 @@ function NotebookWorkspaceContent({
           body={t('editor.unsavedBody')}
           cancelLabel={t('editor.keepEditing')}
           confirmLabel={t('editor.discard')}
+          confirmTone="danger"
           onCancel={() => {
             setPendingNavHref(null);
             setPendingNavState(null);
@@ -928,6 +960,7 @@ function NotebookWorkspaceContent({
           body={<p className="text-sm text-ink">{t('notebooks.confirmTrash')}</p>}
           cancelLabel={t('notebooks.cancel')}
           confirmLabel={t('notebooks.confirm')}
+          confirmTone="danger"
           pending={trashNotebookMutation.isPending}
           onCancel={() => setConfirmTrashNotebook(false)}
           onConfirm={() => trashNotebookMutation.mutate()}
@@ -941,6 +974,7 @@ function NotebookWorkspaceContent({
           body={<p className="text-sm text-ink">{t('pages.confirmTrash')}</p>}
           cancelLabel={t('notebooks.cancel')}
           confirmLabel={t('notebooks.confirm')}
+          confirmTone="danger"
           pending={trashMutation.isPending}
           onCancel={() => setTrashConfirmNode(null)}
           onConfirm={() => trashMutation.mutate(trashConfirmNode.id)}
