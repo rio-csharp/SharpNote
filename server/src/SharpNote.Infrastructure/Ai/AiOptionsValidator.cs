@@ -10,6 +10,9 @@ internal sealed class AiOptionsValidator : IValidateOptions<AiOptions>
         if (options.MaxToolIterations <= 0)
             return ValidateOptionsResult.Fail("'AI:MaxToolIterations' must be positive.");
 
+        if (options.CompactThresholdTokens < 0)
+            return ValidateOptionsResult.Fail("'AI:CompactThresholdTokens' cannot be negative.");
+
         if (!string.IsNullOrWhiteSpace(options.BaseUrl) && !Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out _))
             return ValidateOptionsResult.Fail("'AI:BaseUrl' must be a valid absolute URI when provided.");
 

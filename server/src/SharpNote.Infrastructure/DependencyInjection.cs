@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using SharpNote.Application.Ai;
+using SharpNote.Application.Ai.Abstractions;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Blocks.Abstractions;
 using SharpNote.Application.Common.Abstractions;
@@ -66,6 +67,7 @@ public static class DependencyInjection
             services.AddScoped<IPageReadStore, PageReadStore>();
             services.AddScoped<IBlockRepository, BlockRepository>();
             services.AddScoped<ISearchReadStore, SearchReadStore>();
+            services.AddScoped<IAiSessionRepository, AiSessionRepository>();
         }
 
         private void AddAuthInfrastructure(IConfiguration configuration)

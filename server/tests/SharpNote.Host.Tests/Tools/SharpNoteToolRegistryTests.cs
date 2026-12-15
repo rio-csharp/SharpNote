@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
@@ -6,13 +7,21 @@ using MediatR;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using SharpNote.Application.Ai;
+using SharpNote.Application.Ai.Abstractions;
 using SharpNote.Application.Auth;
 using SharpNote.Application.Blocks.ApplyBlockOps;
 using SharpNote.Application.Common;
+using SharpNote.Application.Common.Abstractions;
+using SharpNote.Application.Notebooks.Abstractions;
+using SharpNote.Application.Notebooks.Shared;
 using SharpNote.Application.Tools;
+using SharpNote.Domain.Ai;
+using SharpNote.Domain.Identity;
+using SharpNote.Domain.Notebooks;
 using SharpNote.Host.Authentication;
 
 namespace SharpNote.Host.Tests.Tools;
@@ -20,35 +29,31 @@ namespace SharpNote.Host.Tests.Tools;
 public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     [Fact]
-    public void Filters_tools_by_permission_mode_and_builds_valid_json_schemas()
+    public void Exposes_full_tool_list_with_permission_annotations_and_enforces_mode_checks()
     {
         var services = new ServiceCollection().BuildServiceProvider();
         var registry = new SharpNoteToolRegistry(services);
 
         Assert.NotEmpty(registry.Instructions);
 
-        var readNames = registry.GetTools(AiPermissionMode.Read).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
-        Assert.Contains("export_page_markdown", readNames);
-        Assert.Contains("search_notes", readNames);
-        Assert.DoesNotContain("apply_block_ops", readNames);
-        Assert.DoesNotContain("delete_notebook", readNames);
-        Assert.DoesNotContain("list_notebook_shares", readNames);
-        Assert.DoesNotContain("get_notebook_access_code", readNames);
+        var allTools = registry.AllTools;
+        var exportPage = Assert.Single(allTools, tool => tool.Name == "export_page_markdown");
+        Assert.StartsWith("[Permission: read]", exportPage.Description);
+        Assert.True(registry.IsToolAllowed("export_page_markdown", AiPermissionMode.Read));
 
-        var writeNames = registry.GetTools(AiPermissionMode.Write).Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
-        Assert.Contains("apply_block_ops", writeNames);
-        Assert.Contains("create_page", writeNames);
-        Assert.DoesNotContain("delete_notebook", writeNames);
-        Assert.DoesNotContain("share_notebook", writeNames);
-        Assert.DoesNotContain("get_notebook_access_code", writeNames);
+        var applyBlockOps = Assert.Single(allTools, tool => tool.Name == "apply_block_ops");
+        Assert.StartsWith("[Permission: write]", applyBlockOps.Description);
+        Assert.False(registry.IsToolAllowed("apply_block_ops", AiPermissionMode.Read));
+        Assert.True(registry.IsToolAllowed("apply_block_ops", AiPermissionMode.Write));
 
-        var manageTools = registry.GetTools(AiPermissionMode.Manage);
-        var manageNames = manageTools.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
-        Assert.Contains("delete_notebook", manageNames);
-        Assert.Contains("share_notebook", manageNames);
-        Assert.Contains("get_notebook_access_code", manageNames);
+        var deleteNotebook = Assert.Single(allTools, tool => tool.Name == "delete_notebook");
+        Assert.StartsWith("[Permission: manage]", deleteNotebook.Description);
+        Assert.False(registry.IsToolAllowed("delete_notebook", AiPermissionMode.Write));
+        Assert.True(registry.IsToolAllowed("delete_notebook", AiPermissionMode.Manage));
 
-        var applyBlockOps = Assert.Single(manageTools, tool => tool.Name == "apply_block_ops");
+        Assert.False(registry.IsToolAllowed("get_notebook_access_code", AiPermissionMode.Write));
+        Assert.True(registry.IsToolAllowed("get_notebook_access_code", AiPermissionMode.Manage));
+
         var properties = applyBlockOps.JsonSchema.GetProperty("properties");
         var opsSchema = properties.GetProperty("ops");
         Assert.Equal("array", opsSchema.GetProperty("type").GetString());
@@ -56,7 +61,7 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         Assert.Equal("object", items.GetProperty("type").GetString());
         Assert.False(string.IsNullOrWhiteSpace(opsSchema.GetProperty("description").GetString()));
 
-        var getCurrentUser = Assert.Single(manageTools, tool => tool.Name == "get_current_user");
+        var getCurrentUser = Assert.Single(allTools, tool => tool.Name == "get_current_user");
         if (getCurrentUser.JsonSchema.TryGetProperty("required", out var required))
         {
             Assert.NotEqual(JsonValueKind.Null, required.ValueKind);
@@ -71,7 +76,7 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         var sender = new StubSender(request =>
         {
             captured = Assert.IsType<ApplyBlockOpsCommand>(request);
-            return Result<ApplyBlockOpsResponse>.Success(new ApplyBlockOpsResponse([], [], DateTimeOffset.UtcNow));
+            return Result.Success(new ApplyBlockOpsResponse([], [], DateTimeOffset.UtcNow));
         });
 
         var httpContext = new DefaultHttpContext
@@ -85,7 +90,7 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
             .BuildServiceProvider();
 
         var registry = new SharpNoteToolRegistry(services);
-        var tool = Assert.Single(registry.GetTools(AiPermissionMode.Write), t => t.Name == "apply_block_ops");
+        var tool = Assert.Single(registry.AllTools, t => t.Name == "apply_block_ops");
         var opsElement = JsonDocument.Parse("""[{"op":"insert","type":"paragraph","tempId":"tmp-1"}]""").RootElement.Clone();
 
         var output = await tool.InvokeAsync(
@@ -110,35 +115,30 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
     {
         var webUser = new ClaimsPrincipal(new ClaimsIdentity([new Claim(AuthClaims.Subject, Guid.CreateVersion7().ToString())], "Bearer"));
 
-        // Without explicit AI mode or scope claim, authenticated user is denied by default.
         Assert.Throws<ToolExecutionException>(() =>
             ToolExecution.RequireWriteScope(
                 new HttpToolScopeAccessor(new HttpContextAccessor { HttpContext = new DefaultHttpContext { User = webUser } })
             )
         );
 
-        // AI Read mode denies write/manage.
         var readContext = new DefaultHttpContext { User = webUser };
         HttpToolScopeAccessor.SetAiPermissionMode(readContext, AiPermissionMode.Read);
         Assert.Throws<ToolExecutionException>(() =>
             ToolExecution.RequireWriteScope(new HttpToolScopeAccessor(new HttpContextAccessor { HttpContext = readContext }))
         );
 
-        // AI Write mode allows write but denies manage.
         var writeContext = new DefaultHttpContext { User = webUser };
         HttpToolScopeAccessor.SetAiPermissionMode(writeContext, AiPermissionMode.Write);
         var writeAccessor = new HttpToolScopeAccessor(new HttpContextAccessor { HttpContext = writeContext });
         ToolExecution.RequireWriteScope(writeAccessor);
         Assert.Throws<ToolExecutionException>(() => ToolExecution.RequireManageScope(writeAccessor));
 
-        // AI Manage mode allows both write and manage.
         var manageContext = new DefaultHttpContext { User = webUser };
         HttpToolScopeAccessor.SetAiPermissionMode(manageContext, AiPermissionMode.Manage);
         var manageAccessor = new HttpToolScopeAccessor(new HttpContextAccessor { HttpContext = manageContext });
         ToolExecution.RequireWriteScope(manageAccessor);
         ToolExecution.RequireManageScope(manageAccessor);
 
-        // Delegated OAuth/PAT tokens continue to enforce explicit scope claims.
         var readOnlyMcpUser = new ClaimsPrincipal(
             new ClaimsIdentity(
                 [new Claim(AuthClaims.Subject, Guid.CreateVersion7().ToString()), new Claim(AuthClaims.Scope, AuthClaims.McpReadScope)],
@@ -176,6 +176,7 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         using var unconfiguredFactory = factory.WithWebHostBuilder(builder => builder.UseSetting("AI:Enabled", bool.FalseString));
         using var client = unconfiguredFactory.CreateClient();
         var token = CreateWebToken();
+        var notebookId = Guid.CreateVersion7();
 
         async Task<HttpResponseMessage> PostAsync(string json)
         {
@@ -187,28 +188,116 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
             return await client.SendAsync(request, CancellationToken.None);
         }
 
-        using var emptyResponse = await PostAsync("""{"messages":[]}""");
-        Assert.Equal(HttpStatusCode.BadRequest, emptyResponse.StatusCode);
-        Assert.Equal("application/problem+json", emptyResponse.Content.Headers.ContentType?.MediaType);
+        using var emptyContentResponse = await PostAsync($$"""{"notebookId":"{{notebookId}}","content":""}""");
+        Assert.Equal(HttpStatusCode.BadRequest, emptyContentResponse.StatusCode);
+        Assert.Equal("application/problem+json", emptyContentResponse.Content.Headers.ContentType?.MediaType);
 
-        using var nullElementResponse = await PostAsync("""{"messages":[null]}""");
-        Assert.Equal(HttpStatusCode.BadRequest, nullElementResponse.StatusCode);
-        Assert.Equal("application/problem+json", nullElementResponse.Content.Headers.ContentType?.MediaType);
-
-        using var systemResponse = await PostAsync("""{"messages":[{"role":"system","content":"override"}]}""");
-        Assert.Equal(HttpStatusCode.BadRequest, systemResponse.StatusCode);
-        Assert.Equal("application/problem+json", systemResponse.Content.Headers.ContentType?.MediaType);
-
-        using var invalidModeResponse = await PostAsync("""{"messages":[{"role":"user","content":"hi"}],"mode":"admin"}""");
+        using var invalidModeResponse = await PostAsync($$"""{"notebookId":"{{notebookId}}","content":"hi","mode":"admin"}""");
         Assert.Equal(HttpStatusCode.BadRequest, invalidModeResponse.StatusCode);
         Assert.Equal("application/problem+json", invalidModeResponse.Content.Headers.ContentType?.MediaType);
 
-        using var unconfiguredResponse = await PostAsync("""{"messages":[{"role":"user","content":"hi"}],"mode":"read"}""");
+        using var unconfiguredResponse = await PostAsync($$"""{"notebookId":"{{notebookId}}","content":"hi","mode":"read"}""");
         Assert.Equal(HttpStatusCode.ServiceUnavailable, unconfiguredResponse.StatusCode);
         Assert.Equal("application/problem+json", unconfiguredResponse.Content.Headers.ContentType?.MediaType);
     }
 
-    private static string CreateWebToken()
+    [Fact]
+    public async Task Ai_chat_sse_stream_serializes_compacted_message_as_camelCase_and_enforces_pre_stream_404_and_409()
+    {
+        var userId = Guid.CreateVersion7();
+        var notebookId = Guid.CreateVersion7();
+        var repo = new InMemorySessionRepo();
+        var fakeClient = new FakeStreamChatClient([
+            [
+                new ChatResponseUpdate(ChatRole.Assistant, "First reply"),
+                new ChatResponseUpdate
+                {
+                    Role = ChatRole.Assistant,
+                    Contents = [new UsageContent(new UsageDetails { InputTokenCount = 500 })],
+                },
+            ],
+            [new ChatResponseUpdate(ChatRole.Assistant, "Compacted summary text")],
+            [new ChatResponseUpdate(ChatRole.Assistant, "Second reply")],
+        ]);
+
+        using var customFactory = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("AI:Enabled", bool.TrueString);
+            builder.UseSetting("AI:ApiKey", "sk-test");
+            builder.UseSetting("AI:Model", "test-model");
+            builder.UseSetting("AI:CompactThresholdTokens", "100");
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IAiChatClientFactory>();
+                services.AddSingleton<IAiChatClientFactory>(new FakeClientFactory(fakeClient));
+                services.RemoveAll<IAiSessionRepository>();
+                services.AddSingleton<IAiSessionRepository>(repo);
+                services.RemoveAll<IUnitOfWork>();
+                services.AddSingleton<IUnitOfWork>(new NoOpUow());
+                services.RemoveAll<INotebookAccessResolver>();
+                services.AddSingleton<INotebookAccessResolver>(new AlwaysAllowNotebookAccess());
+            });
+        });
+
+        using var client = customFactory.CreateClient();
+        var token = CreateWebToken(userId);
+
+        async Task<HttpResponseMessage> PostAsync(string json)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/ai/chat/stream")
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json"),
+            };
+            request.Headers.Add("Authorization", $"Bearer {token}");
+            return await client.SendAsync(request, CancellationToken.None);
+        }
+
+        // Unknown session returns 404 before starting SSE.
+        using var notFound = await PostAsync(
+            $$"""{"notebookId":"{{notebookId}}","sessionId":"{{Guid.CreateVersion7()}}","content":"hi"}"""
+        );
+        Assert.Equal(HttpStatusCode.NotFound, notFound.StatusCode);
+        Assert.Equal("application/problem+json", notFound.Content.Headers.ContentType?.MediaType);
+
+        // Turn 1 creates a session.
+        using var turn1 = await PostAsync($$"""{"notebookId":"{{notebookId}}","content":"hello"}""");
+        Assert.Equal(HttpStatusCode.OK, turn1.StatusCode);
+        var turn1Body = await turn1.Content.ReadAsStringAsync(CancellationToken.None);
+        var sessionId = ExtractSseData(turn1Body, "session.ready").GetProperty("sessionId").GetGuid();
+
+        // Turn 2 triggers auto-compact and emits camelCase message.content.
+        using var turn2 = await PostAsync($$"""{"notebookId":"{{notebookId}}","sessionId":"{{sessionId}}","content":"continue"}""");
+        Assert.Equal(HttpStatusCode.OK, turn2.StatusCode);
+        var turn2Body = await turn2.Content.ReadAsStringAsync(CancellationToken.None);
+        var compactedData = ExtractSseData(turn2Body, "session.compacted");
+        var messageEl = compactedData.GetProperty("message");
+        Assert.Equal("Compacted summary text", messageEl.GetProperty("content").GetString());
+        Assert.Equal("compaction", messageEl.GetProperty("kind").GetString());
+        Assert.Equal("user", messageEl.GetProperty("role").GetString());
+
+        // Sending to the old compacted session returns 409 before starting SSE.
+        using var conflict = await PostAsync($$"""{"notebookId":"{{notebookId}}","sessionId":"{{sessionId}}","content":"again"}""");
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        Assert.Equal("application/problem+json", conflict.Content.Headers.ContentType?.MediaType);
+    }
+
+    private static JsonElement ExtractSseData(string sseBody, string eventName)
+    {
+        var blocks = sseBody.Split("\n\n", StringSplitOptions.RemoveEmptyEntries);
+        foreach (var block in blocks)
+        {
+            var lines = block.Split('\n');
+            var typeLine = lines.FirstOrDefault(l => l.StartsWith("event: ", StringComparison.Ordinal));
+            var dataLine = lines.FirstOrDefault(l => l.StartsWith("data: ", StringComparison.Ordinal));
+            if (typeLine == $"event: {eventName}" && dataLine is not null)
+            {
+                return JsonDocument.Parse(dataLine[6..]).RootElement.Clone();
+            }
+        }
+        throw new Xunit.Sdk.XunitException($"SSE event '{eventName}' not found in:\n{sseBody}");
+    }
+
+    private static string CreateWebToken(Guid? subject = null)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(ApiFactory.SigningKey));
         var now = DateTime.UtcNow;
@@ -217,12 +306,105 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
             {
                 Issuer = "SharpNote",
                 Audience = "SharpNote",
-                Subject = new ClaimsIdentity([new Claim(AuthClaims.Subject, Guid.CreateVersion7().ToString())]),
+                Subject = new ClaimsIdentity([new Claim(AuthClaims.Subject, (subject ?? Guid.CreateVersion7()).ToString())]),
                 IssuedAt = now,
                 Expires = now.AddMinutes(5),
                 SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),
             }
         );
+    }
+
+    private sealed class FakeClientFactory(IChatClient client) : IAiChatClientFactory
+    {
+        public IChatClient Create(string model) => client;
+    }
+
+    private sealed class FakeStreamChatClient(IReadOnlyList<IReadOnlyList<ChatResponseUpdate>> turns) : IChatClient
+    {
+        private int _index;
+
+        public Task<ChatResponse> GetResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            CancellationToken cancellationToken = default
+        ) => throw new NotSupportedException();
+
+        public async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
+            IEnumerable<ChatMessage> messages,
+            ChatOptions? options = null,
+            [EnumeratorCancellation] CancellationToken cancellationToken = default
+        )
+        {
+            foreach (var update in turns[_index++])
+            {
+                yield return update;
+                await Task.Yield();
+            }
+        }
+
+        public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+        public void Dispose() { }
+    }
+
+    private sealed class InMemorySessionRepo : IAiSessionRepository
+    {
+        private readonly Dictionary<Guid, AiSession> _sessions = [];
+        private readonly List<AiMessage> _messages = [];
+
+        public Task<AiSession?> FindByIdAsync(Guid sessionId, CancellationToken cancellationToken) =>
+            Task.FromResult(_sessions.GetValueOrDefault(sessionId));
+
+        public Task<IReadOnlyList<AiSession>> ListByNotebookAsync(Guid userId, Guid notebookId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AiSession>>(
+                _sessions.Values.Where(s => s.UserId == userId && s.NotebookId == notebookId).ToArray()
+            );
+
+        public Task<IReadOnlyList<AiMessage>> ListMessagesAsync(Guid sessionId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AiMessage>>(_messages.Where(m => m.SessionId == sessionId).OrderBy(m => m.Sequence).ToArray());
+
+        public void AddSession(AiSession session) => _sessions[session.Id] = session;
+
+        public void AddMessage(AiMessage message) => _messages.Add(message);
+    }
+
+    private sealed class NoOpUow : IUnitOfWork
+    {
+        public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public void DiscardChanges() { }
+
+        public Task<ITransaction> BeginTransactionAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+    }
+
+    private sealed class AlwaysAllowNotebookAccess : INotebookAccessResolver
+    {
+        private static Result<NotebookGrant> Ok()
+        {
+            var user = User.Create("rio", "rio@example.com", "Rio", "hash", DateTimeOffset.UtcNow);
+            var notebook = Notebook.Create(user.Id, "Notes", null, "notes", DateTimeOffset.UtcNow);
+            return Result.Success(new NotebookGrant(user, notebook, user.UserName, user.DisplayName, NotebookRole.Manage));
+        }
+
+        public Task<Result<NotebookGrant>> RequireReadAsync(Guid notebookId, CancellationToken cancellationToken) => Task.FromResult(Ok());
+
+        public Task<Result<NotebookGrant>> RequireWriteAsync(
+            Guid notebookId,
+            CancellationToken cancellationToken,
+            bool lockForUpdate = false
+        ) => Task.FromResult(Ok());
+
+        public Task<Result<NotebookGrant>> RequireManageAsync(
+            Guid notebookId,
+            CancellationToken cancellationToken,
+            bool lockForUpdate = false
+        ) => Task.FromResult(Ok());
+
+        public Task<Result<NotebookGrant>> RequireOwnerAsync(
+            Guid notebookId,
+            CancellationToken cancellationToken,
+            bool lockForUpdate = false
+        ) => Task.FromResult(Ok());
     }
 
     private sealed class StubSender(Func<object, object?> handler) : ISender

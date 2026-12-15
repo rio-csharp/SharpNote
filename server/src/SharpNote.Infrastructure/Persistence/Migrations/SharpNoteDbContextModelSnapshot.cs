@@ -23,6 +23,119 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("SharpNote.Domain.Ai.AiMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("ContextPreamble")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("PageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ToolCallId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("ToolCallsJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ToolName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId", "Sequence")
+                        .IsUnique()
+                        .HasDatabaseName("IX_AiMessages_SessionId_Sequence");
+
+                    b.ToTable("AiMessages", (string)null);
+                });
+
+            modelBuilder.Entity("SharpNote.Domain.Ai.AiSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CompactedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CompactedFromSessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("HasReportedContext")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("LastInputTokens")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LastReportedMode")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("LastReportedPageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("NotebookId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompactedFromSessionId");
+
+                    b.HasIndex("NotebookId");
+
+                    b.HasIndex("UserId", "NotebookId", "UpdatedAtUtc")
+                        .HasDatabaseName("IX_AiSessions_UserId_NotebookId_UpdatedAtUtc");
+
+                    b.ToTable("AiSessions", (string)null);
+                });
+
             modelBuilder.Entity("SharpNote.Domain.Blocks.Block", b =>
                 {
                     b.Property<Guid>("Id")
@@ -596,6 +709,35 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_Pages_NotebookId_ParentId_SortKey");
 
                     b.ToTable("Pages", (string)null);
+                });
+
+            modelBuilder.Entity("SharpNote.Domain.Ai.AiMessage", b =>
+                {
+                    b.HasOne("SharpNote.Domain.Ai.AiSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SharpNote.Domain.Ai.AiSession", b =>
+                {
+                    b.HasOne("SharpNote.Domain.Ai.AiSession", null)
+                        .WithMany()
+                        .HasForeignKey("CompactedFromSessionId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SharpNote.Domain.Notebooks.Notebook", null)
+                        .WithMany()
+                        .HasForeignKey("NotebookId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SharpNote.Domain.Identity.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SharpNote.Domain.Blocks.Block", b =>

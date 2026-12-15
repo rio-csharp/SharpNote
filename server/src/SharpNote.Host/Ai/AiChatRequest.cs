@@ -1,5 +1,3 @@
-using SharpNote.Application.Ai;
-
 namespace SharpNote.Host.Ai;
 
-public sealed record AiChatRequest(IReadOnlyList<AiInputMessage> Messages, Guid? PageId = null, string? Mode = null);
+public sealed record AiChatRequest(Guid NotebookId, string Content, Guid? SessionId = null, Guid? PageId = null, string? Mode = null);

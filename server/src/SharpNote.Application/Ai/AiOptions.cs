@@ -9,4 +9,6 @@ public sealed class AiOptions
     public string ApiKey { get; set; } = "";
     public string Model { get; set; } = "";
     public int MaxToolIterations { get; set; } = 8;
+    public int CompactThresholdTokens { get; set; } = 64_000;
+    public string CompactPrompt { get; set; } = "";
 }

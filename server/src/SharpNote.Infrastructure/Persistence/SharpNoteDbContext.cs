@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SharpNote.Domain.Ai;
 using SharpNote.Domain.Blocks;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
@@ -29,6 +30,10 @@ public sealed class SharpNoteDbContext(DbContextOptions<SharpNoteDbContext> opti
     public DbSet<Page> Pages => Set<Page>();
 
     public DbSet<Block> Blocks => Set<Block>();
+
+    public DbSet<AiSession> AiSessions => Set<AiSession>();
+
+    public DbSet<AiMessage> AiMessages => Set<AiMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
