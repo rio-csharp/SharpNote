@@ -1,0 +1,83 @@
+nameOverride: ""
+fullnameOverride: ""
+
+imagePullSecrets: []
+
+backend:
+  image:
+    repository: ghcr.io/rio-csharp/sharpnote-server
+    tag: latest
+    pullPolicy: IfNotPresent
+  replicas: 1
+  containerPort: 8080
+  resources: {}
+
+frontend:
+  image:
+    repository: ghcr.io/rio-csharp/sharpnote-web
+    tag: latest
+    pullPolicy: IfNotPresent
+  replicas: 1
+  containerPort: 80
+  resources: {}
+
+migrate:
+  enabled: true
+  backoffLimit: 1
+  activeDeadlineSeconds: 600
+
+ingress:
+  enabled: true
+  className: traefik
+  annotations: {}
+  appHost: ""
+  apiHost: ""
+  tls: []
+
+config:
+  aspnetcoreEnvironment: Production
+  allowedHosts: ""
+  connectionString: ""
+  jwt:
+    issuer: SharpNote
+    audience: SharpNote
+    signingKey: ""
+    accessTokenLifetimeMinutes: 15
+  accessCodeEncryption:
+    key: ""
+    keyId: default
+  auth:
+    registrationEnabled: false
+    refreshTokenLifetimeDays: 30
+  oauth:
+    publicBaseUrl: ""
+    webBaseUrl: ""
+    accessTokenLifetimeMinutes: 60
+    refreshTokenLifetimeDays: 30
+    authorizationCodeLifetimeSeconds: 300
+  cors:
+    allowedOrigins: []
+  forwardedHeaders:
+    knownNetworks:
+      - 127.0.0.0/8
+      - ::1/128
+    forwardLimit: 1
+  healthChecks:
+    readyTimeoutSeconds: 5
+  rateLimiting:
+    authPermitLimit: 20
+    authWindowSeconds: 60
+    aiPermitLimit: 20
+    aiWindowSeconds: 60
+  securityHeaders:
+    contentSecurityPolicy: "default-src 'none'; frame-ancestors 'none'"
+    cspExcludedPrefixes: "/openapi"
+    noStorePrefixes: "/api,/health"
+  ai:
+    enabled: false
+    baseUrl: ""
+    apiKey: ""
+    model: ""
+    maxToolIterations: 8
+    compactThresholdTokens: 64000
+    compactPrompt: ""

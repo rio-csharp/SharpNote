@@ -1,0 +1,38 @@
+backend:
+  image:
+    repository: sharpnote-server
+    tag: local
+    pullPolicy: Never
+
+frontend:
+  image:
+    repository: sharpnote-web
+    tag: local
+    pullPolicy: Never
+
+ingress:
+  appHost: test.csharp.host
+  apiHost: test-api.csharp.host
+
+config:
+  aspnetcoreEnvironment: Production
+  allowedHosts: "test.csharp.host;test-api.csharp.host"
+  connectionString: "Host=host.docker.internal;Port=5432;Database=sharpnote;Username=sharpnote;Password=sharpnote_dev_password"
+  jwt:
+    signingKey: "sbW1e1xJK//bbG/PP0Idy9wxA4A7PLB327ae7PiPy0M="
+  accessCodeEncryption:
+    key: "RPMX2MLm7u63c6GA2VzYNmAtYYn8kY/y++i2bt7vPD4="
+  auth:
+    registrationEnabled: true
+  oauth:
+    publicBaseUrl: "http://test.csharp.host"
+    webBaseUrl: "http://test.csharp.host"
+  cors:
+    allowedOrigins:
+      - "http://test.csharp.host"
+  forwardedHeaders:
+    knownNetworks:
+      - "10.0.0.0/8"
+      - "127.0.0.0/8"
+      - "::1/128"
+    forwardLimit: 2

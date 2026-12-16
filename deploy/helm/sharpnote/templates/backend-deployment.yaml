@@ -1,0 +1,135 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sharpnote.fullname" . }}-backend
+  labels:
+    {{- include "sharpnote.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  replicas: {{ .Values.backend.replicas }}
+  selector:
+    matchLabels:
+      {{- include "sharpnote.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: backend
+  template:
+    metadata:
+      labels:
+        {{- include "sharpnote.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: backend
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: backend
+          image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
+          imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.backend.containerPort }}
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: {{ .Values.config.aspnetcoreEnvironment | quote }}
+            - name: AllowedHosts
+              value: {{ .Values.config.allowedHosts | quote }}
+            - name: ConnectionStrings__SharpNote
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sharpnote.fullname" . }}-secret
+                  key: connectionString
+            - name: Jwt__Issuer
+              value: {{ .Values.config.jwt.issuer | quote }}
+            - name: Jwt__Audience
+              value: {{ .Values.config.jwt.audience | quote }}
+            - name: Jwt__SigningKey
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sharpnote.fullname" . }}-secret
+                  key: jwtSigningKey
+            - name: Jwt__AccessTokenLifetimeMinutes
+              value: {{ .Values.config.jwt.accessTokenLifetimeMinutes | quote }}
+            - name: AccessCodeEncryption__Key
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sharpnote.fullname" . }}-secret
+                  key: accessCodeKey
+            - name: AccessCodeEncryption__KeyId
+              value: {{ .Values.config.accessCodeEncryption.keyId | quote }}
+            - name: Auth__RegistrationEnabled
+              value: {{ .Values.config.auth.registrationEnabled | quote }}
+            - name: Auth__RefreshTokenLifetimeDays
+              value: {{ .Values.config.auth.refreshTokenLifetimeDays | quote }}
+            - name: OAuth__PublicBaseUrl
+              value: {{ .Values.config.oauth.publicBaseUrl | quote }}
+            - name: OAuth__WebBaseUrl
+              value: {{ .Values.config.oauth.webBaseUrl | quote }}
+            - name: OAuth__AccessTokenLifetimeMinutes
+              value: {{ .Values.config.oauth.accessTokenLifetimeMinutes | quote }}
+            - name: OAuth__RefreshTokenLifetimeDays
+              value: {{ .Values.config.oauth.refreshTokenLifetimeDays | quote }}
+            - name: OAuth__AuthorizationCodeLifetimeSeconds
+              value: {{ .Values.config.oauth.authorizationCodeLifetimeSeconds | quote }}
+            {{- range $i, $origin := .Values.config.cors.allowedOrigins }}
+            - name: Cors__AllowedOrigins__{{ $i }}
+              value: {{ $origin | quote }}
+            {{- end }}
+            {{- range $i, $network := .Values.config.forwardedHeaders.knownNetworks }}
+            - name: ForwardedHeaders__KnownNetworks__{{ $i }}
+              value: {{ $network | quote }}
+            {{- end }}
+            - name: ForwardedHeaders__ForwardLimit
+              value: {{ .Values.config.forwardedHeaders.forwardLimit | quote }}
+            - name: HealthChecks__ReadyTimeoutSeconds
+              value: {{ .Values.config.healthChecks.readyTimeoutSeconds | quote }}
+            - name: RateLimiting__AuthPermitLimit
+              value: {{ .Values.config.rateLimiting.authPermitLimit | quote }}
+            - name: RateLimiting__AuthWindowSeconds
+              value: {{ .Values.config.rateLimiting.authWindowSeconds | quote }}
+            - name: RateLimiting__AiPermitLimit
+              value: {{ .Values.config.rateLimiting.aiPermitLimit | quote }}
+            - name: RateLimiting__AiWindowSeconds
+              value: {{ .Values.config.rateLimiting.aiWindowSeconds | quote }}
+            - name: SecurityHeaders__ContentSecurityPolicy
+              value: {{ .Values.config.securityHeaders.contentSecurityPolicy | quote }}
+            - name: SecurityHeaders__CspExcludedPrefixes
+              value: {{ .Values.config.securityHeaders.cspExcludedPrefixes | quote }}
+            - name: SecurityHeaders__NoStorePrefixes
+              value: {{ .Values.config.securityHeaders.noStorePrefixes | quote }}
+            - name: AI__Enabled
+              value: {{ .Values.config.ai.enabled | quote }}
+            - name: AI__BaseUrl
+              value: {{ .Values.config.ai.baseUrl | quote }}
+            - name: AI__ApiKey
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sharpnote.fullname" . }}-secret
+                  key: aiApiKey
+            - name: AI__Model
+              value: {{ .Values.config.ai.model | quote }}
+            - name: AI__MaxToolIterations
+              value: {{ .Values.config.ai.maxToolIterations | quote }}
+            - name: AI__CompactThresholdTokens
+              value: {{ .Values.config.ai.compactThresholdTokens | quote }}
+            - name: AI__CompactPrompt
+              value: {{ .Values.config.ai.compactPrompt | quote }}
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+              {{- if .Values.ingress.appHost }}
+              httpHeaders:
+                - name: Host
+                  value: {{ .Values.ingress.appHost | quote }}
+              {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+              {{- if .Values.ingress.appHost }}
+              httpHeaders:
+                - name: Host
+                  value: {{ .Values.ingress.appHost | quote }}
+              {{- end }}
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}

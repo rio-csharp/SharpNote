@@ -1,0 +1,39 @@
+backend:
+  image:
+    repository: "${BACKEND_IMAGE_REPO}"
+    tag: "${IMAGE_TAG}"
+    pullPolicy: IfNotPresent
+
+frontend:
+  image:
+    repository: "${FRONTEND_IMAGE_REPO}"
+    tag: "${IMAGE_TAG}"
+    pullPolicy: IfNotPresent
+
+ingress:
+  appHost: "${APP_HOST}"
+  apiHost: "${API_HOST}"
+
+config:
+  aspnetcoreEnvironment: "Production"
+  allowedHosts: "${ALLOWED_HOSTS}"
+  connectionString: "${CONNECTION_STRING}"
+  jwt:
+    signingKey: "${JWT_SIGNING_KEY}"
+  accessCodeEncryption:
+    key: "${ACCESS_CODE_ENCRYPTION_KEY}"
+  auth:
+    registrationEnabled: ${REGISTRATION_ENABLED}
+  oauth:
+    publicBaseUrl: "${OAUTH_PUBLIC_BASE_URL}"
+    webBaseUrl: "${OAUTH_WEB_BASE_URL}"
+  cors:
+    allowedOrigins: ${CORS_ALLOWED_ORIGINS_JSON}
+  forwardedHeaders:
+    knownNetworks: ${FORWARDED_HEADERS_KNOWN_NETWORKS_JSON}
+    forwardLimit: ${FORWARDED_HEADERS_FORWARD_LIMIT}
+  ai:
+    enabled: ${AI_ENABLED}
+    baseUrl: "${AI_BASE_URL}"
+    apiKey: "${AI_API_KEY}"
+    model: "${AI_MODEL}"
