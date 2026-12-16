@@ -117,7 +117,9 @@ describe('App', () => {
       expect(screen.getByTestId('location')).toHaveTextContent(`/login${search}`),
     );
     await user.click(await screen.findByRole('link', { name: translate('login.toRegister') }));
-    expect(screen.getByTestId('location')).toHaveTextContent(`/register${search}`);
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent(`/register${search}`),
+    );
     await user.type(await screen.findByLabelText('Email'), 'rio@example.com');
     expect(screen.getByRole('link', { name: translate('register.toLogin') })).toHaveAttribute(
       'href',
