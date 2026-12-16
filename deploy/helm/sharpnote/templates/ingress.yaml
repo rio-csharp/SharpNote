@@ -41,6 +41,20 @@ spec:
                 name: {{ include "sharpnote.fullname" . }}-backend
                 port:
                   name: http
+          - path: /.well-known
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "sharpnote.fullname" . }}-backend
+                port:
+                  name: http
+          - path: /oauth
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "sharpnote.fullname" . }}-backend
+                port:
+                  name: http
           - path: /
             pathType: Prefix
             backend:
