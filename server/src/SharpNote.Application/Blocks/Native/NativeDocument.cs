@@ -34,10 +34,11 @@ public static class NativeDocument
         - divider: {}
         - table: {"alignments":["none|left|center|right"],"header":[...]|null,"rows":[[...]]}
         - image: {"url":"...","alt"?:"...","caption"?:"..."}
+        - audio: {"url":"...","title"?:"...","subtitleUrl"?:"...","caption"?:"..."}
         - math: {"expression":"..."}
         - footnote: {"identifier":"...","spans":[...]}
         Container blocks (may have non-empty children): quote, callout, toggle, bulleted-list, numbered-list, todo, footnote.
-        Inline mark kinds: bold, italic, underline, strike, code, kbd, sup, sub, math, link ({"kind":"link","href":"..."}), color or highlight ({"kind":"color","name":"primary|info|success|warning|danger|muted"}), footnoteRef ({"kind":"footnoteRef","id":"..."}).
+        Inline mark kinds: bold, italic, underline, strike, code, kbd, sup, sub, math, pronunciation, link ({"kind":"link","href":"..."}), audio ({"kind":"audio","href":"..."}), audioButton ({"kind":"audioButton","href":"..."}), color or highlight ({"kind":"color","name":"primary|info|success|warning|danger|muted"}), footnoteRef ({"kind":"footnoteRef","id":"..."}).
         """;
 
     public static string Export(IReadOnlyList<BlockResponse> blocks)

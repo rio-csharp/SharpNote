@@ -164,6 +164,22 @@ public static class BlockPayloadSerializer
                         writer.WriteString("caption", image.Caption);
                     }
                     break;
+                case BlockTypes.Audio:
+                    var audio = (AudioPayload)payload;
+                    writer.WriteString("url", audio.Url);
+                    if (audio.Title is not null)
+                    {
+                        writer.WriteString("title", audio.Title);
+                    }
+                    if (audio.SubtitleUrl is not null)
+                    {
+                        writer.WriteString("subtitleUrl", audio.SubtitleUrl);
+                    }
+                    if (audio.Caption is not null)
+                    {
+                        writer.WriteString("caption", audio.Caption);
+                    }
+                    break;
                 case BlockTypes.Math:
                     writer.WriteString("expression", ((MathPayload)payload).Expression);
                     break;
@@ -394,6 +410,47 @@ public static class BlockPayloadSerializer
                     return false;
                 }
                 payload = new ImagePayload(normalizedUrl, alt, imageCaption);
+                return true;
+
+            case BlockTypes.Audio:
+                if (
+                    !root.TryGetProperty("url", out var audioUrlEl)
+                    || audioUrlEl.ValueKind != JsonValueKind.String
+                    || !Mark.IsValidMediaUrl(audioUrlEl.GetString(), out var normalizedAudioUrl)
+                )
+                {
+                    error = BlockErrors.InvalidPayload("Audio 'url' must be an http(s) URL or site-relative path.");
+                    return false;
+                }
+                if (!TryReadOptionalString(root, "title", MaxAltLength, out var audioTitle, out error))
+                {
+                    return false;
+                }
+                string? normalizedSubtitleUrl = null;
+                if (root.TryGetProperty("subtitleUrl", out var subUrlEl) && subUrlEl.ValueKind != JsonValueKind.Null)
+                {
+                    if (subUrlEl.ValueKind != JsonValueKind.String)
+                    {
+                        error = BlockErrors.InvalidPayload("Audio 'subtitleUrl' must be a string or null.");
+                        return false;
+                    }
+
+                    var rawSubUrl = subUrlEl.GetString()!.Trim();
+                    if (rawSubUrl.Length > 0)
+                    {
+                        if (!Mark.IsValidMediaUrl(rawSubUrl, out var parsedSubUrl))
+                        {
+                            error = BlockErrors.InvalidPayload("Audio 'subtitleUrl' must be an http(s) URL or site-relative path.");
+                            return false;
+                        }
+                        normalizedSubtitleUrl = parsedSubUrl;
+                    }
+                }
+                if (!TryReadOptionalString(root, "caption", MaxCaptionLength, out var audioCaption, out error))
+                {
+                    return false;
+                }
+                payload = new AudioPayload(normalizedAudioUrl, audioTitle, normalizedSubtitleUrl, audioCaption);
                 return true;
 
             case BlockTypes.Math:
@@ -686,6 +743,33 @@ public static class BlockPayloadSerializer
                 }
                 mark = Mark.CreateFootnoteRef(normalizedFnId);
                 return true;
+            case MarkKinds.Pronunciation:
+                mark = Mark.Pronunciation;
+                return true;
+            case MarkKinds.Audio:
+                if (
+                    !markEl.TryGetProperty("href", out var audioHrefEl)
+                    || audioHrefEl.ValueKind != JsonValueKind.String
+                    || !Mark.IsValidMediaUrl(audioHrefEl.GetString(), out var normalizedAudioHref)
+                )
+                {
+                    error = BlockErrors.InvalidPayload("Audio mark 'href' must be an http(s) URL or site-relative path.");
+                    return false;
+                }
+                mark = Mark.CreateAudio(normalizedAudioHref);
+                return true;
+            case MarkKinds.AudioButton:
+                if (
+                    !markEl.TryGetProperty("href", out var audioBtnHrefEl)
+                    || audioBtnHrefEl.ValueKind != JsonValueKind.String
+                    || !Mark.IsValidMediaUrl(audioBtnHrefEl.GetString(), out var normalizedAudioBtnHref)
+                )
+                {
+                    error = BlockErrors.InvalidPayload("AudioButton mark 'href' must be an http(s) URL or site-relative path.");
+                    return false;
+                }
+                mark = Mark.CreateAudioButton(normalizedAudioBtnHref);
+                return true;
             default:
                 error = BlockErrors.InvalidPayload($"Unknown mark kind '{kind}'.");
                 return false;
@@ -778,6 +862,7 @@ public static class BlockPayloadSerializer
             BlockTypes.Divider => string.Empty,
             BlockTypes.Table => ExtractTablePlainText((TablePayload)payload),
             BlockTypes.Image => ((ImagePayload)payload).Caption ?? ((ImagePayload)payload).Alt ?? string.Empty,
+            BlockTypes.Audio => ((AudioPayload)payload).Title ?? ((AudioPayload)payload).Caption ?? string.Empty,
             BlockTypes.Math => ((MathPayload)payload).Expression,
             BlockTypes.Footnote => ((FootnotePayload)payload).Spans.ToPlainText(),
             _ => string.Empty,

@@ -127,6 +127,7 @@ public static class MarkdownBlockExporter
             BlockTypes.Divider => "---",
             BlockTypes.Table => RenderTable((TablePayload)payload),
             BlockTypes.Image => RenderImage((ImagePayload)payload),
+            BlockTypes.Audio => RenderAudio((AudioPayload)payload),
             BlockTypes.Math => RenderMath((MathPayload)payload),
             BlockTypes.Footnote => RenderFootnote((FootnotePayload)payload, node.Children),
             _ => string.Empty,
@@ -294,6 +295,13 @@ public static class MarkdownBlockExporter
             : $"![{alt}]({destination})";
     }
 
+    private static string RenderAudio(AudioPayload payload)
+    {
+        var label = EscapeMarkdownInlineText(payload.Title ?? payload.Caption ?? "Audio");
+        var destination = FormatDestinationUrl(payload.Url);
+        return $"[{label}]({destination})";
+    }
+
     private static string RenderMath(MathPayload payload)
     {
         var hasClosingDollarLine = payload.Expression.Split('\n').Any(line => line.Trim().StartsWith("$$", StringComparison.Ordinal));
@@ -371,6 +379,12 @@ public static class MarkdownBlockExporter
         if (footnoteRef?.FootnoteId is not null)
         {
             return $"[^{footnoteRef.FootnoteId}]";
+        }
+
+        var audioButton = span.Marks.FirstOrDefault(m => m.Kind == MarkKinds.AudioButton);
+        if (audioButton?.Href is not null)
+        {
+            return $"[🔊]({FormatDestinationUrl(audioButton.Href)})";
         }
 
         var hasCode = span.Marks.Any(m => m.Kind == MarkKinds.Code);

@@ -86,9 +86,10 @@ public class BlockTests
         Assert.False(BlockTypes.CanHaveChildren(BlockTypes.Divider));
         Assert.False(BlockTypes.CanHaveChildren(BlockTypes.Table));
         Assert.False(BlockTypes.CanHaveChildren(BlockTypes.Image));
+        Assert.False(BlockTypes.CanHaveChildren(BlockTypes.Audio));
         Assert.False(BlockTypes.CanHaveChildren(BlockTypes.Math));
 
-        Assert.Equal(14, BlockTypes.All.Count);
+        Assert.Equal(15, BlockTypes.All.Count);
         Assert.Equal(BlockTypes.All.Count, BlockTypes.All.Distinct(StringComparer.Ordinal).Count());
         Assert.All(BlockTypes.All, type => Assert.True(BlockTypes.IsKnown(type)));
     }

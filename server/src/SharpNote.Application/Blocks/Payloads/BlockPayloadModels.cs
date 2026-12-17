@@ -32,6 +32,8 @@ public sealed record TablePayload(
 
 public sealed record ImagePayload(string Url, string? Alt = null, string? Caption = null);
 
+public sealed record AudioPayload(string Url, string? Title = null, string? SubtitleUrl = null, string? Caption = null);
+
 public sealed record MathPayload(string Expression);
 
 public sealed record FootnotePayload(string Identifier, Spans Spans);
