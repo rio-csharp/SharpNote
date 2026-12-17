@@ -763,4 +763,24 @@ describe('Home', () => {
       expect.objectContaining({ method: 'POST' }),
     );
   });
+
+  it('raises the card stacking order while its actions menu is open', async () => {
+    tokenStorage.save(SESSION);
+    vi.spyOn(notebookApi, 'list').mockResolvedValue(pageWith('Notes'));
+
+    const user = userEvent.setup();
+    renderHome();
+
+    await user.click(screen.getByRole('tab', { name: 'My notebooks' }));
+    const menuButton = await screen.findByRole('button', { name: 'More actions' });
+    const card = menuButton.closest('li')!;
+
+    expect(card).not.toHaveClass('z-10');
+
+    await user.click(menuButton);
+    expect(card).toHaveClass('z-10');
+
+    await user.keyboard('{Escape}');
+    expect(card).not.toHaveClass('z-10');
+  });
 });

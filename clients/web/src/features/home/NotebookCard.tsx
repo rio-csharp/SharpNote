@@ -107,7 +107,11 @@ export function NotebookCard({
   }
 
   return (
-    <li className="relative flex flex-col rounded-2xl border border-line-strong/35 bg-card p-4 shadow-xs backdrop-blur-md transition-[transform,border-color,background-color,box-shadow] duration-200 hover:border-primary/55 hover:bg-elevated/75 hover:shadow-md motion-safe:hover:-translate-y-0.5">
+    <li
+      className={`relative flex flex-col rounded-2xl border border-line-strong/35 bg-card p-4 shadow-xs backdrop-blur-md transition-[transform,border-color,background-color,box-shadow] duration-200 hover:border-primary/55 hover:bg-elevated/75 hover:shadow-md motion-safe:hover:-translate-y-0.5 ${
+        menuOpen ? 'z-10' : ''
+      }`}
+    >
       <article className="flex h-full flex-col gap-3">
         <div className="flex items-start gap-2.5">
           <span
