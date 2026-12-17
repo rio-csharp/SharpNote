@@ -20,6 +20,9 @@ const Register = lazy(() =>
 const TokensPage = lazy(() =>
   import('@features/tokens/TokensPage').then((module) => ({ default: module.TokensPage })),
 );
+const ProfilePage = lazy(() =>
+  import('@features/profile/ProfilePage').then((module) => ({ default: module.ProfilePage })),
+);
 const OAuthAuthorizePage = lazy(() =>
   import('@features/oauth/OAuthAuthorizePage').then((module) => ({
     default: module.OAuthAuthorizePage,
@@ -105,6 +108,14 @@ export function AppRoutes() {
                 <GuestRoute>
                   <Register />
                 </GuestRoute>
+              }
+            />
+            <Route
+              path="/settings/profile"
+              element={
+                <AuthRoute>
+                  <ProfilePage />
+                </AuthRoute>
               }
             />
             <Route

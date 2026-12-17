@@ -108,18 +108,18 @@ export function NotebookCard({
 
   return (
     <li
-      className={`relative flex flex-col rounded-2xl border border-line-strong/35 bg-card p-4 shadow-xs backdrop-blur-md transition-[transform,border-color,background-color,box-shadow] duration-200 hover:border-primary/55 hover:bg-elevated/75 hover:shadow-md motion-safe:hover:-translate-y-0.5 ${
+      className={`relative flex flex-col rounded-2xl border border-line-strong/35 bg-card p-3 shadow-xs backdrop-blur-md transition-[transform,border-color,background-color,box-shadow] duration-200 hover:border-primary/55 hover:bg-elevated/75 hover:shadow-md sm:p-3.5 motion-safe:hover:-translate-y-0.5 ${
         menuOpen ? 'z-10' : ''
       }`}
     >
-      <article className="flex h-full flex-col gap-3">
-        <div className="flex items-start gap-2.5">
+      <article className="flex h-full flex-col gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-2">
           <span
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${notebookAccent(notebook.id)}`}
+            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${notebookAccent(notebook.id)}`}
             aria-hidden="true"
           >
             <svg
-              className="h-4.5 w-4.5"
+              className="h-4 w-4"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -132,7 +132,7 @@ export function NotebookCard({
             </svg>
           </span>
           <div className="min-w-0 flex-1">
-            <h3 className="truncate text-base font-semibold tracking-tight text-ink">
+            <h3 className="truncate text-sm font-semibold tracking-tight text-ink">
               {effectiveScope === 'trash' ? (
                 notebook.title
               ) : (
@@ -144,12 +144,9 @@ export function NotebookCard({
                 </Link>
               )}
             </h3>
-            <p className="truncate font-mono text-xs text-muted">
-              {notebook.ownerUserName}/{notebook.slug}
-            </p>
           </div>
           <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
+            className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
               effectiveScope === 'shared' || notebook.visibility === 'public'
                 ? 'bg-primary/14 text-primary'
                 : 'bg-ink/6 text-muted'
@@ -306,20 +303,25 @@ export function NotebookCard({
         </div>
 
         <p
-          className={`line-clamp-3 text-sm wrap-break-word ${
-            notebook.description ? 'text-ink' : 'italic text-muted'
+          className={`line-clamp-2 text-xs leading-snug wrap-break-word ${
+            notebook.description ? 'text-muted/85' : 'hidden italic text-muted/60 sm:block'
           }`}
         >
           {notebook.description ?? t('notebooks.noDescription')}
         </p>
 
-        <footer className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-ink/6 pt-2.5 text-xs text-muted">
-          {(effectiveScope === 'public' || effectiveScope === 'shared') && (
-            <span className="truncate">
-              {t('notebooks.by', { name: notebook.ownerDisplayName })}
-            </span>
-          )}
-          <span>{t('notebooks.updated', { date: formattedDate })}</span>
+        <footer className="mt-auto flex items-center justify-between gap-2 border-t border-ink/6 pt-1.5 text-[11px] text-muted/80 sm:pt-2">
+          <div className="flex min-w-0 shrink-0 items-center gap-2">
+            <span title={new Date(notebook.updatedAtUtc).toLocaleString()}>{formattedDate}</span>
+            {(effectiveScope === 'public' || effectiveScope === 'shared') && (
+              <span className="truncate">
+                · {t('notebooks.by', { name: notebook.ownerDisplayName })}
+              </span>
+            )}
+          </div>
+          <span className="truncate font-mono text-[11px] text-muted/70">
+            {notebook.ownerUserName}/{notebook.slug}
+          </span>
         </footer>
 
         {(effectiveScope === 'trash' || effectiveScope === 'mine' || effectiveScope === 'shared') &&
