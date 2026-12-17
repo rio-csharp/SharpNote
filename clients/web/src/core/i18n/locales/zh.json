@@ -51,6 +51,7 @@
   "notebooks.tabTrash": "回收站",
   "notebooks.tabs": "笔记本分类",
   "notebooks.new": "新建笔记本",
+  "notebooks.refresh": "刷新笔记本",
   "notebooks.loading": "加载中…",
   "notebooks.retry": "重试",
   "notebooks.emptyPublic": "还没有公开的笔记本。",

@@ -179,6 +179,7 @@ function HomeWorkspace() {
 
   const [actionError, setActionError] = useState<unknown>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [menuId, setMenuId] = useState<string | null>(null);
   const [panel, setPanel] = useState<{ notebook: NotebookSummary; mode: PanelMode } | null>(null);
@@ -324,6 +325,7 @@ function HomeWorkspace() {
 
   const result = notebooksQuery.data ?? null;
   const loading = notebooksQuery.isFetching;
+  const isRefreshing = refreshing || loading;
   const loadFailure = notebooksQuery.isError ? describeProblem(notebooksQuery.error, t) : null;
   const actionFailure = actionError ? describeProblem(actionError, t) : null;
   const items = result?.items ?? [];
@@ -374,6 +376,15 @@ function HomeWorkspace() {
     setMenuId(null);
     setPanel(null);
     setActionError(null);
+  }
+
+  async function handleRefresh(): Promise<void> {
+    setRefreshing(true);
+    try {
+      await invalidateNotebooks();
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   function openCreate(): void {
@@ -556,24 +567,72 @@ function HomeWorkspace() {
             })}
           </div>
 
-          {signedIn ? (
-            <button className="btn btn--tonal ml-auto" type="button" onClick={openCreate}>
-              <svg
-                className="h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                aria-hidden="true"
-              >
-                <path d="M12 5v14M5 12h14" />
-              </svg>
-              {t('notebooks.new')}
-            </button>
-          ) : (
-            <p className="ml-auto text-sm text-muted">{t('notebooks.signInHint')}</p>
-          )}
+          <div className="ml-auto flex items-center gap-2">
+            {signedIn ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn--icon"
+                  aria-label={t('notebooks.refresh')}
+                  title={t('notebooks.refresh')}
+                  disabled={isRefreshing}
+                  onClick={() => void handleRefresh()}
+                >
+                  <svg
+                    className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M20 11a8 8 0 0 0-14.6-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.6L20 16m0 4v-4h-4" />
+                  </svg>
+                </button>
+                <button className="btn btn--tonal" type="button" onClick={openCreate}>
+                  <svg
+                    className="h-4 w-4"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                  {t('notebooks.new')}
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-muted">{t('notebooks.signInHint')}</p>
+                <button
+                  type="button"
+                  className="btn btn--icon"
+                  aria-label={t('notebooks.refresh')}
+                  title={t('notebooks.refresh')}
+                  disabled={isRefreshing}
+                  onClick={() => void handleRefresh()}
+                >
+                  <svg
+                    className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M20 11a8 8 0 0 0-14.6-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.6L20 16m0 4v-4h-4" />
+                  </svg>
+                </button>
+              </>
+            )}
+          </div>
         </div>
 
         {effectiveFormState && (

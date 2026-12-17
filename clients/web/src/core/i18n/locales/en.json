@@ -51,6 +51,7 @@
   "notebooks.tabTrash": "Trashed",
   "notebooks.tabs": "Notebook categories",
   "notebooks.new": "New notebook",
+  "notebooks.refresh": "Refresh notebooks",
   "notebooks.loading": "Loading…",
   "notebooks.retry": "Retry",
   "notebooks.emptyPublic": "No public notebooks yet.",
