@@ -37,3 +37,7 @@ config:
     baseUrl: "${AI_BASE_URL}"
     apiKey: "${AI_API_KEY}"
     model: "${AI_MODEL}"
+  pronunciation:
+    enabled: ${PRONUNCIATION_ENABLED}
+    dictionary: "${PRONUNCIATION_DICTIONARY}"
+    apiKey: "${PRONUNCIATION_API_KEY}"

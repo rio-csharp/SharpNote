@@ -69,6 +69,8 @@ config:
     authWindowSeconds: 60
     aiPermitLimit: 20
     aiWindowSeconds: 60
+    mediaUploadPermitLimit: 30
+    mediaUploadWindowSeconds: 60
   securityHeaders:
     contentSecurityPolicy: "default-src 'none'; frame-ancestors 'none'"
     cspExcludedPrefixes: "/openapi"
@@ -81,3 +83,18 @@ config:
     maxToolIterations: 8
     compactThresholdTokens: 64000
     compactPrompt: ""
+  media:
+    rootPath: /data/media
+    maxTotalStorageBytes: 1073741824
+    maxFileSizeBytes: 26214400
+    persistence:
+      enabled: true
+      storageClassName: ""
+      size: 5Gi
+  pronunciation:
+    enabled: false
+    provider: MerriamWebster
+    dictionary: collegiate
+    apiKey: ""
+    dailyLimit: 1000
+    notFoundCacheDays: 7

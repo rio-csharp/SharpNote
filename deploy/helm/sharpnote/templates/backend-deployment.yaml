@@ -98,6 +98,10 @@ spec:
               value: {{ .Values.config.rateLimiting.aiPermitLimit | quote }}
             - name: RateLimiting__AiWindowSeconds
               value: {{ .Values.config.rateLimiting.aiWindowSeconds | quote }}
+            - name: RateLimiting__MediaUploadPermitLimit
+              value: {{ .Values.config.rateLimiting.mediaUploadPermitLimit | quote }}
+            - name: RateLimiting__MediaUploadWindowSeconds
+              value: {{ .Values.config.rateLimiting.mediaUploadWindowSeconds | quote }}
             - name: SecurityHeaders__ContentSecurityPolicy
               value: {{ .Values.config.securityHeaders.contentSecurityPolicy | quote }}
             - name: SecurityHeaders__CspExcludedPrefixes
@@ -121,6 +125,32 @@ spec:
               value: {{ .Values.config.ai.compactThresholdTokens | quote }}
             - name: AI__CompactPrompt
               value: {{ .Values.config.ai.compactPrompt | quote }}
+            - name: Media__RootPath
+              value: {{ .Values.config.media.rootPath | quote }}
+            - name: Media__MaxTotalStorageBytes
+              value: {{ .Values.config.media.maxTotalStorageBytes | quote }}
+            - name: Media__MaxFileSizeBytes
+              value: {{ .Values.config.media.maxFileSizeBytes | quote }}
+            - name: Pronunciation__Enabled
+              value: {{ .Values.config.pronunciation.enabled | quote }}
+            - name: Pronunciation__Provider
+              value: {{ .Values.config.pronunciation.provider | quote }}
+            - name: Pronunciation__Dictionary
+              value: {{ .Values.config.pronunciation.dictionary | quote }}
+            - name: Pronunciation__ApiKey
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sharpnote.fullname" . }}-secret
+                  key: pronunciationApiKey
+            - name: Pronunciation__DailyLimit
+              value: {{ .Values.config.pronunciation.dailyLimit | quote }}
+            - name: Pronunciation__NotFoundCacheDays
+              value: {{ .Values.config.pronunciation.notFoundCacheDays | quote }}
+          {{- if .Values.config.media.persistence.enabled }}
+          volumeMounts:
+            - name: media-data
+              mountPath: {{ .Values.config.media.rootPath }}
+          {{- end }}
           lifecycle:
             preStop:
               exec:
@@ -145,3 +175,9 @@ spec:
               {{- end }}
           resources:
             {{- toYaml .Values.backend.resources | nindent 12 }}
+      {{- if .Values.config.media.persistence.enabled }}
+      volumes:
+        - name: media-data
+          persistentVolumeClaim:
+            claimName: {{ include "sharpnote.fullname" . }}-media
+      {{- end }}

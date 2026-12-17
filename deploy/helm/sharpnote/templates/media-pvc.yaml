@@ -1,0 +1,18 @@
+{{- if .Values.config.media.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "sharpnote.fullname" . }}-media
+  labels:
+    {{- include "sharpnote.labels" . | nindent 4 }}
+    app.kubernetes.io/component: media
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- if .Values.config.media.persistence.storageClassName }}
+  storageClassName: {{ .Values.config.media.persistence.storageClassName | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.config.media.persistence.size }}
+{{- end }}
