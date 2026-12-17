@@ -1,5 +1,6 @@
 import { Mark, Node, ReactNodeViewRenderer } from '@tiptap/react';
 import type { PaletteColor } from '@core/blocks/block-api';
+import { InlineAudioButtonView } from './AudioViews';
 import { InlineMathView } from './MathViews';
 
 export const PALETTE_COLORS: readonly PaletteColor[] = [
@@ -126,5 +127,73 @@ export const InlineMathNode = Node.create({
 
   addNodeView() {
     return ReactNodeViewRenderer(InlineMathView);
+  },
+});
+
+export const WordPronunciationMark = Mark.create({
+  name: 'wordPronunciation',
+
+  parseHTML() {
+    return [{ tag: 'span[data-pronunciation]' }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['span', { ...HTMLAttributes, 'data-pronunciation': '', class: 'sn-pronunciation' }, 0];
+  },
+});
+
+export const AudioTextMark = Mark.create({
+  name: 'audioMark',
+
+  addAttributes() {
+    return {
+      href: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-audio-href') ?? '',
+        renderHTML: (attrs: { href?: string }) => ({
+          'data-audio-href': attrs.href ?? '',
+          class: 'sn-audio-mark',
+        }),
+      },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'span[data-audio-href]' }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['span', HTMLAttributes, 0];
+  },
+});
+
+export const InlineAudioButtonNode = Node.create({
+  name: 'inlineAudioButton',
+  group: 'inline',
+  inline: true,
+  atom: true,
+
+  addAttributes() {
+    return {
+      href: {
+        default: '',
+        parseHTML: (el) => el.getAttribute('data-audio-button-href') ?? '',
+        renderHTML: (attrs: { href?: string }) => ({
+          'data-audio-button-href': attrs.href ?? '',
+        }),
+      },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'span[data-audio-button-href]' }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['span', HTMLAttributes];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(InlineAudioButtonView);
   },
 });

@@ -17,6 +17,8 @@ import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
 import { HttpError } from '@core/http/http-error';
 import { translate, useTranslator } from '@core/i18n/translator';
+import { useAudioPlayerStore } from '@core/media/audio-player-store';
+import { EditorNotebookContext } from '@core/media/use-media-url';
 import type { PageDetail } from '@core/pages/page-api';
 import { ConfirmModal } from '@core/ui/ConfirmModal';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
@@ -30,6 +32,7 @@ import { diffBlocksToOps, hasBlockChanges } from './block-diff';
 import { BlockDragHandle } from './BlockDragHandle';
 import { createEditorExtensions } from './create-extensions';
 import './editor-styles.css';
+import { WordPronunciationPopover, type WordPopoverTarget } from './WordPronunciationPopover';
 import {
   EditorHeaderActions,
   type EditorHeaderState,
@@ -230,12 +233,22 @@ function PageEditorCanvas({
   const [menuOpen, setMenuOpen] = useState(false);
   const [importFormat, setImportFormat] = useState<PageFileFormat | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [wordPopover, setWordPopover] = useState<WordPopoverTarget | null>(null);
 
   const effectiveEditing = isEditing && !page.isArchived;
 
   useEffect(() => {
     isEditingRef.current = effectiveEditing;
+    if (effectiveEditing) {
+      useAudioPlayerStore.getState().stopAll();
+    }
   }, [effectiveEditing]);
+
+  useEffect(() => {
+    return () => {
+      useAudioPlayerStore.getState().stopAll();
+    };
+  }, [page.id]);
 
   const [syncFailed, setSyncFailed] = useState(false);
   const canEdit = canWrite && !page.isArchived && draft === null && !syncFailed;
@@ -582,6 +595,44 @@ function PageEditorCanvas({
   function handleReadClick(event: ReactMouseEvent<HTMLDivElement>): void {
     if (isEditing) return;
     if (!(event.target instanceof Element)) return;
+
+    const audioMark = event.target.closest('span[data-audio-href]');
+    if (audioMark) {
+      const href = audioMark.getAttribute('data-audio-href')?.trim();
+      if (href) {
+        useAudioPlayerStore.getState().toggleInline(`audio-mark:${href}`, href, page.notebookId);
+        return;
+      }
+    }
+
+    const pronunciation = event.target.closest('span[data-pronunciation]');
+    if (pronunciation) {
+      const word = pronunciation.textContent?.trim();
+      if (word) {
+        const lower = word.toLowerCase();
+        useAudioPlayerStore
+          .getState()
+          .toggleInline(`pronunciation:${lower}`, `/api/pronunciations/${encodeURIComponent(lower)}/audio`);
+
+        const container = editorContainerRef.current;
+        if (container) {
+          const containerRect = container.getBoundingClientRect();
+          const spanRect = pronunciation.getBoundingClientRect();
+          const popoverWidth = Math.min(320, Math.max(240, containerRect.width - 16));
+          const left = Math.max(
+            0,
+            Math.min(spanRect.left - containerRect.left, Math.max(0, containerRect.width - popoverWidth)),
+          );
+          setWordPopover({
+            word,
+            top: spanRect.bottom - containerRect.top + 6,
+            left,
+          });
+        }
+        return;
+      }
+    }
+
     const fnRef = event.target.closest('sup[data-footnote-ref]');
     if (!fnRef) return;
     const id = fnRef.getAttribute('data-footnote-ref');
@@ -591,6 +642,9 @@ function PageEditorCanvas({
     );
     target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
+
+  const audioErrorKey = useAudioPlayerStore((s) => s.errorKey);
+  const clearAudioError = useAudioPlayerStore((s) => s.clearError);
 
   const showEmptyReadState = !effectiveEditing && !syncFailed && blocks.length === 0;
   const conflictFailure = isConflictError(saveError);
@@ -749,6 +803,22 @@ function PageEditorCanvas({
         </p>
       )}
 
+      {audioErrorKey && (
+        <div
+          className="flex items-center justify-between gap-2 rounded-xl bg-error-soft px-3.5 py-2 text-sm text-on-error-soft"
+          role="alert"
+        >
+          <span>{t(audioErrorKey)}</span>
+          <button
+            type="button"
+            className="btn btn--text h-6 px-2 text-xs"
+            onClick={clearAudioError}
+          >
+            {t('notebooks.close')}
+          </button>
+        </div>
+      )}
+
       {showEmptyReadState && (
         <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-line-strong/40 bg-card/45 px-6 py-14 text-center">
           <p className="text-sm font-medium text-ink">{t('editor.emptyDocument')}</p>
@@ -756,20 +826,28 @@ function PageEditorCanvas({
         </div>
       )}
 
-      <div
-        ref={editorContainerRef}
-        onClick={handleReadClick}
-        className={`sn-editor relative ${effectiveEditing ? 'pl-11' : ''} ${showEmptyReadState ? 'hidden' : ''}`}
-      >
-        {editor && effectiveEditing && !saveMutation.isPending && (
-          <>
-            <FormattingBubbleMenu editor={editor} containerRef={editorContainerRef} />
-            <SlashCommandMenu editor={editor} containerRef={editorContainerRef} />
-            <BlockDragHandle editor={editor} containerRef={editorContainerRef} />
-          </>
-        )}
-        <EditorContent editor={editor} />
-      </div>
+      <EditorNotebookContext.Provider value={page.notebookId}>
+        <div
+          ref={editorContainerRef}
+          onClick={handleReadClick}
+          className={`sn-editor relative ${effectiveEditing ? 'pl-11' : 'sn-editor--readonly'} ${showEmptyReadState ? 'hidden' : ''}`}
+        >
+          {editor && effectiveEditing && !saveMutation.isPending && (
+            <>
+              <FormattingBubbleMenu editor={editor} containerRef={editorContainerRef} />
+              <SlashCommandMenu editor={editor} containerRef={editorContainerRef} />
+              <BlockDragHandle editor={editor} containerRef={editorContainerRef} />
+            </>
+          )}
+          {!effectiveEditing && wordPopover && (
+            <WordPronunciationPopover
+              target={wordPopover}
+              onClose={() => setWordPopover(null)}
+            />
+          )}
+          <EditorContent editor={editor} />
+        </div>
+      </EditorNotebookContext.Provider>
 
       {confirmDiscardOpen && (
         <ConfirmModal

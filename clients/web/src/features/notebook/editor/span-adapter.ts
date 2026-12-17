@@ -103,7 +103,12 @@ function markToTipTap(mark: BlockMark): NonNullable<JSONContent['marks']>[number
       return { type: 'textHighlight', attrs: { name: mark.name } };
     case 'footnoteRef':
       return { type: 'footnoteRef', attrs: { id: mark.id } };
+    case 'pronunciation':
+      return { type: 'wordPronunciation' };
+    case 'audio':
+      return { type: 'audioMark', attrs: { href: mark.href } };
     case 'math':
+    case 'audioButton':
       return null;
   }
 }
@@ -145,6 +150,12 @@ function tipTapMarkToBlock(mark: {
       const id = getStringAttr(mark.attrs, 'id').trim();
       return id ? { kind: 'footnoteRef', id } : null;
     }
+    case 'wordPronunciation':
+      return { kind: 'pronunciation' };
+    case 'audioMark': {
+      const href = getStringAttr(mark.attrs, 'href').trim();
+      return href ? { kind: 'audio', href } : null;
+    }
     default:
       return null;
   }
@@ -154,6 +165,10 @@ function markSortKey(mark: BlockMark): string {
   switch (mark.kind) {
     case 'link':
       return `link:${mark.href}`;
+    case 'audio':
+      return `audio:${mark.href}`;
+    case 'audioButton':
+      return `audioButton:${mark.href}`;
     case 'color':
       return `color:${mark.name}`;
     case 'highlight':
@@ -208,6 +223,15 @@ export function spansToInlineNodes(spans: readonly BlockSpan[] | undefined): JSO
       continue;
     }
 
+    const audioBtn = span.marks.find((m) => m.kind === 'audioButton');
+    if (audioBtn?.kind === 'audioButton') {
+      nodes.push({
+        type: 'inlineAudioButton',
+        attrs: { href: audioBtn.href },
+      });
+      continue;
+    }
+
     const tipTapMarks = span.marks
       .map(markToTipTap)
       .filter((m): m is NonNullable<typeof m> => m !== null);
@@ -252,6 +276,11 @@ export function inlineNodesToSpans(nodes: readonly JSONContent[] | undefined): B
       const expression = getStringAttr(node.attrs, 'expression');
       if (expression.length > 0) {
         raw.push({ text: expression, marks: [{ kind: 'math' }] });
+      }
+    } else if (node.type === 'inlineAudioButton') {
+      const href = getStringAttr(node.attrs, 'href').trim();
+      if (href.length > 0) {
+        raw.push({ text: '🔊', marks: [{ kind: 'audioButton', href }] });
       }
     }
   }

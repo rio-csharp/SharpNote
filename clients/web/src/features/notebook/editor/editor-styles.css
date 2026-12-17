@@ -491,3 +491,34 @@
 .sn-editor .ProseMirror .selectedCell {
   background-color: color-mix(in oklab, var(--color-primary) 12%, transparent);
 }
+
+.sn-editor .sn-pronunciation {
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: color-mix(in oklab, var(--color-primary) 65%, transparent);
+  text-underline-offset: 0.22em;
+  border-radius: 0.25rem;
+  transition: background-color 120ms ease;
+}
+
+.sn-editor .sn-audio-mark {
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-color: color-mix(in oklab, var(--color-info) 70%, transparent);
+  text-underline-offset: 0.22em;
+  border-radius: 0.25rem;
+  transition: background-color 120ms ease;
+}
+
+.sn-editor--readonly .sn-pronunciation,
+.sn-editor--readonly .sn-audio-mark {
+  cursor: pointer;
+}
+
+.sn-editor--readonly .sn-pronunciation:hover {
+  background-color: color-mix(in oklab, var(--color-primary) 12%, transparent);
+}
+
+.sn-editor--readonly .sn-audio-mark:hover {
+  background-color: color-mix(in oklab, var(--color-info) 12%, transparent);
+}

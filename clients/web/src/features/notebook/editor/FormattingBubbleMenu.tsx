@@ -1,7 +1,10 @@
 import type { Editor } from '@tiptap/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { PaletteColor } from '@core/blocks/block-api';
+import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
+import { mediaApi } from '@core/media/media-api';
+import { useEditorNotebookId } from '@core/media/use-media-url';
 import { PALETTE_COLORS } from './custom-marks';
 import { TableToolbar } from './TableToolbar';
 
@@ -28,8 +31,12 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
   const t = useTranslator();
   const [pos, setPos] = useState<BubblePos | null>(null);
   const [inTable, setInTable] = useState(false);
-  const [subPanel, setSubPanel] = useState<'none' | 'link' | 'color' | 'highlight' | 'fn'>('none');
+  const [subPanel, setSubPanel] = useState<'none' | 'link' | 'color' | 'highlight' | 'fn' | 'audio'>('none');
   const [inputDraft, setInputDraft] = useState('');
+  const [audioUploading, setAudioUploading] = useState(false);
+  const [audioUploadError, setAudioUploadError] = useState<string | null>(null);
+  const audioFileInputRef = useRef<HTMLInputElement>(null);
+  const notebookId = useEditorNotebookId();
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -94,6 +101,37 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
       editor.chain().focus().setMark('footnoteRef', { id: trimmed }).run();
     }
     setSubPanel('none');
+  }
+
+  function applyAudioMark(hrefOverride?: string): void {
+    const trimmed = (hrefOverride ?? inputDraft).trim();
+    if (!trimmed) {
+      editor.chain().focus().extendMarkRange('audioMark').unsetMark('audioMark').run();
+    } else {
+      editor.chain().focus().extendMarkRange('audioMark').setMark('audioMark', { href: trimmed }).run();
+    }
+    setAudioUploadError(null);
+    setSubPanel('none');
+  }
+
+  async function handleAudioFileUpload(file: File | undefined): Promise<void> {
+    if (!file) {
+      return;
+    }
+    setAudioUploading(true);
+    setAudioUploadError(null);
+    try {
+      const uploaded = await mediaApi.upload(file, 'audio', notebookId);
+      setInputDraft(uploaded.url);
+      applyAudioMark(uploaded.url);
+    } catch (error) {
+      setAudioUploadError(describeProblem(error, t).message);
+    } finally {
+      setAudioUploading(false);
+      if (audioFileInputRef.current) {
+        audioFileInputRef.current.value = '';
+      }
+    }
   }
 
   function insertInlineMathFromSelection(): void {
@@ -274,6 +312,31 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
             >
               <span aria-hidden="true">[^]</span>
             </button>
+            <button
+              type="button"
+              aria-label={t('editor.markPronunciation')}
+              aria-pressed={editor.isActive('wordPronunciation')}
+              title={t('editor.markPronunciation')}
+              className={btnClass(editor.isActive('wordPronunciation'))}
+              onClick={() => editor.chain().focus().toggleMark('wordPronunciation').run()}
+            >
+              <span aria-hidden="true">Aa🔊</span>
+            </button>
+            <button
+              type="button"
+              aria-label={t('editor.markAudio')}
+              aria-pressed={editor.isActive('audioMark') || subPanel === 'audio'}
+              title={t('editor.markAudio')}
+              className={btnClass(editor.isActive('audioMark') || subPanel === 'audio')}
+              onClick={() => {
+                const attrs = editor.getAttributes('audioMark') as { href?: string };
+                setInputDraft(attrs.href ?? '');
+                setAudioUploadError(null);
+                setSubPanel((p) => (p === 'audio' ? 'none' : 'audio'));
+              }}
+            >
+              <span aria-hidden="true">♪</span>
+            </button>
           </div>
 
           {subPanel === 'link' && (
@@ -321,6 +384,50 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
               >
                 {t('notebooks.confirm')}
               </button>
+            </div>
+          )}
+
+          {subPanel === 'audio' && (
+            <div className="flex flex-col gap-1.5 border-t border-ink/8 pt-1.5">
+              <div className="flex items-center gap-1.5">
+                <input
+                  ref={audioFileInputRef}
+                  type="file"
+                  accept="audio/*"
+                  className="hidden"
+                  onChange={(e) => void handleAudioFileUpload(e.target.files?.[0])}
+                />
+                <button
+                  type="button"
+                  disabled={audioUploading}
+                  className="btn btn--tonal h-7 px-2 text-xs"
+                  onClick={() => audioFileInputRef.current?.click()}
+                >
+                  {audioUploading ? t('editor.audioUploading') : t('editor.audioUpload')}
+                </button>
+                <input
+                  type="url"
+                  value={inputDraft}
+                  onChange={(e) => setInputDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                      e.preventDefault();
+                      applyAudioMark();
+                    }
+                  }}
+                  placeholder={t('editor.audioMarkPrompt')}
+                  aria-label={t('editor.audioMarkPrompt')}
+                  className="h-7 flex-1 rounded-lg border border-ink/14 bg-surface-soft px-2 text-xs text-ink focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
+                />
+                <button
+                  type="button"
+                  className="btn btn--filled h-7 px-2 text-xs"
+                  onClick={() => applyAudioMark()}
+                >
+                  {t('notebooks.confirm')}
+                </button>
+              </div>
+              {audioUploadError && <p className="text-xs text-danger">{audioUploadError}</p>}
             </div>
           )}
 

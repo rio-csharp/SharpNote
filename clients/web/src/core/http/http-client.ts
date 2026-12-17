@@ -157,7 +157,8 @@ async function rawFetch<T>(
   }
 
   const hasBody = body !== undefined && body !== null;
-  if (hasBody) {
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
+  if (hasBody && !isFormData) {
     headers['Content-Type'] = 'application/json';
   }
 
@@ -170,7 +171,7 @@ async function rawFetch<T>(
     response = await fetch(fullUrl, {
       method,
       headers,
-      body: hasBody ? JSON.stringify(body) : undefined,
+      body: hasBody ? (isFormData ? body : JSON.stringify(body)) : undefined,
       signal: timeout.signal,
     });
     if (mode === 'stream' && response.ok) {

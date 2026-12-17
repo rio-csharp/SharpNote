@@ -122,6 +122,16 @@ export type ChangePageSlugRequest = {
     slug: string;
 };
 
+export type CompleteUploadRequest = {
+    storageKey: string;
+    fileName: string;
+    contentType: null | string;
+    sizeBytes: number;
+    sha256?: null | string;
+    kind?: null | string;
+    notebookId?: null | string;
+};
+
 export type CreateNotebookRequest = {
     title: string;
     description: null | string;
@@ -148,6 +158,8 @@ export type CreatePersonalAccessTokenResponse = {
     plaintextToken: string;
 };
 
+export type IFormFile = Blob | File;
+
 export type ImportPageMarkdownRequest = {
     markdown: string;
     mode?: null | string;
@@ -167,6 +179,23 @@ export type LoginRequest = {
 
 export type LogoutRequest = {
     refreshToken: string;
+};
+
+export type MediaAssetResponse = {
+    id: string;
+    kind: string;
+    url: string;
+    fileName: string;
+    contentType: string;
+    sizeBytes: number;
+    createdAtUtc: string;
+};
+
+export type MediaQuotaResponse = {
+    usedBytes: number;
+    maxTotalBytes: number;
+    remainingBytes: number;
+    maxFileSizeBytes: number;
 };
 
 export type MovePageRequest = {
@@ -313,6 +342,20 @@ export type PersonalAccessTokenResponse = {
 
 export type PersonalAccessTokenScope = 'read' | 'write' | 'manage';
 
+export type PresignUploadRequest = {
+    fileName: string;
+    contentType: null | string;
+    sizeBytes: number;
+    kind?: null | string;
+};
+
+export type PresignUploadResponse = {
+    uploadUrl: string;
+    storageKey: string;
+    contentType: string;
+    publicUrl: null | string;
+};
+
 export type ProblemDetails = {
     type?: null | string;
     title?: null | string;
@@ -372,6 +415,17 @@ export type ShareNotebookRequest = {
     role: string;
 };
 
+export type SignMediaUrlsRequest = {
+    ids: Array<string>;
+};
+
+export type SignMediaUrlsResponse = {
+    urls: {
+        [key: string]: string;
+    };
+    restrictedIds: Array<string>;
+};
+
 export type TrashedPageResponse = {
     id: string;
     notebookId: string;
@@ -392,6 +446,17 @@ export type UpdatePageRequest = {
     isArchived?: null | boolean;
 };
 
+export type UpdateUserStorageConfigRequest = {
+    enabled: boolean;
+    endpoint: string;
+    region: string;
+    bucket: string;
+    accessKeyId: string;
+    secretAccessKey: null | string;
+    publicBaseUrl: null | string;
+    forcePathStyle?: boolean;
+};
+
 export type UserProfileResponse = {
     id: string;
     userName: string;
@@ -400,8 +465,43 @@ export type UserProfileResponse = {
     createdAtUtc: string;
 };
 
+export type UserStorageConfigResponse = {
+    enabled: boolean;
+    endpoint: string;
+    region: string;
+    bucket: string;
+    accessKeyId: string;
+    hasSecretAccessKey: boolean;
+    publicBaseUrl: null | string;
+    forcePathStyle: boolean;
+    updatedAtUtc: null | string;
+};
+
+export type VaultPassphraseRequest = {
+    passphrase: string;
+};
+
+export type VaultStatusResponse = {
+    isConfigured: boolean;
+    isUnlocked: boolean;
+};
+
 export type VerifyNotebookAccessCodeRequest = {
     code: string;
+};
+
+export type WordDefinitionEntry = {
+    partOfSpeech: null | string;
+    phonetic: null | string;
+    definitions: Array<string>;
+};
+
+export type WordPronunciationResponse = {
+    word: string;
+    phonetic: null | string;
+    audioUrl: string;
+    provider: string;
+    entries: Array<WordDefinitionEntry>;
 };
 
 export type PostApiAuthRegisterData = {
@@ -871,6 +971,286 @@ export type PostApiPagesByPageIdMarkdownResponses = {
 };
 
 export type PostApiPagesByPageIdMarkdownResponse = PostApiPagesByPageIdMarkdownResponses[keyof PostApiPagesByPageIdMarkdownResponses];
+
+export type PostApiMediaData = {
+    body: {
+        file?: IFormFile;
+    } & {
+        kind?: string;
+    } & {
+        notebookId?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/media';
+};
+
+export type PostApiMediaErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+    /**
+     * Insufficient Storage
+     */
+    507: ProblemDetails;
+};
+
+export type PostApiMediaError = PostApiMediaErrors[keyof PostApiMediaErrors];
+
+export type PostApiMediaResponses = {
+    /**
+     * Created
+     */
+    201: MediaAssetResponse;
+};
+
+export type PostApiMediaResponse = PostApiMediaResponses[keyof PostApiMediaResponses];
+
+export type GetApiMediaQuotaData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/media/quota';
+};
+
+export type GetApiMediaQuotaErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiMediaQuotaError = GetApiMediaQuotaErrors[keyof GetApiMediaQuotaErrors];
+
+export type GetApiMediaQuotaResponses = {
+    /**
+     * OK
+     */
+    200: MediaQuotaResponse;
+};
+
+export type GetApiMediaQuotaResponse = GetApiMediaQuotaResponses[keyof GetApiMediaQuotaResponses];
+
+export type PostApiMediaPresignData = {
+    body: PresignUploadRequest;
+    path?: never;
+    query?: never;
+    url: '/api/media/presign';
+};
+
+export type PostApiMediaPresignErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PostApiMediaPresignError = PostApiMediaPresignErrors[keyof PostApiMediaPresignErrors];
+
+export type PostApiMediaPresignResponses = {
+    /**
+     * OK
+     */
+    200: PresignUploadResponse;
+};
+
+export type PostApiMediaPresignResponse = PostApiMediaPresignResponses[keyof PostApiMediaPresignResponses];
+
+export type PostApiMediaCompleteData = {
+    body: CompleteUploadRequest;
+    path?: never;
+    query?: never;
+    url: '/api/media/complete';
+};
+
+export type PostApiMediaCompleteErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PostApiMediaCompleteError = PostApiMediaCompleteErrors[keyof PostApiMediaCompleteErrors];
+
+export type PostApiMediaCompleteResponses = {
+    /**
+     * Created
+     */
+    201: MediaAssetResponse;
+};
+
+export type PostApiMediaCompleteResponse = PostApiMediaCompleteResponses[keyof PostApiMediaCompleteResponses];
+
+export type PostApiMediaSignData = {
+    body: SignMediaUrlsRequest;
+    headers?: {
+        'X-Notebook-Code'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/media/sign';
+};
+
+export type PostApiMediaSignErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PostApiMediaSignError = PostApiMediaSignErrors[keyof PostApiMediaSignErrors];
+
+export type PostApiMediaSignResponses = {
+    /**
+     * OK
+     */
+    200: SignMediaUrlsResponse;
+};
+
+export type PostApiMediaSignResponse = PostApiMediaSignResponses[keyof PostApiMediaSignResponses];
+
+export type DeleteApiMediaByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/media/{id}';
+};
+
+export type DeleteApiMediaByIdErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type DeleteApiMediaByIdError = DeleteApiMediaByIdErrors[keyof DeleteApiMediaByIdErrors];
+
+export type DeleteApiMediaByIdResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteApiMediaByIdResponse = DeleteApiMediaByIdResponses[keyof DeleteApiMediaByIdResponses];
+
+export type GetApiMediaByIdData = {
+    body?: never;
+    headers?: {
+        'X-Notebook-Code'?: string;
+    };
+    path: {
+        id: string;
+    };
+    query?: {
+        exp?: number;
+        sig?: string;
+    };
+    url: '/api/media/{id}';
+};
+
+export type GetApiMediaByIdErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiMediaByIdError = GetApiMediaByIdErrors[keyof GetApiMediaByIdErrors];
+
+export type GetApiMediaByIdResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+    /**
+     * Partial Content
+     */
+    206: unknown;
+};
 
 export type PostApiNotebooksByUrlByUserNameBySlugAccessCodeData = {
     body: VerifyNotebookAccessCodeRequest;
@@ -1630,6 +2010,50 @@ export type PostApiNotebooksByIdInvitationsByInvitationIdAcceptResponses = {
 
 export type PostApiNotebooksByIdInvitationsByInvitationIdAcceptResponse = PostApiNotebooksByIdInvitationsByInvitationIdAcceptResponses[keyof PostApiNotebooksByIdInvitationsByInvitationIdAcceptResponses];
 
+export type PostApiNotebooksByIdInvitationsByInvitationIdDeclineData = {
+    body?: never;
+    path: {
+        id: string;
+        invitationId: string;
+    };
+    query?: never;
+    url: '/api/notebooks/{id}/invitations/{invitationId}/decline';
+};
+
+export type PostApiNotebooksByIdInvitationsByInvitationIdDeclineErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PostApiNotebooksByIdInvitationsByInvitationIdDeclineError = PostApiNotebooksByIdInvitationsByInvitationIdDeclineErrors[keyof PostApiNotebooksByIdInvitationsByInvitationIdDeclineErrors];
+
+export type PostApiNotebooksByIdInvitationsByInvitationIdDeclineResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type PostApiNotebooksByIdInvitationsByInvitationIdDeclineResponse = PostApiNotebooksByIdInvitationsByInvitationIdDeclineResponses[keyof PostApiNotebooksByIdInvitationsByInvitationIdDeclineResponses];
+
 export type GetApiNotebooksByIdSharesData = {
     body?: never;
     path: {
@@ -1766,6 +2190,49 @@ export type PostApiNotebooksByIdSharesRevokeResponses = {
 };
 
 export type PostApiNotebooksByIdSharesRevokeResponse = PostApiNotebooksByIdSharesRevokeResponses[keyof PostApiNotebooksByIdSharesRevokeResponses];
+
+export type PostApiNotebooksByIdSharesLeaveData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/notebooks/{id}/shares/leave';
+};
+
+export type PostApiNotebooksByIdSharesLeaveErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PostApiNotebooksByIdSharesLeaveError = PostApiNotebooksByIdSharesLeaveErrors[keyof PostApiNotebooksByIdSharesLeaveErrors];
+
+export type PostApiNotebooksByIdSharesLeaveResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type PostApiNotebooksByIdSharesLeaveResponse = PostApiNotebooksByIdSharesLeaveResponses[keyof PostApiNotebooksByIdSharesLeaveResponses];
 
 export type GetApiOauthAuthorizeContextData = {
     body?: never;
@@ -2613,6 +3080,86 @@ export type DeleteApiTokensByTokenIdResponses = {
 
 export type DeleteApiTokensByTokenIdResponse = DeleteApiTokensByTokenIdResponses[keyof DeleteApiTokensByTokenIdResponses];
 
+export type GetApiPronunciationsByWordData = {
+    body?: never;
+    path: {
+        word: string;
+    };
+    query?: never;
+    url: '/api/pronunciations/{word}';
+};
+
+export type GetApiPronunciationsByWordErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiPronunciationsByWordError = GetApiPronunciationsByWordErrors[keyof GetApiPronunciationsByWordErrors];
+
+export type GetApiPronunciationsByWordResponses = {
+    /**
+     * OK
+     */
+    200: WordPronunciationResponse;
+};
+
+export type GetApiPronunciationsByWordResponse = GetApiPronunciationsByWordResponses[keyof GetApiPronunciationsByWordResponses];
+
+export type GetApiPronunciationsByWordAudioData = {
+    body?: never;
+    path: {
+        word: string;
+    };
+    query?: never;
+    url: '/api/pronunciations/{word}/audio';
+};
+
+export type GetApiPronunciationsByWordAudioErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiPronunciationsByWordAudioError = GetApiPronunciationsByWordAudioErrors[keyof GetApiPronunciationsByWordAudioErrors];
+
+export type GetApiPronunciationsByWordAudioResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+    /**
+     * Partial Content
+     */
+    206: unknown;
+};
+
 export type GetApiNotebooksPublicData = {
     body?: never;
     path?: never;
@@ -2787,6 +3334,274 @@ export type GetApiSearchResponses = {
 
 export type GetApiSearchResponse = GetApiSearchResponses[keyof GetApiSearchResponses];
 
+export type DeleteApiStorageConfigData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/storage/config';
+};
+
+export type DeleteApiStorageConfigErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type DeleteApiStorageConfigError = DeleteApiStorageConfigErrors[keyof DeleteApiStorageConfigErrors];
+
+export type DeleteApiStorageConfigResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteApiStorageConfigResponse = DeleteApiStorageConfigResponses[keyof DeleteApiStorageConfigResponses];
+
+export type GetApiStorageConfigData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/storage/config';
+};
+
+export type GetApiStorageConfigErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiStorageConfigError = GetApiStorageConfigErrors[keyof GetApiStorageConfigErrors];
+
+export type GetApiStorageConfigResponses = {
+    /**
+     * OK
+     */
+    200: UserStorageConfigResponse;
+};
+
+export type GetApiStorageConfigResponse = GetApiStorageConfigResponses[keyof GetApiStorageConfigResponses];
+
+export type PutApiStorageConfigData = {
+    body: UpdateUserStorageConfigRequest;
+    path?: never;
+    query?: never;
+    url: '/api/storage/config';
+};
+
+export type PutApiStorageConfigErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PutApiStorageConfigError = PutApiStorageConfigErrors[keyof PutApiStorageConfigErrors];
+
+export type PutApiStorageConfigResponses = {
+    /**
+     * OK
+     */
+    200: UserStorageConfigResponse;
+};
+
+export type PutApiStorageConfigResponse = PutApiStorageConfigResponses[keyof PutApiStorageConfigResponses];
+
+export type GetApiVaultStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/vault/status';
+};
+
+export type GetApiVaultStatusErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiVaultStatusError = GetApiVaultStatusErrors[keyof GetApiVaultStatusErrors];
+
+export type GetApiVaultStatusResponses = {
+    /**
+     * OK
+     */
+    200: VaultStatusResponse;
+};
+
+export type GetApiVaultStatusResponse = GetApiVaultStatusResponses[keyof GetApiVaultStatusResponses];
+
+export type PostApiVaultSetupData = {
+    body: VaultPassphraseRequest;
+    path?: never;
+    query?: never;
+    url: '/api/vault/setup';
+};
+
+export type PostApiVaultSetupErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PostApiVaultSetupError = PostApiVaultSetupErrors[keyof PostApiVaultSetupErrors];
+
+export type PostApiVaultSetupResponses = {
+    /**
+     * OK
+     */
+    200: VaultStatusResponse;
+};
+
+export type PostApiVaultSetupResponse = PostApiVaultSetupResponses[keyof PostApiVaultSetupResponses];
+
+export type PostApiVaultUnlockData = {
+    body: VaultPassphraseRequest;
+    path?: never;
+    query?: never;
+    url: '/api/vault/unlock';
+};
+
+export type PostApiVaultUnlockErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PostApiVaultUnlockError = PostApiVaultUnlockErrors[keyof PostApiVaultUnlockErrors];
+
+export type PostApiVaultUnlockResponses = {
+    /**
+     * OK
+     */
+    200: VaultStatusResponse;
+};
+
+export type PostApiVaultUnlockResponse = PostApiVaultUnlockResponses[keyof PostApiVaultUnlockResponses];
+
+export type PostApiVaultLockData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/vault/lock';
+};
+
+export type PostApiVaultLockErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PostApiVaultLockError = PostApiVaultLockErrors[keyof PostApiVaultLockErrors];
+
+export type PostApiVaultLockResponses = {
+    /**
+     * OK
+     */
+    200: VaultStatusResponse;
+};
+
+export type PostApiVaultLockResponse = PostApiVaultLockResponses[keyof PostApiVaultLockResponses];
+
+export type DeleteApiVaultData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/vault';
+};
+
+export type DeleteApiVaultErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type DeleteApiVaultError = DeleteApiVaultErrors[keyof DeleteApiVaultErrors];
+
+export type DeleteApiVaultResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteApiVaultResponse = DeleteApiVaultResponses[keyof DeleteApiVaultResponses];
+
 export type GetApiNotebooksByNotebookIdAiSessionsData = {
     body?: never;
     path: {
@@ -2901,6 +3716,14 @@ export type PostApiAiChatStreamErrors = {
      * Bad Request
      */
     400: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
     /**
      * Service Unavailable
      */

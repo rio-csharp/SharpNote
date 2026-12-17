@@ -136,6 +136,36 @@ const SLASH_ITEMS: readonly SlashCommandItem[] = [
         .run(),
   },
   {
+    id: 'audio',
+    labelKey: 'editor.blockAudio',
+    keywords: 'audio mp3 sound player subtitle 音频 播放器 字幕',
+    badge: '♪',
+    run: (editor) =>
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: 'audioBlock',
+          attrs: { url: '', title: null, subtitleUrl: null, caption: null },
+        })
+        .run(),
+  },
+  {
+    id: 'speaker',
+    labelKey: 'editor.inlineAudioButton',
+    keywords: 'speaker sound audio button voice 小喇叭 发音 按钮',
+    badge: '🔊',
+    run: (editor) =>
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: 'inlineAudioButton',
+          attrs: { href: '' },
+        })
+        .run(),
+  },
+  {
     id: 'math',
     labelKey: 'editor.blockMath',
     keywords: 'math latex katex formula 公式 数学',

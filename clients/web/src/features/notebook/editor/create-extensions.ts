@@ -9,13 +9,17 @@ import StarterKit from '@tiptap/starter-kit';
 import { BlockIdExtension } from './block-id-extension';
 import { HeadingFoldExtension } from './heading-fold-extension';
 import {
+  AudioTextMark,
   FootnoteRefMark,
+  InlineAudioButtonNode,
   InlineMathNode,
   KbdMark,
   TextColorMark,
   TextHighlightMark,
+  WordPronunciationMark,
 } from './custom-marks';
 import {
+  AudioBlockNode,
   CalloutNode,
   CodeBlockExtension,
   FootnoteBlockNode,
@@ -65,12 +69,16 @@ export function createEditorExtensions(options: EditorExtensionOptions): Extensi
     ToggleBlockNode,
     FootnoteBlockNode,
     ImageBlockNode,
+    AudioBlockNode,
     MathBlockNode,
     KbdMark,
     TextColorMark,
     TextHighlightMark,
     FootnoteRefMark,
+    WordPronunciationMark,
+    AudioTextMark,
     InlineMathNode,
+    InlineAudioButtonNode,
     BlockIdExtension,
     HeadingFoldExtension.configure({
       getExpandLabel: options.getExpandLabel,
