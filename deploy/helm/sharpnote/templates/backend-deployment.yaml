@@ -122,15 +122,15 @@ spec:
             - name: AI__MaxToolIterations
               value: {{ .Values.config.ai.maxToolIterations | quote }}
             - name: AI__CompactThresholdTokens
-              value: {{ .Values.config.ai.compactThresholdTokens | quote }}
+              value: {{ .Values.config.ai.compactThresholdTokens | int64 | quote }}
             - name: AI__CompactPrompt
               value: {{ .Values.config.ai.compactPrompt | quote }}
             - name: Media__RootPath
               value: {{ .Values.config.media.rootPath | quote }}
             - name: Media__MaxTotalStorageBytes
-              value: {{ .Values.config.media.maxTotalStorageBytes | quote }}
+              value: {{ .Values.config.media.maxTotalStorageBytes | int64 | quote }}
             - name: Media__MaxFileSizeBytes
-              value: {{ .Values.config.media.maxFileSizeBytes | quote }}
+              value: {{ .Values.config.media.maxFileSizeBytes | int64 | quote }}
             - name: Pronunciation__Enabled
               value: {{ .Values.config.pronunciation.enabled | quote }}
             - name: Pronunciation__Provider
