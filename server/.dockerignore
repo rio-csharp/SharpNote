@@ -1,5 +1,10 @@
 **/bin/
 **/obj/
+**/appsettings.*.json
+**/.env*
+*.pfx
+*.pem
+*.key
 tests/
 .vs/
 *.user
