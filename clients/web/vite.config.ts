@@ -11,6 +11,32 @@ export default defineConfig({
       '@features': fileURLToPath(new URL('./src/features', import.meta.url)),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const normalized = id.replace(/\\/g, '/');
+          if (!normalized.includes('/node_modules/')) {
+            return undefined;
+          }
+          if (
+            normalized.includes('/node_modules/react/') ||
+            normalized.includes('/node_modules/react-dom/') ||
+            normalized.includes('/node_modules/scheduler/') ||
+            normalized.includes('/node_modules/react-router/') ||
+            normalized.includes('/node_modules/@tanstack/') ||
+            normalized.includes('/node_modules/zustand/')
+          ) {
+            return 'vendor-react';
+          }
+          if (normalized.includes('/node_modules/katex/')) {
+            return 'vendor-katex';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   server: {
     port: 4200,
     proxy: {
