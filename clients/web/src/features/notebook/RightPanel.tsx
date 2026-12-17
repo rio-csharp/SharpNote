@@ -1,9 +1,12 @@
-import { useId, useRef, useState } from 'react';
+import { lazy, Suspense, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslator } from '@core/i18n/translator';
-import { AiChatPanel } from './AiChatPanel';
 import type { PageDetail, PageTreeNode } from '@core/pages/page-api';
 import type { OutlineItem } from './editor/block-adapter';
+
+const AiChatPanel = lazy(() =>
+  import('./AiChatPanel').then((module) => ({ default: module.AiChatPanel })),
+);
 
 export type RightPanelTab = 'outline' | 'ai';
 
@@ -199,13 +202,15 @@ export function RightPanel({
         }
       >
         {aiMounted && (
-          <AiChatPanel
-            key={notebookId}
-            notebookId={notebookId}
-            pageId={activePage?.id}
-            active={tab === 'ai'}
-            onWorkspaceMutated={onWorkspaceMutated}
-          />
+          <Suspense fallback={null}>
+            <AiChatPanel
+              key={notebookId}
+              notebookId={notebookId}
+              pageId={activePage?.id}
+              active={tab === 'ai'}
+              onWorkspaceMutated={onWorkspaceMutated}
+            />
+          </Suspense>
         )}
       </div>
     </div>

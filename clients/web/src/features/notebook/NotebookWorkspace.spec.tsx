@@ -402,7 +402,7 @@ describe('NotebookWorkspace', () => {
 
     await user.click(screen.getByRole('tab', { name: 'AI' }));
     expect(
-      screen.getByText('Ask questions, search your notes, or select a page for context.'),
+      await screen.findByText('Ask questions, search your notes, or select a page for context.'),
     ).toBeInTheDocument();
 
     const widthBtn = screen.getByRole('button', { name: 'Switch to full width' });
