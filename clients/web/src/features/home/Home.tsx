@@ -451,12 +451,49 @@ function HomeWorkspace() {
     actionMutation.mutate({ id, run });
   }
 
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   function formatDate(value: string): string {
-    return new Date(value).toLocaleDateString(locale === 'zh' ? 'zh-CN' : 'en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
+    const timestamp = Date.parse(value);
+    if (Number.isNaN(timestamp)) {
+      return value;
+    }
+
+    const diffSeconds = Math.round((timestamp - nowMs) / 1000);
+    const absSeconds = Math.abs(diffSeconds);
+    const lang = locale === 'zh' ? 'zh-CN' : 'en-US';
+
+    if (absSeconds < 60) {
+      return locale === 'zh' ? '刚刚' : 'just now';
+    }
+
+    const rtf = new Intl.RelativeTimeFormat(lang, { style: 'short', numeric: 'always' });
+    const absMinutes = Math.round(absSeconds / 60);
+    if (absMinutes < 60) {
+      return rtf.format(Math.round(diffSeconds / 60), 'minute');
+    }
+
+    const absHours = Math.round(absMinutes / 60);
+    if (absHours < 24) {
+      return rtf.format(Math.round(diffSeconds / 3600), 'hour');
+    }
+
+    const absDays = Math.round(absHours / 24);
+    if (absDays < 30) {
+      return rtf.format(Math.round(diffSeconds / 86400), 'day');
+    }
+
+    const absMonths = Math.round(absDays / 30);
+    if (absMonths < 12) {
+      return rtf.format(Math.round(diffSeconds / (86400 * 30)), 'month');
+    }
+
+    return rtf.format(Math.round(diffSeconds / (86400 * 365)), 'year');
   }
 
   return (
@@ -800,7 +837,7 @@ function HomeWorkspace() {
           ) : (
             <>
               <ul
-                className={`grid gap-4 transition-opacity sm:grid-cols-2 lg:grid-cols-3 ${loading ? 'opacity-60' : ''}`}
+                className={`grid gap-2.5 transition-opacity sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 ${loading ? 'opacity-60' : ''}`}
               >
                 {items.map((notebook) => (
                   <NotebookCard

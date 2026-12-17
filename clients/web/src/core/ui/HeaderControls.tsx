@@ -81,6 +81,14 @@ export function HeaderControls({ hideAuthLinks = false, variant = 'header' }: He
         >
           <Link
             className="btn btn--text w-full justify-start text-ink hover:bg-ink/8"
+            to="/settings/profile"
+            role="menuitem"
+            onClick={() => setMenuOpen(false)}
+          >
+            {t('header.profile')}
+          </Link>
+          <Link
+            className="btn btn--text w-full justify-start text-ink hover:bg-ink/8"
             to="/settings/tokens"
             role="menuitem"
             onClick={() => setMenuOpen(false)}
