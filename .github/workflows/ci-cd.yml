@@ -134,6 +134,9 @@ jobs:
       JWT_SIGNING_KEY: ${{ secrets.JWT_SIGNING_KEY }}
       ACCESS_CODE_ENCRYPTION_KEY: ${{ secrets.ACCESS_CODE_ENCRYPTION_KEY }}
       AI_API_KEY: ${{ secrets.AI_API_KEY }}
+      PRONUNCIATION_ENABLED: ${{ vars.PRONUNCIATION_ENABLED || 'false' }}
+      PRONUNCIATION_DICTIONARY: ${{ vars.PRONUNCIATION_DICTIONARY || 'collegiate' }}
+      PRONUNCIATION_API_KEY: ${{ secrets.PRONUNCIATION_API_KEY }}
     steps:
       - uses: actions/checkout@v7
 
