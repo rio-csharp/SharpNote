@@ -48,8 +48,10 @@ internal static class ApiProblemDetails
             StatusCodes.Status404NotFound => "not_found",
             StatusCodes.Status405MethodNotAllowed => "method_not_allowed",
             StatusCodes.Status409Conflict => "conflict",
+            StatusCodes.Status413PayloadTooLarge => "payload_too_large",
             StatusCodes.Status415UnsupportedMediaType => "unsupported_media_type",
             StatusCodes.Status429TooManyRequests => "too_many_requests",
+            StatusCodes.Status507InsufficientStorage => "insufficient_storage",
             _ => "unexpected_error",
         };
 
@@ -61,7 +63,9 @@ internal static class ApiProblemDetails
             ErrorKind.Forbidden => StatusCodes.Status403Forbidden,
             ErrorKind.NotFound => StatusCodes.Status404NotFound,
             ErrorKind.Conflict => StatusCodes.Status409Conflict,
+            ErrorKind.PayloadTooLarge => StatusCodes.Status413PayloadTooLarge,
             ErrorKind.RateLimited => StatusCodes.Status429TooManyRequests,
+            ErrorKind.InsufficientStorage => StatusCodes.Status507InsufficientStorage,
             _ => StatusCodes.Status500InternalServerError,
         };
 }

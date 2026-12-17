@@ -8,16 +8,24 @@ using SharpNote.Application.Ai.Abstractions;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Blocks.Abstractions;
 using SharpNote.Application.Common.Abstractions;
+using SharpNote.Application.Media;
+using SharpNote.Application.Media.Abstractions;
 using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.OAuth.Abstractions;
 using SharpNote.Application.Pages.Abstractions;
 using SharpNote.Application.PersonalAccessTokens.Abstractions;
+using SharpNote.Application.Pronunciations;
+using SharpNote.Application.Pronunciations.Abstractions;
 using SharpNote.Application.Search.Abstractions;
+using SharpNote.Application.Vault;
 using SharpNote.Infrastructure.Ai;
 using SharpNote.Infrastructure.Auth;
+using SharpNote.Infrastructure.Media;
 using SharpNote.Infrastructure.Notebooks;
 using SharpNote.Infrastructure.OAuth;
 using SharpNote.Infrastructure.Persistence;
+using SharpNote.Infrastructure.Pronunciations;
+using SharpNote.Infrastructure.Vault;
 
 namespace SharpNote.Infrastructure;
 
@@ -32,6 +40,8 @@ public static class DependencyInjection
             services.AddAuthInfrastructure(configuration);
             services.AddOAuthInfrastructure(configuration);
             services.AddNotebookInfrastructure(configuration);
+            services.AddMediaInfrastructure(configuration);
+            services.AddPronunciationInfrastructure(configuration);
             services.AddOptions<AiOptions>().Bind(configuration.GetRequiredSection(AiOptions.SectionName)).ValidateOnStart();
             services.AddSingleton<IPostConfigureOptions<AiOptions>, AiOptionsPostConfigure>();
             services.AddSingleton<IValidateOptions<AiOptions>, AiOptionsValidator>();
@@ -68,6 +78,10 @@ public static class DependencyInjection
             services.AddScoped<IBlockRepository, BlockRepository>();
             services.AddScoped<ISearchReadStore, SearchReadStore>();
             services.AddScoped<IAiSessionRepository, AiSessionRepository>();
+            services.AddScoped<IMediaAssetRepository, MediaAssetRepository>();
+            services.AddScoped<IUserStorageConfigRepository, UserStorageConfigRepository>();
+            services.AddScoped<IUserVaultRepository, UserVaultRepository>();
+            services.AddScoped<IWordPronunciationRepository, WordPronunciationRepository>();
         }
 
         private void AddAuthInfrastructure(IConfiguration configuration)
@@ -116,6 +130,30 @@ public static class DependencyInjection
 
             services.AddSingleton<IAccessCodeGenerator, AccessCodeGenerator>();
             services.AddSingleton<IAccessCodeProtector, AccessCodeProtector>();
+        }
+
+        private void AddMediaInfrastructure(IConfiguration configuration)
+        {
+            services.AddOptions<MediaOptions>().Bind(configuration.GetRequiredSection(MediaOptions.SectionName)).ValidateOnStart();
+            services.AddSingleton<IValidateOptions<MediaOptions>, MediaOptionsValidator>();
+            services.AddSingleton(provider => provider.GetRequiredService<IOptions<MediaOptions>>().Value);
+            services.AddSingleton<IMediaStorage, LocalFileMediaStorage>();
+            services.AddSingleton<IMediaUrlSigner, HmacMediaUrlSigner>();
+            services.AddSingleton<IStorageSecretProtector, S3SecretProtector>();
+            services.AddSingleton<IS3Presigner, S3SigV4Presigner>();
+            services.AddSingleton<IUserVaultCrypto, UserVaultCrypto>();
+            services.AddSingleton<IUserVaultSessionStore, InMemoryUserVaultSessionStore>();
+        }
+
+        private void AddPronunciationInfrastructure(IConfiguration configuration)
+        {
+            services
+                .AddOptions<PronunciationOptions>()
+                .Bind(configuration.GetRequiredSection(PronunciationOptions.SectionName))
+                .ValidateOnStart();
+            services.AddSingleton<IValidateOptions<PronunciationOptions>, PronunciationOptionsValidator>();
+            services.AddSingleton(provider => provider.GetRequiredService<IOptions<PronunciationOptions>>().Value);
+            services.AddSingleton<IPronunciationProvider, MerriamWebsterPronunciationProvider>();
         }
     }
 }

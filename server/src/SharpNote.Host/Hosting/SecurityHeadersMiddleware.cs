@@ -24,7 +24,7 @@ internal sealed class SecurityHeadersMiddleware(RequestDelegate next, IOptions<S
 
             if (_options.NoStorePrefixes.Any(prefix => path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase)))
             {
-                headers[HeaderNames.CacheControl] = "no-store";
+                headers.TryAdd(HeaderNames.CacheControl, "no-store");
             }
 
             return Task.CompletedTask;
