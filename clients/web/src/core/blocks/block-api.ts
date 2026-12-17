@@ -24,6 +24,7 @@ export type BlockType =
   | 'divider'
   | 'table'
   | 'image'
+  | 'audio'
   | 'math'
   | 'footnote';
 
@@ -34,11 +35,22 @@ export type CalloutVariant = 'note' | 'tip' | 'important' | 'warning' | 'caution
 export type TableColumnAlignment = 'none' | 'left' | 'center' | 'right';
 
 export type SimpleMarkKind =
-  'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'kbd' | 'sup' | 'sub' | 'math';
+  | 'bold'
+  | 'italic'
+  | 'underline'
+  | 'strike'
+  | 'code'
+  | 'kbd'
+  | 'sup'
+  | 'sub'
+  | 'math'
+  | 'pronunciation';
 
 export type BlockMark =
   | { kind: SimpleMarkKind }
   | { kind: 'link'; href: string }
+  | { kind: 'audio'; href: string }
+  | { kind: 'audioButton'; href: string }
   | { kind: 'color'; name: PaletteColor }
   | { kind: 'highlight'; name: PaletteColor }
   | { kind: 'footnoteRef'; id: string };
@@ -104,6 +116,13 @@ export interface ImageContent {
   caption?: string | null;
 }
 
+export interface AudioContent {
+  url: string;
+  title?: string | null;
+  subtitleUrl?: string | null;
+  caption?: string | null;
+}
+
 export interface MathContent {
   expression: string;
 }
@@ -126,6 +145,7 @@ export type BlockContent =
   | DividerContent
   | TableContent
   | ImageContent
+  | AudioContent
   | MathContent
   | FootnoteContent;
 

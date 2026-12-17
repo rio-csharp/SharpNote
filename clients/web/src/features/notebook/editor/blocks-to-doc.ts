@@ -1,5 +1,6 @@
 import type { JSONContent } from '@tiptap/react';
 import type {
+  AudioContent,
   BlockResponse,
   BlockSpan,
   BulletedListContent,
@@ -194,6 +195,19 @@ function buildSingleBlockNode(
           blockId: block.id,
           url: c.url ?? '',
           alt: c.alt ?? null,
+          caption: c.caption ?? null,
+        },
+      };
+    }
+    case 'audio': {
+      const c = block.content as AudioContent;
+      return {
+        type: 'audioBlock',
+        attrs: {
+          blockId: block.id,
+          url: c.url ?? '',
+          title: c.title ?? null,
+          subtitleUrl: c.subtitleUrl ?? null,
           caption: c.caption ?? null,
         },
       };

@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/react';
 import {
   CONTAINER_BLOCK_TYPES,
+  type AudioContent,
   type BlockContent,
   type BlockSpan,
   type BlockType,
@@ -321,6 +322,24 @@ function walkNode(
         ...(rawCaption ? { caption: rawCaption } : {}),
       };
       out.push({ id, parentId, type: 'image', content });
+      return;
+    }
+    case 'audioBlock': {
+      const id = extractId(node, usedIds);
+      const url = getStringAttr(node.attrs, 'url').trim();
+      if (!url) {
+        return;
+      }
+      const rawTitle = getStringAttr(node.attrs, 'title').trim();
+      const rawSubtitleUrl = getStringAttr(node.attrs, 'subtitleUrl').trim();
+      const rawCaption = getStringAttr(node.attrs, 'caption').trim();
+      const content: AudioContent = {
+        url,
+        ...(rawTitle ? { title: rawTitle } : {}),
+        ...(rawSubtitleUrl ? { subtitleUrl: rawSubtitleUrl } : {}),
+        ...(rawCaption ? { caption: rawCaption } : {}),
+      };
+      out.push({ id, parentId, type: 'audio', content });
       return;
     }
     case 'mathBlock': {

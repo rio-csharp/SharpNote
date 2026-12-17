@@ -15,6 +15,7 @@ const BLOCK_ID_NODE_TYPES = [
   'horizontalRule',
   'table',
   'imageBlock',
+  'audioBlock',
   'mathBlock',
 ];
 

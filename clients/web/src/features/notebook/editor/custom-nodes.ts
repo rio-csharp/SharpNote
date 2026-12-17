@@ -8,6 +8,7 @@ import {
   FootnoteBlockView,
   ToggleBlockView,
 } from './ContainerNodeViews';
+import { AudioBlockView } from './AudioViews';
 import { ImageBlockView } from './ImageBlockView';
 import { MathBlockView } from './MathViews';
 
@@ -220,6 +221,33 @@ export const ImageBlockNode = Node.create({
 
   addNodeView() {
     return ReactNodeViewRenderer(ImageBlockView);
+  },
+});
+
+export const AudioBlockNode = Node.create({
+  name: 'audioBlock',
+  group: 'block',
+  atom: true,
+
+  addAttributes() {
+    return {
+      url: { default: '' },
+      title: { default: null },
+      subtitleUrl: { default: null },
+      caption: { default: null },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'div[data-audio-block]' }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['div', { ...HTMLAttributes, 'data-audio-block': '' }];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(AudioBlockView);
   },
 });
 

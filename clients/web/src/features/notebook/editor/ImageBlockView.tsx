@@ -1,6 +1,9 @@
 import { NodeViewWrapper, useEditorState, type NodeViewProps } from '@tiptap/react';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
+import { mediaApi } from '@core/media/media-api';
+import { useEditorNotebookId, useMediaAccess } from '@core/media/use-media-url';
 
 export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps) {
   const t = useTranslator();
@@ -19,6 +22,40 @@ export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps
   const [urlDraft, setUrlDraft] = useState(url);
   const [altDraft, setAltDraft] = useState(alt);
   const [captionDraft, setCaptionDraft] = useState(caption);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const notebookId = useEditorNotebookId();
+  const { url: displayUrl, restricted: mediaRestricted } = useMediaAccess(url);
+
+  async function handleFileChange(file: File | undefined): Promise<void> {
+    if (!file) {
+      return;
+    }
+
+    setUploading(true);
+    setUploadError(null);
+    try {
+      const uploaded = await mediaApi.upload(file, 'image', notebookId);
+      setUrlDraft(uploaded.url);
+      if (!altDraft.trim()) {
+        setAltDraft(uploaded.fileName);
+      }
+      updateAttributes({
+        url: uploaded.url,
+        alt: altDraft.trim() || uploaded.fileName,
+        caption: captionDraft.trim() || null,
+      });
+      setEditing(false);
+    } catch (error) {
+      setUploadError(describeProblem(error, t).message);
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  }
 
   function save(): void {
     updateAttributes({
@@ -33,6 +70,24 @@ export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps
     <NodeViewWrapper className="sn-image-block my-4" contentEditable={false}>
       {editable && editing ? (
         <div className="flex flex-col gap-2.5 rounded-2xl border border-line-strong/40 bg-card/85 p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/gif,image/webp,image/avif"
+              className="hidden"
+              onChange={(e) => void handleFileChange(e.target.files?.[0])}
+            />
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={() => fileInputRef.current?.click()}
+              className="btn btn--tonal h-8 text-xs"
+            >
+              {uploading ? t('editor.imageUploading') : t('editor.imageUpload')}
+            </button>
+            {uploadError && <span className="text-xs text-danger">{uploadError}</span>}
+          </div>
           <div className="flex flex-col gap-1">
             <label htmlFor={`${idPrefix}-url`} className="text-xs font-medium text-muted">
               {t('editor.imageUrlLabel')}
@@ -90,10 +145,32 @@ export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps
             </button>
           </div>
         </div>
+      ) : url && mediaRestricted ? (
+        <div className="group relative flex flex-col items-center gap-1.5 rounded-2xl border border-dashed border-line-strong/45 bg-card/60 px-4 py-6 text-center">
+          <span className="text-lg" aria-hidden="true">
+            🔒
+          </span>
+          <p className="text-xs font-medium text-muted">{t('editor.mediaRestricted')}</p>
+          {caption && <p className="text-xs text-muted/80">{caption}</p>}
+          {editable && (
+            <button
+              type="button"
+              onClick={() => {
+                setUrlDraft(url);
+                setAltDraft(alt);
+                setCaptionDraft(caption);
+                setEditing(true);
+              }}
+              className="btn btn--tonal mt-1 h-7 px-2.5 text-xs"
+            >
+              {t('editor.imageEdit')}
+            </button>
+          )}
+        </div>
       ) : url ? (
         <figure className="group relative flex flex-col items-center gap-2">
           <img
-            src={url}
+            src={displayUrl || undefined}
             alt={alt}
             className="max-h-[32rem] max-w-full rounded-xl border border-ink/10 object-contain"
           />
