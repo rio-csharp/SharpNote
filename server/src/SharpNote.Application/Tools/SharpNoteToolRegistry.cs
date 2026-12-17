@@ -23,7 +23,9 @@ public sealed class SharpNoteToolRegistry : IAiToolProvider
     public const string ToolInstructions = """
         SharpNote personal knowledge base.
         Use Markdown tools (export_page_markdown / import_page_markdown) for normal page reading and writing.
-        Use native JSON tools (export_page_native / import_page_native) when you need exact structure, text color, highlight marks, or formats Markdown cannot express; call get_native_document_schema or export_page_native first when you need the native JSON schema.
+        Use native JSON tools (export_page_native / import_page_native) when you need exact structure, text color, highlight marks, audio players, English word pronunciation marks, speakable audio text, inline speaker buttons, or other formats Markdown cannot express; call get_native_document_schema or export_page_native first when you need the native JSON schema.
+        Use lookup_word_pronunciation to look up the phonetic transcription and audio URL of an English word in SharpNote's persistent dictionary.
+        SharpNote has built-in automatic English word pronunciation: simply applying the inline `pronunciation` mark (`{"kind":"pronunciation"}`) to any English word via native JSON tools automatically enables click-to-pronounce audio in read mode without needing any audio URL or manual upload.
         Use search_notes or get_notebook_page_tree to discover pages, and list_page_blocks / apply_block_ops for fine-grained block edits.
 
         SharpNote Markdown dialect:
@@ -34,7 +36,7 @@ public sealed class SharpNoteToolRegistry : IAiToolProvider
         - Footnotes: reference [^id] and definition [^id]: text.
         - Inline HTML marks: <u>, <kbd>, <sup>, <sub>.
         - Code fence captions: ```lang title="Caption".
-        - Markdown does not preserve text color or highlight color.
+        - Markdown does not preserve text color, highlight color, audio block subtitles, English word pronunciation marks (`pronunciation`), speakable audio marks (`audio`), or inline speaker buttons (`audioButton`); use native JSON tools when creating or preserving these formats.
         """;
 
     public static readonly JsonSerializerOptions ToolSerializerOptions = new(JsonSerializerDefaults.Web)

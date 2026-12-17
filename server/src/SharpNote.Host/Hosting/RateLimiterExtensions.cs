@@ -19,12 +19,17 @@ internal sealed class RateLimitingSettings
     public int AiPermitLimit { get; set; } = 20;
 
     public int AiWindowSeconds { get; set; } = 60;
+
+    public int MediaUploadPermitLimit { get; set; } = 30;
+
+    public int MediaUploadWindowSeconds { get; set; } = 60;
 }
 
 internal static class RateLimiterExtensions
 {
     public const string AuthPolicy = "auth";
     public const string AiPolicy = "ai";
+    public const string MediaUploadPolicy = "media-upload";
 
     extension(IServiceCollection services)
     {
@@ -38,7 +43,9 @@ internal static class RateLimiterExtensions
                         settings.AuthPermitLimit > 0
                         && settings.AuthWindowSeconds > 0
                         && settings.AiPermitLimit > 0
-                        && settings.AiWindowSeconds > 0,
+                        && settings.AiWindowSeconds > 0
+                        && settings.MediaUploadPermitLimit > 0
+                        && settings.MediaUploadWindowSeconds > 0,
                     "RateLimiting permit limits and window durations must be positive."
                 )
                 .ValidateOnStart();
@@ -66,6 +73,14 @@ internal static class RateLimiterExtensions
                             {
                                 PermitLimit = settings.AiPermitLimit,
                                 Window = TimeSpan.FromSeconds(settings.AiWindowSeconds),
+                            })
+                        );
+
+                        options.AddPolicy(MediaUploadPolicy, context =>
+                            RateLimitPartition.GetFixedWindowLimiter(UserOrIpPartitionKey(context), _ => new FixedWindowRateLimiterOptions
+                            {
+                                PermitLimit = settings.MediaUploadPermitLimit,
+                                Window = TimeSpan.FromSeconds(settings.MediaUploadWindowSeconds),
                             })
                         );
                     }

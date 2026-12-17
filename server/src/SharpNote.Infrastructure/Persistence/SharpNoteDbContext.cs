@@ -2,8 +2,11 @@ using Microsoft.EntityFrameworkCore;
 using SharpNote.Domain.Ai;
 using SharpNote.Domain.Blocks;
 using SharpNote.Domain.Identity;
+using SharpNote.Domain.Media;
 using SharpNote.Domain.Notebooks;
 using SharpNote.Domain.Pages;
+using SharpNote.Domain.Pronunciations;
+using SharpNote.Domain.Security;
 
 namespace SharpNote.Infrastructure.Persistence;
 
@@ -34,6 +37,16 @@ public sealed class SharpNoteDbContext(DbContextOptions<SharpNoteDbContext> opti
     public DbSet<AiSession> AiSessions => Set<AiSession>();
 
     public DbSet<AiMessage> AiMessages => Set<AiMessage>();
+
+    public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
+
+    public DbSet<UserStorageConfig> UserStorageConfigs => Set<UserStorageConfig>();
+
+    public DbSet<UserVault> UserVaults => Set<UserVault>();
+
+    public DbSet<WordPronunciation> WordPronunciations => Set<WordPronunciation>();
+
+    public DbSet<PronunciationDailyUsage> PronunciationDailyUsages => Set<PronunciationDailyUsage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

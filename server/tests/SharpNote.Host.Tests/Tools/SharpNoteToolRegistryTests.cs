@@ -47,6 +47,10 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         Assert.StartsWith("[Permission: read]", getNativeSchema.Description);
         Assert.True(registry.IsToolAllowed("get_native_document_schema", AiPermissionMode.Read));
 
+        var lookupPronunciation = Assert.Single(allTools, tool => tool.Name == "lookup_word_pronunciation");
+        Assert.StartsWith("[Permission: read]", lookupPronunciation.Description);
+        Assert.True(registry.IsToolAllowed("lookup_word_pronunciation", AiPermissionMode.Read));
+
         var schemaText = NativeDocument.DescribeSchema();
         foreach (var blockType in BlockTypes.All)
         {

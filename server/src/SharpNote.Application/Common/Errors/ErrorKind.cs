@@ -7,6 +7,8 @@ public enum ErrorKind
     Forbidden,
     NotFound,
     Conflict,
+    PayloadTooLarge,
     RateLimited,
+    InsufficientStorage,
     Unexpected,
 }

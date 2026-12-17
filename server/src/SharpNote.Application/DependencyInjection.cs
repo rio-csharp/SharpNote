@@ -6,10 +6,12 @@ using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common.Behaviors;
 using SharpNote.Application.Common.Messaging;
+using SharpNote.Application.Media.Shared;
 using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.Notebooks.Shared;
 using SharpNote.Application.Pages.Abstractions;
 using SharpNote.Application.Pages.Shared;
+using SharpNote.Application.Pronunciations;
 using SharpNote.Application.Tools;
 
 namespace SharpNote.Application;
@@ -35,6 +37,9 @@ public static class DependencyInjection
 
             services.AddScoped<IPageAccessResolver, PageAccessResolver>();
             services.AddScoped<IPageSlugAllocator, PageSlugAllocator>();
+            services.AddScoped<IMediaAccessEvaluator, MediaAccessEvaluator>();
+            services.AddScoped<IUserStorageSecretService, UserStorageSecretService>();
+            services.AddScoped<WordPronunciationResolver>();
 
             services.AddScoped<SharpNoteToolRegistry>();
             services.AddScoped<IAiToolProvider>(provider => provider.GetRequiredService<SharpNoteToolRegistry>());

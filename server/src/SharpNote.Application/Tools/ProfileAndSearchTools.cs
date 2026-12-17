@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using SharpNote.Application.Auth.Profile;
 using SharpNote.Application.Common.Messaging;
+using SharpNote.Application.Pronunciations.GetWordPronunciation;
 using SharpNote.Application.Search;
 
 namespace SharpNote.Application.Tools;
@@ -26,4 +27,11 @@ public sealed class ProfileAndSearchTools(ISender sender)
         ToolExecution.UnwrapToJson(
             await sender.Send(new SearchNotesQuery(query, notebookId, accessCode, includeArchived, limit), cancellationToken)
         );
+
+    [SharpNoteTool(Name = "lookup_word_pronunciation", ReadOnly = true, Idempotent = true)]
+    [Description("Look up an English word's phonetic transcription and persistent pronunciation audio URL.")]
+    public async Task<string> LookupWordPronunciation(
+        [Description("English word to look up.")] string word,
+        CancellationToken cancellationToken = default
+    ) => ToolExecution.UnwrapToJson(await sender.Send(new GetWordPronunciationQuery(word), cancellationToken));
 }
