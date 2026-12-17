@@ -24,8 +24,10 @@ public sealed class SharpNoteToolRegistry : IAiToolProvider
         SharpNote personal knowledge base.
         Use Markdown tools (export_page_markdown / import_page_markdown) for normal page reading and writing.
         Use native JSON tools (export_page_native / import_page_native) when you need exact structure, text color, highlight marks, audio players, English word pronunciation marks, speakable audio text, inline speaker buttons, or other formats Markdown cannot express; call get_native_document_schema or export_page_native first when you need the native JSON schema.
-        Use lookup_word_pronunciation to look up the phonetic transcription and audio URL of an English word in SharpNote's persistent dictionary.
-        SharpNote has built-in automatic English word pronunciation: simply applying the inline `pronunciation` mark (`{"kind":"pronunciation"}`) to any English word via native JSON tools automatically enables click-to-pronounce audio in read mode without needing any audio URL or manual upload.
+        Use lookup_word_pronunciation to look up the phonetic transcription, definitions, and audio URL of an English word in SharpNote's persistent dictionary.
+        SharpNote has two distinct inline pronunciation/audio marks via native JSON tools (do not combine them on the same span):
+        - `{"kind":"pronunciation"}`: apply ONLY to the English word text itself (e.g. `abandon`); clicking it in read mode opens a dictionary popover with phonetic, English definitions, and audio playback without needing any audio URL. Never apply it to phonetic symbols (e.g. `/əˈbændən/`) or non-English text.
+        - `{"kind":"audio","href":"..."}` (or `{"kind":"audioButton","href":"..."}`): apply to any text (such as a phonetic transcription `/əˈbændən/` or sentence) to play audio directly on click without opening a dictionary popover—for example using the `/api/pronunciations/<word>/audio` URL returned by lookup_word_pronunciation.
         Use search_notes or get_notebook_page_tree to discover pages, and list_page_blocks / apply_block_ops for fine-grained block edits.
 
         SharpNote Markdown dialect:
