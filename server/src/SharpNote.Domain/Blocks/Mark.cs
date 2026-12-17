@@ -15,6 +15,9 @@ public static class MarkKinds
     public const string Color = "color";
     public const string Highlight = "highlight";
     public const string FootnoteRef = "footnoteRef";
+    public const string Pronunciation = "pronunciation";
+    public const string Audio = "audio";
+    public const string AudioButton = "audioButton";
 }
 
 public sealed record Mark : IComparable<Mark>
@@ -47,6 +50,27 @@ public sealed record Mark : IComparable<Mark>
     public static readonly Mark Sup = new(MarkKinds.Sup);
     public static readonly Mark Sub = new(MarkKinds.Sub);
     public static readonly Mark Math = new(MarkKinds.Math);
+    public static readonly Mark Pronunciation = new(MarkKinds.Pronunciation);
+
+    public static Mark CreateAudio(string href)
+    {
+        if (!IsValidMediaUrl(href, out var normalized))
+        {
+            throw new ArgumentException("Audio href must be an http(s) URL or site-relative path.", nameof(href));
+        }
+
+        return new Mark(MarkKinds.Audio, href: normalized);
+    }
+
+    public static Mark CreateAudioButton(string href)
+    {
+        if (!IsValidMediaUrl(href, out var normalized))
+        {
+            throw new ArgumentException("Audio button href must be an http(s) URL or site-relative path.", nameof(href));
+        }
+
+        return new Mark(MarkKinds.AudioButton, href: normalized);
+    }
 
     public static Mark CreateLink(string href)
     {
@@ -122,6 +146,43 @@ public sealed record Mark : IComparable<Mark>
             !string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
             && !string.Equals(uri.Scheme, Uri.UriSchemeMailto, StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return false;
+        }
+
+        normalized = trimmed;
+        return true;
+    }
+
+    public static bool IsValidMediaUrl(string? url, out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return false;
+        }
+
+        var trimmed = url.Trim();
+        if (trimmed.Length > MaxHrefLength || trimmed.Any(char.IsControl))
+        {
+            return false;
+        }
+
+        if (trimmed.StartsWith('/') && !trimmed.StartsWith("//", StringComparison.Ordinal))
+        {
+            normalized = trimmed;
+            return true;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
         )
         {
             return false;

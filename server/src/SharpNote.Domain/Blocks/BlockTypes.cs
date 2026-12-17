@@ -14,6 +14,7 @@ public static class BlockTypes
     public const string Divider = "divider";
     public const string Table = "table";
     public const string Image = "image";
+    public const string Audio = "audio";
     public const string Math = "math";
     public const string Footnote = "footnote";
 
@@ -31,6 +32,7 @@ public static class BlockTypes
         Divider,
         Table,
         Image,
+        Audio,
         Math,
         Footnote,
     ];
