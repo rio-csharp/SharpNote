@@ -30,7 +30,11 @@ import { diffBlocksToOps, hasBlockChanges } from './block-diff';
 import { BlockDragHandle } from './BlockDragHandle';
 import { createEditorExtensions } from './create-extensions';
 import './editor-styles.css';
-import { EditorHeaderActions, type PageFileFormat } from './EditorHeaderActions';
+import {
+  EditorHeaderActions,
+  type EditorHeaderState,
+  type PageFileFormat,
+} from './EditorHeaderActions';
 import { FormattingBubbleMenu } from './FormattingBubbleMenu';
 import { expandAllFoldedHeadings } from './heading-fold-extension';
 import { PageImportModal } from './PageImportModal';
@@ -51,6 +55,7 @@ export interface PageEditorProps {
   accessCode: string | null;
   canWrite: boolean;
   headerActionsSlot?: HTMLElement | null;
+  onHeaderStateChange?: (state: EditorHeaderState | null) => void;
   initialRevealBlockId?: string | null;
   onRevealHandled?: () => void;
   onPageUpdated: () => void;
@@ -68,6 +73,7 @@ export function PageEditor({
   accessCode,
   canWrite,
   headerActionsSlot = null,
+  onHeaderStateChange,
   initialRevealBlockId = null,
   onRevealHandled,
   onPageUpdated,
@@ -123,6 +129,7 @@ export function PageEditor({
       accessCode={accessCode}
       canWrite={canWrite}
       headerActionsSlot={headerActionsSlot}
+      onHeaderStateChange={onHeaderStateChange}
       initialRevealBlockId={initialRevealBlockId}
       onRevealHandled={onRevealHandled}
       onPageUpdated={onPageUpdated}
@@ -155,6 +162,7 @@ interface PageEditorCanvasProps {
   accessCode: string | null;
   canWrite: boolean;
   headerActionsSlot: HTMLElement | null;
+  onHeaderStateChange?: (state: EditorHeaderState | null) => void;
   initialRevealBlockId: string | null;
   onRevealHandled?: () => void;
   onPageUpdated: () => void;
@@ -173,6 +181,7 @@ function PageEditorCanvas({
   accessCode,
   canWrite,
   headerActionsSlot,
+  onHeaderStateChange,
   initialRevealBlockId,
   onRevealHandled,
   onPageUpdated,
@@ -586,6 +595,49 @@ function PageEditorCanvas({
   const showEmptyReadState = !effectiveEditing && !syncFailed && blocks.length === 0;
   const conflictFailure = isConflictError(saveError);
 
+  const openImport = (format: PageFileFormat) => {
+    setMenuOpen(false);
+    importMutation.reset();
+    setImportFormat(format);
+  };
+
+  const headerActionsRef = useRef({
+    onStartEditing: () => startEditing(),
+    onCancel: handleCancelClick,
+    onSave: triggerSave,
+    onOpenImport: openImport,
+    onExport: (format: PageFileFormat) => void handleExport(format),
+  });
+  useEffect(() => {
+    headerActionsRef.current = {
+      onStartEditing: () => startEditing(),
+      onCancel: handleCancelClick,
+      onSave: triggerSave,
+      onOpenImport: openImport,
+      onExport: (format: PageFileFormat) => void handleExport(format),
+    };
+  });
+
+  useEffect(() => {
+    if (!onHeaderStateChange) return;
+    onHeaderStateChange({
+      isEditing: effectiveEditing,
+      canEdit,
+      saving: saveMutation.isPending,
+      exporting,
+      onStartEditing: () => headerActionsRef.current.onStartEditing(),
+      onCancel: () => headerActionsRef.current.onCancel(),
+      onSave: () => headerActionsRef.current.onSave(),
+      onOpenImport: (format) => headerActionsRef.current.onOpenImport(format),
+      onExport: (format) => headerActionsRef.current.onExport(format),
+    });
+  }, [onHeaderStateChange, effectiveEditing, canEdit, saveMutation.isPending, exporting]);
+
+  useEffect(() => {
+    if (!onHeaderStateChange) return;
+    return () => onHeaderStateChange(null);
+  }, [onHeaderStateChange]);
+
   const actionControls = (
     <EditorHeaderActions
       isEditing={effectiveEditing}
@@ -597,18 +649,14 @@ function PageEditorCanvas({
       onCancel={handleCancelClick}
       onSave={triggerSave}
       onToggleMenu={() => setMenuOpen((o) => !o)}
-      onOpenImport={(format) => {
-        setMenuOpen(false);
-        importMutation.reset();
-        setImportFormat(format);
-      }}
+      onOpenImport={openImport}
       onExport={(format) => void handleExport(format)}
     />
   );
 
   return (
-    <div className={`flex flex-col gap-5 ${effectiveEditing ? 'pb-[45vh]' : 'pb-24'}`}>
-      {headerActionsSlot ? (
+    <div className={`flex flex-col gap-5 ${effectiveEditing ? 'pb-[45vh]' : 'pb-8'}`}>
+      {onHeaderStateChange ? null : headerActionsSlot ? (
         createPortal(actionControls, headerActionsSlot)
       ) : (
         <div className="flex items-center justify-end gap-2">

@@ -212,3 +212,46 @@ export function collectParentIds(nodes: readonly PageTreeNode[]): Set<string> {
   walk(nodes);
   return ids;
 }
+
+export function flattenDocuments(
+  nodes: readonly PageTreeNode[],
+  options: { includeArchived?: boolean } = {},
+): PageTreeNode[] {
+  const includeArchived = options.includeArchived ?? false;
+  const result: PageTreeNode[] = [];
+  function walk(list: readonly PageTreeNode[]): void {
+    for (const node of list) {
+      if (!includeArchived && node.isArchived) {
+        continue;
+      }
+      if (node.kind === 'document') {
+        result.push(node);
+      }
+      if (node.children.length > 0) {
+        walk(node.children);
+      }
+    }
+  }
+  walk(nodes);
+  return result;
+}
+
+export function findFirstDocument(
+  nodes: readonly PageTreeNode[],
+  options: { includeArchived?: boolean } = {},
+): PageTreeNode | null {
+  const includeArchived = options.includeArchived ?? false;
+  for (const node of nodes) {
+    if (!includeArchived && node.isArchived) {
+      continue;
+    }
+    if (node.kind === 'document') {
+      return node;
+    }
+    const found = findFirstDocument(node.children, options);
+    if (found) {
+      return found;
+    }
+  }
+  return null;
+}

@@ -63,6 +63,19 @@ const TREE: PageTreeNode[] = [
   },
 ];
 
+const GETTING_STARTED_DETAIL: PageDetail = {
+  id: 'p-2',
+  notebookId: 'nb-1',
+  parentId: 'p-1',
+  kind: 'document',
+  title: 'Getting Started',
+  slug: 'getting-started',
+  sortKey: 'a',
+  isArchived: false,
+  createdAtUtc: '2026-01-01T00:00:00Z',
+  updatedAtUtc: '2026-01-02T00:00:00Z',
+};
+
 const ROADMAP_DETAIL: PageDetail = {
   id: 'p-3',
   notebookId: 'nb-1',
@@ -422,5 +435,59 @@ describe('NotebookWorkspace', () => {
     expect(screen.getByRole('radio', { name: 'Document' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('radio', { name: 'Folder' })).toBeInTheDocument();
     expect(screen.getByText('Parent: Guides')).toBeInTheDocument();
+  });
+
+  it('auto-opens the first document by default, or the last viewed page when stored', async () => {
+    vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
+    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
+    const getSpy = vi.spyOn(pageApi, 'get').mockImplementation((id) => {
+      if (id === 'p-2') return Promise.resolve(GETTING_STARTED_DETAIL);
+      return Promise.resolve(ROADMAP_DETAIL);
+    });
+
+    const first = renderWorkspace('/n/rio/notes');
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledWith('p-2', null, expect.any(AbortSignal));
+    });
+    expect(await screen.findByRole('heading', { name: 'Getting Started' })).toBeInTheDocument();
+    first.unmount();
+
+    localStorage.setItem('sharpnote.lastPage:rio/notes', 'roadmap');
+    getSpy.mockClear();
+
+    renderWorkspace('/n/rio/notes');
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledWith('p-3', null, expect.any(AbortSignal));
+    });
+    expect(await screen.findByRole('heading', { name: 'Roadmap' })).toBeInTheDocument();
+  });
+
+  it('navigates between previous and next documents and exposes mobile header actions in the menu', async () => {
+    vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
+    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
+    vi.spyOn(pageApi, 'get').mockImplementation((id) => {
+      if (id === 'p-2') return Promise.resolve(GETTING_STARTED_DETAIL);
+      return Promise.resolve(ROADMAP_DETAIL);
+    });
+
+    const user = userEvent.setup();
+    renderWorkspace('/n/rio/notes/getting-started');
+
+    expect(await screen.findByRole('heading', { name: 'Getting Started' })).toBeInTheDocument();
+
+    const nextIconLink = screen.getByRole('link', { name: 'Next page: Roadmap' });
+    expect(nextIconLink).toHaveAttribute('href', '/n/rio/notes/roadmap');
+    await user.click(nextIconLink);
+
+    expect(await screen.findByRole('heading', { name: 'Roadmap' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Previous page: Getting Started' })).toHaveAttribute(
+      'href',
+      '/n/rio/notes/getting-started',
+    );
+
+    const mobileMoreButton = screen.getByRole('button', { name: 'Page actions' });
+    await user.click(mobileMoreButton);
+    expect(screen.getByRole('menuitem', { name: 'Search notes' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Refresh page' })).toBeInTheDocument();
   });
 });

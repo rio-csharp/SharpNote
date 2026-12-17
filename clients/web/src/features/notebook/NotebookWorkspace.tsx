@@ -32,14 +32,17 @@ import { HeaderControls } from '@core/ui/HeaderControls';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import { AccessCodeGate } from './AccessCodeGate';
 import type { OutlineItem } from './editor/block-adapter';
+import type { EditorHeaderState } from './editor/EditorHeaderActions';
 import type { PageEditorHandle } from './editor/PageEditor';
 import { PageFormModal, type PageModalState } from './PageFormModal';
 import { PageTrashModal } from './PageTrashModal';
 import {
   collectParentIds,
   filterPageTree,
+  findFirstDocument,
   findNodeBySlug,
   findPathById,
+  flattenDocuments,
 } from './page-tree-utils';
 import { PanelResizer } from './PanelResizer';
 import { RightPanel } from './RightPanel';
@@ -51,6 +54,35 @@ const LazyPageEditor = lazy(() =>
 );
 
 const WIDTH_STORAGE_KEY = 'sharpnote.pageWidth';
+const LAST_PAGE_STORAGE_PREFIX = 'sharpnote.lastPage:';
+
+function lastPageKey(userName: string, notebookSlug: string): string {
+  return `${LAST_PAGE_STORAGE_PREFIX}${encodeURIComponent(userName)}/${encodeURIComponent(notebookSlug)}`;
+}
+
+function readLastPageSlug(userName: string, notebookSlug: string): string | null {
+  try {
+    return localStorage.getItem(lastPageKey(userName, notebookSlug));
+  } catch {
+    return null;
+  }
+}
+
+function rememberLastPageSlug(userName: string, notebookSlug: string, slug: string): void {
+  try {
+    localStorage.setItem(lastPageKey(userName, notebookSlug), slug);
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+}
+
+function clearLastPageSlug(userName: string, notebookSlug: string): void {
+  try {
+    localStorage.removeItem(lastPageKey(userName, notebookSlug));
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+}
 
 function readStoredFullWidth(): boolean {
   try {
@@ -172,7 +204,7 @@ function NotebookWorkspaceContent({
     pageId: string | null;
     items: OutlineItem[];
   }>({ pageId: null, items: [] });
-  const [headerActionsSlot, setHeaderActionsSlot] = useState<HTMLDivElement | null>(null);
+  const [editorHeaderState, setEditorHeaderState] = useState<EditorHeaderState | null>(null);
   const [editorDirty, setEditorDirty] = useState(false);
   const [pendingNavHref, setPendingNavHref] = useState<string | null>(null);
   const [pendingNavState, setPendingNavState] = useState<{ revealBlockId?: string | null } | null>(
@@ -250,6 +282,59 @@ function NotebookWorkspaceContent({
   });
 
   const activePage = pageQuery.data ?? null;
+
+  useEffect(() => {
+    if (activeTreeNode?.kind === 'document' && pageSlug === activeTreeNode.slug) {
+      rememberLastPageSlug(userName, notebookSlug, activeTreeNode.slug);
+    }
+  }, [activeTreeNode, pageSlug, userName, notebookSlug]);
+
+  useEffect(() => {
+    if (pageSlug !== null || !treeQuery.isSuccess || treeQuery.isFetching) {
+      return;
+    }
+    const storedSlug = readLastPageSlug(userName, notebookSlug);
+    const storedNode = storedSlug ? findNodeBySlug(tree, storedSlug) : null;
+    const target =
+      storedNode?.kind === 'document' && (showArchived || !storedNode.isArchived)
+        ? storedNode
+        : findFirstDocument(tree, { includeArchived: showArchived });
+    if (target) {
+      void navigate(`${baseUrl}/${encodeURIComponent(target.slug)}`, { replace: true });
+    }
+  }, [
+    pageSlug,
+    treeQuery.isSuccess,
+    treeQuery.isFetching,
+    tree,
+    showArchived,
+    userName,
+    notebookSlug,
+    baseUrl,
+    navigate,
+  ]);
+
+  const orderedDocuments = useMemo(
+    () =>
+      flattenDocuments(tree, {
+        includeArchived: showArchived || (activePage?.isArchived ?? false),
+      }),
+    [tree, showArchived, activePage?.isArchived],
+  );
+
+  const { prevPage, nextPage } = useMemo(() => {
+    if (activePage?.kind !== 'document') {
+      return { prevPage: null, nextPage: null };
+    }
+    const index = orderedDocuments.findIndex((doc) => doc.id === activePage.id);
+    if (index === -1) {
+      return { prevPage: null, nextPage: null };
+    }
+    return {
+      prevPage: index > 0 ? orderedDocuments[index - 1] : null,
+      nextPage: index < orderedDocuments.length - 1 ? orderedDocuments[index + 1] : null,
+    };
+  }, [activePage, orderedDocuments]);
 
   const handleOutlineChange = useCallback(
     (items: OutlineItem[]) => {
@@ -445,6 +530,7 @@ function NotebookWorkspaceContent({
       setActionError(null);
       invalidatePages();
       if (wasActive && pageSlug) {
+        rememberLastPageSlug(userName, notebookSlug, updated.slug);
         setRenamingPage({ id: updated.id, from: pageSlug, to: updated.slug });
         void navigate(`${baseUrl}/${encodeURIComponent(updated.slug)}`, { replace: true });
       }
@@ -474,6 +560,7 @@ function NotebookWorkspaceContent({
       setTrashConfirmNode(null);
       invalidatePages();
       if (shouldLeavePage) {
+        clearLastPageSlug(userName, notebookSlug);
         void navigate(baseUrl, { replace: true });
       }
     },
@@ -820,6 +907,7 @@ function NotebookWorkspaceContent({
           mobileRightOpen={mobileRightOpen}
           fullWidth={fullWidth}
           pageRefreshing={pageRefreshing}
+          editorHeaderState={editorHeaderState}
           onRefreshPage={() => void handleRefreshPage()}
           onOpenSearch={() => setSearchModalOpen(true)}
           onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
@@ -827,84 +915,206 @@ function NotebookWorkspaceContent({
           onToggleFullWidth={toggleFullWidth}
           onOpenMobileRightPanel={() => setMobileRightOpen(true)}
           onToggleRightPanel={() => setRightOpen((open) => !open)}
-          onHeaderActionsSlot={setHeaderActionsSlot}
         />
 
-        <section
-          id="workspace-main"
-          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-6 sm:px-10 sm:py-8"
-        >
-          {actionFailure && (
-            <p
-              className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft"
-              role="alert"
-            >
-              {actionFailure.message}
-            </p>
-          )}
-
-          {pageSlug === null ? (
-            <div className={`mx-auto w-full flex-1 ${fullWidth ? '' : 'max-w-3xl'}`} />
-          ) : pageQuery.isPending && !pageNotFound && (pageId !== null || !treeQuery.isError) ? (
-            <div className="flex flex-1 items-center justify-center py-12">
-              <p className="text-sm text-muted" role="status">
-                {t('notebooks.loading')}
-              </p>
-            </div>
-          ) : pageNotFound ? (
-            <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-3 py-12 text-center">
-              <h1 className="text-lg font-semibold text-ink">{t('pages.notFoundTitle')}</h1>
-              <p className="text-sm text-muted">{t('pages.notFoundBody')}</p>
-              <Link className="btn btn--tonal mt-1" to={baseUrl}>
-                {t('pages.backToOverview')}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {!fullWidth &&
+            activePage?.kind === 'document' &&
+            !editorHeaderState?.isEditing &&
+            prevPage && (
+              <Link
+                to={`${baseUrl}/${encodeURIComponent(prevPage.slug)}`}
+                aria-label={`${t('pages.prevPage')}: ${prevPage.title}`}
+                title={`${t('pages.prevPage')}: ${prevPage.title}`}
+                className="absolute top-1/2 left-3 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong/35 bg-elevated/85 text-muted shadow-sm backdrop-blur-sm transition-colors hover:bg-elevated hover:text-ink md:inline-flex"
+              >
+                <svg
+                  className="h-5 w-5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m15 18-6-6 6-6" />
+                </svg>
               </Link>
-            </div>
-          ) : pageQuery.isError || !activePage ? (
-            <div className="flex flex-col items-center gap-3 py-12 text-center">
+            )}
+
+          {!fullWidth &&
+            activePage?.kind === 'document' &&
+            !editorHeaderState?.isEditing &&
+            nextPage && (
+              <Link
+                to={`${baseUrl}/${encodeURIComponent(nextPage.slug)}`}
+                aria-label={`${t('pages.nextPage')}: ${nextPage.title}`}
+                title={`${t('pages.nextPage')}: ${nextPage.title}`}
+                className="absolute top-1/2 right-3 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong/35 bg-elevated/85 text-muted shadow-sm backdrop-blur-sm transition-colors hover:bg-elevated hover:text-ink md:inline-flex"
+              >
+                <svg
+                  className="h-5 w-5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m9 18 6-6-6-6" />
+                </svg>
+              </Link>
+            )}
+
+          <section
+            id="workspace-main"
+            className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-6 sm:px-10 sm:py-8"
+          >
+            {actionFailure && (
               <p
                 className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft"
                 role="alert"
               >
-                {describeProblem(pageId ? pageQuery.error : treeQuery.error, t).message}
+                {actionFailure.message}
               </p>
-              <button
-                className="btn btn--tonal"
-                type="button"
-                onClick={() => void (pageId ? pageQuery : treeQuery).refetch()}
-              >
-                {t('notebooks.retry')}
-              </button>
-            </div>
-          ) : (
-            <div className={`mx-auto w-full flex-1 ${fullWidth ? '' : 'max-w-3xl'}`}>
-              {activePage.kind === 'document' && (
-                <Suspense
-                  fallback={
-                    <div className="flex flex-1 items-center justify-center py-12">
-                      <p className="text-sm text-muted" role="status">
-                        {t('notebooks.loading')}
-                      </p>
-                    </div>
-                  }
+            )}
+
+            {pageSlug === null ? (
+              <div className={`mx-auto w-full flex-1 ${fullWidth ? '' : 'md:max-w-3xl'}`} />
+            ) : pageQuery.isPending && !pageNotFound && (pageId !== null || !treeQuery.isError) ? (
+              <div className="flex flex-1 items-center justify-center py-12">
+                <p className="text-sm text-muted" role="status">
+                  {t('notebooks.loading')}
+                </p>
+              </div>
+            ) : pageNotFound ? (
+              <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-3 py-12 text-center">
+                <h1 className="text-lg font-semibold text-ink">{t('pages.notFoundTitle')}</h1>
+                <p className="text-sm text-muted">{t('pages.notFoundBody')}</p>
+                <Link className="btn btn--tonal mt-1" to={baseUrl}>
+                  {t('pages.backToOverview')}
+                </Link>
+              </div>
+            ) : pageQuery.isError || !activePage ? (
+              <div className="flex flex-col items-center gap-3 py-12 text-center">
+                <p
+                  className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft"
+                  role="alert"
                 >
-                  <LazyPageEditor
-                    key={activePage.id}
-                    ref={editorRef}
-                    page={activePage}
-                    accessCode={accessCode}
-                    canWrite={canWrite}
-                    headerActionsSlot={headerActionsSlot}
-                    initialRevealBlockId={locationRevealBlockId}
-                    onRevealHandled={handleRevealHandled}
-                    onPageUpdated={invalidatePages}
-                    onOutlineChange={handleOutlineChange}
-                    onDirtyChange={setEditorDirty}
-                  />
-                </Suspense>
-              )}
-            </div>
-          )}
-        </section>
+                  {describeProblem(pageId ? pageQuery.error : treeQuery.error, t).message}
+                </p>
+                <button
+                  className="btn btn--tonal"
+                  type="button"
+                  onClick={() => void (pageId ? pageQuery : treeQuery).refetch()}
+                >
+                  {t('notebooks.retry')}
+                </button>
+              </div>
+            ) : (
+              <div
+                className={`mx-auto flex w-full flex-1 flex-col ${fullWidth ? '' : 'md:max-w-3xl'}`}
+              >
+                {activePage.kind === 'document' && (
+                  <Suspense
+                    fallback={
+                      <div className="flex flex-1 items-center justify-center py-12">
+                        <p className="text-sm text-muted" role="status">
+                          {t('notebooks.loading')}
+                        </p>
+                      </div>
+                    }
+                  >
+                    <LazyPageEditor
+                      key={activePage.id}
+                      ref={editorRef}
+                      page={activePage}
+                      accessCode={accessCode}
+                      canWrite={canWrite}
+                      onHeaderStateChange={setEditorHeaderState}
+                      initialRevealBlockId={locationRevealBlockId}
+                      onRevealHandled={handleRevealHandled}
+                      onPageUpdated={invalidatePages}
+                      onOutlineChange={handleOutlineChange}
+                      onDirtyChange={setEditorDirty}
+                    />
+                  </Suspense>
+                )}
+
+                {activePage.kind === 'document' &&
+                  !editorHeaderState?.isEditing &&
+                  Boolean(prevPage ?? nextPage) && (
+                    <nav
+                      aria-label={`${t('pages.prevPage')} / ${t('pages.nextPage')}`}
+                      className={`mt-auto grid grid-cols-2 gap-3 border-t border-ink/8 pt-5 pb-8 ${fullWidth ? '' : 'md:hidden'}`}
+                    >
+                      {prevPage ? (
+                        <Link
+                          to={`${baseUrl}/${encodeURIComponent(prevPage.slug)}`}
+                          className="group flex min-w-0 items-center gap-2.5 rounded-xl border border-line-strong/30 bg-card/60 px-3.5 py-2.5 text-left transition-colors hover:bg-card"
+                        >
+                          <svg
+                            className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:-translate-x-0.5 group-hover:text-ink"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={1.8}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="m15 18-6-6 6-6" />
+                          </svg>
+                          <span className="flex min-w-0 flex-col">
+                            <span className="text-[0.6875rem] text-muted">
+                              {t('pages.prevPage')}
+                            </span>
+                            <span className="truncate text-sm font-medium text-ink">
+                              {prevPage.title}
+                            </span>
+                          </span>
+                        </Link>
+                      ) : (
+                        <div />
+                      )}
+
+                      {nextPage ? (
+                        <Link
+                          to={`${baseUrl}/${encodeURIComponent(nextPage.slug)}`}
+                          className="group flex min-w-0 items-center justify-end gap-2.5 rounded-xl border border-line-strong/30 bg-card/60 px-3.5 py-2.5 text-right transition-colors hover:bg-card"
+                        >
+                          <span className="flex min-w-0 flex-col">
+                            <span className="text-[0.6875rem] text-muted">
+                              {t('pages.nextPage')}
+                            </span>
+                            <span className="truncate text-sm font-medium text-ink">
+                              {nextPage.title}
+                            </span>
+                          </span>
+                          <svg
+                            className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={1.8}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="m9 18 6-6-6-6" />
+                          </svg>
+                        </Link>
+                      ) : (
+                        <div />
+                      )}
+                    </nav>
+                  )}
+              </div>
+            )}
+          </section>
+        </div>
       </div>
 
       {rightOpen && (

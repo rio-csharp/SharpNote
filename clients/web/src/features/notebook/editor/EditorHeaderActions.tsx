@@ -4,18 +4,21 @@ import { handleMenuKeyDown } from '@core/ui/roving-focus';
 
 export type PageFileFormat = 'markdown' | 'native';
 
-export interface EditorHeaderActionsProps {
+export interface EditorHeaderState {
   isEditing: boolean;
   canEdit: boolean;
   saving: boolean;
   exporting: boolean;
-  menuOpen: boolean;
   onStartEditing: () => void;
   onCancel: () => void;
   onSave: () => void;
-  onToggleMenu: () => void;
   onOpenImport: (format: PageFileFormat) => void;
   onExport: (format: PageFileFormat) => void;
+}
+
+export interface EditorHeaderActionsProps extends EditorHeaderState {
+  menuOpen: boolean;
+  onToggleMenu: () => void;
 }
 
 export function EditorHeaderActions({

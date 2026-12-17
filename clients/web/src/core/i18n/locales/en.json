@@ -251,6 +251,8 @@
   "pages.aiError": "The AI request failed.",
   "pages.refreshTree": "Refresh page tree",
   "pages.refreshPage": "Refresh page",
+  "pages.prevPage": "Previous page",
+  "pages.nextPage": "Next page",
   "pages.resizeSidebar": "Resize sidebar",
   "pages.resizeRightPanel": "Resize right panel",
   "problem.pageCannotHaveContent": "Folder pages cannot have content blocks.",
