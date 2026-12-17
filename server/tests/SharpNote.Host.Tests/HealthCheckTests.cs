@@ -129,6 +129,7 @@ public class HealthCheckTests
                 .UseSetting("ConnectionStrings:SharpNote", connectionString)
                 .UseSetting("OAuth:PublicBaseUrl", "https://note.example.com")
                 .UseSetting("OAuth:WebBaseUrl", "https://note.example.com")
+                .UseSetting("Media:RootPath", Path.Combine(Path.GetTempPath(), "sharpnote-test-media"))
                 .UseSetting("HealthChecks:ReadyTimeoutSeconds", readyTimeoutSeconds);
     }
 }

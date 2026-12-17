@@ -122,6 +122,7 @@ public sealed class NotebookSharingHost(string connectionString, bool registrati
         builder.UseSetting("ConnectionStrings:SharpNote", connectionString);
         builder.UseSetting("OAuth:PublicBaseUrl", "https://note.example.com");
         builder.UseSetting("OAuth:WebBaseUrl", "https://note.example.com");
+        builder.UseSetting("Media:RootPath", Path.Combine(Path.GetTempPath(), "sharpnote-test-media"));
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<DbContextOptions<SharpNoteDbContext>>();

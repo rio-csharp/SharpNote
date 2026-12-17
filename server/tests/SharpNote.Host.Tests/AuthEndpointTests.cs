@@ -102,6 +102,7 @@ public class AuthEndpointTests(NotebookSharingDatabase database) : IClassFixture
             builder.UseSetting("AllowedHosts", "*");
             builder.UseSetting("OAuth:PublicBaseUrl", "https://note.example.com");
             builder.UseSetting("OAuth:WebBaseUrl", "https://note.example.com");
+            builder.UseSetting("Media:RootPath", Path.Combine(Path.GetTempPath(), "sharpnote-test-media"));
         });
 
         Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
