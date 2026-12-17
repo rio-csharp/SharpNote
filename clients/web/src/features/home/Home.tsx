@@ -568,7 +568,7 @@ function HomeWorkspace() {
 
         <div className="mt-8 flex flex-wrap items-center gap-3">
           <div
-            className="flex items-center gap-5 overflow-x-auto border-b border-ink/10"
+            className="flex max-w-full items-center gap-5 overflow-x-auto border-b border-ink/10"
             role="tablist"
             aria-label={t('notebooks.tabs')}
           >
@@ -790,7 +790,7 @@ function HomeWorkspace() {
               <span className="sr-only" role="status">
                 {t('notebooks.loading')}
               </span>
-              <ul aria-hidden="true" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <ul aria-hidden="true" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {Array.from({ length: SKELETON_COUNT }, (_, index) => (
                   <li
                     key={index}
@@ -837,7 +837,7 @@ function HomeWorkspace() {
           ) : (
             <>
               <ul
-                className={`grid gap-2.5 transition-opacity sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 ${loading ? 'opacity-60' : ''}`}
+                className={`grid grid-cols-1 gap-2.5 transition-opacity sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 ${loading ? 'opacity-60' : ''}`}
               >
                 {items.map((notebook) => (
                   <NotebookCard

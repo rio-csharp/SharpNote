@@ -108,7 +108,7 @@ export function NotebookCard({
 
   return (
     <li
-      className={`relative flex flex-col rounded-2xl border border-line-strong/35 bg-card p-3 shadow-xs backdrop-blur-md transition-[transform,border-color,background-color,box-shadow] duration-200 hover:border-primary/55 hover:bg-elevated/75 hover:shadow-md sm:p-3.5 motion-safe:hover:-translate-y-0.5 ${
+      className={`relative flex min-w-0 flex-col rounded-2xl border border-line-strong/35 bg-card p-3 shadow-xs backdrop-blur-md transition-[transform,border-color,background-color,box-shadow] duration-200 hover:border-primary/55 hover:bg-elevated/75 hover:shadow-md sm:p-3.5 motion-safe:hover:-translate-y-0.5 ${
         menuOpen ? 'z-10' : ''
       }`}
     >
@@ -311,15 +311,17 @@ export function NotebookCard({
         </p>
 
         <footer className="mt-auto flex items-center justify-between gap-2 border-t border-ink/6 pt-1.5 text-[11px] text-muted/80 sm:pt-2">
-          <div className="flex min-w-0 shrink-0 items-center gap-2">
-            <span title={new Date(notebook.updatedAtUtc).toLocaleString()}>{formattedDate}</span>
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0" title={new Date(notebook.updatedAtUtc).toLocaleString()}>
+              {formattedDate}
+            </span>
             {(effectiveScope === 'public' || effectiveScope === 'shared') && (
               <span className="truncate">
                 · {t('notebooks.by', { name: notebook.ownerDisplayName })}
               </span>
             )}
           </div>
-          <span className="truncate font-mono text-[11px] text-muted/70">
+          <span className="min-w-0 truncate font-mono text-[11px] text-muted/70">
             {notebook.ownerUserName}/{notebook.slug}
           </span>
         </footer>

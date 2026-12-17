@@ -167,7 +167,7 @@ export function NotebookFormModal({
         </div>
 
         {mode === 'create' && (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                 <label htmlFor="nb-slug" className="shrink-0 text-xs font-medium text-muted">
