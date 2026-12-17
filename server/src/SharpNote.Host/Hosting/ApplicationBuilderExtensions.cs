@@ -21,6 +21,7 @@ internal static class ApplicationBuilderExtensions
             app.UseHostRequestLogging();
             app.UseExceptionHandler();
             app.UseSharpNoteSecurityHeaders();
+            app.UseResponseCompression();
 
             app.UseStatusCodePages(async context =>
             {
