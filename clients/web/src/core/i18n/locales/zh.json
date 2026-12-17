@@ -251,6 +251,8 @@
   "pages.aiError": "AI 请求失败。",
   "pages.refreshTree": "刷新页面树",
   "pages.refreshPage": "刷新页面",
+  "pages.prevPage": "上一页",
+  "pages.nextPage": "下一页",
   "pages.resizeSidebar": "调整侧栏宽度",
   "pages.resizeRightPanel": "调整右侧面板宽度",
   "problem.pageCannotHaveContent": "文件夹不能包含正文内容块。",

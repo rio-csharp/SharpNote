@@ -2,9 +2,11 @@ import type { PageTreeNode } from '@core/pages/page-api';
 import {
   computeDropToRootPayload,
   computeMovePayload,
+  findFirstDocument,
   findNodeById,
   findNodeBySlug,
   findPathById,
+  flattenDocuments,
   getSubtreeHeight,
   isDescendant,
   MAX_PAGE_DEPTH,
@@ -86,5 +88,23 @@ describe('page-tree-utils', () => {
       afterPageId: 'c',
     });
     expect(computeDropToRootPayload(tree, 'c')).toBeNull();
+  });
+
+  it('flattens documents in depth-first order and skips folders and archived items by default', () => {
+    const withArchived: PageTreeNode[] = [
+      { ...node('arch', null), isArchived: true },
+      ...tree,
+    ];
+    expect(flattenDocuments(withArchived).map((item) => item.id)).toEqual([
+      'a1',
+      'a2x',
+      'b',
+      'c',
+    ]);
+    expect(flattenDocuments(withArchived, { includeArchived: true }).map((item) => item.id)).toEqual(
+      ['arch', 'a1', 'a2x', 'b', 'c'],
+    );
+    expect(findFirstDocument(withArchived)?.id).toBe('a1');
+    expect(findFirstDocument(withArchived, { includeArchived: true })?.id).toBe('arch');
   });
 });
