@@ -764,6 +764,24 @@ describe('Home', () => {
     );
   });
 
+  it('refreshes the notebook list when clicking the refresh button', async () => {
+    tokenStorage.save(SESSION);
+    let version = 1;
+    vi.spyOn(notebookApi, 'list').mockImplementation(() =>
+      Promise.resolve(pageWith(version === 1 ? 'First version' : 'Updated version')),
+    );
+
+    const user = userEvent.setup();
+    renderHome();
+
+    expect(await screen.findByText('First version')).toBeInTheDocument();
+
+    version = 2;
+    await user.click(screen.getByRole('button', { name: 'Refresh notebooks' }));
+
+    expect(await screen.findByText('Updated version')).toBeInTheDocument();
+  });
+
   it('raises the card stacking order while its actions menu is open', async () => {
     tokenStorage.save(SESSION);
     vi.spyOn(notebookApi, 'list').mockResolvedValue(pageWith('Notes'));
