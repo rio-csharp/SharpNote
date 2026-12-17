@@ -11,6 +11,9 @@ indent_size = 4
 [*.cs]
 dotnet_sort_system_directives_first = true
 
+[server/tests/**/*.cs]
+dotnet_diagnostic.xUnit1051.severity = none
+
 [*.{json,yml,yaml,md}]
 indent_size = 2
 
