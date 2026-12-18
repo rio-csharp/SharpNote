@@ -3,6 +3,7 @@ using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Media.Abstractions;
+using SharpNote.Application.Media.Shared;
 using SharpNote.Domain.Media;
 
 namespace SharpNote.Application.Media.DeleteMedia;
@@ -38,16 +39,29 @@ public sealed class DeleteMediaHandler(
         var storageProvider = asset.StorageProvider;
         var storageKey = asset.StorageKey;
 
-        mediaAssets.Remove(asset);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-
         if (storageProvider == MediaStorageProvider.Local)
         {
-            var remainingRefs = await mediaAssets.CountLocalByStorageKeyAsync(storageKey, cancellationToken);
-            if (remainingRefs == 0)
+            await MediaLocalStorageGate.Lock.WaitAsync(cancellationToken);
+            try
             {
-                await mediaStorage.DeleteAsync(storageKey, cancellationToken);
+                mediaAssets.Remove(asset);
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+
+                var remainingRefs = await mediaAssets.CountLocalByStorageKeyAsync(storageKey, cancellationToken);
+                if (remainingRefs == 0)
+                {
+                    await mediaStorage.DeleteAsync(storageKey, cancellationToken);
+                }
             }
+            finally
+            {
+                MediaLocalStorageGate.Lock.Release();
+            }
+        }
+        else
+        {
+            mediaAssets.Remove(asset);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
         return Result.Success();

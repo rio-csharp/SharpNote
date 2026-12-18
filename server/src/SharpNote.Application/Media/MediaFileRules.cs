@@ -87,9 +87,14 @@ public static class MediaFileRules
             kind = byMime.Kind;
             normalizedContentType = byMime.NormalizedContentType;
             extension = byMime.Extension;
-            sanitizedFileName = string.IsNullOrEmpty(ext)
-                ? $"{sanitizedFileName}{extension}"
-                : Path.ChangeExtension(sanitizedFileName, extension);
+            var baseName = string.IsNullOrEmpty(ext) ? sanitizedFileName : sanitizedFileName[..^ext.Length];
+            var maxBaseLength = Math.Max(1, MediaAsset.MaxFileNameLength - extension.Length);
+            if (baseName.Length > maxBaseLength)
+            {
+                baseName = baseName[..maxBaseLength];
+            }
+
+            sanitizedFileName = $"{baseName}{extension}";
             return true;
         }
 
@@ -128,6 +133,13 @@ public static class MediaFileRules
             MediaKind.Subtitle => "subtitle",
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
+
+    public static IReadOnlyList<string> GetAllowedExtensions(MediaKind? kind = null) =>
+        ExtensionMap
+            .Where(pair => kind is null || pair.Value.Kind == kind.Value)
+            .Select(pair => pair.Key)
+            .OrderBy(ext => ext, StringComparer.Ordinal)
+            .ToArray();
 
     private static string NormalizeMime(string? contentType)
     {

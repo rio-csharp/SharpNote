@@ -89,6 +89,24 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         Assert.False(registry.IsToolAllowed("get_notebook_access_code", AiPermissionMode.Write));
         Assert.True(registry.IsToolAllowed("get_notebook_access_code", AiPermissionMode.Manage));
 
+        var getMediaQuota = Assert.Single(allTools, tool => tool.Name == "get_media_quota");
+        Assert.StartsWith("[Permission: read]", getMediaQuota.Description);
+        Assert.True(registry.IsToolAllowed("get_media_quota", AiPermissionMode.Read));
+
+        var signMediaUrls = Assert.Single(allTools, tool => tool.Name == "sign_media_urls");
+        Assert.StartsWith("[Permission: read]", signMediaUrls.Description);
+        Assert.True(registry.IsToolAllowed("sign_media_urls", AiPermissionMode.Read));
+
+        var createMediaUploadTicket = Assert.Single(allTools, tool => tool.Name == "create_media_upload_ticket");
+        Assert.StartsWith("[Permission: write]", createMediaUploadTicket.Description);
+        Assert.False(registry.IsToolAllowed("create_media_upload_ticket", AiPermissionMode.Read));
+        Assert.True(registry.IsToolAllowed("create_media_upload_ticket", AiPermissionMode.Write));
+
+        var deleteMedia = Assert.Single(allTools, tool => tool.Name == "delete_media");
+        Assert.StartsWith("[Permission: write]", deleteMedia.Description);
+        Assert.False(registry.IsToolAllowed("delete_media", AiPermissionMode.Read));
+        Assert.True(registry.IsToolAllowed("delete_media", AiPermissionMode.Write));
+
         var properties = applyBlockOps.JsonSchema.GetProperty("properties");
         var opsSchema = properties.GetProperty("ops");
         Assert.Equal("array", opsSchema.GetProperty("type").GetString());

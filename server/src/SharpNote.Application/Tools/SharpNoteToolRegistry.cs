@@ -29,6 +29,7 @@ public sealed class SharpNoteToolRegistry : IAiToolProvider
         - `{"kind":"pronunciation"}`: apply ONLY to the English word text itself (e.g. `abandon`); clicking it in read mode opens a dictionary popover with phonetic, English definitions, and audio playback without needing any audio URL. Never apply it to phonetic symbols (e.g. `/əˈbændən/`) or non-English text.
         - `{"kind":"audio","href":"..."}` (or `{"kind":"audioButton","href":"..."}`): apply to any text (such as a phonetic transcription `/əˈbændən/` or sentence) to play audio directly on click without opening a dictionary popover—for example using the `/api/pronunciations/<word>/audio` URL returned by lookup_word_pronunciation.
         Use search_notes or get_notebook_page_tree to discover pages, and list_page_blocks / apply_block_ops for fine-grained block edits.
+        To upload images, audio files, or subtitles, call create_media_upload_ticket (pass notebookId when embedding into a shared or public notebook) and POST the file as multipart/form-data (field 'file') to the returned uploadUrl, then reference the returned `/api/media/<id>` URL in Markdown or native JSON blocks. Use get_media_quota, sign_media_urls, and delete_media to manage media assets.
 
         SharpNote Markdown dialect:
         - Standard Markdown: headings, bold **x**, italic *x*, strike ~~x~~, links [text](url), images, pipe tables, blockquotes, bulleted/numbered/task lists, and fenced code blocks.

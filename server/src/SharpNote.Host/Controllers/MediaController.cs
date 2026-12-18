@@ -2,14 +2,17 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Net.Http.Headers;
+using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Media;
+using SharpNote.Application.Media.Abstractions;
 using SharpNote.Application.Media.DeleteMedia;
 using SharpNote.Application.Media.GetMediaContent;
 using SharpNote.Application.Media.GetMediaQuota;
 using SharpNote.Application.Media.SignMediaUrls;
 using SharpNote.Application.Media.UploadMedia;
 using SharpNote.Application.Media.UserStorage;
+using SharpNote.Host.Authentication;
 using SharpNote.Host.ErrorHandling;
 using SharpNote.Host.Hosting;
 
@@ -21,13 +24,13 @@ namespace SharpNote.Host.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
-public sealed class MediaController(ISender sender) : ControllerBase
+public sealed class MediaController(ISender sender, IMediaUploadTicketService uploadTicketService) : ControllerBase
 {
     [HttpPost]
+    [Authorize(Policy = McpAuthenticationDefaults.MediaWritePolicy)]
     [EnableRateLimiting(RateLimiterExtensions.MediaUploadPolicy)]
     [Consumes("multipart/form-data")]
-    [DisableRequestSizeLimit]
-    [RequestFormLimits(MultipartBodyLengthLimit = long.MaxValue)]
+    [MediaUploadSizeLimit]
     [ProducesResponseType<MediaAssetResponse>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
@@ -60,7 +63,79 @@ public sealed class MediaController(ISender sender) : ControllerBase
             : CreatedAtAction(nameof(Get), new { id = result.Value!.Id }, result.Value);
     }
 
+    [HttpPost("ticket-upload")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimiterExtensions.MediaUploadPolicy)]
+    [Consumes("multipart/form-data")]
+    [MediaUploadSizeLimit]
+    [ProducesResponseType<MediaAssetResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status413PayloadTooLarge)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status507InsufficientStorage)]
+    public async Task<ActionResult<MediaAssetResponse>> TicketUpload(
+        [FromQuery] string? ticket,
+        IFormFile? file,
+        [FromForm] string? kind = null,
+        [FromForm] Guid? notebookId = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (!uploadTicketService.TryValidate(ticket, out var payload) || payload is null)
+        {
+            return this.ToProblem(MediaErrors.InvalidUploadTicket());
+        }
+
+        if (file is null || file.Length <= 0)
+        {
+            return this.ToProblem(MediaErrors.EmptyFile());
+        }
+
+        if (!MediaFileRules.TryParseKind(kind, out var parsedKind))
+        {
+            return this.ToProblem(MediaErrors.UnsupportedFileType("Media 'kind' must be image, audio, or subtitle."));
+        }
+
+        if (payload.Kind is { } lockedKind)
+        {
+            if (parsedKind is { } formKind && formKind != lockedKind)
+            {
+                return this.ToProblem(
+                    MediaErrors.UnsupportedFileType($"Upload ticket is restricted to '{MediaFileRules.FormatKind(lockedKind)}' media.")
+                );
+            }
+
+            parsedKind = lockedKind;
+        }
+
+        if (payload.NotebookId is { } lockedNotebookId)
+        {
+            if (notebookId is { } formNotebookId && formNotebookId != lockedNotebookId)
+            {
+                return this.ToProblem(
+                    Error.Validation("media.ticket_notebook_mismatch", "Upload ticket is bound to a different notebook.")
+                );
+            }
+
+            notebookId = lockedNotebookId;
+        }
+
+        await using var stream = file.OpenReadStream();
+        var result = await sender.Send(
+            new UploadMediaCommand(file.FileName, file.ContentType, file.Length, stream, parsedKind, notebookId, payload.UserId),
+            cancellationToken
+        );
+
+        if (result.Error is { } error)
+        {
+            return this.ToProblem(error);
+        }
+
+        uploadTicketService.MarkConsumed(payload.TicketId, payload.ExpiresAtUtc);
+        return CreatedAtAction(nameof(Get), new { id = result.Value!.Id }, result.Value);
+    }
+
     [HttpGet("quota")]
+    [Authorize(Policy = McpAuthenticationDefaults.MediaReadPolicy)]
     [ProducesResponseType<MediaQuotaResponse>(StatusCodes.Status200OK)]
     public Task<ActionResult<MediaQuotaResponse>> Quota(CancellationToken cancellationToken = default) =>
         sender.Send(new GetMediaQuotaQuery(), cancellationToken).ToActionResult(this);
@@ -155,6 +230,7 @@ public sealed class MediaController(ISender sender) : ControllerBase
     }
 
     [HttpDelete("{id:guid}")]
+    [Authorize(Policy = McpAuthenticationDefaults.MediaWritePolicy)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
