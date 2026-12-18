@@ -1,9 +1,13 @@
 import { NodeViewWrapper, useEditorState, type NodeViewProps } from '@tiptap/react';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 import { mediaApi } from '@core/media/media-api';
-import { useEditorNotebookId, useMediaAccess } from '@core/media/use-media-url';
+import {
+  useEditorNotebookId,
+  useEditorSaveFlush,
+  useMediaAccess,
+} from '@core/media/use-media-url';
 
 export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps) {
   const t = useTranslator();
@@ -22,6 +26,14 @@ export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps
   const [urlDraft, setUrlDraft] = useState(url);
   const [altDraft, setAltDraft] = useState(alt);
   const [captionDraft, setCaptionDraft] = useState(caption);
+  const urlDraftRef = useRef(urlDraft);
+  const altDraftRef = useRef(altDraft);
+  const captionDraftRef = useRef(captionDraft);
+  useEffect(() => {
+    urlDraftRef.current = urlDraft;
+    altDraftRef.current = altDraft;
+    captionDraftRef.current = captionDraft;
+  }, [urlDraft, altDraft, captionDraft]);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -37,14 +49,16 @@ export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps
     setUploadError(null);
     try {
       const uploaded = await mediaApi.upload(file, 'image', notebookId);
+      const latestAlt = altDraftRef.current.trim();
+      const latestCaption = captionDraftRef.current.trim();
       setUrlDraft(uploaded.url);
-      if (!altDraft.trim()) {
+      if (!latestAlt) {
         setAltDraft(uploaded.fileName);
       }
       updateAttributes({
         url: uploaded.url,
-        alt: altDraft.trim() || uploaded.fileName,
-        caption: captionDraft.trim() || null,
+        alt: latestAlt || uploaded.fileName,
+        caption: latestCaption || null,
       });
       setEditing(false);
     } catch (error) {
@@ -59,12 +73,14 @@ export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps
 
   function save(): void {
     updateAttributes({
-      url: urlDraft.trim(),
-      alt: altDraft.trim() || null,
-      caption: captionDraft.trim() || null,
+      url: urlDraftRef.current.trim(),
+      alt: altDraftRef.current.trim() || null,
+      caption: captionDraftRef.current.trim() || null,
     });
     setEditing(false);
   }
+
+  useEditorSaveFlush(editable && editing, save);
 
   return (
     <NodeViewWrapper className="sn-image-block my-4" contentEditable={false}>

@@ -49,7 +49,7 @@ export function extractMediaId(url: string): string | null {
 
 export async function resolveMediaAccess(
   url: string,
-  notebookId?: string,
+  accessCode?: string | null,
 ): Promise<{ url: string; restricted: boolean }> {
   const trimmed = url.trim();
   const mediaId = extractMediaId(trimmed);
@@ -58,13 +58,13 @@ export async function resolveMediaAccess(
   }
 
   const generation = tokenStorage.sessionGeneration();
-  const cacheKey = `${generation}:${notebookId ?? ''}:${mediaId}`;
+  const cacheKey = `${generation}:${accessCode ?? ''}:${mediaId}`;
   const cached = signedUrlCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return { url: cached.url, restricted: false };
   }
 
-  const response = await mediaApi.signUrls([mediaId], notebookId);
+  const response = await mediaApi.signUrls([mediaId], accessCode);
   const signed = response.urls[mediaId];
   if (signed) {
     signedUrlCache.set(cacheKey, { url: signed, expiresAt: Date.now() + SIGNED_URL_TTL_MS });
@@ -78,8 +78,8 @@ export async function resolveMediaAccess(
   return { url: '', restricted: true };
 }
 
-export async function resolveMediaUrl(url: string, notebookId?: string): Promise<string> {
-  const result = await resolveMediaAccess(url, notebookId);
+export async function resolveMediaUrl(url: string, accessCode?: string | null): Promise<string> {
+  const result = await resolveMediaAccess(url, accessCode);
   if (result.restricted || !result.url) {
     throw new Error('Restricted media');
   }
@@ -135,10 +135,10 @@ export const mediaApi = {
     return httpClient.post<MediaAssetResponse>('/api/media', form);
   },
 
-  signUrls(ids: string[], notebookId?: string): Promise<SignMediaUrlsResponse> {
+  signUrls(ids: string[], accessCode?: string | null): Promise<SignMediaUrlsResponse> {
     const body: SignMediaUrlsRequest = { ids };
     return httpClient.post<SignMediaUrlsResponse>('/api/media/sign', body, {
-      headers: notebookId ? notebookCodeHeaders(notebookId) : undefined,
+      headers: accessCode ? notebookCodeHeaders(accessCode) : undefined,
       auth: 'optional',
     });
   },

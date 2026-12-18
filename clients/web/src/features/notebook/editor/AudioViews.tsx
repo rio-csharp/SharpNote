@@ -4,7 +4,13 @@ import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 import { useAudioPlayerStore } from '@core/media/audio-player-store';
 import { mediaApi } from '@core/media/media-api';
-import { useEditorNotebookId, useMediaAccess, useMediaUrl } from '@core/media/use-media-url';
+import {
+  useEditorAccessCode,
+  useEditorNotebookId,
+  useEditorSaveFlush,
+  useMediaAccess,
+  useMediaUrl,
+} from '@core/media/use-media-url';
 import {
   findActiveCueIndex,
   formatTimestamp,
@@ -36,6 +42,7 @@ export function InlineAudioButtonView({ node, editor, updateAttributes }: NodeVi
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const accessCode = useEditorAccessCode();
   const notebookId = useEditorNotebookId();
   const { restricted: speakerRestricted } = useMediaAccess(href);
 
@@ -102,7 +109,7 @@ export function InlineAudioButtonView({ node, editor, updateAttributes }: NodeVi
             return;
           }
           if (href && !speakerRestricted) {
-            toggleInline(playbackId, href, notebookId);
+            toggleInline(playbackId, href, accessCode);
           }
         }}
         className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full border px-1.5 text-xs transition-colors ${
@@ -193,6 +200,16 @@ export function AudioBlockView({ node, editor, updateAttributes }: NodeViewProps
   const [titleDraft, setTitleDraft] = useState(title);
   const [subtitleUrlDraft, setSubtitleUrlDraft] = useState(subtitleUrl);
   const [captionDraft, setCaptionDraft] = useState(caption);
+  const urlDraftRef = useRef(urlDraft);
+  const titleDraftRef = useRef(titleDraft);
+  const subtitleUrlDraftRef = useRef(subtitleUrlDraft);
+  const captionDraftRef = useRef(captionDraft);
+  useEffect(() => {
+    urlDraftRef.current = urlDraft;
+    titleDraftRef.current = titleDraft;
+    subtitleUrlDraftRef.current = subtitleUrlDraft;
+    captionDraftRef.current = captionDraft;
+  }, [urlDraft, titleDraft, subtitleUrlDraft, captionDraft]);
   const [uploadingAudio, setUploadingAudio] = useState(false);
   const [uploadingSubtitle, setUploadingSubtitle] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -268,10 +285,17 @@ export function AudioBlockView({ node, editor, updateAttributes }: NodeViewProps
     setUploadError(null);
     try {
       const uploaded = await mediaApi.upload(file, 'audio', notebookId);
+      const nextTitle = titleDraftRef.current.trim() || uploaded.fileName.replace(/\.[^.]+$/, '');
       setUrlDraft(uploaded.url);
-      if (!titleDraft.trim()) {
-        setTitleDraft(uploaded.fileName.replace(/\.[^.]+$/, ''));
+      if (!titleDraftRef.current.trim()) {
+        setTitleDraft(nextTitle);
       }
+      updateAttributes({
+        url: uploaded.url,
+        title: nextTitle || null,
+        subtitleUrl: subtitleUrlDraftRef.current.trim() || null,
+        caption: captionDraftRef.current.trim() || null,
+      });
     } catch (error) {
       setUploadError(describeProblem(error, t).message);
     } finally {
@@ -291,6 +315,12 @@ export function AudioBlockView({ node, editor, updateAttributes }: NodeViewProps
     try {
       const uploaded = await mediaApi.upload(file, 'subtitle', notebookId);
       setSubtitleUrlDraft(uploaded.url);
+      updateAttributes({
+        url: urlDraftRef.current.trim(),
+        title: titleDraftRef.current.trim() || null,
+        subtitleUrl: uploaded.url,
+        caption: captionDraftRef.current.trim() || null,
+      });
     } catch (error) {
       setUploadError(describeProblem(error, t).message);
     } finally {
@@ -303,13 +333,15 @@ export function AudioBlockView({ node, editor, updateAttributes }: NodeViewProps
 
   function save(): void {
     updateAttributes({
-      url: urlDraft.trim(),
-      title: titleDraft.trim() || null,
-      subtitleUrl: subtitleUrlDraft.trim() || null,
-      caption: captionDraft.trim() || null,
+      url: urlDraftRef.current.trim(),
+      title: titleDraftRef.current.trim() || null,
+      subtitleUrl: subtitleUrlDraftRef.current.trim() || null,
+      caption: captionDraftRef.current.trim() || null,
     });
     setEditing(false);
   }
+
+  useEditorSaveFlush(editable && editing, save);
 
   function togglePlay(): void {
     const audio = audioRef.current;

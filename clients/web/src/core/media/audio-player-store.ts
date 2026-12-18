@@ -7,7 +7,7 @@ interface AudioPlayerState {
   loadingId: string | null;
   errorId: string | null;
   errorKey: MessageKey | null;
-  toggleInline: (id: string, url: string, notebookId?: string) => void;
+  toggleInline: (id: string, url: string, accessCode?: string | null) => void;
   claimExternal: (id: string, onStop: () => void) => void;
   releaseExternal: (id: string) => void;
   clearError: () => void;
@@ -36,7 +36,7 @@ export const useAudioPlayerStore = create<AudioPlayerState>((set, get) => ({
   errorId: null,
   errorKey: null,
 
-  toggleInline(id: string, url: string, notebookId?: string) {
+  toggleInline(id: string, url: string, accessCode?: string | null) {
     const current = get().activeId;
     if (current === id) {
       playbackSeq += 1;
@@ -67,7 +67,7 @@ export const useAudioPlayerStore = create<AudioPlayerState>((set, get) => ({
     const audio = sharedAudio;
     set({ activeId: id, loadingId: id, errorId: null, errorKey: null });
 
-    void resolveMediaUrl(url, notebookId)
+    void resolveMediaUrl(url, accessCode)
       .then((playableUrl) => {
         if (seq !== playbackSeq) {
           return;

@@ -1,10 +1,37 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { extractMediaId, resolveMediaAccess } from './media-api';
 
-export const EditorNotebookContext = createContext<string | undefined>(undefined);
+export interface EditorNotebookContextValue {
+  notebookId?: string;
+  accessCode?: string | null;
+  registerSaveFlush?: (flush: () => void) => () => void;
+}
+
+export const EditorNotebookContext = createContext<EditorNotebookContextValue>({});
 
 export function useEditorNotebookId(): string | undefined {
-  return useContext(EditorNotebookContext);
+  return useContext(EditorNotebookContext).notebookId;
+}
+
+export function useEditorAccessCode(): string | null {
+  return useContext(EditorNotebookContext).accessCode ?? null;
+}
+
+export function useEditorSaveFlush(enabled: boolean, flush: () => void): void {
+  const { registerSaveFlush } = useContext(EditorNotebookContext);
+  const flushRef = useRef(flush);
+
+  useEffect(() => {
+    flushRef.current = flush;
+  });
+
+  useEffect(() => {
+    if (!enabled || !registerSaveFlush) {
+      return;
+    }
+
+    return registerSaveFlush(() => flushRef.current());
+  }, [enabled, registerSaveFlush]);
 }
 
 export interface MediaAccessState {
@@ -13,10 +40,11 @@ export interface MediaAccessState {
 }
 
 export function useMediaAccess(rawUrl: string): MediaAccessState {
-  const notebookId = useEditorNotebookId();
+  const accessCode = useEditorAccessCode();
   const needsSigning = extractMediaId(rawUrl) !== null;
   const [resolved, setResolved] = useState<{
     raw: string;
+    accessCode: string | null;
     url: string;
     restricted: boolean;
   } | null>(null);
@@ -27,15 +55,20 @@ export function useMediaAccess(rawUrl: string): MediaAccessState {
     }
 
     let cancelled = false;
-    void resolveMediaAccess(rawUrl, notebookId).then(
+    void resolveMediaAccess(rawUrl, accessCode).then(
       (result) => {
         if (!cancelled) {
-          setResolved({ raw: rawUrl, url: result.url, restricted: result.restricted });
+          setResolved({
+            raw: rawUrl,
+            accessCode,
+            url: result.url,
+            restricted: result.restricted,
+          });
         }
       },
       () => {
         if (!cancelled) {
-          setResolved({ raw: rawUrl, url: '', restricted: true });
+          setResolved({ raw: rawUrl, accessCode, url: '', restricted: true });
         }
       },
     );
@@ -43,13 +76,13 @@ export function useMediaAccess(rawUrl: string): MediaAccessState {
     return () => {
       cancelled = true;
     };
-  }, [rawUrl, notebookId, needsSigning]);
+  }, [rawUrl, accessCode, needsSigning]);
 
   if (!needsSigning) {
     return { url: rawUrl, restricted: false };
   }
 
-  if (resolved?.raw === rawUrl) {
+  if (resolved?.raw === rawUrl && resolved.accessCode === accessCode) {
     return { url: resolved.url, restricted: resolved.restricted };
   }
 
