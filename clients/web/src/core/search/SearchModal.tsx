@@ -153,6 +153,14 @@ export function SearchModal({
   const activeIndex = items.length > 0 ? Math.min(selectedIndex, items.length - 1) : 0;
   const failure = searchQuery.isError ? describeProblem(searchQuery.error, t) : null;
 
+  useEffect(() => {
+    if (items.length === 0) {
+      return;
+    }
+    const activeEl = document.getElementById(`${listboxId}-opt-${activeIndex}`);
+    activeEl?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeIndex, items.length, listboxId]);
+
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     if (event.nativeEvent.isComposing || event.keyCode === 229 || isStale) {
       return;
