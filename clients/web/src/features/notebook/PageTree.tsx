@@ -291,6 +291,15 @@ export function PageTree({
                   <button
                     type="button"
                     onClick={() => onToggleExpand(node.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'ArrowRight' && !isExpanded) {
+                        event.preventDefault();
+                        onToggleExpand(node.id);
+                      } else if (event.key === 'ArrowLeft' && isExpanded) {
+                        event.preventDefault();
+                        onToggleExpand(node.id);
+                      }
+                    }}
                     style={indentation}
                     className={rowControlClass}
                   >
@@ -335,6 +344,16 @@ export function PageTree({
                     to={`${baseUrl}/${encodeURIComponent(node.slug)}`}
                     onClick={onSelectPage}
                     onDoubleClick={() => onToggleExpand(node.id)}
+                    onKeyDown={(event) => {
+                      if (!hasChildren) return;
+                      if (event.key === 'ArrowRight' && !isExpanded) {
+                        event.preventDefault();
+                        onToggleExpand(node.id);
+                      } else if (event.key === 'ArrowLeft' && isExpanded) {
+                        event.preventDefault();
+                        onToggleExpand(node.id);
+                      }
+                    }}
                     title={node.title}
                     style={indentation}
                     className={rowControlClass}
