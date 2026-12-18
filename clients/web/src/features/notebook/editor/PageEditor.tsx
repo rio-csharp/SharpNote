@@ -455,6 +455,19 @@ function PageEditorCanvas({
     },
   });
 
+  const saveFlushersRef = useRef<Set<() => void>>(new Set());
+  const registerSaveFlush = useCallback((flush: () => void) => {
+    saveFlushersRef.current.add(flush);
+    return () => {
+      saveFlushersRef.current.delete(flush);
+    };
+  }, []);
+
+  const editorNotebookContextValue = useMemo(
+    () => ({ notebookId: page.notebookId, accessCode, registerSaveFlush }),
+    [page.notebookId, accessCode, registerSaveFlush],
+  );
+
   const triggerSave = useCallback(() => {
     if (saveMutation.isPending) return;
     const active = document.activeElement;
@@ -464,6 +477,9 @@ function PageEditorCanvas({
       active.closest('.sn-editor')
     ) {
       active.blur();
+    }
+    for (const flush of saveFlushersRef.current) {
+      flush();
     }
     saveMutation.mutate();
   }, [saveMutation]);
@@ -600,7 +616,7 @@ function PageEditorCanvas({
     if (audioMark) {
       const href = audioMark.getAttribute('data-audio-href')?.trim();
       if (href) {
-        useAudioPlayerStore.getState().toggleInline(`audio-mark:${href}`, href, page.notebookId);
+        useAudioPlayerStore.getState().toggleInline(`audio-mark:${href}`, href, accessCode);
         return;
       }
     }
@@ -826,7 +842,7 @@ function PageEditorCanvas({
         </div>
       )}
 
-      <EditorNotebookContext.Provider value={page.notebookId}>
+      <EditorNotebookContext.Provider value={editorNotebookContextValue}>
         <div
           ref={editorContainerRef}
           onClick={handleReadClick}
