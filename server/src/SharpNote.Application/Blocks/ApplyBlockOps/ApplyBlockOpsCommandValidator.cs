@@ -18,7 +18,7 @@ public sealed class ApplyBlockOpsCommandValidator : AbstractValidator<ApplyBlock
             .Must(ops => ops is null || ops.Count <= MaxOpsPerBatch)
             .WithMessage($"A batch cannot contain more than {MaxOpsPerBatch} operations.");
 
-        RuleForEach(command => command.Ops).SetValidator(new BlockOpRequestValidator());
+        RuleForEach(command => command.Ops).NotNull().SetValidator(new BlockOpRequestValidator());
     }
 
     private sealed class BlockOpRequestValidator : AbstractValidator<BlockOpRequest>

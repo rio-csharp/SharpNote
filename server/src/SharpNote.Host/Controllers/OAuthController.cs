@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Net.Http.Headers;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.OAuth;
@@ -7,6 +8,7 @@ using SharpNote.Application.OAuth.Abstractions;
 using SharpNote.Application.OAuth.RegisterClient;
 using SharpNote.Application.OAuth.Revoke;
 using SharpNote.Application.OAuth.Token;
+using SharpNote.Host.Hosting;
 
 namespace SharpNote.Host.Controllers;
 
@@ -49,6 +51,7 @@ public sealed class OAuthController(ISender sender, IOAuthSettings settings) : C
         );
 
     [HttpPost("/oauth/register")]
+    [EnableRateLimiting(RateLimiterExtensions.AuthPolicy)]
     public async Task<IActionResult> Register([FromBody] RegisterOAuthClientRequest request, CancellationToken cancellationToken)
     {
         var result = await sender.Send(new RegisterOAuthClientCommand(request), cancellationToken);
@@ -69,6 +72,7 @@ public sealed class OAuthController(ISender sender, IOAuthSettings settings) : C
     }
 
     [HttpPost("/oauth/token")]
+    [EnableRateLimiting(RateLimiterExtensions.AuthPolicy)]
     [Consumes("application/x-www-form-urlencoded")]
     public async Task<IActionResult> Token(
         [FromForm(Name = "grant_type")] string? grantType,
@@ -98,6 +102,7 @@ public sealed class OAuthController(ISender sender, IOAuthSettings settings) : C
     }
 
     [HttpPost("/oauth/revoke")]
+    [EnableRateLimiting(RateLimiterExtensions.AuthPolicy)]
     [Consumes("application/x-www-form-urlencoded")]
     public async Task<IActionResult> Revoke([FromForm(Name = "token")] string? token, CancellationToken cancellationToken)
     {

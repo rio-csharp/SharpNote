@@ -798,6 +798,12 @@ public static class BlockPayloadSerializer
             return true;
         }
 
+        if (trimmed.Contains('\0'))
+        {
+            error = BlockErrors.InvalidPayload($"Property '{propertyName}' contains invalid NUL characters.");
+            return false;
+        }
+
         if (trimmed.Length > maxLength)
         {
             error = BlockErrors.InvalidPayload($"Property '{propertyName}' cannot exceed {maxLength} characters.");

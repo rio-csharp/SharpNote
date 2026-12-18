@@ -56,7 +56,21 @@ internal sealed class S3SecretProtector : IStorageSecretProtector
             throw new CryptographicException("Unsupported protected storage secret.");
         }
 
-        var payload = Convert.FromBase64String(parts[2]);
+        byte[] payload;
+        try
+        {
+            payload = Convert.FromBase64String(parts[2]);
+        }
+        catch (FormatException exception)
+        {
+            throw new CryptographicException("Malformed protected storage secret.", exception);
+        }
+
+        if (payload.Length < NonceLength + TagLength)
+        {
+            throw new CryptographicException("Truncated protected storage secret.");
+        }
+
         var nonce = payload.AsSpan(0, NonceLength);
         var tag = payload.AsSpan(NonceLength, TagLength);
         var ciphertext = payload.AsSpan(NonceLength + TagLength);

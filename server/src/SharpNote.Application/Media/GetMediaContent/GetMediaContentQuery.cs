@@ -38,18 +38,23 @@ public sealed class GetMediaContentHandler(
             return MediaErrors.NotFound();
         }
 
-        var authorized = request.Exp is { } exp && !string.IsNullOrWhiteSpace(request.Sig) && urlSigner.Verify(asset.Id, exp, request.Sig);
+        var authorizedBySignature =
+            request.Exp is { } exp && !string.IsNullOrWhiteSpace(request.Sig) && urlSigner.Verify(asset.Id, exp, request.Sig);
 
-        if (!authorized)
+        if (!authorizedBySignature)
         {
             var userResult = await currentUserService.ResolveOptionalAsync(cancellationToken);
             var user = userResult.IsSuccess ? userResult.Value : null;
-            authorized = await accessEvaluator.CanReadAsync(asset, user, request.AccessCode, cancellationToken);
-        }
+            var canRead = await accessEvaluator.CanReadAsync(asset, user, request.AccessCode, cancellationToken);
+            if (!canRead)
+            {
+                return MediaErrors.NotFound();
+            }
 
-        if (!authorized)
-        {
-            return MediaErrors.NotFound();
+            if (accessEvaluator.IsRestrictedPrivateS3(asset, user))
+            {
+                return MediaErrors.Forbidden();
+            }
         }
 
         if (asset.StorageProvider == MediaStorageProvider.UserS3)

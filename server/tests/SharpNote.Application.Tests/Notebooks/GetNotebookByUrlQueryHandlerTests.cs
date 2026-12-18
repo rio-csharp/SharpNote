@@ -146,10 +146,11 @@ public class GetNotebookByUrlQueryHandlerTests
         var notebook = _scenario.AddNotebook("my-notes");
         _scenario.AddAccessCode(notebook);
 
-        var disabled = await new DisableNotebookAccessCodeCommandHandler(_scenario.AccessResolver, _scenario.Access).Handle(
-            new DisableNotebookAccessCodeCommand(notebook.Id),
-            CancellationToken.None
-        );
+        var disabled = await new DisableNotebookAccessCodeCommandHandler(
+            _scenario.AccessResolver,
+            _scenario.Access,
+            _scenario.UnitOfWork
+        ).Handle(new DisableNotebookAccessCodeCommand(notebook.Id), CancellationToken.None);
 
         _scenario.CurrentUser.UserId = null;
 
