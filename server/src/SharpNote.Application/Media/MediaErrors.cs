@@ -17,4 +17,7 @@ public static class MediaErrors
     public static Error NotFound() => Error.NotFound("media.not_found", "Media asset was not found.");
 
     public static Error Forbidden() => Error.Forbidden("media.forbidden", "You do not have permission to manage this media asset.");
+
+    public static Error InvalidUploadTicket() =>
+        Error.Unauthorized("media.invalid_upload_ticket", "Upload ticket is invalid, expired, or already used.");
 }

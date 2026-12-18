@@ -1,5 +1,7 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.Net.Http.Headers;
 using SharpNote.Application.Auth;
@@ -15,6 +17,8 @@ namespace SharpNote.Host.Hosting;
 
 internal static class AuthenticationExtensions
 {
+    private static readonly JsonWebTokenHandler JwtTokenHandler = new();
+
     extension(IServiceCollection services)
     {
         public IServiceCollection AddSharpNoteAuthentication()
@@ -41,6 +45,36 @@ internal static class AuthenticationExtensions
                         }
 
                         return McpAuthenticationDefaults.OAuthJwtScheme;
+                    };
+                })
+                .AddPolicyScheme(McpAuthenticationDefaults.ApiOrMcpBearerScheme, McpAuthenticationDefaults.ApiOrMcpBearerScheme, options =>
+                {
+                    options.ForwardDefaultSelector = context =>
+                    {
+                        if (context.Request.Headers.TryGetValue(HeaderNames.Authorization, out var values))
+                        {
+                            var header = values.ToString();
+                            if (header.StartsWith("Bearer sn_pat_", StringComparison.OrdinalIgnoreCase))
+                            {
+                                return PersonalAccessTokenDefaults.AuthenticationScheme;
+                            }
+
+                            if (header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+                            {
+                                var token = header["Bearer ".Length..].Trim();
+                                if (JwtTokenHandler.CanReadToken(token))
+                                {
+                                    var jwt = JwtTokenHandler.ReadJsonWebToken(token);
+                                    var oauthSettings = context.RequestServices.GetRequiredService<IOAuthSettings>();
+                                    if (string.Equals(jwt.Issuer, oauthSettings.PublicBaseUrl, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        return McpAuthenticationDefaults.OAuthJwtScheme;
+                                    }
+                                }
+                            }
+                        }
+
+                        return JwtBearerDefaults.AuthenticationScheme;
                     };
                 });
 
@@ -121,6 +155,18 @@ internal static class AuthenticationExtensions
                         .AddAuthenticationSchemes(McpAuthenticationDefaults.McpBearerScheme)
                         .RequireAuthenticatedUser()
                         .RequireClaim(AuthClaims.Scope, AuthClaims.McpWriteScope)
+                )
+                .AddPolicy(McpAuthenticationDefaults.MediaReadPolicy, policy =>
+                    policy
+                        .AddAuthenticationSchemes(McpAuthenticationDefaults.ApiOrMcpBearerScheme)
+                        .RequireAuthenticatedUser()
+                        .RequireAssertion(context => HasApiOrMcpScope(context.User, AuthClaims.McpReadScope))
+                )
+                .AddPolicy(McpAuthenticationDefaults.MediaWritePolicy, policy =>
+                    policy
+                        .AddAuthenticationSchemes(McpAuthenticationDefaults.ApiOrMcpBearerScheme)
+                        .RequireAuthenticatedUser()
+                        .RequireAssertion(context => HasApiOrMcpScope(context.User, AuthClaims.McpWriteScope))
                 );
             services.AddHttpContextAccessor();
             services.AddScoped<ICurrentUserAccessor, HttpCurrentUserAccessor>();
@@ -128,6 +174,16 @@ internal static class AuthenticationExtensions
 
             return services;
         }
+    }
+
+    private static bool HasApiOrMcpScope(ClaimsPrincipal user, string requiredScope)
+    {
+        var isMcpIdentity =
+            user.HasClaim(c => c.Type is AuthClaims.Scope or "client_id")
+            || user.Identities.Any(i =>
+                string.Equals(i.AuthenticationType, PersonalAccessTokenDefaults.AuthenticationScheme, StringComparison.Ordinal)
+            );
+        return !isMcpIdentity || user.HasClaim(AuthClaims.Scope, requiredScope);
     }
 
     internal static string UnauthorizedCodeFor(Exception? failure) =>

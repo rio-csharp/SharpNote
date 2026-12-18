@@ -4,6 +4,8 @@ using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Media;
 using SharpNote.Application.Media.Abstractions;
 using SharpNote.Application.Media.UploadMedia;
+using SharpNote.Application.Media.UploadTicket;
+using SharpNote.Application.OAuth.Abstractions;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Media;
 
@@ -25,6 +27,7 @@ public sealed class UploadMediaHandlerTests
         };
         var handler = new UploadMediaHandler(
             new FakeCurrentUserService(user),
+            new FakeUserRepository(user),
             repo,
             storage,
             new FakeUnitOfWork(),
@@ -58,6 +61,7 @@ public sealed class UploadMediaHandlerTests
         };
         var handler = new UploadMediaHandler(
             new FakeCurrentUserService(user),
+            new FakeUserRepository(user),
             repo,
             storage,
             new FakeUnitOfWork(),
@@ -91,6 +95,7 @@ public sealed class UploadMediaHandlerTests
         };
         var handler = new UploadMediaHandler(
             new FakeCurrentUserService(user),
+            new FakeUserRepository(user),
             repo,
             storage,
             new FakeUnitOfWork(),
@@ -133,6 +138,126 @@ public sealed class UploadMediaHandlerTests
         Assert.Equal(MediaKind.Subtitle, kind);
         Assert.Equal("text/vtt", mime);
         Assert.Equal(".vtt", ext);
+
+        var longName = new string('a', MediaAsset.MaxFileNameLength);
+        Assert.True(MediaFileRules.TryResolve(longName, "image/png", MediaKind.Image, out kind, out mime, out ext, out var sanitized));
+        Assert.Equal(MediaKind.Image, kind);
+        Assert.EndsWith(".png", sanitized);
+        Assert.Equal(MediaAsset.MaxFileNameLength, sanitized.Length);
+    }
+
+    [Fact]
+    public async Task Upload_with_explicit_owner_id_succeeds_for_existing_user_and_rejects_missing_user()
+    {
+        var user = User.Create("alice", "alice@example.com", "Alice", "hash", DateTimeOffset.UtcNow);
+        var repo = new InMemoryMediaAssetRepository();
+        var storage = new InMemoryMediaStorage();
+        var options = new MediaOptions
+        {
+            RootPath = "/tmp",
+            MaxTotalStorageBytes = 1024,
+            MaxFileSizeBytes = 512,
+        };
+        var handler = new UploadMediaHandler(
+            new FakeCurrentUserService(user),
+            new FakeUserRepository(user),
+            repo,
+            storage,
+            new FakeUnitOfWork(),
+            options,
+            TimeProvider.System
+        );
+
+        var bytes = new byte[] { 1, 2, 3, 4 };
+        using var okStream = new MemoryStream(bytes);
+        var ok = await handler.Handle(
+            new UploadMediaCommand("voice.mp3", "audio/mpeg", bytes.Length, okStream, MediaKind.Audio, null, user.Id),
+            default
+        );
+        Assert.True(ok.IsSuccess);
+        Assert.Equal("audio", ok.Value!.Kind);
+
+        using var missingStream = new MemoryStream(bytes);
+        var missing = await handler.Handle(
+            new UploadMediaCommand("voice.mp3", "audio/mpeg", bytes.Length, missingStream, MediaKind.Audio, null, Guid.CreateVersion7()),
+            default
+        );
+        Assert.False(missing.IsSuccess);
+        Assert.Equal("media.invalid_upload_ticket", missing.Error!.Code);
+    }
+
+    [Fact]
+    public async Task CreateMediaUploadTicketHandler_builds_signed_upload_url_and_allowed_extensions()
+    {
+        var user = User.Create("alice", "alice@example.com", "Alice", "hash", DateTimeOffset.UtcNow);
+        var notebookId = Guid.CreateVersion7();
+        var options = new MediaOptions
+        {
+            RootPath = "/tmp",
+            MaxTotalStorageBytes = 1024,
+            MaxFileSizeBytes = 25 * 1024 * 1024,
+        };
+        var handler = new CreateMediaUploadTicketHandler(
+            new FakeCurrentUserService(user),
+            new FakeTicketService(),
+            new FakeOAuthSettings(),
+            options
+        );
+
+        var result = await handler.Handle(new CreateMediaUploadTicketCommand(MediaKind.Audio, notebookId), default);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("https://note.example.com/api/media/ticket-upload?ticket=fake-ticket", result.Value!.UploadUrl);
+        Assert.Equal("/api/media/ticket-upload?ticket=fake-ticket", result.Value.RelativeUploadUrl);
+        Assert.Equal("POST", result.Value.Method);
+        Assert.Equal("multipart/form-data", result.Value.ContentType);
+        Assert.Equal("file", result.Value.FormField);
+        Assert.Equal("audio", result.Value.Kind);
+        Assert.Equal(notebookId, result.Value.NotebookId);
+        Assert.Contains(".mp3", result.Value.AllowedExtensions);
+        Assert.DoesNotContain(".png", result.Value.AllowedExtensions);
+        Assert.Contains("curl -X POST", result.Value.CurlExample);
+    }
+
+    private sealed class FakeUserRepository(User user) : IUserRepository
+    {
+        public Task<bool> EmailExistsAsync(string email, CancellationToken cancellationToken) => Task.FromResult(false);
+
+        public Task<bool> UserNameExistsAsync(string userName, CancellationToken cancellationToken) => Task.FromResult(false);
+
+        public Task<User?> FindByIdAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(id == user.Id ? user : null);
+
+        public Task<User?> FindByEmailAsync(string email, CancellationToken cancellationToken) => Task.FromResult<User?>(null);
+
+        public Task<User?> FindByUserNameAsync(string userName, CancellationToken cancellationToken) => Task.FromResult<User?>(null);
+
+        public void Add(User item) { }
+
+        public void UpdatePasswordHash(User item) { }
+    }
+
+    private sealed class FakeTicketService : IMediaUploadTicketService
+    {
+        public IssuedMediaUploadTicket CreateTicket(Guid userId, MediaKind? kind, Guid? notebookId, TimeSpan lifetime) =>
+            new("fake-ticket", DateTimeOffset.UtcNow.Add(lifetime));
+
+        public bool TryValidate(string? ticket, out MediaUploadTicketPayload? payload)
+        {
+            payload = null;
+            return false;
+        }
+
+        public void MarkConsumed(Guid ticketId, DateTimeOffset expiresAtUtc) { }
+    }
+
+    private sealed class FakeOAuthSettings : IOAuthSettings
+    {
+        public string PublicBaseUrl => "https://note.example.com/";
+        public string WebBaseUrl => "https://note.example.com";
+        public string McpResourceUri => "https://note.example.com/mcp";
+        public TimeSpan AccessTokenLifetime => TimeSpan.FromHours(1);
+        public TimeSpan RefreshTokenLifetime => TimeSpan.FromDays(30);
+        public TimeSpan AuthorizationCodeLifetime => TimeSpan.FromMinutes(5);
     }
 
     private sealed class FakeCurrentUserService(User user) : ICurrentUserService

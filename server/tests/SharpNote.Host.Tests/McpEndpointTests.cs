@@ -250,6 +250,146 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
         }
     }
 
+    [Fact]
+    public async Task Mcp_media_tools_and_ticket_and_pat_uploads_work_end_to_end()
+    {
+        database.SkipIfUnavailable();
+        using var factory = database.NewHost(registrationEnabled: true);
+        using var apiClient = factory.CreateClient();
+
+        var userName = $"mcpmedia_{Guid.CreateVersion7().ToString("N")[..10]}";
+        using var register = await apiClient.PostAsync(
+            "/api/auth/register",
+            Json($$"""{"email":"{{userName}}@example.com","userName":"{{userName}}","password":"Passw0rd!","displayName":"MCP Media"}""")
+        );
+        Assert.Equal(HttpStatusCode.OK, register.StatusCode);
+        using var regDoc = await ReadAsync(register);
+        var spaJwt = regDoc.RootElement.GetProperty("accessToken").GetString()!;
+
+        var readPat = await CreatePatAsync(apiClient, spaJwt, "Media Read", "read");
+        var writePat = await CreatePatAsync(apiClient, spaJwt, "Media Write", "write");
+
+        await using (var readMcp = await ConnectMcpAsync(factory, readPat))
+        {
+            var quotaResult = await readMcp.CallToolAsync("get_media_quota");
+            Assert.NotEqual(true, quotaResult.IsError);
+            using var quotaDoc = JsonDocument.Parse(Assert.IsType<TextContentBlock>(quotaResult.Content[0]).Text);
+            Assert.True(quotaDoc.RootElement.GetProperty("maxFileSizeBytes").GetInt64() > 0);
+
+            var blockedTicket = await readMcp.CallToolAsync("create_media_upload_ticket");
+            Assert.True(blockedTicket.IsError);
+        }
+
+        await using (var writeMcp = await ConnectMcpAsync(factory, writePat))
+        {
+            var createdNb = await writeMcp.CallToolAsync(
+                "create_notebook",
+                new Dictionary<string, object?> { ["title"] = "Media Book", ["slug"] = "media-book" }
+            );
+            Assert.NotEqual(true, createdNb.IsError);
+            using var nbDoc = JsonDocument.Parse(Assert.IsType<TextContentBlock>(createdNb.Content[0]).Text);
+            var notebookId = nbDoc.RootElement.GetProperty("id").GetGuid();
+
+            var ticketResult = await writeMcp.CallToolAsync(
+                "create_media_upload_ticket",
+                new Dictionary<string, object?> { ["kind"] = "audio", ["notebookId"] = notebookId }
+            );
+            Assert.NotEqual(true, ticketResult.IsError);
+            using var ticketDoc = JsonDocument.Parse(Assert.IsType<TextContentBlock>(ticketResult.Content[0]).Text);
+            var relativeUploadUrl = ticketDoc.RootElement.GetProperty("relativeUploadUrl").GetString()!;
+            Assert.StartsWith("/api/media/ticket-upload?ticket=", relativeUploadUrl);
+            Assert.Equal("audio", ticketDoc.RootElement.GetProperty("kind").GetString());
+
+            using (var wrongKindForm = new MultipartFormDataContent())
+            {
+                wrongKindForm.Add(new ByteArrayContent([0x89, 0x50, 0x4E, 0x47]), "file", "cover.png");
+                using var wrongKindRes = await apiClient.PostAsync(relativeUploadUrl, wrongKindForm);
+                Assert.Equal(HttpStatusCode.BadRequest, wrongKindRes.StatusCode);
+            }
+
+            var audioBytes = Encoding.UTF8.GetBytes("ID3-test-audio-payload");
+            Guid uploadedMediaId;
+            using (var audioForm = new MultipartFormDataContent())
+            {
+                audioForm.Add(new ByteArrayContent(audioBytes), "file", "clip.mp3");
+                using var uploadRes = await apiClient.PostAsync(relativeUploadUrl, audioForm);
+                Assert.Equal(HttpStatusCode.Created, uploadRes.StatusCode);
+                using var uploadDoc = await ReadAsync(uploadRes);
+                uploadedMediaId = uploadDoc.RootElement.GetProperty("id").GetGuid();
+                Assert.Equal("audio", uploadDoc.RootElement.GetProperty("kind").GetString());
+                Assert.Equal($"/api/media/{uploadedMediaId}", uploadDoc.RootElement.GetProperty("url").GetString());
+            }
+
+            using (var replayForm = new MultipartFormDataContent())
+            {
+                replayForm.Add(new ByteArrayContent(audioBytes), "file", "clip.mp3");
+                using var replayRes = await apiClient.PostAsync(relativeUploadUrl, replayForm);
+                Assert.Equal(HttpStatusCode.Unauthorized, replayRes.StatusCode);
+            }
+
+            var signedResult = await writeMcp.CallToolAsync(
+                "sign_media_urls",
+                new Dictionary<string, object?> { ["mediaIds"] = new[] { uploadedMediaId } }
+            );
+            Assert.NotEqual(true, signedResult.IsError);
+            using var signedDoc = JsonDocument.Parse(Assert.IsType<TextContentBlock>(signedResult.Content[0]).Text);
+            var signedUrl = signedDoc.RootElement.GetProperty("urls").GetProperty(uploadedMediaId.ToString()).GetString()!;
+
+            using (var downloadRes = await apiClient.GetAsync(signedUrl))
+            {
+                Assert.Equal(HttpStatusCode.OK, downloadRes.StatusCode);
+                var downloaded = await downloadRes.Content.ReadAsByteArrayAsync();
+                Assert.Equal(audioBytes, downloaded);
+            }
+
+            var deleteResult = await writeMcp.CallToolAsync(
+                "delete_media",
+                new Dictionary<string, object?> { ["mediaId"] = uploadedMediaId }
+            );
+            Assert.NotEqual(true, deleteResult.IsError);
+
+            using (var afterDeleteRes = await apiClient.GetAsync(signedUrl))
+            {
+                Assert.Equal(HttpStatusCode.NotFound, afterDeleteRes.StatusCode);
+            }
+        }
+
+        using (var readQuotaReq = new HttpRequestMessage(HttpMethod.Get, "/api/media/quota"))
+        {
+            readQuotaReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", readPat);
+            using var readQuotaRes = await apiClient.SendAsync(readQuotaReq);
+            Assert.Equal(HttpStatusCode.OK, readQuotaRes.StatusCode);
+        }
+
+        using (var blockedUploadForm = new MultipartFormDataContent())
+        {
+            blockedUploadForm.Add(new ByteArrayContent([1, 2, 3, 4]), "file", "blocked.png");
+            using var blockedReq = new HttpRequestMessage(HttpMethod.Post, "/api/media") { Content = blockedUploadForm };
+            blockedReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", readPat);
+            using var blockedRes = await apiClient.SendAsync(blockedReq);
+            Assert.Equal(HttpStatusCode.Forbidden, blockedRes.StatusCode);
+        }
+
+        Guid directMediaId;
+        using (var directForm = new MultipartFormDataContent())
+        {
+            directForm.Add(new ByteArrayContent([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A]), "file", "diagram.png");
+            using var directReq = new HttpRequestMessage(HttpMethod.Post, "/api/media") { Content = directForm };
+            directReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", writePat);
+            using var directRes = await apiClient.SendAsync(directReq);
+            Assert.Equal(HttpStatusCode.Created, directRes.StatusCode);
+            using var directDoc = await ReadAsync(directRes);
+            directMediaId = directDoc.RootElement.GetProperty("id").GetGuid();
+        }
+
+        using (var deleteReq = new HttpRequestMessage(HttpMethod.Delete, $"/api/media/{directMediaId}"))
+        {
+            deleteReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", writePat);
+            using var deleteRes = await apiClient.SendAsync(deleteReq);
+            Assert.Equal(HttpStatusCode.NoContent, deleteRes.StatusCode);
+        }
+    }
+
     private static async Task<McpClient> ConnectMcpAsync(
         Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> factory,
         string bearerToken

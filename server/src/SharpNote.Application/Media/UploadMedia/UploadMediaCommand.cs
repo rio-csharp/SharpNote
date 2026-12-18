@@ -4,6 +4,7 @@ using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Media.Abstractions;
+using SharpNote.Application.Media.Shared;
 using SharpNote.Domain.Media;
 
 namespace SharpNote.Application.Media.UploadMedia;
@@ -14,11 +15,13 @@ public sealed record UploadMediaCommand(
     long Length,
     Stream Content,
     MediaKind? Kind = null,
-    Guid? NotebookId = null
+    Guid? NotebookId = null,
+    Guid? OwnerUserId = null
 ) : IRequest<Result<MediaAssetResponse>>;
 
 public sealed class UploadMediaHandler(
     ICurrentUserService currentUserService,
+    IUserRepository users,
     IMediaAssetRepository mediaAssets,
     IMediaStorage mediaStorage,
     IUnitOfWork unitOfWork,
@@ -26,14 +29,28 @@ public sealed class UploadMediaHandler(
     TimeProvider timeProvider
 ) : IRequestHandler<UploadMediaCommand, Result<MediaAssetResponse>>
 {
-    private static readonly SemaphoreSlim QuotaGate = new(1, 1);
-
     public async Task<Result<MediaAssetResponse>> Handle(UploadMediaCommand request, CancellationToken cancellationToken)
     {
-        var userResult = await currentUserService.RequireAsync(cancellationToken);
-        if (userResult.Error is { } userError)
+        Guid ownerUserId;
+        if (request.OwnerUserId is { } explicitOwnerId)
         {
-            return userError;
+            var owner = await users.FindByIdAsync(explicitOwnerId, cancellationToken);
+            if (owner is null)
+            {
+                return MediaErrors.InvalidUploadTicket();
+            }
+
+            ownerUserId = owner.Id;
+        }
+        else
+        {
+            var userResult = await currentUserService.RequireAsync(cancellationToken);
+            if (userResult.Error is { } userError)
+            {
+                return userError;
+            }
+
+            ownerUserId = userResult.Value!.Id;
         }
 
         if (request.Length <= 0)
@@ -101,7 +118,7 @@ public sealed class UploadMediaHandler(
                 return MediaErrors.EmptyFile();
             }
 
-            await QuotaGate.WaitAsync(cancellationToken);
+            await MediaLocalStorageGate.Lock.WaitAsync(cancellationToken);
             try
             {
                 string storageKey;
@@ -134,7 +151,7 @@ public sealed class UploadMediaHandler(
 
                 var now = timeProvider.GetUtcNow();
                 var asset = MediaAsset.CreateLocal(
-                    userResult.Value!.Id,
+                    ownerUserId,
                     kind,
                     storageKey,
                     sanitizedFileName,
@@ -178,7 +195,7 @@ public sealed class UploadMediaHandler(
             }
             finally
             {
-                QuotaGate.Release();
+                MediaLocalStorageGate.Lock.Release();
             }
         }
         finally

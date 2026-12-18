@@ -139,6 +139,7 @@ public static class DependencyInjection
             services.AddSingleton(provider => provider.GetRequiredService<IOptions<MediaOptions>>().Value);
             services.AddSingleton<IMediaStorage, LocalFileMediaStorage>();
             services.AddSingleton<IMediaUrlSigner, HmacMediaUrlSigner>();
+            services.AddSingleton<IMediaUploadTicketService, HmacMediaUploadTicketService>();
             services.AddSingleton<IStorageSecretProtector, S3SecretProtector>();
             services.AddSingleton<IS3Presigner, S3SigV4Presigner>();
             services.AddSingleton<IUserVaultCrypto, UserVaultCrypto>();

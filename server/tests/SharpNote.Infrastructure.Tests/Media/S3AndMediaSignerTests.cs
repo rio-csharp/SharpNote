@@ -70,6 +70,30 @@ public sealed class S3AndMediaSignerTests
     }
 
     [Fact]
+    public void HmacMediaUploadTicketService_validates_rejects_tampered_expired_and_consumed_tickets()
+    {
+        var service = new HmacMediaUploadTicketService(CreateEncryptionOptions(), TimeProvider.System);
+        var userId = Guid.CreateVersion7();
+        var notebookId = Guid.CreateVersion7();
+
+        var issued = service.CreateTicket(userId, MediaKind.Audio, notebookId, TimeSpan.FromMinutes(10));
+        Assert.True(service.TryValidate(issued.Ticket, out var payload));
+        Assert.NotNull(payload);
+        Assert.Equal(userId, payload.UserId);
+        Assert.Equal(MediaKind.Audio, payload.Kind);
+        Assert.Equal(notebookId, payload.NotebookId);
+
+        Assert.False(service.TryValidate(issued.Ticket + "a", out _));
+        Assert.False(service.TryValidate("invalid-ticket", out _));
+
+        service.MarkConsumed(payload.TicketId, payload.ExpiresAtUtc);
+        Assert.False(service.TryValidate(issued.Ticket, out _));
+
+        var expired = service.CreateTicket(userId, null, null, TimeSpan.FromSeconds(-5));
+        Assert.False(service.TryValidate(expired.Ticket, out _));
+    }
+
+    [Fact]
     public void UserVaultCrypto_encrypts_with_passphrase_and_rejects_wrong_passphrase()
     {
         var crypto = new UserVaultCrypto();
