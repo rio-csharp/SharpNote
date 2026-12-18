@@ -71,6 +71,17 @@ public sealed class LocalDatabase : IAsyncLifetime
     {
         if (Failure is not null)
         {
+            if (
+                string.Equals(
+                    Environment.GetEnvironmentVariable("SHARPNOTE_REQUIRE_TEST_POSTGRES"),
+                    "true",
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+            {
+                Assert.Fail($"PostgreSQL is required in this environment but unavailable: {Failure.Message}");
+            }
+
             Assert.Skip($"PostgreSQL is not available: {Failure.Message}");
         }
     }

@@ -93,6 +93,17 @@ public sealed class NotebookSharingDatabase : IAsyncLifetime
     {
         if (_failure is not null)
         {
+            if (
+                string.Equals(
+                    Environment.GetEnvironmentVariable("SHARPNOTE_REQUIRE_TEST_POSTGRES"),
+                    "true",
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
+            {
+                Assert.Fail($"PostgreSQL is required in this environment but unavailable: {_failure.Message}");
+            }
+
             Assert.Skip($"PostgreSQL is not available: {_failure.Message}");
         }
     }
