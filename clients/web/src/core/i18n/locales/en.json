@@ -3,6 +3,7 @@
   "header.signUp": "Sign up",
   "header.signOut": "Sign out",
   "header.account": "Account",
+  "header.github": "GitHub repository",
   "header.theme": "Dark mode",
   "header.language": "Language",
   "language.switch": "中文",
