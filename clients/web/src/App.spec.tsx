@@ -89,6 +89,22 @@ describe('App', () => {
     expect(screen.getByText('SharpNote')).toBeInTheDocument();
   });
 
+  it('shows the GitHub repository link to the left of the theme toggle on the home page only', () => {
+    const { unmount } = renderApp(['/']);
+
+    const githubLink = screen.getByRole('link', { name: translate('header.github') });
+    const themeButton = screen.getByRole('button', { name: translate('header.theme') });
+    expect(githubLink).toHaveAttribute('href', 'https://github.com/rio-csharp/SharpNote');
+    expect(githubLink).toHaveAttribute('target', '_blank');
+    expect(githubLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(githubLink.nextElementSibling).toBe(themeButton);
+
+    unmount();
+
+    renderApp(['/notes']);
+    expect(screen.queryByRole('link', { name: translate('header.github') })).not.toBeInTheDocument();
+  });
+
   it('sends the visitor to the sign-in page with the page they are on', () => {
     renderApp(['/notes']);
 

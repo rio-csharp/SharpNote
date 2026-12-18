@@ -91,7 +91,10 @@ export function App() {
           </Link>
 
           <div className="ml-auto">
-            <HeaderControls hideAuthLinks={isGuestPage} />
+            <HeaderControls
+              hideAuthLinks={isGuestPage}
+              showGithubLink={location.pathname === '/'}
+            />
           </div>
         </header>
       )}
