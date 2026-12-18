@@ -204,7 +204,7 @@ public class NotebookAccessCodeCommandHandlerTests
         ).Handle(new IssueNotebookAccessCodeCommand(notebookId), CancellationToken.None);
 
     private Task<Result> Disable(Guid notebookId) =>
-        new DisableNotebookAccessCodeCommandHandler(_scenario.AccessResolver, _scenario.Access).Handle(
+        new DisableNotebookAccessCodeCommandHandler(_scenario.AccessResolver, _scenario.Access, _scenario.UnitOfWork).Handle(
             new DisableNotebookAccessCodeCommand(notebookId),
             CancellationToken.None
         );

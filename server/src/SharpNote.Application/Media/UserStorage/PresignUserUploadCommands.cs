@@ -121,9 +121,13 @@ public sealed class CompleteUserUploadHandler(
         }
 
         var expectedPrefix = $"sharpnote/{userId:N}/";
-        if (string.IsNullOrWhiteSpace(request.StorageKey) || !request.StorageKey.StartsWith(expectedPrefix, StringComparison.Ordinal))
+        if (
+            string.IsNullOrWhiteSpace(request.StorageKey)
+            || request.StorageKey.Length > MediaAsset.MaxStorageKeyLength
+            || !request.StorageKey.StartsWith(expectedPrefix, StringComparison.Ordinal)
+        )
         {
-            return Error.Validation("storage.invalid_key", "Storage key does not belong to the current user.");
+            return Error.Validation("storage.invalid_key", "Storage key is invalid or does not belong to the current user.");
         }
 
         if (
@@ -141,12 +145,30 @@ public sealed class CompleteUserUploadHandler(
             return MediaErrors.UnsupportedFileType("Unsupported file type or mismatched media kind.");
         }
 
-        var sha256 =
-            !string.IsNullOrWhiteSpace(request.Sha256) && request.Sha256.Trim().Length == MediaAsset.Sha256Length
-                ? request.Sha256.Trim().ToLowerInvariant()
-                : new string('0', MediaAsset.Sha256Length);
+        string sha256;
+        if (string.IsNullOrWhiteSpace(request.Sha256))
+        {
+            sha256 = new string('0', MediaAsset.Sha256Length);
+        }
+        else
+        {
+            var trimmedSha = request.Sha256.Trim();
+            if (trimmedSha.Length != MediaAsset.Sha256Length || !trimmedSha.All(Uri.IsHexDigit))
+            {
+                return Error.Validation("storage.invalid_sha256", "SHA-256 checksum must be a 64-character hexadecimal string.");
+            }
+
+            sha256 = trimmedSha.ToLowerInvariant();
+        }
 
         var externalUrl = string.IsNullOrWhiteSpace(config.PublicBaseUrl) ? null : $"{config.PublicBaseUrl}/{request.StorageKey}";
+        if (externalUrl is not null && externalUrl.Length > MediaAsset.MaxExternalUrlLength)
+        {
+            return Error.Validation(
+                "storage.invalid_external_url",
+                $"Generated external URL cannot exceed {MediaAsset.MaxExternalUrlLength} characters."
+            );
+        }
         var now = timeProvider.GetUtcNow();
         var asset = MediaAsset.CreateUserS3(
             userId,

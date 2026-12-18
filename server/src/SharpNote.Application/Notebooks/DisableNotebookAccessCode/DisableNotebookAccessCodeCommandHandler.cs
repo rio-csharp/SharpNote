@@ -1,15 +1,20 @@
 using SharpNote.Application.Common;
+using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.Abstractions;
 
 namespace SharpNote.Application.Notebooks.DisableNotebookAccessCode;
 
-public sealed class DisableNotebookAccessCodeCommandHandler(INotebookAccessResolver accessResolver, INotebookAccessRepository access)
-    : ICommandHandler<DisableNotebookAccessCodeCommand, Result>
+public sealed class DisableNotebookAccessCodeCommandHandler(
+    INotebookAccessResolver accessResolver,
+    INotebookAccessRepository access,
+    IUnitOfWork unitOfWork
+) : ICommandHandler<DisableNotebookAccessCodeCommand, Result>
 {
     public async Task<Result> Handle(DisableNotebookAccessCodeCommand command, CancellationToken cancellationToken)
     {
-        var notebookAccess = await accessResolver.RequireManageAsync(command.NotebookId, cancellationToken);
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        var notebookAccess = await accessResolver.RequireManageAsync(command.NotebookId, cancellationToken, lockForUpdate: true);
         if (!notebookAccess.IsSuccess)
         {
             return notebookAccess.Error;
@@ -22,6 +27,7 @@ public sealed class DisableNotebookAccessCodeCommandHandler(INotebookAccessResol
         }
 
         await access.DeleteAccessCodeAsync(notebook.Id, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return Result.Success();
     }
