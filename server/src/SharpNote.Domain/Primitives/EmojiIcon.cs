@@ -1,9 +1,9 @@
 using System.Globalization;
 using System.Text;
 
-namespace SharpNote.Domain.Notebooks;
+namespace SharpNote.Domain.Primitives;
 
-public static class NotebookIcon
+public static class EmojiIcon
 {
     public const int MaxLength = 64;
 
@@ -45,7 +45,6 @@ public static class NotebookIcon
             return false;
         }
 
-        // Keycap sequence: [0-9#*], optional VS16, combining enclosing keycap
         if (
             runes.Length is 2 or 3
             && runes[^1].Value == 0x20E3
@@ -56,7 +55,6 @@ public static class NotebookIcon
             return true;
         }
 
-        // Flag sequence: two regional indicator symbols
         if (runes.Length == 2 && IsRegionalIndicator(runes[0]) && IsRegionalIndicator(runes[1]))
         {
             return true;

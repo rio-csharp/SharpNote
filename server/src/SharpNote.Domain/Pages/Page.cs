@@ -15,8 +15,8 @@ public sealed class Page : Entity, ISortable
         Guid id,
         Guid notebookId,
         Guid? parentId,
-        PageKind kind,
         string title,
+        string? icon,
         string slug,
         string sortKey,
         DateTimeOffset createdAtUtc
@@ -25,8 +25,8 @@ public sealed class Page : Entity, ISortable
     {
         NotebookId = notebookId;
         ParentId = parentId;
-        Kind = kind;
         Title = title;
+        Icon = icon;
         Slug = slug;
         SortKey = sortKey;
         CreatedAtUtc = createdAtUtc;
@@ -37,15 +37,13 @@ public sealed class Page : Entity, ISortable
 
     public Guid? ParentId { get; private set; }
 
-    public PageKind Kind { get; private set; }
-
     public string Title { get; private set; } = string.Empty;
+
+    public string? Icon { get; private set; }
 
     public string Slug { get; private set; } = string.Empty;
 
     public string SortKey { get; private set; } = string.Empty;
-
-    public bool IsArchived { get; private set; }
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
@@ -59,13 +57,13 @@ public sealed class Page : Entity, ISortable
 
     public bool IsTrashRoot => IsTrashed && TrashedRootId == Id;
 
-    public bool CanHaveContent => Kind == PageKind.Document;
+    public static string NormalizeTitle(string? title) => title?.Trim() ?? string.Empty;
 
     public static Page Create(
         Guid notebookId,
         Guid? parentId,
-        PageKind kind,
         string title,
+        string? icon,
         string slug,
         string sortKey,
         DateTimeOffset createdAtUtc
@@ -81,36 +79,44 @@ public sealed class Page : Entity, ISortable
             throw new ArgumentException("A parent page id cannot be empty.", nameof(parentId));
         }
 
-        if (!Enum.IsDefined(kind))
-        {
-            throw new ArgumentOutOfRangeException(nameof(kind));
-        }
-
         return new Page(
             Guid.CreateVersion7(),
             notebookId,
             parentId,
-            kind,
             ValidateTitle(title),
+            ValidateIcon(icon),
             ValidateSlug(slug),
             ValidateSortKey(sortKey),
             createdAtUtc
         );
     }
 
-    public void Update(string title, bool isArchived, DateTimeOffset updatedAtUtc)
+    public void ChangeTitle(string title, DateTimeOffset updatedAtUtc)
     {
         EnsureNotTrashed();
 
         var validatedTitle = ValidateTitle(title);
-        if (validatedTitle == Title && isArchived == IsArchived)
+        if (validatedTitle == Title)
         {
             return;
         }
 
         Title = validatedTitle;
-        IsArchived = isArchived;
-        UpdatedAtUtc = updatedAtUtc;
+        AdvanceUpdatedAt(updatedAtUtc);
+    }
+
+    public void ChangeIcon(string? icon, DateTimeOffset updatedAtUtc)
+    {
+        EnsureNotTrashed();
+
+        var validatedIcon = ValidateIcon(icon);
+        if (validatedIcon == Icon)
+        {
+            return;
+        }
+
+        Icon = validatedIcon;
+        AdvanceUpdatedAt(updatedAtUtc);
     }
 
     public void ChangeSlug(string slug, DateTimeOffset updatedAtUtc)
@@ -124,10 +130,10 @@ public sealed class Page : Entity, ISortable
         }
 
         Slug = validatedSlug;
-        UpdatedAtUtc = updatedAtUtc;
+        AdvanceUpdatedAt(updatedAtUtc);
     }
 
-    public void MoveTo(Guid? parentId, string sortKey, DateTimeOffset updatedAtUtc)
+    public void MoveTo(Guid? parentId, string sortKey)
     {
         EnsureNotTrashed();
 
@@ -149,15 +155,14 @@ public sealed class Page : Entity, ISortable
 
         ParentId = parentId;
         SortKey = validatedSortKey;
-        UpdatedAtUtc = updatedAtUtc;
     }
 
     public void Rekey(string sortKey) => SortKey = ValidateSortKey(sortKey);
 
-    public void Touch(DateTimeOffset updatedAtUtc)
+    public void MarkContentChanged(DateTimeOffset updatedAtUtc)
     {
         EnsureNotTrashed();
-        UpdatedAtUtc = updatedAtUtc;
+        AdvanceUpdatedAt(updatedAtUtc);
     }
 
     public void MoveToTrash(Guid trashedRootId, DateTimeOffset trashedAtUtc)
@@ -172,37 +177,16 @@ public sealed class Page : Entity, ISortable
             return;
         }
 
+        if (trashedRootId == Id)
+        {
+            ParentId = null;
+        }
+
         TrashedAtUtc = trashedAtUtc;
         TrashedRootId = trashedRootId;
-        UpdatedAtUtc = trashedAtUtc;
     }
 
-    public void Restore(DateTimeOffset restoredAtUtc)
-    {
-        if (!IsTrashed)
-        {
-            return;
-        }
-
-        TrashedAtUtc = null;
-        TrashedRootId = null;
-        UpdatedAtUtc = restoredAtUtc;
-    }
-
-    public void Restore(string sortKey, DateTimeOffset restoredAtUtc)
-    {
-        if (!IsTrashed)
-        {
-            return;
-        }
-
-        SortKey = ValidateSortKey(sortKey);
-        TrashedAtUtc = null;
-        TrashedRootId = null;
-        UpdatedAtUtc = restoredAtUtc;
-    }
-
-    public void RestoreToRoot(string sortKey, DateTimeOffset restoredAtUtc)
+    public void RestoreRoot(string sortKey)
     {
         if (!IsTrashed)
         {
@@ -213,7 +197,25 @@ public sealed class Page : Entity, ISortable
         SortKey = ValidateSortKey(sortKey);
         TrashedAtUtc = null;
         TrashedRootId = null;
-        UpdatedAtUtc = restoredAtUtc;
+    }
+
+    public void RestoreMember()
+    {
+        if (!IsTrashed)
+        {
+            return;
+        }
+
+        TrashedAtUtc = null;
+        TrashedRootId = null;
+    }
+
+    private void AdvanceUpdatedAt(DateTimeOffset updatedAtUtc)
+    {
+        if (updatedAtUtc > UpdatedAtUtc)
+        {
+            UpdatedAtUtc = updatedAtUtc;
+        }
     }
 
     private void EnsureNotTrashed()
@@ -228,13 +230,24 @@ public sealed class Page : Entity, ISortable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
 
-        var normalizedTitle = title.Trim();
+        var normalizedTitle = NormalizeTitle(title);
         if (normalizedTitle.Length > MaxTitleLength)
         {
             throw new ArgumentException($"A page title cannot exceed {MaxTitleLength} characters.", nameof(title));
         }
 
         return normalizedTitle;
+    }
+
+    private static string? ValidateIcon(string? icon)
+    {
+        var normalized = EmojiIcon.Normalize(icon);
+        if (normalized is not null && !EmojiIcon.IsValid(normalized))
+        {
+            throw new ArgumentException("A page icon must be a single emoji.", nameof(icon));
+        }
+
+        return normalized;
     }
 
     private static string ValidateSlug(string slug)

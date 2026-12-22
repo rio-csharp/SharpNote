@@ -193,8 +193,8 @@ public sealed class Notebook : Entity
 
     private static string? ValidateIcon(string? icon)
     {
-        var normalized = NotebookIcon.Normalize(icon);
-        if (normalized is not null && !NotebookIcon.IsValid(normalized))
+        var normalized = EmojiIcon.Normalize(icon);
+        if (normalized is not null && !EmojiIcon.IsValid(normalized))
         {
             throw new ArgumentException("A notebook icon must be a single emoji.", nameof(icon));
         }
