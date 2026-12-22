@@ -11,8 +11,6 @@ public sealed record SearchNoteHitResponse(
     Guid PageId,
     string PageSlug,
     string PageTitle,
-    string PageKind,
-    bool IsArchived,
     Guid? BlockId,
     string? BlockType,
     string Snippet,
@@ -21,13 +19,8 @@ public sealed record SearchNoteHitResponse(
 
 public sealed record SearchNotesResponse(IReadOnlyList<SearchNoteHitResponse> Items);
 
-public sealed record SearchNotesQuery(
-    string Query,
-    Guid? NotebookId = null,
-    string? Code = null,
-    bool IncludeArchived = false,
-    int Limit = SearchNotesQuery.DefaultLimit
-) : IQuery<Result<SearchNotesResponse>>
+public sealed record SearchNotesQuery(string Query, Guid? NotebookId = null, string? Code = null, int Limit = SearchNotesQuery.DefaultLimit)
+    : IQuery<Result<SearchNotesResponse>>
 {
     public const int DefaultLimit = 20;
     public const int MaxLimit = 50;

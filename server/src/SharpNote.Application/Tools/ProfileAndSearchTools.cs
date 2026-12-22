@@ -19,14 +19,10 @@ public sealed class ProfileAndSearchTools(ISender sender)
     public async Task<string> SearchNotes(
         [Description("Search query text.")] string query,
         [Description("Optional notebook ID to scope the search.")] Guid? notebookId = null,
-        [Description("Whether to include archived pages.")] bool includeArchived = false,
         [Description("Maximum number of results to return (default 20).")] int limit = SearchNotesQuery.DefaultLimit,
         [Description("Optional access code for a private notebook.")] string? accessCode = null,
         CancellationToken cancellationToken = default
-    ) =>
-        ToolExecution.UnwrapToJson(
-            await sender.Send(new SearchNotesQuery(query, notebookId, accessCode, includeArchived, limit), cancellationToken)
-        );
+    ) => ToolExecution.UnwrapToJson(await sender.Send(new SearchNotesQuery(query, notebookId, accessCode, limit), cancellationToken));
 
     [SharpNoteTool(Name = "lookup_word_pronunciation", ReadOnly = true, Idempotent = true)]
     [Description("Look up an English word's phonetic transcription and persistent pronunciation audio URL.")]

@@ -4,35 +4,44 @@ using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Pages.Abstractions;
+using SharpNote.Domain.Pages;
 
 namespace SharpNote.Application.Pages.ChangePageSlug;
 
 public sealed class ChangePageSlugCommandHandler(
     IPageAccessResolver accessResolver,
-    IPageRepository pages,
+    IPageReadStore pageReadStore,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider
 ) : ICommandHandler<ChangePageSlugCommand, Result<PageResponse>>
 {
     public async Task<Result<PageResponse>> Handle(ChangePageSlugCommand command, CancellationToken cancellationToken)
     {
+        var slug = PageSlug.Normalize(command.Slug);
+
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var grant = await accessResolver.RequireWritePageAsync(command.PageId, cancellationToken, lockForUpdate: true);
-        if (!grant.IsSuccess)
+
+        var access = await accessResolver.RequireWritePageAsync(command.PageId, cancellationToken, lockForUpdate: true);
+        if (!access.IsSuccess)
         {
-            return grant.Error;
+            return access.Error;
         }
 
-        var page = grant.Value!.Page;
+        var page = access.Value!.Page;
         if (page.IsTrashed)
         {
             return PageErrors.InTrash;
         }
 
-        var slug = PageInput.NormalizeSlug(command.Slug);
-        if (slug != page.Slug && await pages.SlugExistsAsync(page.NotebookId, slug, cancellationToken))
+        if (string.Equals(page.Slug, slug, StringComparison.Ordinal))
         {
-            return PageErrors.SlugTaken;
+            return Result.Success(PageResponse.From(page));
+        }
+
+        var existing = await pageReadStore.FindBySlugAsync(page.NotebookId, slug, cancellationToken);
+        if (existing is not null && existing.Id != page.Id)
+        {
+            return existing.IsTrashed ? PageErrors.SlugTakenInTrash : PageErrors.SlugTaken;
         }
 
         page.ChangeSlug(slug, timeProvider.GetUtcNow());
@@ -40,17 +49,18 @@ public sealed class ChangePageSlugCommandHandler(
         try
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (UniqueConstraintViolationException)
         {
-            return PageErrors.SlugTaken;
+            unitOfWork.DiscardChanges();
+            var conflict = await pageReadStore.FindBySlugAsync(page.NotebookId, slug, cancellationToken);
+            return conflict?.IsTrashed == true ? PageErrors.SlugTakenInTrash : PageErrors.SlugTaken;
         }
         catch (ConcurrencyConflictException)
         {
             return CommonErrors.ConcurrencyConflict;
         }
-
-        await transaction.CommitAsync(cancellationToken);
 
         return Result.Success(PageResponse.From(page));
     }

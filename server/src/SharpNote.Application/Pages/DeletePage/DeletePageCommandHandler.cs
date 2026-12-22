@@ -13,13 +13,14 @@ public sealed class DeletePageCommandHandler(IPageAccessResolver accessResolver,
     public async Task<Result> Handle(DeletePageCommand command, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var grant = await accessResolver.RequireWritePageAsync(command.PageId, cancellationToken, lockForUpdate: true);
-        if (!grant.IsSuccess)
+
+        var access = await accessResolver.RequireWritePageAsync(command.PageId, cancellationToken, lockForUpdate: true);
+        if (!access.IsSuccess)
         {
-            return grant.Error;
+            return access.Error;
         }
 
-        var page = grant.Value!.Page;
+        var page = access.Value!.Page;
         if (!page.IsTrashed)
         {
             return PageErrors.NotInTrash;
@@ -30,26 +31,24 @@ public sealed class DeletePageCommandHandler(IPageAccessResolver accessResolver,
             return PageErrors.NotTrashRoot;
         }
 
-        var subtree = await pages.ListByTrashedRootAsync(page.NotebookId, page.Id, cancellationToken);
-        if (subtree.Count == 0)
+        // Compare exact UTC instants (PostgreSQL stores microseconds).
+        if (page.TrashedAtUtc!.Value.UtcDateTime != command.ExpectedTrashedAtUtc.UtcDateTime)
         {
-            return CommonErrors.ConcurrencyConflict;
+            return PageErrors.TrashEntryChanged;
         }
 
-        pages.RemoveRange(subtree);
+        var group = await pages.ListByTrashedRootAsync(page.NotebookId, page.Id, cancellationToken);
+        pages.RemoveRange(group);
 
         try
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (ConcurrencyConflictException)
         {
-            return await pages.FindNotebookIdAsync(command.PageId, cancellationToken) is null
-                ? Result.Success()
-                : CommonErrors.ConcurrencyConflict;
+            return CommonErrors.ConcurrencyConflict;
         }
-
-        await transaction.CommitAsync(cancellationToken);
 
         return Result.Success();
     }

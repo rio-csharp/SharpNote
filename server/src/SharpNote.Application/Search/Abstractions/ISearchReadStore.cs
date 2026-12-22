@@ -1,5 +1,3 @@
-using SharpNote.Domain.Pages;
-
 namespace SharpNote.Application.Search.Abstractions;
 
 public sealed record SearchHitData(
@@ -10,8 +8,6 @@ public sealed record SearchHitData(
     Guid PageId,
     string PageSlug,
     string PageTitle,
-    PageKind PageKind,
-    bool IsArchived,
     Guid? BlockId,
     string? BlockType,
     string MatchedText,
@@ -20,19 +16,7 @@ public sealed record SearchHitData(
 
 public interface ISearchReadStore
 {
-    Task<IReadOnlyList<SearchHitData>> SearchNotebookAsync(
-        Guid notebookId,
-        string query,
-        bool includeArchived,
-        int limit,
-        CancellationToken cancellationToken
-    );
+    Task<IReadOnlyList<SearchHitData>> SearchNotebookAsync(Guid notebookId, string query, int limit, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<SearchHitData>> SearchAccessibleAsync(
-        Guid userId,
-        string query,
-        bool includeArchived,
-        int limit,
-        CancellationToken cancellationToken
-    );
+    Task<IReadOnlyList<SearchHitData>> SearchAccessibleAsync(Guid userId, string query, int limit, CancellationToken cancellationToken);
 }

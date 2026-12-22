@@ -18,10 +18,6 @@ public sealed class ExportPageNativeQueryHandler(IPageAccessResolver accessResol
         }
 
         var page = pageResult.Value!;
-        if (!page.CanHaveContent)
-        {
-            return BlockErrors.PageCannotHaveContent;
-        }
 
         var blocks = await blockRepository.ListByPageAsync(page.Id, cancellationToken, asNoTracking: true);
         var responses = blocks.Select(BlockResponse.From).ToList();

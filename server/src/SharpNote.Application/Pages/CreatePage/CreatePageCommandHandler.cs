@@ -4,7 +4,6 @@ using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Pages.Abstractions;
-using SharpNote.Application.Pages.Shared;
 using SharpNote.Domain.Pages;
 using SharpNote.Domain.Primitives;
 
@@ -13,96 +12,185 @@ namespace SharpNote.Application.Pages.CreatePage;
 public sealed class CreatePageCommandHandler(
     IPageAccessResolver accessResolver,
     IPageRepository pages,
-    IPageSlugAllocator slugAllocator,
+    IPageReadStore pageReadStore,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider
 ) : ICommandHandler<CreatePageCommand, Result<PageResponse>>
 {
+    private const int MaxGeneratedSlugAttempts = 5;
+    private const string SlugIndexName = "IX_Pages_NotebookId_Slug";
+
     public async Task<Result<PageResponse>> Handle(CreatePageCommand command, CancellationToken cancellationToken)
     {
+        if (command.ParentId == Guid.Empty)
+        {
+            return PageErrors.ParentNotFound;
+        }
+
+        if (command.AfterPageId == Guid.Empty)
+        {
+            return PageErrors.AfterPageNotFound;
+        }
+
+        var hasCustomSlug = !string.IsNullOrWhiteSpace(command.Slug);
+        var title = Page.NormalizeTitle(command.Title);
+        var icon = EmojiIcon.Normalize(command.Icon);
+
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var grant = await accessResolver.RequireWriteNotebookAsync(command.NotebookId, cancellationToken, lockForUpdate: true);
-        if (!grant.IsSuccess)
+
+        var access = await accessResolver.RequireWriteNotebookAsync(command.NotebookId, cancellationToken, lockForUpdate: true);
+        if (!access.IsSuccess)
         {
-            return grant.Error;
+            return access.Error;
         }
 
-        var kind = PageKind.Document;
-        if (command.Kind is not null && !PageKindNames.TryParse(command.Kind, out kind))
-        {
-            return PageErrors.InvalidKind;
-        }
-
-        IReadOnlyList<Page>? activePages = null;
+        var notebookId = access.Value!.Notebook.Id;
         if (command.ParentId is { } parentId)
         {
-            activePages = await pages.ListActiveByNotebookAsync(command.NotebookId, cancellationToken);
-            var byId = activePages.ToDictionary(candidate => candidate.Id);
-            if (!byId.ContainsKey(parentId))
+            IReadOnlyList<Guid> ancestorChain;
+            try
+            {
+                ancestorChain = await pages.GetAncestorChainAsync(notebookId, parentId, cancellationToken);
+            }
+            catch (InvalidOperationException)
+            {
+                return PageErrors.HierarchyCorrupt;
+            }
+
+            if (ancestorChain.Count == 0)
             {
                 return PageErrors.ParentNotFound;
             }
 
-            if (PageHierarchy.DepthOf(parentId, byId) + 1 > Page.MaxDepth)
+            if (ancestorChain.Count >= Page.MaxDepth)
             {
                 return PageErrors.MaxDepthExceeded;
             }
         }
 
-        var siblings = activePages is not null
-            ? activePages.Where(candidate => candidate.ParentId == command.ParentId).ToList()
-            : await pages.ListActiveSiblingsAsync(command.NotebookId, command.ParentId, cancellationToken);
-        var insertIndex = siblings.Count;
-        if (command.AfterPageId is { } afterPageId)
+        var initialSortKey = await ResolveSortKeyAsync(notebookId, command.ParentId, command.AfterPageId, cancellationToken);
+        if (!initialSortKey.IsSuccess)
         {
-            var foundIndex = -1;
-            for (var index = 0; index < siblings.Count; index++)
+            return initialSortKey.Error;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var sortKey = initialSortKey.Value!;
+
+        if (hasCustomSlug)
+        {
+            var customSlug = PageSlug.Normalize(command.Slug);
+            var existing = await pageReadStore.FindBySlugAsync(notebookId, customSlug, cancellationToken);
+            if (existing is not null)
             {
-                if (siblings[index].Id == afterPageId)
-                {
-                    foundIndex = index;
-                    break;
-                }
+                return existing.IsTrashed ? PageErrors.SlugTakenInTrash : PageErrors.SlugTaken;
             }
 
-            if (foundIndex < 0)
+            var page = Page.Create(notebookId, command.ParentId, title, icon, customSlug, sortKey, now);
+            pages.Add(page);
+
+            try
+            {
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return Result.Success(PageResponse.From(page));
+            }
+            catch (UniqueConstraintViolationException exception)
+                when (exception.ConstraintName is null || exception.ConstraintName == SlugIndexName)
+            {
+                unitOfWork.DiscardChanges();
+                return await ResolveSlugConflictAsync(notebookId, customSlug, cancellationToken);
+            }
+            catch (UniqueConstraintViolationException)
+            {
+                unitOfWork.DiscardChanges();
+                return CommonErrors.ConcurrencyConflict;
+            }
+            catch (ConcurrencyConflictException)
+            {
+                return CommonErrors.ConcurrencyConflict;
+            }
+        }
+
+        var baseSlug = PageSlug.GenerateFromTitle(title);
+        var candidateSlug = baseSlug;
+
+        for (var attempt = 0; attempt < MaxGeneratedSlugAttempts; attempt++)
+        {
+            if (attempt > 0)
+            {
+                var retrySortKey = await ResolveSortKeyAsync(notebookId, command.ParentId, command.AfterPageId, cancellationToken);
+                if (!retrySortKey.IsSuccess)
+                {
+                    return retrySortKey.Error;
+                }
+
+                sortKey = retrySortKey.Value!;
+                candidateSlug = PageSlug.AppendRandomSuffix(baseSlug);
+            }
+            else if (await pages.SlugExistsAsync(notebookId, candidateSlug, cancellationToken))
+            {
+                candidateSlug = PageSlug.AppendRandomSuffix(baseSlug);
+            }
+
+            var page = Page.Create(notebookId, command.ParentId, title, icon, candidateSlug, sortKey, now);
+            pages.Add(page);
+
+            try
+            {
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+                await transaction.CommitAsync(cancellationToken);
+                return Result.Success(PageResponse.From(page));
+            }
+            catch (UniqueConstraintViolationException exception)
+                when (exception.ConstraintName is null || exception.ConstraintName == SlugIndexName)
+            {
+                unitOfWork.DiscardChanges();
+                if (attempt == MaxGeneratedSlugAttempts - 1)
+                {
+                    return PageErrors.SlugTaken;
+                }
+            }
+            catch (UniqueConstraintViolationException)
+            {
+                unitOfWork.DiscardChanges();
+                return CommonErrors.ConcurrencyConflict;
+            }
+            catch (ConcurrencyConflictException)
+            {
+                return CommonErrors.ConcurrencyConflict;
+            }
+        }
+
+        return PageErrors.SlugTaken;
+    }
+
+    private async Task<Result<string>> ResolveSortKeyAsync(
+        Guid notebookId,
+        Guid? parentId,
+        Guid? afterPageId,
+        CancellationToken cancellationToken
+    )
+    {
+        var siblings = (await pages.ListActiveSiblingsAsync(notebookId, parentId, cancellationToken)).ToList();
+        var insertIndex = siblings.Count;
+        if (afterPageId is { } targetAfterId)
+        {
+            var afterIndex = siblings.FindIndex(sibling => sibling.Id == targetAfterId);
+            if (afterIndex < 0)
             {
                 return PageErrors.AfterPageNotFound;
             }
 
-            insertIndex = foundIndex + 1;
+            insertIndex = afterIndex + 1;
         }
 
-        var title = PageInput.NormalizeTitle(command.Title);
-        var explicitSlug = command.Slug is not null;
-        var slug = explicitSlug
-            ? PageInput.NormalizeSlug(command.Slug)
-            : await slugAllocator.AllocateAsync(command.NotebookId, title, cancellationToken);
+        return Result.Success(SortKeys.KeyForInsert(siblings, insertIndex));
+    }
 
-        if (explicitSlug && await pages.SlugExistsAsync(command.NotebookId, slug, cancellationToken))
-        {
-            return PageErrors.SlugTaken;
-        }
-
-        var sortKey = SortKeys.KeyForInsert(siblings, insertIndex);
-        var page = Page.Create(command.NotebookId, command.ParentId, kind, title, slug, sortKey, timeProvider.GetUtcNow());
-        pages.Add(page);
-
-        try
-        {
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-        }
-        catch (UniqueConstraintViolationException)
-        {
-            return PageErrors.SlugTaken;
-        }
-        catch (ConcurrencyConflictException)
-        {
-            return CommonErrors.ConcurrencyConflict;
-        }
-
-        await transaction.CommitAsync(cancellationToken);
-
-        return Result.Success(PageResponse.From(page));
+    private async Task<Error> ResolveSlugConflictAsync(Guid notebookId, string slug, CancellationToken cancellationToken)
+    {
+        var conflict = await pageReadStore.FindBySlugAsync(notebookId, slug, cancellationToken);
+        return conflict?.IsTrashed == true ? PageErrors.SlugTakenInTrash : PageErrors.SlugTaken;
     }
 }

@@ -37,7 +37,6 @@ public static class DependencyInjection
             services.AddScoped<INotebookReadAccessEvaluator, NotebookReadAccessEvaluator>();
 
             services.AddScoped<IPageAccessResolver, PageAccessResolver>();
-            services.AddScoped<IPageSlugAllocator, PageSlugAllocator>();
             services.AddScoped<IMediaAccessEvaluator, MediaAccessEvaluator>();
             services.AddScoped<IUserStorageSecretService, UserStorageSecretService>();
             services.AddScoped<WordPronunciationResolver>();

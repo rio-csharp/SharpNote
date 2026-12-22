@@ -1,6 +1,7 @@
 using FluentValidation;
 using SharpNote.Application.Common;
 using SharpNote.Domain.Notebooks;
+using SharpNote.Domain.Primitives;
 
 namespace SharpNote.Application.Notebooks.CreateNotebook;
 
@@ -22,7 +23,7 @@ public sealed class CreateNotebookCommandValidator : AbstractValidator<CreateNot
             .WithMessage($"Description must be at most {Notebook.MaxDescriptionLength} characters.");
 
         RuleFor(command => command.Icon)
-            .Must(NotebookIcon.IsValid)
+            .Must(EmojiIcon.IsValid)
             .WithErrorCode(NotebookErrors.InvalidIcon.Code)
             .WithMessage(NotebookErrors.InvalidIcon.Message);
 

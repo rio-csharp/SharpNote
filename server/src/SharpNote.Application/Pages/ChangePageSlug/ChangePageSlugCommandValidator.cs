@@ -8,8 +8,7 @@ public sealed class ChangePageSlugCommandValidator : AbstractValidator<ChangePag
     public ChangePageSlugCommandValidator()
     {
         RuleFor(command => command.Slug)
-            .NotEmpty()
-            .Must(slug => PageSlug.IsValid(PageInput.NormalizeSlug(slug)))
-            .WithMessage("The URL slug may only contain letters, digits and single dashes.");
+            .Must(slug => PageSlug.IsValid(PageSlug.Normalize(slug)))
+            .WithMessage($"The page slug must be at most {PageSlug.MaxLength} lowercase letters, digits and single dashes.");
     }
 }

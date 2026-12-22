@@ -1,6 +1,7 @@
+using SharpNote.Application.Pages.ChangePageIcon;
+using SharpNote.Application.Pages.ChangePageTitle;
 using SharpNote.Application.Pages.CreatePage;
 using SharpNote.Application.Pages.GetPageByUrl;
-using SharpNote.Application.Pages.UpdatePage;
 
 namespace SharpNote.Application.Tests.Pages;
 
@@ -11,10 +12,22 @@ public class PageValidatorsTests
     {
         const string title = "Bad\0title";
         var create = new CreatePageCommandValidator().Validate(new CreatePageCommand(Guid.NewGuid(), title, null, null, null, null));
-        var update = new UpdatePageCommandValidator().Validate(new UpdatePageCommand(Guid.NewGuid(), title, null));
+        var rename = new ChangePageTitleCommandValidator().Validate(new ChangePageTitleCommand(Guid.NewGuid(), title));
 
         Assert.Equal("Title", Assert.Single(create.Errors).PropertyName);
-        Assert.Equal("Title", Assert.Single(update.Errors).PropertyName);
+        Assert.Equal("Title", Assert.Single(rename.Errors).PropertyName);
+    }
+
+    [Theory]
+    [InlineData("not-emoji")]
+    [InlineData("📘📗")]
+    public void Page_icon_validators_reject_invalid_emoji(string icon)
+    {
+        var create = new CreatePageCommandValidator().Validate(new CreatePageCommand(Guid.NewGuid(), "Valid", null, icon, null, null));
+        var change = new ChangePageIconCommandValidator().Validate(new ChangePageIconCommand(Guid.NewGuid(), icon));
+
+        Assert.Equal("Icon", Assert.Single(create.Errors).PropertyName);
+        Assert.Equal("Icon", Assert.Single(change.Errors).PropertyName);
     }
 
     [Theory]

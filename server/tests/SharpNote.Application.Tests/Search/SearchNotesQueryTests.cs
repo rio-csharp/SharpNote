@@ -6,7 +6,6 @@ using SharpNote.Application.Search.Abstractions;
 using SharpNote.Application.Tests.Fakes;
 using SharpNote.Application.Tests.Notebooks;
 using SharpNote.Domain.Notebooks;
-using SharpNote.Domain.Pages;
 
 namespace SharpNote.Application.Tests.Search;
 
@@ -99,8 +98,6 @@ public sealed class SearchNotesQueryTests
                     Guid.NewGuid(),
                     "intro",
                     "Introduction",
-                    PageKind.Document,
-                    false,
                     Guid.NewGuid(),
                     "paragraph",
                     "SharpNote supports full-text search across blocks.",
@@ -115,7 +112,6 @@ public sealed class SearchNotesQueryTests
         Assert.True(result.IsSuccess);
         var hit = Assert.Single(result.Value!.Items);
         Assert.Equal("full-text", store.LastQuery);
-        Assert.Equal("document", hit.PageKind);
         Assert.Contains("full-text", hit.Snippet);
     }
 
@@ -142,7 +138,6 @@ public sealed class SearchNotesQueryTests
         public Task<IReadOnlyList<SearchHitData>> SearchNotebookAsync(
             Guid notebookId,
             string query,
-            bool includeArchived,
             int limit,
             CancellationToken cancellationToken
         )
@@ -154,7 +149,6 @@ public sealed class SearchNotesQueryTests
         public Task<IReadOnlyList<SearchHitData>> SearchAccessibleAsync(
             Guid userId,
             string query,
-            bool includeArchived,
             int limit,
             CancellationToken cancellationToken
         )

@@ -33,16 +33,6 @@ public sealed class ApplyBlockOpsCommandHandler(
             return PageErrors.InTrash;
         }
 
-        if (!page.CanHaveContent)
-        {
-            return BlockErrors.PageCannotHaveContent;
-        }
-
-        if (page.IsArchived)
-        {
-            return BlockErrors.PageArchived;
-        }
-
         var existingBlocks = await blockRepository.ListByPageAsync(page.Id, cancellationToken);
         var initialSortKeys = existingBlocks.ToDictionary(block => block.Id, block => block.SortKey);
         var blocksById = existingBlocks.ToDictionary(block => block.Id);
@@ -70,7 +60,7 @@ public sealed class ApplyBlockOpsCommandHandler(
             results.Add(stepResult.Value!);
         }
 
-        page.Touch(now);
+        page.MarkContentChanged(now);
 
         var saveResult = await unitOfWork.TrySaveAsync(cancellationToken);
         if (!saveResult.IsSuccess)

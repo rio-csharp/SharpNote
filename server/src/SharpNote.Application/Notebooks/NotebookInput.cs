@@ -1,4 +1,5 @@
 using SharpNote.Domain.Notebooks;
+using SharpNote.Domain.Primitives;
 
 namespace SharpNote.Application.Notebooks;
 
@@ -12,7 +13,7 @@ public static class NotebookInput
 
     public static string? NormalizeDescription(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    public static string? NormalizeIcon(string? value) => NotebookIcon.Normalize(value);
+    public static string? NormalizeIcon(string? value) => EmojiIcon.Normalize(value);
 
     public static string NormalizeSlug(string? value) => NotebookSlug.Normalize(value);
 

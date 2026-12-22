@@ -16,12 +16,7 @@ public sealed class ListPageBlocksQueryHandler(IPageAccessResolver accessResolve
             return pageResult.Error;
         }
 
-        if (!pageResult.Value!.CanHaveContent)
-        {
-            return BlockErrors.PageCannotHaveContent;
-        }
-
-        var blocks = await blockRepository.ListByPageAsync(pageResult.Value.Id, cancellationToken, asNoTracking: true);
+        var blocks = await blockRepository.ListByPageAsync(pageResult.Value!.Id, cancellationToken, asNoTracking: true);
         return Result.Success<IReadOnlyList<BlockResponse>>(blocks.Select(BlockResponse.From).ToList());
     }
 }

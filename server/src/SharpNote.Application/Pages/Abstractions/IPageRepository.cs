@@ -10,9 +10,11 @@ public interface IPageRepository
 
     Task<bool> SlugExistsAsync(Guid notebookId, string slug, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<string>> ListSlugsStartingWithAsync(Guid notebookId, string prefix, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Guid>> GetAncestorChainAsync(Guid notebookId, Guid pageId, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<Page>> ListActiveByNotebookAsync(Guid notebookId, CancellationToken cancellationToken);
+    Task<int> GetSubtreeHeightAsync(Guid notebookId, Guid pageId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Page>> ListActiveSubtreeAsync(Guid notebookId, Guid pageId, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<Page>> ListActiveSiblingsAsync(Guid notebookId, Guid? parentId, CancellationToken cancellationToken);
 

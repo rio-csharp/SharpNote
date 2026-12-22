@@ -1,8 +1,9 @@
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
+using SharpNote.Application.Common.Errors;
+using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Pages.Abstractions;
-using SharpNote.Application.Pages.Shared;
 
 namespace SharpNote.Application.Pages.TrashPage;
 
@@ -16,33 +17,44 @@ public sealed class TrashPageCommandHandler(
     public async Task<Result> Handle(TrashPageCommand command, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var grant = await accessResolver.RequireWritePageAsync(command.PageId, cancellationToken, lockForUpdate: true);
-        if (!grant.IsSuccess)
+
+        var access = await accessResolver.RequireWritePageAsync(command.PageId, cancellationToken, lockForUpdate: true);
+        if (!access.IsSuccess)
         {
-            return grant.Error;
+            return access.Error;
         }
 
-        var page = grant.Value!.Page;
+        var page = access.Value!.Page;
         if (page.IsTrashed)
         {
             return Result.Success();
         }
 
-        var activePages = await pages.ListActiveByNotebookAsync(page.NotebookId, cancellationToken);
-        var trashedAtUtc = timeProvider.GetUtcNow();
-
-        foreach (var member in PageHierarchy.CollectSubtree(page, activePages))
+        IReadOnlyList<Domain.Pages.Page> subtree;
+        try
         {
-            member.MoveToTrash(page.Id, trashedAtUtc);
+            subtree = await pages.ListActiveSubtreeAsync(page.NotebookId, page.Id, cancellationToken);
+        }
+        catch (InvalidOperationException)
+        {
+            return PageErrors.HierarchyCorrupt;
         }
 
-        var saveResult = await unitOfWork.TrySaveAsync(cancellationToken);
-        if (!saveResult.IsSuccess)
+        var now = timeProvider.GetUtcNow();
+        foreach (var member in subtree)
         {
-            return saveResult.Error;
+            member.MoveToTrash(page.Id, now);
         }
 
-        await transaction.CommitAsync(cancellationToken);
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (ConcurrencyConflictException)
+        {
+            return CommonErrors.ConcurrencyConflict;
+        }
 
         return Result.Success();
     }

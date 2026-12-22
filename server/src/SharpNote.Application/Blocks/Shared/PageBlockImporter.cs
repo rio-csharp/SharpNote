@@ -38,16 +38,6 @@ internal static class PageBlockImporter
             return PageErrors.InTrash;
         }
 
-        if (!page.CanHaveContent)
-        {
-            return BlockErrors.PageCannotHaveContent;
-        }
-
-        if (page.IsArchived)
-        {
-            return BlockErrors.PageArchived;
-        }
-
         var parsedResult = parse();
         if (!parsedResult.IsSuccess)
         {
@@ -94,7 +84,7 @@ internal static class PageBlockImporter
             resultingBlocks.AddRange(created);
         }
 
-        page.Touch(now);
+        page.MarkContentChanged(now);
 
         var saveResult = await unitOfWork.TrySaveAsync(cancellationToken);
         if (!saveResult.IsSuccess)

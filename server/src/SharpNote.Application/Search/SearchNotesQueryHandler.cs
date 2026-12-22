@@ -1,7 +1,6 @@
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Messaging;
-using SharpNote.Application.Pages;
 using SharpNote.Application.Pages.Abstractions;
 using SharpNote.Application.Search.Abstractions;
 
@@ -26,7 +25,7 @@ public sealed class SearchNotesQueryHandler(
                 return access.Error;
             }
 
-            hits = await searchReadStore.SearchNotebookAsync(notebookId, term, query.IncludeArchived, query.Limit, cancellationToken);
+            hits = await searchReadStore.SearchNotebookAsync(notebookId, term, query.Limit, cancellationToken);
         }
         else
         {
@@ -36,13 +35,7 @@ public sealed class SearchNotesQueryHandler(
                 return actor.Error;
             }
 
-            hits = await searchReadStore.SearchAccessibleAsync(
-                actor.Value!.Id,
-                term,
-                query.IncludeArchived,
-                query.Limit,
-                cancellationToken
-            );
+            hits = await searchReadStore.SearchAccessibleAsync(actor.Value!.Id, term, query.Limit, cancellationToken);
         }
 
         var items = hits.Select(hit => new SearchNoteHitResponse(
@@ -53,8 +46,6 @@ public sealed class SearchNotesQueryHandler(
                 hit.PageId,
                 hit.PageSlug,
                 hit.PageTitle,
-                PageKindNames.ToName(hit.PageKind),
-                hit.IsArchived,
                 hit.BlockId,
                 hit.BlockType,
                 SearchSnippet.Build(hit.MatchedText, term),

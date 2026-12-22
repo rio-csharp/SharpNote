@@ -9,20 +9,16 @@ public sealed class ListTrashedPagesQueryHandler(IPageAccessResolver accessResol
 {
     public async Task<Result<PagedResponse<TrashedPageResponse>>> Handle(ListTrashedPagesQuery query, CancellationToken cancellationToken)
     {
-        var grant = await accessResolver.RequireWriteNotebookAsync(query.NotebookId, cancellationToken);
-        if (!grant.IsSuccess)
+        var notebook = await accessResolver.RequireWriteNotebookAsync(query.NotebookId, cancellationToken);
+        if (!notebook.IsSuccess)
         {
-            return grant.Error;
+            return notebook.Error;
         }
 
-        var totalCount = await pageReadStore.CountTrashRootsAsync(query.NotebookId, cancellationToken);
+        var notebookId = notebook.Value!.Notebook.Id;
         var skip = Paging.Skip(query.Page, query.PageSize);
-        var items =
-            totalCount == 0 || skip >= totalCount
-                ? []
-                : (await pageReadStore.ListTrashRootsAsync(query.NotebookId, skip, query.PageSize, cancellationToken))
-                    .Select(TrashedPageResponse.From)
-                    .ToList();
+        var totalCount = await pageReadStore.CountTrashRootsAsync(notebookId, cancellationToken);
+        var items = skip >= totalCount ? [] : await pageReadStore.ListTrashRootsAsync(notebookId, skip, query.PageSize, cancellationToken);
 
         return Result.Success(new PagedResponse<TrashedPageResponse>(items, query.Page, query.PageSize, totalCount));
     }

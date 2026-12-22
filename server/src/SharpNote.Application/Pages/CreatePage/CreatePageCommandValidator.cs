@@ -1,6 +1,7 @@
 using FluentValidation;
 using SharpNote.Application.Common;
 using SharpNote.Domain.Pages;
+using SharpNote.Domain.Primitives;
 
 namespace SharpNote.Application.Pages.CreatePage;
 
@@ -9,18 +10,17 @@ public sealed class CreatePageCommandValidator : AbstractValidator<CreatePageCom
     public CreatePageCommandValidator()
     {
         RuleFor(command => command.Title)
-            .NotEmpty()
             .NoNulCharacters()
-            .Must(title => !string.IsNullOrWhiteSpace(title) && PageInput.NormalizeTitle(title).Length <= Page.MaxTitleLength)
-            .WithMessage($"Title must be at most {Page.MaxTitleLength} characters.");
+            .Must(title => !string.IsNullOrWhiteSpace(title) && Page.NormalizeTitle(title).Length <= Page.MaxTitleLength)
+            .WithMessage($"The page title must be between 1 and {Page.MaxTitleLength} characters.");
 
-        RuleFor(command => command.Kind)
-            .Must(kind => kind is null || PageKindNames.TryParse(kind, out _))
-            .WithErrorCode(PageErrors.InvalidKind.Code)
-            .WithMessage(PageErrors.InvalidKind.Message);
+        RuleFor(command => command.Icon)
+            .Must(EmojiIcon.IsValid)
+            .WithErrorCode(PageErrors.InvalidIcon.Code)
+            .WithMessage(PageErrors.InvalidIcon.Message);
 
         RuleFor(command => command.Slug)
-            .Must(slug => slug is null || PageSlug.IsValid(PageInput.NormalizeSlug(slug)))
-            .WithMessage("The URL slug may only contain letters, digits and single dashes.");
+            .Must(slug => string.IsNullOrWhiteSpace(slug) || PageSlug.IsValid(PageSlug.Normalize(slug)))
+            .WithMessage($"The page slug must be at most {PageSlug.MaxLength} lowercase letters, digits and single dashes.");
     }
 }

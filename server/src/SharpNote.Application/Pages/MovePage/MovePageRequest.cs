@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SharpNote.Application.Pages.MovePage;
 
-public sealed record MovePageRequest(Guid? ParentId = null, Guid? AfterPageId = null);
+public sealed record MovePageRequest([property: JsonRequired] Guid? ParentId, [property: JsonRequired] Guid? AfterPageId);

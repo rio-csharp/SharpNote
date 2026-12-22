@@ -14,16 +14,6 @@ public static class BlockErrors
         "The sibling block to insert after does not exist."
     );
 
-    public static readonly Error PageCannotHaveContent = Error.Conflict(
-        "page_cannot_have_content",
-        "Folder pages cannot have content blocks."
-    );
-
-    public static readonly Error PageArchived = Error.Conflict(
-        "page_archived",
-        "The page is archived and its content is read-only. Unarchive it before editing."
-    );
-
     public static readonly Error VersionConflict = Error.Conflict(
         "block_version_conflict",
         "The block was modified by another request. Reload and retry."

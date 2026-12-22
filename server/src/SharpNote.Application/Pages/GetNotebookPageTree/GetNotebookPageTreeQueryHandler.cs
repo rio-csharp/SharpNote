@@ -19,7 +19,7 @@ public sealed class GetNotebookPageTreeQueryHandler(IPageAccessResolver accessRe
             return notebook.Error;
         }
 
-        var activePages = await pageReadStore.ListActiveByNotebookAsync(notebook.Value!.Id, cancellationToken);
-        return Result.Success(PageHierarchy.BuildTree(activePages));
+        var items = await pageReadStore.ListTreeItemsAsync(notebook.Value!.Id, cancellationToken);
+        return Result.Success(PageTreeBuilder.Build(items));
     }
 }

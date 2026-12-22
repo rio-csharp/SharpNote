@@ -29,8 +29,8 @@ public class BlockHandlerTests
         FakePageRepository Pages,
         FakeBlockRepository Blocks,
         PageAccessResolver Access,
-        Page Document,
-        Page Folder
+        Page Page,
+        Page Other
     ) Setup()
     {
         var scenario = new NotebookScenario();
@@ -54,11 +54,11 @@ public class BlockHandlerTests
         );
 
         var notebook = scenario.AddNotebook();
-        var doc = Page.Create(notebook.Id, null, PageKind.Document, "Doc", "doc", SortKeys.First(), scenario.Clock.GetUtcNow());
-        var folder = Page.Create(notebook.Id, null, PageKind.Folder, "Folder", "folder", "z", scenario.Clock.GetUtcNow());
-        pages.Seed(doc, folder);
+        var page = Page.Create(notebook.Id, null, "Doc", null, "doc", SortKeys.First(), scenario.Clock.GetUtcNow());
+        var other = Page.Create(notebook.Id, null, "Other", null, "other", "z", scenario.Clock.GetUtcNow());
+        pages.Seed(page, other);
 
-        return (scenario, pages, blocks, access, doc, folder);
+        return (scenario, pages, blocks, access, page, other);
     }
 
     [Fact]
@@ -172,57 +172,23 @@ public class BlockHandlerTests
     }
 
     [Fact]
-    public async Task Archived_page_allows_reads_and_blocks_writes_and_markdown_import()
+    public async Task Parent_pages_support_content_while_trashed_pages_reject_block_operations()
     {
-        var (s, _, blocks, access, doc, _) = Setup();
-        doc.Update(doc.Title, isArchived: true, s.Clock.GetUtcNow());
-
+        var (s, _, blocks, access, doc, other) = Setup();
+        other.MoveTo(doc.Id, SortKeys.First());
         var listHandler = new ListPageBlocksQueryHandler(access, blocks);
-        var exportHandler = new ExportPageMarkdownQueryHandler(access, blocks);
         var batchHandler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
-        var importHandler = new ImportPageMarkdownCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
 
         Assert.True((await listHandler.Handle(new ListPageBlocksQuery(doc.Id), default)).IsSuccess);
-        Assert.True((await exportHandler.Handle(new ExportPageMarkdownQuery(doc.Id), default)).IsSuccess);
 
-        var batchResult = await batchHandler.Handle(
+        var parentInsert = await batchHandler.Handle(
             new ApplyBlockOpsCommand(
                 doc.Id,
                 [new BlockOpRequest(BlockOpNames.Insert, Type: BlockTypes.Paragraph, Content: Json("""{"spans":[]}"""))]
             ),
             default
         );
-        Assert.False(batchResult.IsSuccess);
-        Assert.Equal(BlockErrors.PageArchived.Code, batchResult.Error!.Code);
-
-        var importResult = await importHandler.Handle(
-            new ImportPageMarkdownCommand(doc.Id, "# Hello", MarkdownImportModes.Replace),
-            default
-        );
-        Assert.False(importResult.IsSuccess);
-        Assert.Equal(BlockErrors.PageArchived.Code, importResult.Error!.Code);
-    }
-
-    [Fact]
-    public async Task Folder_pages_and_trashed_pages_reject_block_operations()
-    {
-        var (s, _, blocks, access, doc, folder) = Setup();
-        var listHandler = new ListPageBlocksQueryHandler(access, blocks);
-        var batchHandler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
-
-        var folderList = await listHandler.Handle(new ListPageBlocksQuery(folder.Id), default);
-        Assert.False(folderList.IsSuccess);
-        Assert.Equal(BlockErrors.PageCannotHaveContent.Code, folderList.Error!.Code);
-
-        var folderBatch = await batchHandler.Handle(
-            new ApplyBlockOpsCommand(
-                folder.Id,
-                [new BlockOpRequest(BlockOpNames.Insert, Type: BlockTypes.Paragraph, Content: Json("""{"spans":[]}"""))]
-            ),
-            default
-        );
-        Assert.False(folderBatch.IsSuccess);
-        Assert.Equal(BlockErrors.PageCannotHaveContent.Code, folderBatch.Error!.Code);
+        Assert.True(parentInsert.IsSuccess);
 
         doc.MoveToTrash(doc.Id, s.Clock.GetUtcNow());
         var trashedBatch = await batchHandler.Handle(

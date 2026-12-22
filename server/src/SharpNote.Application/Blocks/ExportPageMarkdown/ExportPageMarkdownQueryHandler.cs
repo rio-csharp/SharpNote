@@ -18,10 +18,6 @@ public sealed class ExportPageMarkdownQueryHandler(IPageAccessResolver accessRes
         }
 
         var page = pageResult.Value!;
-        if (!page.CanHaveContent)
-        {
-            return BlockErrors.PageCannotHaveContent;
-        }
 
         var blocks = await blockRepository.ListByPageAsync(page.Id, cancellationToken, asNoTracking: true);
         var markdown = MarkdownBlockExporter.Export(blocks);
