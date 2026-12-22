@@ -49,6 +49,8 @@ config:
     previousKeys: {}
   mediaUploadTicket:
     key: ""
+  mediaWorker:
+    key: ""
   auth:
     registrationEnabled: false
     refreshTokenLifetimeDays: 30
@@ -87,13 +89,15 @@ config:
     compactThresholdTokens: 64000
     compactPrompt: ""
   media:
-    rootPath: /data/media
+    endpoint: ""
+    bucket: ""
+    region: auto
+    accessKeyId: ""
+    secretAccessKey: ""
+    forcePathStyle: true
     maxTotalStorageBytes: 1073741824
-    maxFileSizeBytes: 26214400
-    persistence:
-      enabled: true
-      storageClassName: ""
-      size: 5Gi
+    maxFileSizeBytes: 20971520
+    dailyUploadLimitBytes: 0
   pronunciation:
     enabled: false
     provider: MerriamWebster

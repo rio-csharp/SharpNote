@@ -201,6 +201,13 @@ jobs:
       JWT_SIGNING_KEY: ${{ secrets.JWT_SIGNING_KEY }}
       ACCESS_CODE_ENCRYPTION_KEY: ${{ secrets.ACCESS_CODE_ENCRYPTION_KEY }}
       MEDIA_UPLOAD_TICKET_KEY: ${{ secrets.MEDIA_UPLOAD_TICKET_KEY }}
+      MEDIA_WORKER_KEY: ${{ secrets.MEDIA_WORKER_KEY }}
+      MEDIA_ENDPOINT: ${{ vars.MEDIA_ENDPOINT }}
+      MEDIA_BUCKET: ${{ vars.MEDIA_BUCKET }}
+      MEDIA_REGION: ${{ vars.MEDIA_REGION || 'auto' }}
+      MEDIA_ACCESS_KEY_ID: ${{ secrets.MEDIA_ACCESS_KEY_ID }}
+      MEDIA_SECRET_ACCESS_KEY: ${{ secrets.MEDIA_SECRET_ACCESS_KEY }}
+      MEDIA_DAILY_UPLOAD_LIMIT_BYTES: ${{ vars.MEDIA_DAILY_UPLOAD_LIMIT_BYTES || '0' }}
       AI_API_KEY: ${{ secrets.AI_API_KEY }}
       PRONUNCIATION_ENABLED: ${{ vars.PRONUNCIATION_ENABLED || 'false' }}
       PRONUNCIATION_DICTIONARY: ${{ vars.PRONUNCIATION_DICTIONARY || 'collegiate' }}
@@ -260,6 +267,7 @@ jobs:
                   "jwt": {"signingKey": os.environ["JWT_SIGNING_KEY"]},
                   "accessCodeEncryption": {"key": os.environ["ACCESS_CODE_ENCRYPTION_KEY"]},
                   "mediaUploadTicket": {"key": os.environ["MEDIA_UPLOAD_TICKET_KEY"]},
+                  "mediaWorker": {"key": os.environ.get("MEDIA_WORKER_KEY", "")},
                   "auth": {"registrationEnabled": parse_bool("REGISTRATION_ENABLED")},
                   "oauth": {
                       "publicBaseUrl": os.environ["OAUTH_PUBLIC_BASE_URL"],
@@ -275,6 +283,14 @@ jobs:
                       "baseUrl": os.environ.get("AI_BASE_URL", ""),
                       "apiKey": os.environ.get("AI_API_KEY", ""),
                       "model": os.environ.get("AI_MODEL", ""),
+                  },
+                  "media": {
+                      "endpoint": os.environ["MEDIA_ENDPOINT"],
+                      "bucket": os.environ["MEDIA_BUCKET"],
+                      "region": os.environ.get("MEDIA_REGION", "auto"),
+                      "accessKeyId": os.environ["MEDIA_ACCESS_KEY_ID"],
+                      "secretAccessKey": os.environ["MEDIA_SECRET_ACCESS_KEY"],
+                      "dailyUploadLimitBytes": int(os.environ.get("MEDIA_DAILY_UPLOAD_LIMIT_BYTES", "0")),
                   },
                   "pronunciation": {
                       "enabled": parse_bool("PRONUNCIATION_ENABLED"),

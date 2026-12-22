@@ -1,0 +1,25 @@
+name = "sharpnote-media-worker"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[env.test]
+name = "sharpnote-media-test"
+routes = [
+  { pattern = "test.csharp.host/api/media/*", zone_name = "csharp.host" },
+  { pattern = "test.csharp.host/api/pronunciations/*", zone_name = "csharp.host" }
+]
+vars = { API_ORIGIN = "https://test-api.csharp.host" }
+[[env.test.r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "sharpnote-test"
+
+[env.production]
+name = "sharpnote-media-prod"
+routes = [
+  { pattern = "csharp.host/api/media/*", zone_name = "csharp.host" },
+  { pattern = "csharp.host/api/pronunciations/*", zone_name = "csharp.host" }
+]
+vars = { API_ORIGIN = "https://api.csharp.host" }
+[[env.production.r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "sharpnote-prod"

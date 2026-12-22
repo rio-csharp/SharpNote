@@ -37,6 +37,12 @@ config:
     baseUrl: "${AI_BASE_URL}"
     apiKey: "${AI_API_KEY}"
     model: "${AI_MODEL}"
+  media:
+    endpoint: "${MEDIA_ENDPOINT}"
+    bucket: "${MEDIA_BUCKET}"
+    region: "${MEDIA_REGION}"
+    accessKeyId: "${MEDIA_ACCESS_KEY_ID}"
+    secretAccessKey: "${MEDIA_SECRET_ACCESS_KEY}"
   pronunciation:
     enabled: ${PRONUNCIATION_ENABLED}
     dictionary: "${PRONUNCIATION_DICTIONARY}"

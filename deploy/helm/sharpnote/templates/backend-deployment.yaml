@@ -76,6 +76,11 @@ spec:
                 secretKeyRef:
                   name: {{ include "sharpnote.fullname" . }}-secret
                   key: mediaUploadTicketKey
+            - name: MediaWorker__Key
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sharpnote.fullname" . }}-secret
+                  key: mediaWorkerKey
             - name: Auth__RegistrationEnabled
               value: {{ .Values.config.auth.registrationEnabled | quote }}
             - name: Auth__RefreshTokenLifetimeDays
@@ -137,12 +142,30 @@ spec:
               value: {{ .Values.config.ai.compactThresholdTokens | int64 | quote }}
             - name: AI__CompactPrompt
               value: {{ .Values.config.ai.compactPrompt | quote }}
-            - name: Media__RootPath
-              value: {{ .Values.config.media.rootPath | quote }}
+            - name: Media__Endpoint
+              value: {{ .Values.config.media.endpoint | quote }}
+            - name: Media__Bucket
+              value: {{ .Values.config.media.bucket | quote }}
+            - name: Media__Region
+              value: {{ .Values.config.media.region | quote }}
+            - name: Media__AccessKeyId
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sharpnote.fullname" . }}-secret
+                  key: mediaAccessKeyId
+            - name: Media__SecretAccessKey
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sharpnote.fullname" . }}-secret
+                  key: mediaSecretAccessKey
+            - name: Media__ForcePathStyle
+              value: {{ .Values.config.media.forcePathStyle | quote }}
             - name: Media__MaxTotalStorageBytes
               value: {{ .Values.config.media.maxTotalStorageBytes | int64 | quote }}
             - name: Media__MaxFileSizeBytes
               value: {{ .Values.config.media.maxFileSizeBytes | int64 | quote }}
+            - name: Media__DailyUploadLimitBytes
+              value: {{ .Values.config.media.dailyUploadLimitBytes | int64 | quote }}
             - name: Pronunciation__Enabled
               value: {{ .Values.config.pronunciation.enabled | quote }}
             - name: Pronunciation__Provider
@@ -158,11 +181,6 @@ spec:
               value: {{ .Values.config.pronunciation.dailyLimit | quote }}
             - name: Pronunciation__NotFoundCacheDays
               value: {{ .Values.config.pronunciation.notFoundCacheDays | quote }}
-          {{- if .Values.config.media.persistence.enabled }}
-          volumeMounts:
-            - name: media-data
-              mountPath: {{ .Values.config.media.rootPath }}
-          {{- end }}
           lifecycle:
             preStop:
               exec:
@@ -188,9 +206,3 @@ spec:
               {{- end }}
           resources:
             {{- toYaml .Values.backend.resources | nindent 12 }}
-      {{- if .Values.config.media.persistence.enabled }}
-      volumes:
-        - name: media-data
-          persistentVolumeClaim:
-            claimName: {{ include "sharpnote.fullname" . }}-media
-      {{- end }}
