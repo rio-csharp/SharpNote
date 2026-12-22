@@ -2,6 +2,7 @@ import { Component, Fragment, lazy, Suspense, type ErrorInfo, type ReactNode } f
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useAuth } from '@core/auth/auth-store';
 import { translate } from '@core/i18n/translator';
+import { stripAccessCodeFromHash } from '@core/notebooks/access-code-storage';
 import { authLink, safeDestination } from '@core/routing/return-url';
 import { App } from './App';
 
@@ -85,7 +86,7 @@ export function GuestRoute({ children }: { children: ReactNode }) {
 export function AuthRoute({ children }: { children: ReactNode }) {
   const { status, sessionId, user } = useAuth();
   const location = useLocation();
-  const returnUrl = location.pathname + location.search + location.hash;
+  const returnUrl = location.pathname + location.search + stripAccessCodeFromHash(location.hash);
 
   if (status === 'initializing' || status === 'unavailable') return null;
   return status === 'authenticated' ? (

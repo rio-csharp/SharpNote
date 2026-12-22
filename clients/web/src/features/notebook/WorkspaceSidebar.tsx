@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 import type { NotebookRead } from '@core/notebooks/notebook-api';
-import type { PanelMode } from '@core/notebooks/notebook-roles';
+import type { PanelMode } from '@core/notebooks/NotebookPanel';
 import type { MovePageRequest, PageKind, PageTreeNode } from '@core/pages/page-api';
 import { HeaderControls } from '@core/ui/HeaderControls';
 import { handleMenuKeyDown } from '@core/ui/roving-focus';
@@ -122,9 +122,14 @@ export function WorkspaceSidebar({
           to={baseUrl}
           onClick={onCloseMobileSidebar}
           title={notebook.title}
-          className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight text-ink transition-colors hover:text-primary"
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-semibold tracking-tight text-ink transition-colors hover:text-primary"
         >
-          {notebook.title}
+          {notebook.icon && (
+            <span className="shrink-0 text-base leading-none" aria-hidden="true">
+              {notebook.icon}
+            </span>
+          )}
+          <span className="truncate">{notebook.title}</span>
         </Link>
 
         <button
@@ -406,11 +411,11 @@ export function WorkspaceSidebar({
         {!canWrite && (
           <div className="flex flex-wrap items-center gap-1.5 px-0.5">
             <span className="rounded-full bg-ink/8 px-2 py-0.5 text-[0.6875rem] font-medium text-muted">
-              {notebook.access === 'access-code'
+              {notebook.accessKind === 'access-code'
                 ? t('pages.accessViaCode')
                 : t('pages.accessReadOnly')}
             </span>
-            {notebook.access === 'access-code' && (
+            {notebook.accessKind === 'access-code' && (
               <button
                 type="button"
                 className="text-[0.6875rem] font-medium text-primary hover:underline"

@@ -103,4 +103,36 @@ describe('SearchModal', () => {
     await user.type(input, 'x{Enter}');
     expect(onSelectHit).not.toHaveBeenCalled();
   });
+
+  it('keeps plaintext access codes out of the search query cache key', async () => {
+    vi.spyOn(searchApi, 'search').mockResolvedValue({ items: [HIT] });
+    const client = createQueryClient();
+    const user = userEvent.setup();
+
+    render(
+      <QueryClientProvider client={client}>
+        <SearchModal
+          currentNotebook={{ id: 'nb-1', title: 'Engineering' }}
+          accessCode="ABCD-EFGH-JKMN-PQRS"
+          codeEpoch={3}
+          canSearchAll={false}
+          onSelectHit={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    await user.type(screen.getByRole('combobox'), 'full-text');
+    await screen.findByRole('option', { name: /System Architecture/i });
+
+    const serializedKeys = JSON.stringify(
+      client
+        .getQueryCache()
+        .getAll()
+        .map((q) => q.queryKey),
+    );
+    expect(serializedKeys).not.toContain('ABCD-EFGH-JKMN-PQRS');
+    expect(serializedKeys).toContain('"nb-1"');
+    expect(serializedKeys).toContain('3');
+  });
 });

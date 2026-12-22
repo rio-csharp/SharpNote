@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { aiApi } from '@core/ai/ai-api';
 import { HttpError } from '@core/http/http-error';
@@ -21,10 +22,10 @@ const OWNER_NOTEBOOK: NotebookRead = {
   ownerDisplayName: 'Rio',
   slug: 'notes',
   title: 'Engineering Notes',
+  icon: '📘',
   description: 'Architecture and design docs',
   visibility: 'private',
-  access: 'owner',
-  role: 'manage',
+  accessKind: 'owner',
   createdAtUtc: '2026-01-01T00:00:00Z',
   updatedAtUtc: '2026-01-02T00:00:00Z',
 };
@@ -107,6 +108,8 @@ describe('NotebookWorkspace', () => {
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
+    accessCodeStorage.clear('rio', 'notes');
+    window.history.replaceState(null, '', '/');
     resetI18nStoreForTest();
     vi.spyOn(aiApi, 'listSessions').mockResolvedValue([]);
   });
@@ -263,11 +266,10 @@ describe('NotebookWorkspace', () => {
     });
   });
 
-  it('hides write controls for read-only shared notebooks and shows them for write role', async () => {
+  it('hides write controls for shared notebooks (always read-only)', async () => {
     vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue({
       ...OWNER_NOTEBOOK,
-      access: 'shared',
-      role: 'read',
+      accessKind: 'shared',
     });
     vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
 
@@ -277,47 +279,252 @@ describe('NotebookWorkspace', () => {
     expect(screen.queryByRole('button', { name: 'Page trash' })).not.toBeInTheDocument();
   });
 
-  it('unlocks a private notebook through the access code gate in read-only mode', async () => {
+  it('unlocks a private notebook directly via getByUrl without verifyAccessCode and keeps plaintext code out of query keys', async () => {
     const getByUrlSpy = vi
       .spyOn(notebookApi, 'getByUrl')
       .mockImplementation((_user, _slug, code) => {
-        if (code === 'ABCD-1234') {
+        if (code === 'ABCDEFGHJKMNPQRS') {
           return Promise.resolve({
             ...OWNER_NOTEBOOK,
-            access: 'access-code',
-            role: null,
+            accessKind: 'access-code',
           });
         }
         return Promise.reject(
           new HttpError(404, 'Not Found', '/api/notebooks/by-url/rio/notes', null),
         );
       });
-    const verifySpy = vi.spyOn(notebookApi, 'verifyAccessCode').mockResolvedValue(undefined);
     const treeSpy = vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
+    const client = createQueryClient();
+
+    const user = userEvent.setup();
+    renderWorkspace('/n/rio/notes', client);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Notebook unavailable' }),
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Access code'), 'abcd-efgh-jkmn-pqrs');
+    await user.click(screen.getByRole('button', { name: 'Open notebook' }));
+
+    expect(await screen.findByText('Access code (read-only)')).toBeInTheDocument();
+    expect(accessCodeStorage.get('rio', 'notes')).toBe('ABCDEFGHJKMNPQRS');
+    expect(getByUrlSpy).toHaveBeenCalledWith('rio', 'notes', 'ABCDEFGHJKMNPQRS');
+    expect(treeSpy).toHaveBeenCalledWith('nb-1', 'ABCDEFGHJKMNPQRS', expect.any(AbortSignal));
+    expect(screen.queryByRole('button', { name: /New page/i })).not.toBeInTheDocument();
+
+    const serializedKeys = JSON.stringify(
+      client
+        .getQueryCache()
+        .getAll()
+        .map((q) => q.queryKey),
+    );
+    expect(serializedKeys).not.toContain('ABCDEFGHJKMNPQRS');
+    expect(serializedKeys).not.toContain('abcd-efgh-jkmn-pqrs');
+
+    await user.click(screen.getByRole('button', { name: 'Forget code' }));
+    expect(accessCodeStorage.get('rio', 'notes')).toBeNull();
+    expect(
+      await screen.findByRole('heading', { name: 'Notebook unavailable' }),
+    ).toBeInTheDocument();
+  });
+
+  it('clears notebook-scoped block and search caches when forgetting an access code', async () => {
+    vi.spyOn(notebookApi, 'getByUrl').mockImplementation((_u, _s, code) =>
+      code === 'ABCDEFGHJKMNPQRS'
+        ? Promise.resolve({
+            ...OWNER_NOTEBOOK,
+            accessKind: 'access-code',
+          })
+        : Promise.reject(
+            new HttpError(404, 'Not Found', '/api/notebooks/by-url/rio/notes', null),
+          ),
+    );
+    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
+    const client = createQueryClient();
+    client.setQueryData(['pages', 'nb-1', 'blocks', 'p-2', 0], [{ id: 'b-1' }]);
+    client.setQueryData(['notes-search', 'nb-1', 0, false, 'roadmap'], { items: [] });
+
+    accessCodeStorage.set('rio', 'notes', 'ABCDEFGHJKMNPQRS');
+    const user = userEvent.setup();
+    renderWorkspace('/n/rio/notes', client);
+
+    expect(await screen.findByText('Access code (read-only)')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Forget code' }));
+
+    expect(client.getQueryData(['pages', 'nb-1', 'blocks', 'p-2', 0])).toBeUndefined();
+    expect(client.getQueryData(['notes-search', 'nb-1', 0, false, 'roadmap'])).toBeUndefined();
+    expect(
+      await screen.findByRole('heading', { name: 'Notebook unavailable' }),
+    ).toBeInTheDocument();
+  });
+
+  it('retains a pending #code= candidate across transient network failures so Retry succeeds', async () => {
+    let attempts = 0;
+    const getByUrlSpy = vi.spyOn(notebookApi, 'getByUrl').mockImplementation((_u, _s, code) => {
+      attempts += 1;
+      if (attempts === 1) {
+        return Promise.reject(new TypeError('Failed to fetch'));
+      }
+      if (code === 'ABCDEFGHJKMNPQRS') {
+        return Promise.resolve({
+          ...OWNER_NOTEBOOK,
+          accessKind: 'access-code',
+        });
+      }
+      return Promise.reject(
+        new HttpError(404, 'Not Found', '/api/notebooks/by-url/rio/notes', null),
+      );
+    });
+    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
+
+    window.history.replaceState(null, '', '/n/rio/notes#code=ABCD-EFGH-JKMN-PQRS');
+    const { captureAccessCodeFromLocation } = await import('@core/notebooks/access-code-storage');
+    captureAccessCodeFromLocation();
+
+    const user = userEvent.setup();
+    renderWorkspace('/n/rio/notes');
+
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    await user.click(retry);
+
+    expect(await screen.findByText('Access code (read-only)')).toBeInTheDocument();
+    expect(getByUrlSpy).toHaveBeenCalledTimes(2);
+    expect(getByUrlSpy).toHaveBeenLastCalledWith(
+      'rio',
+      'notes',
+      'ABCDEFGHJKMNPQRS',
+      expect.any(AbortSignal),
+    );
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('does not save an entered access code when the response accessKind is not access-code', async () => {
+    vi.spyOn(notebookApi, 'getByUrl').mockImplementation((_user, _slug, code) => {
+      if (code === 'ABCDEFGHJKMNPQRS') {
+        return Promise.resolve({
+          ...OWNER_NOTEBOOK,
+          accessKind: 'shared',
+        });
+      }
+      return Promise.reject(
+        new HttpError(404, 'Not Found', '/api/notebooks/by-url/rio/notes', null),
+      );
+    });
+    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
 
     const user = userEvent.setup();
     renderWorkspace();
 
     expect(
-      await screen.findByRole('heading', { name: 'Notebook not found or locked' }),
+      await screen.findByRole('heading', { name: 'Notebook unavailable' }),
     ).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Access code'), 'ABCD-1234');
-    await user.click(screen.getByRole('button', { name: 'Unlock notebook' }));
+    await user.type(screen.getByLabelText('Access code'), 'ABCD-EFGH-JKMN-PQRS');
+    await user.click(screen.getByRole('button', { name: 'Open notebook' }));
 
-    await waitFor(() => {
-      expect(verifySpy).toHaveBeenCalledWith('rio', 'notes', 'ABCD-1234');
-    });
+    expect(await screen.findByText('Read-only')).toBeInTheDocument();
+    expect(accessCodeStorage.get('rio', 'notes')).toBeNull();
+  });
+
+  it('captures #code= from the hash fragment and avoids saving it in query keys', async () => {
+    const getByUrlSpy = vi
+      .spyOn(notebookApi, 'getByUrl')
+      .mockResolvedValue({
+        ...OWNER_NOTEBOOK,
+        accessKind: 'access-code',
+      });
+    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
+
+    renderWorkspace('/n/rio/notes#code=ABCD-EFGH-JKMN-PQRS');
 
     expect(await screen.findByText('Access code (read-only)')).toBeInTheDocument();
-    expect(accessCodeStorage.get('rio', 'notes')).toBe('ABCD-1234');
-    expect(getByUrlSpy).toHaveBeenLastCalledWith(
+    expect(getByUrlSpy).toHaveBeenCalledWith(
       'rio',
       'notes',
-      'ABCD-1234',
+      'ABCDEFGHJKMNPQRS',
       expect.any(AbortSignal),
     );
-    expect(treeSpy).toHaveBeenCalledWith('nb-1', 'ABCD-1234', expect.any(AbortSignal));
-    expect(screen.queryByRole('button', { name: /New page/i })).not.toBeInTheDocument();
+    expect(accessCodeStorage.get('rio', 'notes')).toBe('ABCDEFGHJKMNPQRS');
+  });
+
+  it('preserves a pending #code= candidate when StrictMode aborts the first request', async () => {
+    let calls = 0;
+    const getByUrlSpy = vi.spyOn(notebookApi, 'getByUrl').mockImplementation((_u, _s, code) => {
+      calls += 1;
+      if (calls === 1) {
+        return Promise.reject(new DOMException('Aborted', 'AbortError'));
+      }
+      if (code === 'ABCDEFGHJKMNPQRS') {
+        return Promise.resolve({
+          ...OWNER_NOTEBOOK,
+          accessKind: 'access-code',
+        });
+      }
+      return Promise.reject(
+        new HttpError(404, 'Not Found', '/api/notebooks/by-url/rio/notes', null),
+      );
+    });
+    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
+
+    window.history.replaceState(null, '', '/n/rio/notes#code=ABCD-EFGH-JKMN-PQRS');
+    const { captureAccessCodeFromLocation } = await import('@core/notebooks/access-code-storage');
+    captureAccessCodeFromLocation();
+    expect(window.location.hash).toBe('');
+
+    const client = createQueryClient();
+    render(
+      <StrictMode>
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={['/n/rio/notes']}>
+            <Routes>
+              <Route path="/n/:userName/:notebookSlug" element={<NotebookWorkspace />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+
+    expect(await screen.findByText('Access code (read-only)')).toBeInTheDocument();
+    expect(getByUrlSpy).toHaveBeenCalledWith(
+      'rio',
+      'notes',
+      'ABCDEFGHJKMNPQRS',
+      expect.any(AbortSignal),
+    );
+    expect(accessCodeStorage.get('rio', 'notes')).toBe('ABCDEFGHJKMNPQRS');
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('keeps a stored access code when a transient network error occurs and offers retry', async () => {
+    accessCodeStorage.set('rio', 'notes', 'ABCDEFGHJKMNPQRS');
+    vi.spyOn(notebookApi, 'getByUrl').mockRejectedValue(new TypeError('Failed to fetch'));
+
+    renderWorkspace();
+
+    expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(accessCodeStorage.get('rio', 'notes')).toBe('ABCDEFGHJKMNPQRS');
+  });
+
+  it('clears a stored access code and hides protected content when tree returns 404', async () => {
+    accessCodeStorage.set('rio', 'notes', 'ABCDEFGHJKMNPQRS');
+    vi.spyOn(notebookApi, 'getByUrl')
+      .mockResolvedValueOnce({
+        ...OWNER_NOTEBOOK,
+        accessKind: 'access-code',
+      })
+      .mockRejectedValue(
+        new HttpError(404, 'Not Found', '/api/notebooks/by-url/rio/notes', null),
+      );
+    vi.spyOn(pageApi, 'tree').mockRejectedValue(
+      new HttpError(404, 'Not Found', '/api/notebooks/nb-1/pages', null),
+    );
+
+    renderWorkspace();
+
+    await waitFor(() => {
+      expect(accessCodeStorage.get('rio', 'notes')).toBeNull();
+    });
+    expect(
+      await screen.findByRole('heading', { name: 'Notebook unavailable' }),
+    ).toBeInTheDocument();
   });
 
   it('trashes a page after confirmation and restores from page trash modal', async () => {

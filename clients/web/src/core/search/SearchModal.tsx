@@ -13,6 +13,7 @@ const SEARCH_DEBOUNCE_MS = 200;
 export interface SearchModalProps {
   currentNotebook?: { id: string; title: string } | null;
   accessCode?: string | null;
+  codeEpoch?: number;
   canSearchAll: boolean;
   onSelectHit: (hit: SearchNoteHit) => void;
   onClose: () => void;
@@ -21,6 +22,7 @@ export interface SearchModalProps {
 export function SearchModal({
   currentNotebook = null,
   accessCode = null,
+  codeEpoch = 0,
   canSearchAll,
   onSelectHit,
   onClose,
@@ -135,7 +137,13 @@ export function SearchModal({
   const targetAccessCode = effectiveScope === 'current' ? accessCode : null;
 
   const searchQuery = useQuery({
-    queryKey: ['notes-search', targetNotebookId, targetAccessCode, includeArchived, debouncedQuery],
+    queryKey: [
+      'notes-search',
+      targetNotebookId,
+      effectiveScope === 'current' ? codeEpoch : 0,
+      includeArchived,
+      debouncedQuery,
+    ],
     queryFn: ({ signal }) =>
       searchApi.search({
         query: debouncedQuery,

@@ -2,50 +2,43 @@ import type {
   CreateNotebookRequest as ApiCreateNotebookRequest,
   NotebookAccessCodeResponse,
   NotebookAccessCodeStatusResponse,
-  NotebookInvitationResponse,
   NotebookReadResponse,
   NotebookResponse,
   NotebookShareResponse,
   NotebookSummaryResponse,
   PagedResponseOfNotebookSummaryResponse,
+  SetNotebookPinRequest,
+  ShareNotebookRequest,
   UpdateNotebookRequest as ApiUpdateNotebookRequest,
 } from '../api';
 import { httpClient } from '../http/http-client';
+import { normalizeAccessCode } from './access-code-storage';
 
 const BASE_URL = '/api/notebooks';
 export const NOTEBOOK_ACCESS_CODE_HEADER = 'X-Notebook-Code';
 
 export function notebookCodeHeaders(code?: string | null): Record<string, string> | undefined {
-  return code ? { [NOTEBOOK_ACCESS_CODE_HEADER]: code } : undefined;
+  const canonical = normalizeAccessCode(code);
+  return canonical ? { [NOTEBOOK_ACCESS_CODE_HEADER]: canonical } : undefined;
 }
 
 export type NotebookVisibility = 'private' | 'public';
-export type NotebookRole = 'read' | 'write' | 'manage';
-export type NotebookAccessKind = 'public' | 'owner' | 'shared' | 'access-code';
+export type NotebookAccessKind = 'owner' | 'public' | 'shared' | 'access-code';
 
-export type NotebookSummary = Omit<NotebookSummaryResponse, 'visibility' | 'role'> & {
+export type NotebookSummary = Omit<NotebookSummaryResponse, 'visibility'> & {
   visibility: NotebookVisibility;
-  role: NotebookRole | null;
 };
 
 export type Notebook = Omit<NotebookResponse, 'visibility'> & {
   visibility: NotebookVisibility;
 };
 
-export type NotebookRead = Omit<NotebookReadResponse, 'visibility' | 'access' | 'role'> & {
+export type NotebookRead = Omit<NotebookReadResponse, 'visibility' | 'accessKind'> & {
   visibility: NotebookVisibility;
-  access: NotebookAccessKind;
-  role: NotebookRole | null;
+  accessKind: NotebookAccessKind;
 };
 
-export type NotebookShare = Omit<NotebookShareResponse, 'role'> & {
-  role: NotebookRole;
-};
-
-export type NotebookInvitation = Omit<NotebookInvitationResponse, 'role'> & {
-  role: NotebookRole;
-};
-
+export type NotebookShare = NotebookShareResponse;
 export type AccessCodeStatus = NotebookAccessCodeStatusResponse;
 export type AccessCodeIssued = NotebookAccessCodeResponse;
 
@@ -57,13 +50,10 @@ export type NotebookPage = Omit<
   totalPages: number;
 };
 
-export type CreateNotebookRequest = Omit<ApiCreateNotebookRequest, 'visibility'> & {
-  visibility: NotebookVisibility;
-};
-
+export type CreateNotebookRequest = ApiCreateNotebookRequest;
 export type UpdateNotebookRequest = ApiUpdateNotebookRequest;
 
-export type NotebookScope = 'public' | 'shared' | 'mine' | 'trash';
+export type NotebookScope = 'mine' | 'shared' | 'public' | 'trash';
 
 export interface ListOptions {
   search: string;
@@ -72,9 +62,9 @@ export interface ListOptions {
 }
 
 const SCOPE_PATHS: Readonly<Record<NotebookScope, string>> = {
-  public: `${BASE_URL}/public`,
-  shared: `${BASE_URL}/shared`,
   mine: BASE_URL,
+  shared: `${BASE_URL}/shared`,
+  public: `${BASE_URL}/public`,
   trash: `${BASE_URL}/trash`,
 };
 
@@ -89,18 +79,6 @@ export const notebookApi = {
       auth: scope === 'public' ? 'none' : 'required',
       signal,
     });
-  },
-
-  listInvitations(signal?: AbortSignal): Promise<NotebookInvitation[]> {
-    return httpClient.get<NotebookInvitation[]>(`${BASE_URL}/shared/invitations`, { signal });
-  },
-
-  acceptInvitation(notebookId: string, invitationId: string): Promise<void> {
-    return httpClient.post<void>(`${BASE_URL}/${notebookId}/invitations/${invitationId}/accept`);
-  },
-
-  declineInvitation(notebookId: string, invitationId: string): Promise<void> {
-    return httpClient.post<void>(`${BASE_URL}/${notebookId}/invitations/${invitationId}/decline`);
   },
 
   leaveShared(notebookId: string): Promise<void> {
@@ -127,14 +105,6 @@ export const notebookApi = {
     );
   },
 
-  verifyAccessCode(userName: string, slug: string, code: string): Promise<void> {
-    return httpClient.post<void>(
-      `${BASE_URL}/by-url/${encodeURIComponent(userName)}/${encodeURIComponent(slug)}/access-code`,
-      { code },
-      { auth: 'none' },
-    );
-  },
-
   create(body: CreateNotebookRequest): Promise<Notebook> {
     return httpClient.post<Notebook>(BASE_URL, body);
   },
@@ -145,6 +115,11 @@ export const notebookApi = {
 
   changeVisibility(id: string, visibility: NotebookVisibility): Promise<Notebook> {
     return httpClient.put<Notebook>(`${BASE_URL}/${id}/visibility`, { visibility });
+  },
+
+  setPin(id: string, isPinned: boolean): Promise<void> {
+    const body: SetNotebookPinRequest = { isPinned };
+    return httpClient.put<void>(`${BASE_URL}/${id}/pin`, body);
   },
 
   trash(id: string): Promise<void> {
@@ -167,8 +142,9 @@ export const notebookApi = {
     return httpClient.get<NotebookShare[]>(`${BASE_URL}/${id}/shares`, { signal });
   },
 
-  share(id: string, recipient: string, role: NotebookRole): Promise<NotebookShare> {
-    return httpClient.post<NotebookShare>(`${BASE_URL}/${id}/shares`, { recipient, role });
+  share(id: string, recipient: string): Promise<NotebookShare> {
+    const body: ShareNotebookRequest = { recipient };
+    return httpClient.post<NotebookShare>(`${BASE_URL}/${id}/shares`, body);
   },
 
   revokeShare(id: string, recipient: string): Promise<void> {

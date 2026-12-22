@@ -135,9 +135,9 @@ export type CompleteUploadRequest = {
 
 export type CreateNotebookRequest = {
     title: string;
-    description: null | string;
-    slug: string;
-    visibility?: null | string;
+    description?: null | string;
+    icon?: null | string;
+    slug?: null | string;
 };
 
 export type CreatePageRequest = {
@@ -216,15 +216,6 @@ export type NotebookAccessCodeStatusResponse = {
     updatedAtUtc: null | string;
 };
 
-export type NotebookInvitationResponse = {
-    id: string;
-    notebookId: string;
-    title: string;
-    ownerUserName: string;
-    ownerDisplayName: string;
-    role: string;
-};
-
 export type NotebookReadResponse = {
     id: string;
     ownerUserName: string;
@@ -232,9 +223,9 @@ export type NotebookReadResponse = {
     slug: string;
     title: string;
     description: null | string;
+    icon: null | string;
     visibility: string;
-    access: string;
-    role: null | string;
+    accessKind: string;
     createdAtUtc: string;
     updatedAtUtc: string;
 };
@@ -246,6 +237,7 @@ export type NotebookResponse = {
     slug: string;
     title: string;
     description: null | string;
+    icon: null | string;
     visibility: string;
     createdAtUtc: string;
     updatedAtUtc: string;
@@ -254,9 +246,7 @@ export type NotebookResponse = {
 export type NotebookShareResponse = {
     notebookId: string;
     recipient: string;
-    role: string;
     grantedAtUtc: string;
-    isPending: boolean;
 };
 
 export type NotebookSummaryResponse = {
@@ -265,10 +255,12 @@ export type NotebookSummaryResponse = {
     ownerDisplayName: string;
     slug: string;
     title: string;
-    visibility: string;
-    updatedAtUtc: string;
     description: null | string;
-    role: null | string;
+    icon: null | string;
+    visibility: string;
+    lastActivityAtUtc: string;
+    isPinned?: null | boolean;
+    trashedAtUtc?: null | string;
 };
 
 export type OAuthAuthorizationContextResponse = {
@@ -411,9 +403,12 @@ export type SearchNotesResponse = {
     items: Array<SearchNoteHitResponse>;
 };
 
+export type SetNotebookPinRequest = {
+    isPinned: boolean;
+};
+
 export type ShareNotebookRequest = {
     recipient: string;
-    role: string;
 };
 
 export type SignMediaUrlsRequest = {
@@ -439,7 +434,8 @@ export type TrashedPageResponse = {
 
 export type UpdateNotebookRequest = {
     title: string;
-    description: null | string;
+    description?: null | string;
+    icon?: null | string;
 };
 
 export type UpdatePageRequest = {
@@ -485,10 +481,6 @@ export type VaultPassphraseRequest = {
 export type VaultStatusResponse = {
     isConfigured: boolean;
     isUnlocked: boolean;
-};
-
-export type VerifyNotebookAccessCodeRequest = {
-    code: string;
 };
 
 export type WordDefinitionEntry = {
@@ -1306,50 +1298,6 @@ export type GetApiMediaByIdResponses = {
     206: unknown;
 };
 
-export type PostApiNotebooksByUrlByUserNameBySlugAccessCodeData = {
-    body: VerifyNotebookAccessCodeRequest;
-    path: {
-        userName: string;
-        slug: string;
-    };
-    query?: never;
-    url: '/api/notebooks/by-url/{userName}/{slug}/access-code';
-};
-
-export type PostApiNotebooksByUrlByUserNameBySlugAccessCodeErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type PostApiNotebooksByUrlByUserNameBySlugAccessCodeError = PostApiNotebooksByUrlByUserNameBySlugAccessCodeErrors[keyof PostApiNotebooksByUrlByUserNameBySlugAccessCodeErrors];
-
-export type PostApiNotebooksByUrlByUserNameBySlugAccessCodeResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type PostApiNotebooksByUrlByUserNameBySlugAccessCodeResponse = PostApiNotebooksByUrlByUserNameBySlugAccessCodeResponses[keyof PostApiNotebooksByUrlByUserNameBySlugAccessCodeResponses];
-
 export type DeleteApiNotebooksByIdAccessCodeData = {
     body?: never;
     path: {
@@ -1492,7 +1440,6 @@ export type GetApiNotebooksData = {
     path?: never;
     query?: {
         search?: string;
-        sort?: string;
         page?: number;
         pageSize?: number;
     };
@@ -1575,7 +1522,6 @@ export type GetApiNotebooksTrashData = {
     path?: never;
     query?: {
         search?: string;
-        sort?: string;
         page?: number;
         pageSize?: number;
     };
@@ -1697,7 +1643,7 @@ export type GetApiNotebooksByIdResponses = {
     /**
      * OK
      */
-    200: NotebookResponse;
+    200: NotebookReadResponse;
 };
 
 export type GetApiNotebooksByIdResponse = GetApiNotebooksByIdResponses[keyof GetApiNotebooksByIdResponses];
@@ -1843,6 +1789,53 @@ export type PutApiNotebooksByIdVisibilityResponses = {
 
 export type PutApiNotebooksByIdVisibilityResponse = PutApiNotebooksByIdVisibilityResponses[keyof PutApiNotebooksByIdVisibilityResponses];
 
+export type PutApiNotebooksByIdPinData = {
+    body: SetNotebookPinRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/notebooks/{id}/pin';
+};
+
+export type PutApiNotebooksByIdPinErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PutApiNotebooksByIdPinError = PutApiNotebooksByIdPinErrors[keyof PutApiNotebooksByIdPinErrors];
+
+export type PutApiNotebooksByIdPinResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type PutApiNotebooksByIdPinResponse = PutApiNotebooksByIdPinResponses[keyof PutApiNotebooksByIdPinResponses];
+
 export type PostApiNotebooksByIdTrashData = {
     body?: never;
     path: {
@@ -1942,7 +1935,6 @@ export type GetApiNotebooksSharedData = {
     path?: never;
     query?: {
         search?: string;
-        sort?: string;
         page?: number;
         pageSize?: number;
     };
@@ -1978,135 +1970,6 @@ export type GetApiNotebooksSharedResponses = {
 };
 
 export type GetApiNotebooksSharedResponse = GetApiNotebooksSharedResponses[keyof GetApiNotebooksSharedResponses];
-
-export type GetApiNotebooksSharedInvitationsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/notebooks/shared/invitations';
-};
-
-export type GetApiNotebooksSharedInvitationsErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type GetApiNotebooksSharedInvitationsError = GetApiNotebooksSharedInvitationsErrors[keyof GetApiNotebooksSharedInvitationsErrors];
-
-export type GetApiNotebooksSharedInvitationsResponses = {
-    /**
-     * OK
-     */
-    200: Array<NotebookInvitationResponse>;
-};
-
-export type GetApiNotebooksSharedInvitationsResponse = GetApiNotebooksSharedInvitationsResponses[keyof GetApiNotebooksSharedInvitationsResponses];
-
-export type PostApiNotebooksByIdInvitationsByInvitationIdAcceptData = {
-    body?: never;
-    path: {
-        id: string;
-        invitationId: string;
-    };
-    query?: never;
-    url: '/api/notebooks/{id}/invitations/{invitationId}/accept';
-};
-
-export type PostApiNotebooksByIdInvitationsByInvitationIdAcceptErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type PostApiNotebooksByIdInvitationsByInvitationIdAcceptError = PostApiNotebooksByIdInvitationsByInvitationIdAcceptErrors[keyof PostApiNotebooksByIdInvitationsByInvitationIdAcceptErrors];
-
-export type PostApiNotebooksByIdInvitationsByInvitationIdAcceptResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type PostApiNotebooksByIdInvitationsByInvitationIdAcceptResponse = PostApiNotebooksByIdInvitationsByInvitationIdAcceptResponses[keyof PostApiNotebooksByIdInvitationsByInvitationIdAcceptResponses];
-
-export type PostApiNotebooksByIdInvitationsByInvitationIdDeclineData = {
-    body?: never;
-    path: {
-        id: string;
-        invitationId: string;
-    };
-    query?: never;
-    url: '/api/notebooks/{id}/invitations/{invitationId}/decline';
-};
-
-export type PostApiNotebooksByIdInvitationsByInvitationIdDeclineErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type PostApiNotebooksByIdInvitationsByInvitationIdDeclineError = PostApiNotebooksByIdInvitationsByInvitationIdDeclineErrors[keyof PostApiNotebooksByIdInvitationsByInvitationIdDeclineErrors];
-
-export type PostApiNotebooksByIdInvitationsByInvitationIdDeclineResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type PostApiNotebooksByIdInvitationsByInvitationIdDeclineResponse = PostApiNotebooksByIdInvitationsByInvitationIdDeclineResponses[keyof PostApiNotebooksByIdInvitationsByInvitationIdDeclineResponses];
 
 export type GetApiNotebooksByIdSharesData = {
     body?: never;
@@ -2267,6 +2130,10 @@ export type PostApiNotebooksByIdSharesLeaveErrors = {
      * Not Found
      */
     404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
     /**
      * Unsupported Media Type
      */
@@ -3176,7 +3043,6 @@ export type GetApiNotebooksPublicData = {
     path?: never;
     query?: {
         search?: string;
-        sort?: string;
         page?: number;
         pageSize?: number;
     };

@@ -11,6 +11,7 @@ import type {
 } from '@core/api';
 import { sessionManager } from '@core/auth/session-manager';
 import { httpClient } from '@core/http/http-client';
+import { getAccessCodeRevision } from '@core/notebooks/access-code-storage';
 import { notebookCodeHeaders } from '@core/notebooks/notebook-api';
 
 export type MediaKind = 'image' | 'audio' | 'subtitle';
@@ -58,8 +59,9 @@ export async function resolveMediaAccess(
   }
 
   const generation = sessionManager.sessionGeneration();
-  const cacheKey = `${generation}:${accessCode ?? ''}:${mediaId}`;
-  const cached = signedUrlCache.get(cacheKey);
+  const hasCode = Boolean(accessCode);
+  const cacheKey = `${generation}:${hasCode ? `c${getAccessCodeRevision()}` : 'n'}:${mediaId}`;
+  const cached = !hasCode ? signedUrlCache.get(cacheKey) : undefined;
   if (cached && cached.expiresAt > Date.now()) {
     return { url: cached.url, restricted: false };
   }
@@ -67,7 +69,9 @@ export async function resolveMediaAccess(
   const response = await mediaApi.signUrls([mediaId], accessCode);
   const signed = response.urls[mediaId];
   if (signed) {
-    signedUrlCache.set(cacheKey, { url: signed, expiresAt: Date.now() + SIGNED_URL_TTL_MS });
+    if (!hasCode) {
+      signedUrlCache.set(cacheKey, { url: signed, expiresAt: Date.now() + SIGNED_URL_TTL_MS });
+    }
     return { url: signed, restricted: false };
   }
 

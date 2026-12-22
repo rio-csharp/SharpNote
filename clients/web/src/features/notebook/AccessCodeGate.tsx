@@ -4,12 +4,16 @@ import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
 import { HttpError } from '@core/http/http-error';
 import { useTranslator } from '@core/i18n/translator';
-import { notebookApi } from '@core/notebooks/notebook-api';
+import {
+  normalizeAccessCode,
+  stripAccessCodeFromHash,
+} from '@core/notebooks/access-code-storage';
+import { notebookApi, type NotebookRead } from '@core/notebooks/notebook-api';
 
 export interface AccessCodeGateProps {
   userName: string;
   notebookSlug: string;
-  onUnlocked: (code: string) => void;
+  onUnlocked: (code: string | null, notebook: NotebookRead) => void;
 }
 
 export function AccessCodeGate({ userName, notebookSlug, onUnlocked }: AccessCodeGateProps) {
@@ -21,12 +25,12 @@ export function AccessCodeGate({ userName, notebookSlug, onUnlocked }: AccessCod
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const returnUrl = location.pathname + location.search;
+  const returnUrl = location.pathname + location.search + stripAccessCodeFromHash(location.hash);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    const trimmed = code.trim();
-    if (!trimmed || submitting) {
+    const canonical = normalizeAccessCode(code);
+    if (!canonical || submitting) {
       return;
     }
 
@@ -34,8 +38,8 @@ export function AccessCodeGate({ userName, notebookSlug, onUnlocked }: AccessCod
     setErrorMessage(null);
 
     try {
-      await notebookApi.verifyAccessCode(userName, notebookSlug, trimmed);
-      onUnlocked(trimmed);
+      const response = await notebookApi.getByUrl(userName, notebookSlug, canonical);
+      onUnlocked(response.accessKind === 'access-code' ? canonical : null, response);
     } catch (error) {
       if (error instanceof HttpError && error.status === 404) {
         setErrorMessage(t('pages.gateInvalid'));
@@ -52,16 +56,7 @@ export function AccessCodeGate({ userName, notebookSlug, onUnlocked }: AccessCod
       <div className="rounded-3xl border border-line-strong/40 bg-card/85 p-6 shadow-md backdrop-blur-md">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-primary/14 text-primary">
-            <svg
-              className="h-5 w-5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.8}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
+            <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <rect x="4" y="11" width="16" height="10" rx="2" />
               <path d="M8 11V7a4 4 0 0 1 8 0v4" />
             </svg>
@@ -96,19 +91,12 @@ export function AccessCodeGate({ userName, notebookSlug, onUnlocked }: AccessCod
           </div>
 
           {errorMessage && (
-            <p
-              className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft"
-              role="alert"
-            >
+            <p className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft" role="alert">
               {errorMessage}
             </p>
           )}
 
-          <button
-            className="btn btn--filled w-full"
-            type="submit"
-            disabled={submitting || !code.trim()}
-          >
+          <button className="btn btn--filled w-full" type="submit" disabled={submitting || !code.trim()}>
             {submitting ? t('pages.gateSubmitting') : t('pages.gateSubmit')}
           </button>
         </form>

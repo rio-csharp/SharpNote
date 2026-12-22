@@ -56,6 +56,7 @@ export interface PageEditorProps {
   ref?: Ref<PageEditorHandle>;
   page: PageDetail;
   accessCode: string | null;
+  codeEpoch?: number;
   canWrite: boolean;
   headerActionsSlot?: HTMLElement | null;
   onHeaderStateChange?: (state: EditorHeaderState | null) => void;
@@ -74,6 +75,7 @@ export function PageEditor({
   ref,
   page,
   accessCode,
+  codeEpoch = 0,
   canWrite,
   headerActionsSlot = null,
   onHeaderStateChange,
@@ -86,8 +88,8 @@ export function PageEditor({
   const t = useTranslator();
   const { user } = useAuth();
   const blocksQueryKey = useMemo(
-    () => ['pages', page.id, 'blocks', accessCode] as const,
-    [page.id, accessCode],
+    () => ['pages', page.notebookId, 'blocks', page.id, codeEpoch] as const,
+    [page.notebookId, page.id, codeEpoch],
   );
 
   const blocksQuery = useQuery({

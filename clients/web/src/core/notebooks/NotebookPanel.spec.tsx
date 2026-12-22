@@ -30,10 +30,10 @@ const NOTEBOOK: NotebookSummary = {
   ownerDisplayName: 'Rio',
   slug: 'notes',
   title: 'Notes',
+  icon: '📘',
   visibility: 'private',
-  updatedAtUtc: '2026-11-22T00:00:00+00:00',
+  lastActivityAtUtc: '2026-11-22T00:00:00+00:00',
   description: null,
-  role: null,
 };
 
 function jsonResponse(data: unknown, status = 200): Response {
@@ -56,29 +56,38 @@ describe('NotebookPanel', () => {
     vi.restoreAllMocks();
   });
 
-  it('posts share revocations in the request body instead of the URL', async () => {
-    let revoked = false;
+  it('adds and revokes username-only shares without roles or pending states', async () => {
+    let shared = true;
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       if (url === `/api/notebooks/${NOTEBOOK.id}/shares` && (!init?.method || init.method === 'GET')) {
         return Promise.resolve(
           jsonResponse(
-            revoked
-              ? []
-              : [
+            shared
+              ? [
                   {
-                    recipient: 'ada@example.com',
-                    role: 'read',
-                    isPending: false,
-                    createdAtUtc: '2026-11-22T00:00:00+00:00',
+                    notebookId: NOTEBOOK.id,
+                    recipient: 'ada',
+                    grantedAtUtc: '2026-11-22T00:00:00+00:00',
                   },
-                ],
+                ]
+              : [],
           ),
         );
       }
       if (url === `/api/notebooks/${NOTEBOOK.id}/shares/revoke` && init?.method === 'POST') {
-        revoked = true;
+        shared = false;
         return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (url === `/api/notebooks/${NOTEBOOK.id}/shares` && init?.method === 'POST') {
+        shared = true;
+        return Promise.resolve(
+          jsonResponse({
+            notebookId: NOTEBOOK.id,
+            recipient: 'lin',
+            grantedAtUtc: '2026-11-23T00:00:00+00:00',
+          }),
+        );
       }
       return Promise.resolve(jsonResponse(null, 404));
     });
@@ -91,9 +100,9 @@ describe('NotebookPanel', () => {
       </QueryClientProvider>,
     );
 
-    await waitFor(() => {
-      expect(screen.getByText('ada@example.com')).toBeInTheDocument();
-    });
+    expect(await screen.findByText('ada')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(screen.queryByText(/pending/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Remove' }));
 
@@ -105,9 +114,57 @@ describe('NotebookPanel', () => {
       `/api/notebooks/${NOTEBOOK.id}/shares/revoke`,
       expect.objectContaining({
         method: 'POST',
-        body: JSON.stringify({ recipient: 'ada@example.com' }),
+        body: JSON.stringify({ recipient: 'ada' }),
       }),
     );
+
+    await user.type(screen.getByLabelText('Username'), 'lin');
+    await user.click(screen.getByRole('button', { name: 'Add' }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        `/api/notebooks/${NOTEBOOK.id}/shares`,
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ recipient: 'lin' }),
+        }),
+      );
+    });
+  });
+
+  it('shows broken-link warning when changing slug', async () => {
+    const renameSpy = vi.spyOn(notebookApi, 'rename').mockResolvedValue({
+      ...NOTEBOOK,
+      slug: 'new-notes',
+      createdAtUtc: '2026-11-22T00:00:00+00:00',
+      updatedAtUtc: '2026-11-22T00:00:00+00:00',
+    });
+    const onRenamed = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <NotebookPanel
+          notebook={NOTEBOOK}
+          mode="slug"
+          onClose={vi.fn()}
+          onChanged={vi.fn()}
+          onRenamed={onRenamed}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText(/Old links using the previous address will stop working/i)).toBeInTheDocument();
+
+    const input = screen.getByLabelText('URL slug (optional)');
+    await user.clear(input);
+    await user.type(input, 'new-notes');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(renameSpy).toHaveBeenCalledWith(NOTEBOOK.id, 'new-notes');
+    });
+    expect(onRenamed).toHaveBeenCalledWith('new-notes');
   });
 
   it('stops offering the issued code when the refreshed status reports it disabled', async () => {
@@ -117,7 +174,8 @@ describe('NotebookPanel', () => {
       .mockResolvedValueOnce(off)
       .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     vi.spyOn(notebookApi, 'issueAccessCode').mockResolvedValue({
-      code: 'issued-code', issuedAtUtc: '2026-11-22T00:00:00Z',
+      code: 'ABCD-EFGH-JKMN-PQRS',
+      issuedAtUtc: '2026-11-22T00:00:00Z',
     });
     const user = userEvent.setup();
     render(
@@ -125,13 +183,38 @@ describe('NotebookPanel', () => {
         <NotebookPanel notebook={NOTEBOOK} mode="code" onClose={vi.fn()} onChanged={vi.fn()} />
       </QueryClientProvider>,
     );
-    await user.click(await screen.findByRole('button', { name: 'Enable and generate code' }));
-    await screen.findByText('issued-code');
-    expect(screen.getByRole('button', { name: 'Copy' })).toBeEnabled();
+    await user.click(await screen.findByRole('button', { name: 'Enable link sharing' }));
+    await screen.findByText('ABCD-EFGH-JKMN-PQRS');
+    expect(screen.getByRole('button', { name: 'Copy code' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBeEnabled();
     finish(off);
-    await screen.findByText('Access code is off');
-    expect(screen.queryByText('issued-code')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
+    await screen.findByText('Share link and code are off');
+    expect(screen.queryByText('ABCD-EFGH-JKMN-PQRS')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy code' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy link' })).not.toBeInTheDocument();
+  });
+
+  it('hides copy buttons when active code is unavailable and keeps Regenerate and Disable', async () => {
+    vi.spyOn(notebookApi, 'accessCodeStatus').mockResolvedValue({
+      isEnabled: true,
+      code: null,
+      createdAtUtc: '2026-11-22T00:00:00+00:00',
+      updatedAtUtc: '2026-11-22T00:00:00+00:00',
+    });
+
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <NotebookPanel notebook={NOTEBOOK} mode="code" onClose={vi.fn()} onChanged={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByText(/active access code is unavailable and cannot be displayed/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy code' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy link' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Regenerate' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Disable' })).toBeEnabled();
   });
 
   it('clears the displayed access code immediately on disable and drops the cache on unmount', async () => {
@@ -144,7 +227,7 @@ describe('NotebookPanel', () => {
             enabled
               ? {
                   isEnabled: true,
-                  code: 'secret-code-123',
+                  code: 'ABCD-EFGH-JKMN-PQRS',
                   createdAtUtc: '2026-11-22T00:00:00+00:00',
                   updatedAtUtc: '2026-11-22T00:00:00+00:00',
                 }
@@ -173,15 +256,15 @@ describe('NotebookPanel', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('secret-code-123')).toBeInTheDocument();
+      expect(screen.getByText('ABCD-EFGH-JKMN-PQRS')).toBeInTheDocument();
     });
 
     await user.click(screen.getByRole('button', { name: 'Disable' }));
 
     await waitFor(() => {
-      expect(screen.getByText('Access code is off')).toBeInTheDocument();
+      expect(screen.getByText('Share link and code are off')).toBeInTheDocument();
     });
-    expect(screen.queryByText('secret-code-123')).not.toBeInTheDocument();
+    expect(screen.queryByText('ABCD-EFGH-JKMN-PQRS')).not.toBeInTheDocument();
 
     view.unmount();
 
@@ -189,5 +272,32 @@ describe('NotebookPanel', () => {
     await waitFor(() => {
       expect(queryClient.getQueryData(cacheKey)).toBeUndefined();
     });
+  });
+
+  it('copies the share link containing the access code hash fragment', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    vi.spyOn(notebookApi, 'accessCodeStatus').mockResolvedValue({
+      isEnabled: true,
+      code: 'ABCD-EFGH-JKMN-PQRS',
+      createdAtUtc: '2026-11-22T00:00:00+00:00',
+      updatedAtUtc: '2026-11-22T00:00:00+00:00',
+    });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <NotebookPanel notebook={NOTEBOOK} mode="code" onClose={vi.fn()} onChanged={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    const copyLinkBtn = await screen.findByRole('button', { name: 'Copy link' });
+    await user.click(copyLinkBtn);
+
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}/n/rio/notes#code=ABCD-EFGH-JKMN-PQRS`,
+    );
   });
 });

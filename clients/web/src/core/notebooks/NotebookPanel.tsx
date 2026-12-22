@@ -1,21 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '@core/auth/auth-store';
-import { describeProblem } from '@core/http/api-problem';
+import {
+  describeProblem,
+  readProblemCode,
+  readProblemDetail,
+} from '@core/http/api-problem';
 import { useI18nStore, useTranslator, type MessageKey } from '@core/i18n/translator';
+import { buildShareLink } from '@core/notebooks/access-code-storage';
 import {
   notebookApi,
   type AccessCodeStatus,
-  type NotebookRole,
   type NotebookShare,
   type NotebookSummary,
 } from '@core/notebooks/notebook-api';
 import { Modal } from '@core/ui/Modal';
-import { ROLE_KEYS, type PanelMode } from './notebook-roles';
+
+export type PanelMode = 'slug' | 'share' | 'code';
 
 const MAX_SLUG = 60;
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-const ROLES: readonly NotebookRole[] = ['read', 'write', 'manage'];
 
 const TITLE_KEYS: Readonly<Record<PanelMode, MessageKey>> = {
   slug: 'notebooks.panelSlug',
@@ -24,7 +28,7 @@ const TITLE_KEYS: Readonly<Record<PanelMode, MessageKey>> = {
 };
 
 export interface NotebookPanelProps {
-  notebook: Pick<NotebookSummary, 'id' | 'title' | 'slug'>;
+  notebook: Pick<NotebookSummary, 'id' | 'title' | 'slug' | 'ownerUserName'>;
   mode: PanelMode;
   onClose: () => void;
   onChanged: () => void;
@@ -48,9 +52,9 @@ export function NotebookPanel({
   const [slugSubmitted, setSlugSubmitted] = useState(false);
 
   const [recipient, setRecipient] = useState('');
-  const [role, setRole] = useState<NotebookRole>('read');
 
-  const [copied, setCopied] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [actionError, setActionError] = useState<unknown>(null);
 
   const sharesKey = ['notebooks', userId, notebook.id, 'shares'] as const;
@@ -81,11 +85,11 @@ export function NotebookPanel({
   });
 
   const addShareMutation = useMutation({
-    mutationFn: (payload: { recipient: string; role: NotebookRole }) =>
-      notebookApi.share(notebook.id, payload.recipient, payload.role),
+    mutationFn: (target: string) => notebookApi.share(notebook.id, target),
     onMutate: () => setActionError(null),
     onSuccess: () => {
       setRecipient('');
+      onChanged();
       void queryClient.invalidateQueries({ queryKey: sharesKey });
     },
     onError: (error) => setActionError(error),
@@ -95,6 +99,7 @@ export function NotebookPanel({
     mutationFn: (target: string) => notebookApi.revokeShare(notebook.id, target),
     onMutate: () => setActionError(null),
     onSuccess: () => {
+      onChanged();
       void queryClient.invalidateQueries({ queryKey: sharesKey });
     },
     onError: (error) => setActionError(error),
@@ -104,23 +109,30 @@ export function NotebookPanel({
     mutationFn: () => notebookApi.issueAccessCode(notebook.id),
     onMutate: () => setActionError(null),
     onSuccess: (issued) => {
-      queryClient.setQueryData<AccessCodeStatus>(accessCodeKey, (current) => current && ({
+      queryClient.setQueryData<AccessCodeStatus>(accessCodeKey, (current) => ({
         isEnabled: true,
         code: issued.code,
-        createdAtUtc: current.createdAtUtc ?? issued.issuedAtUtc,
+        createdAtUtc: current?.createdAtUtc ?? issued.issuedAtUtc,
         updatedAtUtc: issued.issuedAtUtc,
       }));
-      setCopied(false);
+      setCopiedCode(false);
+      setCopiedLink(false);
       void queryClient.invalidateQueries({ queryKey: accessCodeKey });
     },
-    onError: (error) => setActionError(error),
+    onError: (error) => {
+      if (readProblemCode(error) === 'notebook_public_access_code_not_allowed') {
+        onChanged();
+      }
+      setActionError(error);
+    },
   });
 
   const disableCodeMutation = useMutation({
     mutationFn: () => notebookApi.disableAccessCode(notebook.id),
     onMutate: () => setActionError(null),
     onSuccess: () => {
-      setCopied(false);
+      setCopiedCode(false);
+      setCopiedLink(false);
       queryClient.setQueryData<AccessCodeStatus>(accessCodeKey, {
         isEnabled: false,
         code: null,
@@ -139,16 +151,29 @@ export function NotebookPanel({
     issueCodeMutation.isPending ||
     disableCodeMutation.isPending;
 
-  const slugValue = slug.trim();
-  const slugValid = slugValue.length <= MAX_SLUG && SLUG_PATTERN.test(slugValue);
+  const slugValue = slug.trim().toLowerCase();
+  const slugValid = slugValue.length > 0 && slugValue.length <= MAX_SLUG && SLUG_PATTERN.test(slugValue);
   const shares = sharesQuery.data ?? [];
   const codeStatus = codeQuery.data ?? null;
   const activeCode = codeStatus?.isEnabled ? codeStatus.code : null;
+  const codeUnavailable = Boolean(codeStatus?.isEnabled && codeStatus.code === null);
+  const shareLink = activeCode
+    ? buildShareLink(notebook.ownerUserName, notebook.slug, activeCode)
+    : null;
 
   const queryError =
     mode === 'share' ? sharesQuery.error : mode === 'code' ? codeQuery.error : null;
   const activeError = actionError ?? queryError;
-  const failure = activeError ? describeProblem(activeError, t) : null;
+  const activeCodeName = readProblemCode(activeError);
+  const activeDetail = readProblemDetail(activeError);
+  const slugTrashConflict =
+    activeCodeName === 'notebook_slug_taken' &&
+    Boolean(activeDetail?.toLowerCase().includes('trash'));
+  const failure = activeError
+    ? slugTrashConflict
+      ? { message: t('problem.slugTakenInTrash'), trace: null }
+      : describeProblem(activeError, t)
+    : null;
 
   function saveSlug(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -169,7 +194,7 @@ export function NotebookPanel({
       return;
     }
 
-    addShareMutation.mutate({ recipient: trimmed, role });
+    addShareMutation.mutate(trimmed);
   }
 
   function revoke(share: NotebookShare): void {
@@ -180,16 +205,24 @@ export function NotebookPanel({
     revokeShareMutation.mutate(share.recipient);
   }
 
-  async function copyCode(): Promise<void> {
-    if (activeCode === null) {
+  async function copyValue(value: string | null, target: 'code' | 'link'): Promise<void> {
+    if (!value) {
       return;
     }
 
     try {
-      await navigator.clipboard.writeText(activeCode);
-      setCopied(true);
+      await navigator.clipboard.writeText(value);
+      if (target === 'code') {
+        setCopiedCode(true);
+      } else {
+        setCopiedLink(true);
+      }
     } catch {
-      setCopied(false);
+      if (target === 'code') {
+        setCopiedCode(false);
+      } else {
+        setCopiedLink(false);
+      }
     }
   }
 
@@ -255,23 +288,6 @@ export function NotebookPanel({
                   onChange={(event) => setRecipient(event.target.value)}
                 />
               </div>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="panel-role" className="text-xs font-medium text-muted">
-                  {t('notebooks.shareRole')}
-                </label>
-                <select
-                  id="panel-role"
-                  className="text-input w-auto"
-                  value={role}
-                  onChange={(event) => setRole(event.target.value as NotebookRole)}
-                >
-                  {ROLES.map((option) => (
-                    <option key={option} value={option}>
-                      {t(ROLE_KEYS[option])}
-                    </option>
-                  ))}
-                </select>
-              </div>
               <button
                 className="btn btn--filled h-11"
                 type="submit"
@@ -280,6 +296,7 @@ export function NotebookPanel({
                 {t('notebooks.shareAdd')}
               </button>
             </form>
+            <p className="text-xs text-muted">{t('notebooks.shareUserHint')}</p>
 
             {sharesQuery.isPending && shares.length === 0 ? (
               <p className="text-sm text-muted">{t('notebooks.loading')}</p>
@@ -292,15 +309,9 @@ export function NotebookPanel({
                     key={share.recipient}
                     className="flex items-center gap-3 rounded-xl bg-ink/4 px-3 py-2"
                   >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-mono text-sm text-ink">{share.recipient}</p>
-                      {share.isPending && (
-                        <p className="text-xs text-muted">{t('notebooks.sharePending')}</p>
-                      )}
-                    </div>
-                    <span className="rounded-full bg-primary/14 px-2 py-0.5 text-xs font-medium text-primary">
-                      {t(ROLE_KEYS[share.role])}
-                    </span>
+                    <p className="min-w-0 flex-1 truncate font-mono text-sm text-ink">
+                      {share.recipient}
+                    </p>
                     <button
                       className="btn btn--text text-error"
                       type="button"
@@ -331,21 +342,54 @@ export function NotebookPanel({
                 </p>
                 <p className="text-xs text-muted">{t('notebooks.codeHint')}</p>
 
+                {codeUnavailable && (
+                  <p
+                    className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft"
+                    role="alert"
+                  >
+                    {t('notebooks.codeUnavailable')}
+                  </p>
+                )}
+
                 {activeCode && (
-                  <div className="flex flex-col gap-2 rounded-xl bg-primary/12 px-3 py-3">
-                    <p className="text-xs font-medium text-primary">{t('notebooks.codeCurrent')}</p>
-                    <div className="flex items-center gap-2">
-                      <code className="min-w-0 flex-1 truncate font-mono text-base text-ink">
-                        {activeCode}
-                      </code>
-                      <button
-                        className="btn btn--tonal"
-                        type="button"
-                        onClick={() => void copyCode()}
-                      >
-                        {t(copied ? 'notebooks.copied' : 'notebooks.copy')}
-                      </button>
+                  <div className="flex flex-col gap-3 rounded-xl bg-primary/12 px-3 py-3">
+                    <div className="flex flex-col gap-1.5">
+                      <p className="text-xs font-medium text-primary">
+                        {t('notebooks.codeCurrent')}
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <code className="min-w-0 flex-1 truncate font-mono text-base text-ink">
+                          {activeCode}
+                        </code>
+                        <button
+                          className="btn btn--tonal shrink-0"
+                          type="button"
+                          onClick={() => void copyValue(activeCode, 'code')}
+                        >
+                          {t(copiedCode ? 'notebooks.copied' : 'notebooks.copy')}
+                        </button>
+                      </div>
                     </div>
+
+                    {shareLink && (
+                      <div className="flex flex-col gap-1.5 border-t border-primary/15 pt-2.5">
+                        <p className="text-xs font-medium text-primary">
+                          {t('notebooks.codeShareLink')}
+                        </p>
+                        <div className="flex items-center gap-2">
+                          <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink">
+                            {shareLink}
+                          </code>
+                          <button
+                            className="btn btn--tonal shrink-0"
+                            type="button"
+                            onClick={() => void copyValue(shareLink, 'link')}
+                          >
+                            {t(copiedLink ? 'notebooks.copied' : 'notebooks.copyLink')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 

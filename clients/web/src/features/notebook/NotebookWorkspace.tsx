@@ -14,11 +14,18 @@ import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
 import { HttpError } from '@core/http/http-error';
 import { useTranslator } from '@core/i18n/translator';
-import { accessCodeStorage } from '@core/notebooks/access-code-storage';
-import { notebookApi } from '@core/notebooks/notebook-api';
+import {
+  accessCodeStorage,
+  captureAccessCodeFromLocation,
+  clearPendingAccessCode,
+  extractHashAccessCode,
+  normalizeAccessCode,
+  peekPendingAccessCode,
+  stripAccessCodeFromHash,
+} from '@core/notebooks/access-code-storage';
+import { notebookApi, type NotebookRead } from '@core/notebooks/notebook-api';
 import { NotebookFormModal } from '@core/notebooks/NotebookFormModal';
-import { NotebookPanel } from '@core/notebooks/NotebookPanel';
-import type { PanelMode } from '@core/notebooks/notebook-roles';
+import { NotebookPanel, type PanelMode } from '@core/notebooks/NotebookPanel';
 import {
   pageApi,
   type MovePageRequest,
@@ -161,9 +168,20 @@ function NotebookWorkspaceContent({
   const queryClient = useQueryClient();
   const { user, isAuthenticated } = useAuth();
 
-  const [accessCode, setAccessCode] = useState<string | null>(() =>
+  const [initialStoredCode] = useState<string | null>(() =>
     accessCodeStorage.get(userName, notebookSlug),
   );
+  const [hasInitialCandidate] = useState<boolean>(
+    () =>
+      peekPendingAccessCode(userName, notebookSlug) !== null ||
+      extractHashAccessCode(location.hash).code !== null,
+  );
+  const [accessCode, setAccessCode] = useState<string | null>(initialStoredCode);
+  const [codeEpoch, setCodeEpoch] = useState(0);
+  const pendingCandidateRef = useRef<string | null>(null);
+  const accessCodeRef = useRef<string | null>(initialStoredCode);
+  const processedHashRef = useRef<string | null>(null);
+  const [confirmPublishNotebook, setConfirmPublishNotebook] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [autoExpandedForPageId, setAutoExpandedForPageId] = useState<string | null>(null);
   const [leftOpen, setLeftOpen] = useState(true);
@@ -224,26 +242,128 @@ function NotebookWorkspaceContent({
     isAuthenticated,
     userName,
     notebookSlug,
-    accessCode,
+    codeEpoch,
   ] as const;
 
   const notebookQuery = useQuery({
     queryKey: notebookQueryKey,
-    queryFn: ({ signal }) => notebookApi.getByUrl(userName, notebookSlug, accessCode, signal),
+    queryFn: async ({ signal }) => {
+      const hashCandidate = extractHashAccessCode(location.hash).code;
+      if (hashCandidate !== null) {
+        processedHashRef.current = location.hash;
+      }
+      const rawCandidate =
+        pendingCandidateRef.current ??
+        peekPendingAccessCode(userName, notebookSlug) ??
+        hashCandidate;
+      const candidate = rawCandidate ? normalizeAccessCode(rawCandidate) : null;
+      const codeToTry = candidate ?? accessCodeRef.current;
+
+      try {
+        const result = await notebookApi.getByUrl(userName, notebookSlug, codeToTry, signal);
+        if (candidate) {
+          pendingCandidateRef.current = null;
+          clearPendingAccessCode(userName, notebookSlug);
+          if (result.accessKind === 'access-code') {
+            accessCodeStorage.set(userName, notebookSlug, candidate);
+            accessCodeRef.current = candidate;
+            setAccessCode(candidate);
+          }
+        } else if (codeToTry && result.accessKind !== 'access-code') {
+          accessCodeStorage.clear(userName, notebookSlug);
+          accessCodeRef.current = null;
+          setAccessCode(null);
+        }
+        return result;
+      } catch (error) {
+        if (signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) {
+          throw error;
+        }
+        const isExplicitRejection = error instanceof HttpError && error.status === 404;
+        if (candidate && isExplicitRejection) {
+          pendingCandidateRef.current = null;
+          clearPendingAccessCode(userName, notebookSlug);
+        }
+        if (isExplicitRejection && !candidate && accessCodeRef.current) {
+          accessCodeStorage.clear(userName, notebookSlug);
+          accessCodeRef.current = null;
+          setAccessCode(null);
+        }
+        throw error;
+      }
+    },
     retry: false,
+    staleTime: (query) => (hasInitialCandidate && !query.state.data ? 0 : 5_000),
   });
+
+  useEffect(() => {
+    const { code } = extractHashAccessCode(location.hash);
+    if (code === null) {
+      captureAccessCodeFromLocation();
+      return;
+    }
+
+    const normalized = normalizeAccessCode(code);
+    captureAccessCodeFromLocation();
+    const shouldRefetch = processedHashRef.current !== location.hash;
+    processedHashRef.current = location.hash;
+    const cleaned = stripAccessCodeFromHash(location.hash);
+    const preservedState: unknown = location.state;
+    void navigate(`${location.pathname}${location.search}${cleaned}`, {
+      replace: true,
+      state: preservedState,
+    });
+
+    if (normalized && shouldRefetch) {
+      pendingCandidateRef.current = normalized;
+      void queryClient.refetchQueries({
+        queryKey: ['notebook-by-url', userId, isAuthenticated, userName, notebookSlug],
+      });
+    }
+  }, [
+    location.hash,
+    location.pathname,
+    location.search,
+    location.state,
+    navigate,
+    queryClient,
+    userId,
+    isAuthenticated,
+    userName,
+    notebookSlug,
+  ]);
 
   const notebook = notebookQuery.data ?? null;
   const notebookId = notebook?.id ?? null;
-  const isOwner = notebook?.access === 'owner';
-  const canWrite =
-    notebook !== null &&
-    (isOwner || notebook.role === 'write' || notebook.role === 'manage');
-  const canManage = notebook !== null && (isOwner || notebook.role === 'manage');
+  const isOwner = notebook?.accessKind === 'owner';
+  const canWrite = isOwner;
+  const canManage = isOwner;
 
   const treeQuery = useQuery({
-    queryKey: ['pages', notebookId, 'tree', userId, accessCode],
-    queryFn: ({ signal }) => pageApi.tree(notebookId!, accessCode, signal),
+    queryKey: ['pages', notebookId, 'tree', userId, codeEpoch],
+    queryFn: async ({ signal }) => {
+      try {
+        return await pageApi.tree(notebookId!, accessCodeRef.current, signal);
+      } catch (error) {
+        if (
+          error instanceof HttpError &&
+          error.status === 404 &&
+          notebook?.accessKind === 'access-code' &&
+          accessCodeRef.current
+        ) {
+          accessCodeStorage.clear(userName, notebookSlug);
+          accessCodeRef.current = null;
+          setAccessCode(null);
+          if (notebookId) {
+            queryClient.removeQueries({ queryKey: ['pages', notebookId] });
+          }
+          void queryClient.invalidateQueries({
+            queryKey: ['notebook-by-url', userId, isAuthenticated, userName, notebookSlug],
+          });
+        }
+        throw error;
+      }
+    },
     enabled: notebookId !== null,
   });
 
@@ -275,8 +395,24 @@ function NotebookWorkspaceContent({
   const pageId = activeTreeNode?.id ?? renamingPage?.id ?? null;
 
   const pageQuery = useQuery({
-    queryKey: ['pages', notebookId, 'by-id', pageId, userId, accessCode],
-    queryFn: ({ signal }) => pageApi.get(pageId!, accessCode, signal),
+    queryKey: ['pages', notebookId, 'by-id', pageId, userId, codeEpoch],
+    queryFn: async ({ signal }) => {
+      try {
+        return await pageApi.get(pageId!, accessCodeRef.current, signal);
+      } catch (error) {
+        if (
+          error instanceof HttpError &&
+          error.status === 404 &&
+          notebook?.accessKind === 'access-code' &&
+          accessCodeRef.current
+        ) {
+          void queryClient.invalidateQueries({
+            queryKey: ['notebook-by-url', userId, isAuthenticated, userName, notebookSlug],
+          });
+        }
+        throw error;
+      }
+    },
     enabled: notebookId !== null && pageId !== null,
     retry: false,
   });
@@ -413,12 +549,12 @@ function NotebookWorkspaceContent({
   }
 
   async function handleRefreshPage(): Promise<void> {
-    if (!activePage) return;
+    if (!activePage || !notebookId) return;
     setPageRefreshing(true);
     try {
       await Promise.all([
         pageQuery.refetch(),
-        queryClient.refetchQueries({ queryKey: ['pages', activePage.id, 'blocks'] }),
+        queryClient.refetchQueries({ queryKey: ['pages', notebookId, 'blocks', activePage.id] }),
       ]);
     } finally {
       setPageRefreshing(false);
@@ -428,13 +564,13 @@ function NotebookWorkspaceContent({
   function handleAiWorkspaceMutated(): void {
     invalidatePages();
     invalidateNotebook();
-    if (activePage) {
-      void queryClient.invalidateQueries({ queryKey: ['pages', activePage.id, 'blocks'] });
+    if (activePage && notebookId) {
+      void queryClient.invalidateQueries({ queryKey: ['pages', notebookId, 'blocks', activePage.id] });
     }
   }
 
   const updateNotebookMutation = useMutation({
-    mutationFn: (payload: { title: string; description: string | null }) =>
+    mutationFn: (payload: { title: string; description: string | null; icon: string | null }) =>
       notebookApi.update(notebookId!, payload),
     onSuccess: () => {
       setNotebookEditOpen(false);
@@ -456,6 +592,11 @@ function NotebookWorkspaceContent({
     onMutate: () => setActionError(null),
     onSuccess: () => {
       setConfirmTrashNotebook(false);
+      if (notebookId) {
+        queryClient.removeQueries({ queryKey: ['pages', notebookId] });
+        queryClient.removeQueries({ queryKey: ['notes-search', notebookId] });
+      }
+      queryClient.removeQueries({ queryKey: notebookQueryKey });
       invalidateNotebooks();
       void navigate('/', { replace: true });
     },
@@ -624,14 +765,30 @@ function NotebookWorkspaceContent({
     });
   }
 
-  function handleUnlocked(code: string): void {
-    accessCodeStorage.set(userName, notebookSlug, code);
-    setAccessCode(code);
+  function handleUnlocked(code: string | null, unlockedNotebook: NotebookRead): void {
+    if (code) {
+      accessCodeStorage.set(userName, notebookSlug, code);
+      accessCodeRef.current = code;
+      setAccessCode(code);
+    }
+    const nextEpoch = codeEpoch + 1;
+    setCodeEpoch(nextEpoch);
+    queryClient.setQueryData(
+      ['notebook-by-url', userId, isAuthenticated, userName, notebookSlug, nextEpoch],
+      unlockedNotebook,
+    );
   }
 
   function handleForgetCode(): void {
     accessCodeStorage.clear(userName, notebookSlug);
+    accessCodeRef.current = null;
     setAccessCode(null);
+    queryClient.removeQueries({ queryKey: notebookQueryKey });
+    if (notebookId) {
+      queryClient.removeQueries({ queryKey: ['pages', notebookId] });
+      queryClient.removeQueries({ queryKey: ['notes-search', notebookId] });
+    }
+    setCodeEpoch((n) => n + 1);
   }
 
   const notebookNotFound =
@@ -745,9 +902,13 @@ function NotebookWorkspaceContent({
       onOpenTrash={() => setTrashOpen(true)}
       onOpenNotebookEdit={openNotebookEdit}
       onOpenNotebookPanel={(mode) => setNotebookPanelMode(mode)}
-      onToggleVisibility={() =>
-        visibilityMutation.mutate(notebook.visibility === 'public' ? 'private' : 'public')
-      }
+      onToggleVisibility={() => {
+        if (notebook.visibility === 'public') {
+          visibilityMutation.mutate('private');
+        } else {
+          setConfirmPublishNotebook(true);
+        }
+      }}
       onConfirmTrashNotebook={() => setConfirmTrashNotebook(true)}
       onSearchChange={setSearch}
       onForgetCode={handleForgetCode}
@@ -1032,6 +1193,7 @@ function NotebookWorkspaceContent({
                       ref={editorRef}
                       page={activePage}
                       accessCode={accessCode}
+                      codeEpoch={codeEpoch}
                       canWrite={canWrite}
                       onHeaderStateChange={setEditorHeaderState}
                       initialRevealBlockId={locationRevealBlockId}
@@ -1214,6 +1376,7 @@ function NotebookWorkspaceContent({
         <SearchModal
           currentNotebook={{ id: notebook.id, title: notebook.title }}
           accessCode={accessCode}
+          codeEpoch={codeEpoch}
           canSearchAll={isAuthenticated}
           onSelectHit={handleSelectSearchHit}
           onClose={() => setSearchModalOpen(false)}
@@ -1239,11 +1402,16 @@ function NotebookWorkspaceContent({
           mode="edit"
           initialTitle={notebook.title}
           initialDescription={notebook.description ?? ''}
+          initialIcon={notebook.icon ?? ''}
           pending={updateNotebookMutation.isPending}
           error={updateNotebookMutation.error}
-          onSubmit={({ title, description }) =>
-            updateNotebookMutation.mutate({ title, description })
+          onSubmit={({ title, description, icon }) =>
+            updateNotebookMutation.mutate({ title, description, icon })
           }
+          onReload={() => {
+            setNotebookEditOpen(false);
+            invalidateNotebook();
+          }}
           onClose={() => setNotebookEditOpen(false)}
         />
       )}
@@ -1256,9 +1424,26 @@ function NotebookWorkspaceContent({
           onClose={() => setNotebookPanelMode(null)}
           onChanged={invalidateNotebook}
           onRenamed={(nextSlug) => {
+            queryClient.removeQueries({ queryKey: ['notebook-by-url', userId, isAuthenticated, userName, notebookSlug] });
             const nextBase = `/n/${encodeURIComponent(userName)}/${encodeURIComponent(nextSlug)}`;
             const target = pageSlug ? `${nextBase}/${encodeURIComponent(pageSlug)}` : nextBase;
             void navigate(target, { replace: true });
+          }}
+        />
+      )}
+
+      {confirmPublishNotebook && (
+        <ConfirmModal
+          title={t('notebooks.publishTitle')}
+          subtitle={notebook.title}
+          body={<p className="text-sm text-ink">{t('notebooks.confirmPublish')}</p>}
+          cancelLabel={t('notebooks.cancel')}
+          confirmLabel={t('notebooks.publishAction')}
+          pending={visibilityMutation.isPending}
+          onCancel={() => setConfirmPublishNotebook(false)}
+          onConfirm={() => {
+            setConfirmPublishNotebook(false);
+            visibilityMutation.mutate('public');
           }}
         />
       )}

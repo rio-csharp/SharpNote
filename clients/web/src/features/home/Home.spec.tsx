@@ -2,23 +2,53 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import type { AuthSessionResponse } from '@core/api';
 import { useAuthStore } from '@core/auth/auth-store';
 import { sessionManager } from '@core/auth/session-manager';
 import { resetI18nStoreForTest, useI18nStore } from '@core/i18n/translator';
-import { notebookApi, type Notebook } from '@core/notebooks/notebook-api';
+import { notebookApi, type Notebook, type NotebookPage, type NotebookSummary } from '@core/notebooks/notebook-api';
 import { createQueryClient } from '@core/query/query-client';
 import { Home } from './Home';
 
-const EMPTY_PAGE = { items: [], page: 1, pageSize: 12, totalCount: 0, totalPages: 0 };
-const NOTEBOOK = {
-  id: '1', ownerUserName: 'rio', ownerDisplayName: 'Rio', slug: 'notes', title: 'Notes',
-  description: null, visibility: 'private', createdAtUtc: '2026-01-01', updatedAtUtc: '2026-01-01',
-} satisfies Notebook;
+const EMPTY_PAGE: NotebookPage = {
+  items: [],
+  page: 1,
+  pageSize: 12,
+  totalCount: 0,
+  totalPages: 0,
+};
 
-function pageWith(title: string) {
-  return { ...EMPTY_PAGE, items: [{ ...NOTEBOOK, title, role: null }], totalPages: 1, totalCount: 1 };
+const NOTEBOOK: Notebook = {
+  id: '1',
+  ownerUserName: 'rio',
+  ownerDisplayName: 'Rio',
+  slug: 'notes',
+  title: 'Notes',
+  icon: null,
+  description: null,
+  visibility: 'private',
+  createdAtUtc: '2026-01-01T00:00:00Z',
+  updatedAtUtc: '2026-01-01T00:00:00Z',
+};
+
+function summary(overrides: Partial<NotebookSummary> = {}): NotebookSummary {
+  return {
+    id: '1',
+    ownerUserName: 'rio',
+    ownerDisplayName: 'Rio',
+    slug: 'notes',
+    title: 'Notes',
+    icon: null,
+    description: null,
+    visibility: 'private',
+    lastActivityAtUtc: '2026-01-01T00:00:00Z',
+    ...overrides,
+  };
+}
+
+function pageWith(title: string, overrides: Partial<NotebookSummary> = {}): NotebookPage {
+  return { ...EMPTY_PAGE, items: [summary({ title, ...overrides })], totalPages: 1, totalCount: 1 };
 }
 
 const SESSION: AuthSessionResponse = {
@@ -44,12 +74,17 @@ function jsonResponse(data: unknown, status = 200): Response {
   });
 }
 
-function renderHome() {
-  const queryClient = createQueryClient();
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{location.pathname + location.search}</div>;
+}
+
+function renderHome(initialEntry = '/', queryClient = createQueryClient()) {
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <Home />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -66,34 +101,102 @@ describe('Home', () => {
     vi.restoreAllMocks();
   });
 
-  it('does not show actions for public results while the mine list is loading', async () => {
+  it('defaults signed-in users to My notebooks and exposes tabs in order without invitations', async () => {
     useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
-    let finish!: (value: typeof EMPTY_PAGE) => void;
-    const pending = new Promise<typeof EMPTY_PAGE>((resolve) => { finish = resolve; });
     vi.spyOn(notebookApi, 'list').mockImplementation((scope) =>
-      scope === 'public' ? Promise.resolve(pageWith('Public result')) : pending,
+      Promise.resolve(scope === 'mine' ? pageWith('My Book') : EMPTY_PAGE),
     );
+
+    renderHome();
+    expect(await screen.findByText('My Book')).toBeInTheDocument();
+
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      'My notebooks',
+      'Shared with me',
+      'Public notebooks',
+      'Trash',
+    ]);
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('hides the tab bar for guests and loads public notebooks', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({
+        ...EMPTY_PAGE,
+        items: [summary({ ownerUserName: 'ada', ownerDisplayName: 'Ada', slug: 'ideas', title: 'Ideas', visibility: 'public' })],
+        totalCount: 1,
+        totalPages: 1,
+      }),
+    );
+
+    renderHome();
+
+    await waitFor(() => {
+      expect(screen.getByText('Ideas')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.getByRole('searchbox')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Search notes' })).not.toBeInTheDocument();
+  });
+
+  it('syncs tab, filter query, and page with URL query parameters and clears query on tab switch', async () => {
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
+    vi.spyOn(notebookApi, 'list').mockResolvedValue(EMPTY_PAGE);
+
+    const user = userEvent.setup();
+    renderHome('/?tab=public&q=alpha&page=2');
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: 'Public notebooks' })).toHaveAttribute('aria-selected', 'true');
+    });
+    expect(screen.getByRole('searchbox')).toHaveValue('alpha');
+    expect(localStorage.getItem('sharpnote.homeScope')).toBeNull();
+
+    await user.click(screen.getByRole('tab', { name: 'Shared with me' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/?tab=shared');
+    });
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+  });
+
+  it('does not show actions for previous tab results while the next tab is loading', async () => {
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
+    let finish!: (value: NotebookPage) => void;
+    const pending = new Promise<NotebookPage>((resolve) => {
+      finish = resolve;
+    });
+    vi.spyOn(notebookApi, 'list').mockImplementation((scope) =>
+      scope === 'mine' ? Promise.resolve(pageWith('Mine result')) : pending,
+    );
+
     const user = userEvent.setup();
     renderHome();
-    await screen.findByText('Public result');
-    await user.click(screen.getByRole('tab', { name: 'My notebooks' }));
-    expect(screen.queryByText('Public result')).not.toBeInTheDocument();
+    await screen.findByText('Mine result');
+    await user.click(screen.getByRole('tab', { name: 'Shared with me' }));
+    expect(screen.queryByText('Mine result')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
     finish(EMPTY_PAGE);
-    await screen.findByText('You have no notebooks yet. Create one.');
+    await screen.findByText('No notebooks have been shared with you yet.');
   });
 
   it('refreshes a saved notebook without closing a newer draft', async () => {
     useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
     let finish!: (value: Notebook) => void;
     let saved = false;
-    vi.spyOn(notebookApi, 'list').mockImplementation((scope) => Promise.resolve(
-      scope === 'mine' ? pageWith(saved ? 'Saved A' : 'Original') : EMPTY_PAGE,
-    ));
-    vi.spyOn(notebookApi, 'update').mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    vi.spyOn(notebookApi, 'list').mockImplementation((scope) =>
+      Promise.resolve(scope === 'mine' ? pageWith(saved ? 'Saved A' : 'Original') : EMPTY_PAGE),
+    );
+    vi.spyOn(notebookApi, 'update').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+
     const user = userEvent.setup();
     renderHome();
-    await user.click(screen.getByRole('tab', { name: 'My notebooks' }));
     await user.click(await screen.findByRole('button', { name: 'More actions' }));
     await user.click(screen.getByRole('menuitem', { name: 'Edit' }));
     await user.clear(screen.getByLabelText('Title'));
@@ -110,56 +213,151 @@ describe('Home', () => {
     expect(screen.getByLabelText('Title')).toHaveValue('Draft B');
   });
 
-  it('warns before trashing and only sends a confirmed request', async () => {
+  it('creates a notebook with title only, optional emoji icon, and custom slug under More options without visibility', async () => {
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
+    const createSpy = vi.spyOn(notebookApi, 'create').mockResolvedValue({
+      ...NOTEBOOK,
+      id: '2',
+      title: '学习笔记',
+      icon: '📚',
+      slug: 'nb-auto1234',
+    });
+    vi.spyOn(notebookApi, 'list').mockResolvedValue(EMPTY_PAGE);
+
+    const user = userEvent.setup();
+    renderHome();
+
+    await user.click(await screen.findByRole('button', { name: 'New notebook' }));
+    expect(screen.queryByText('Visibility')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/URL slug/i)).not.toBeVisible();
+
+    await user.type(screen.getByLabelText('Title'), '学习笔记');
+    await user.type(screen.getByLabelText('Emoji icon (optional)'), '📚');
+    await user.click(screen.getByText('More options'));
+    expect(screen.getByLabelText('URL slug (optional)')).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith({
+        title: '学习笔记',
+        description: null,
+        icon: '📚',
+        slug: null,
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/n/rio/nb-auto1234');
+    });
+  });
+
+  it('warns before publishing and before trashing', async () => {
     useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
     vi.spyOn(notebookApi, 'list').mockResolvedValue(pageWith('Notes'));
+    const changeVisibility = vi.spyOn(notebookApi, 'changeVisibility').mockResolvedValue(NOTEBOOK);
     const trash = vi.spyOn(notebookApi, 'trash').mockResolvedValue(undefined);
     const user = userEvent.setup();
     renderHome();
-    await user.click(screen.getByRole('tab', { name: 'My notebooks' }));
-    const requestTrash = async () => {
-      await user.click(await screen.findByRole('button', { name: 'More actions' }));
-      await user.click(screen.getByRole('menuitem', { name: 'Move to trash' }));
-    };
-    await requestTrash();
-    expect(screen.getByRole('alert')).toHaveTextContent('Restoring it will not restore access.');
+
+    await user.click(await screen.findByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Publish' }));
+    expect(screen.getByText(/deletes any active access code or share link/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(changeVisibility).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Publish' }));
+    await user.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(changeVisibility).toHaveBeenCalledWith(NOTEBOOK.id, 'public');
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Move to trash' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/None of those return on restore/i);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(trash).not.toHaveBeenCalled();
-    await requestTrash();
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Move to trash' }));
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(trash).toHaveBeenCalledExactlyOnceWith(NOTEBOOK.id);
   });
 
-  it('loads the public notebooks and offers only that tab to a guest', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      jsonResponse({
-        ...EMPTY_PAGE,
-        items: [
-          {
-            id: '1',
-            ownerUserName: 'ada',
-            ownerDisplayName: 'Ada',
-            slug: 'ideas',
-            title: 'Ideas',
-            visibility: 'public',
-            updatedAtUtc: '2026-01-01T00:00:00Z',
-            description: null,
-            role: null,
-          },
-        ],
-        totalCount: 1,
-        totalPages: 1,
-      }),
+  it('pins and unpins notebooks only in My notebooks', async () => {
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
+    const pinSpy = vi.spyOn(notebookApi, 'setPin').mockResolvedValue(undefined);
+    vi.spyOn(notebookApi, 'list').mockImplementation((scope) =>
+      Promise.resolve(
+        scope === 'mine'
+          ? pageWith('Pinned Notes', { isPinned: true })
+          : pageWith('Shared Notes', { ownerUserName: 'ada' }),
+      ),
     );
 
+    const user = userEvent.setup();
     renderHome();
 
+    expect(await screen.findByText('Pinned Notes')).toBeInTheDocument();
+    expect(screen.getByText('Pinned')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Unpin' }));
     await waitFor(() => {
-      expect(screen.getByText('Ideas')).toBeInTheDocument();
+      expect(pinSpy).toHaveBeenCalledWith(NOTEBOOK.id, false);
     });
 
-    expect(screen.getByRole('searchbox')).toBeInTheDocument();
-    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    await user.click(screen.getByRole('tab', { name: 'Shared with me' }));
+    expect(await screen.findByText('Shared Notes')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    const menu = screen.getByRole('menu');
+    expect(within(menu).queryByRole('menuitem', { name: 'Pin' })).not.toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Unpin' })).not.toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Leave' })).toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument();
+  });
+
+  it('does not link trashed notebooks and requires exact title confirmation to delete forever', async () => {
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
+    const restoreSpy = vi.spyOn(notebookApi, 'restore').mockResolvedValue(NOTEBOOK);
+    const deleteSpy = vi.spyOn(notebookApi, 'delete').mockResolvedValue(undefined);
+    vi.spyOn(notebookApi, 'list').mockImplementation((scope) =>
+      Promise.resolve(
+        scope === 'trash'
+          ? pageWith('Old Notes', { trashedAtUtc: '2026-01-05T00:00:00Z' })
+          : EMPTY_PAGE,
+      ),
+    );
+
+    const user = userEvent.setup();
+    renderHome('/?tab=trash');
+
+    expect(await screen.findByText('Old Notes')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Old Notes' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Delete forever' }));
+    const dialog = screen.getByRole('dialog');
+    const confirmButton = within(dialog).getByRole('button', { name: 'Delete forever' });
+    expect(confirmButton).toBeDisabled();
+
+    const confirmInput = within(dialog).getByLabelText('Type the notebook title to confirm');
+    await user.type(confirmInput, 'old notes');
+    expect(confirmButton).toBeDisabled();
+
+    await user.clear(confirmInput);
+    await user.type(confirmInput, 'Old Notes');
+    expect(confirmButton).toBeEnabled();
+    await user.click(confirmButton);
+
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledExactlyOnceWith(NOTEBOOK.id);
+    });
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Restore' }));
+    await waitFor(() => {
+      expect(restoreSpy).toHaveBeenCalledExactlyOnceWith(NOTEBOOK.id);
+    });
   });
 
   it('re-renders in the other language', async () => {
@@ -172,167 +370,16 @@ describe('Home', () => {
     });
 
     const input = screen.getByRole('searchbox');
-    expect(input).toHaveAttribute('placeholder', 'Search your notes…');
+    expect(input).toHaveAttribute('placeholder', 'Filter notebooks…');
 
     act(() => {
       useI18nStore.getState().use('zh');
     });
 
-    expect(input).toHaveAttribute('placeholder', '搜索笔记…');
+    expect(input).toHaveAttribute('placeholder', '筛选笔记本…');
   });
 
-  it('opens the create modal and creates a notebook for signed-in users', async () => {
-    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
-
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (url.startsWith('/api/notebooks/public')) {
-        return Promise.resolve(jsonResponse(EMPTY_PAGE));
-      }
-      if (url.startsWith('/api/notebooks') && (!init?.method || init.method === 'GET')) {
-        return Promise.resolve(
-          jsonResponse({
-            ...EMPTY_PAGE,
-            items: [
-              {
-                id: '2',
-                ownerUserName: 'rio',
-                ownerDisplayName: 'Rio',
-                slug: 'my-notes',
-                title: 'My Notes',
-                visibility: 'private',
-                updatedAtUtc: '2026-01-01T00:00:00Z',
-                description: null,
-                role: null,
-              },
-            ],
-            totalCount: 1,
-            totalPages: 1,
-          }),
-        );
-      }
-      if (url === '/api/notebooks' && init?.method === 'POST') {
-        return Promise.resolve(
-          jsonResponse({
-            id: '2',
-            ownerUserName: 'rio',
-            ownerDisplayName: 'Rio',
-            slug: 'my-notes',
-            title: 'My Notes',
-            visibility: 'private',
-            updatedAtUtc: '2026-01-01T00:00:00Z',
-            createdAtUtc: '2026-01-01T00:00:00Z',
-            description: null,
-          }),
-        );
-      }
-      return Promise.resolve(jsonResponse(EMPTY_PAGE));
-    });
-
-    const user = userEvent.setup();
-    renderHome();
-
-    await waitFor(() => {
-      expect(screen.getAllByRole('tab')).toHaveLength(4);
-    });
-
-    await user.click(screen.getByRole('button', { name: 'New notebook' }));
-    await user.type(screen.getByLabelText('Title'), 'My Notes');
-    expect(screen.getByLabelText('URL slug')).toHaveValue('my-notes');
-
-    await user.click(screen.getByRole('button', { name: 'Create' }));
-
-    await waitFor(() => {
-      expect(screen.getByText('My Notes')).toBeInTheDocument();
-    });
-
-    expect(fetchSpy).toHaveBeenCalledWith(
-      '/api/notebooks',
-      expect.objectContaining({
-        method: 'POST',
-        body: JSON.stringify({
-          title: 'My Notes',
-          description: null,
-          slug: 'my-notes',
-          visibility: 'private',
-        }),
-      }),
-    );
-  });
-
-  it('loads pending invitations only in Shared with me and refreshes the shared list on acceptance', async () => {
-    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
-    let accepted = false;
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (url === '/api/notebooks/shared/invitations') {
-        return Promise.resolve(
-          jsonResponse(
-            accepted
-              ? []
-              : [
-                  {
-                    id: 'invite-1',
-                    notebookId: '1',
-                    title: 'Notes',
-                    ownerUserName: 'ada',
-                    ownerDisplayName: 'Ada',
-                    role: 'read',
-                  },
-                ],
-          ),
-        );
-      }
-      if (url === '/api/notebooks/1/invitations/invite-1/accept' && init?.method === 'POST') {
-        accepted = true;
-        return Promise.resolve(new Response(null, { status: 204 }));
-      }
-      if (url.startsWith('/api/notebooks/shared?') && accepted) {
-        return Promise.resolve(
-          jsonResponse({
-            ...EMPTY_PAGE,
-            items: [
-              {
-                id: '1',
-                title: 'Notes',
-                ownerUserName: 'ada',
-                ownerDisplayName: 'Ada',
-                slug: 'notes',
-                visibility: 'private',
-                updatedAtUtc: '2026-01-01T00:00:00Z',
-                description: null,
-                role: 'read',
-              },
-            ],
-            totalCount: 1,
-            totalPages: 1,
-          }),
-        );
-      }
-      return Promise.resolve(jsonResponse(EMPTY_PAGE));
-    });
-
-    const user = userEvent.setup();
-    renderHome();
-    await screen.findByText('No public notebooks yet.');
-    expect(fetchSpy).not.toHaveBeenCalledWith(
-      '/api/notebooks/shared/invitations',
-      expect.anything(),
-    );
-
-    await user.click(screen.getByRole('tab', { name: 'Shared with me' }));
-    const pending = await screen.findByRole('region', { name: 'Pending invitations' });
-    const accept = await within(pending).findByRole('button', { name: 'Accept' });
-    expect(within(pending).getByText('Notes')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Notes' })).not.toBeInTheDocument();
-
-    await user.click(accept);
-
-    expect(await screen.findByRole('heading', { name: 'Notes' })).toBeInTheDocument();
-    await waitFor(() => expect(pending).not.toBeInTheDocument());
-  });
-
-  it('shows a skeleton status while loading and a clear-search action when a search is empty', async () => {
+  it('shows a skeleton status while loading and a clear-filter action when a filter is empty', async () => {
     let resolveFetch!: (response: Response) => void;
     vi.spyOn(globalThis, 'fetch').mockImplementation(
       () =>
@@ -356,10 +403,10 @@ describe('Home', () => {
     await user.type(search, 'missing{Enter}');
 
     await waitFor(() => {
-      expect(screen.getByText('No notebooks match your search.')).toBeInTheDocument();
+      expect(screen.getByText('No notebooks match your filter.')).toBeInTheDocument();
     });
 
-    const clearButtons = screen.getAllByRole('button', { name: 'Clear search' });
+    const clearButtons = screen.getAllByRole('button', { name: 'Clear filter' });
     expect(clearButtons).toHaveLength(2);
     await user.click(clearButtons[1]!);
     expect(search).toHaveValue('');
@@ -381,64 +428,26 @@ describe('Home', () => {
       </StrictMode>,
     );
 
-    await waitFor(() => {
-      expect(screen.getAllByRole('tab')).toHaveLength(4);
-    });
-
-    await user.click(screen.getByRole('button', { name: 'New notebook' }));
+    await user.click(await screen.findByRole('button', { name: 'New notebook' }));
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByLabelText('Title')).toBeInTheDocument();
   });
 
-  it('shows Access code only for private notebooks and supports card menu keyboard navigation', async () => {
+  it('shows Share link & code only for private notebooks and supports card menu keyboard navigation', async () => {
     useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
-    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (url.startsWith('/api/notebooks/public')) {
-        return Promise.resolve(jsonResponse(EMPTY_PAGE));
-      }
-      return Promise.resolve(
-        jsonResponse({
-          ...EMPTY_PAGE,
-          items: [
-            {
-              id: 'nb-private',
-              ownerUserName: 'rio',
-              ownerDisplayName: 'Rio',
-              slug: 'secret-notes',
-              title: 'Secret Notes',
-              visibility: 'private',
-              updatedAtUtc: '2026-01-01T00:00:00Z',
-              description: null,
-              role: null,
-            },
-            {
-              id: 'nb-public',
-              ownerUserName: 'rio',
-              ownerDisplayName: 'Rio',
-              slug: 'open-notes',
-              title: 'Open Notes',
-              visibility: 'public',
-              updatedAtUtc: '2026-01-01T00:00:00Z',
-              description: null,
-              role: null,
-            },
-          ],
-          totalCount: 2,
-          totalPages: 1,
-        }),
-      );
+    vi.spyOn(notebookApi, 'list').mockResolvedValue({
+      ...EMPTY_PAGE,
+      items: [
+        summary({ id: 'nb-private', slug: 'secret-notes', title: 'Secret Notes', visibility: 'private' }),
+        summary({ id: 'nb-public', slug: 'open-notes', title: 'Open Notes', visibility: 'public' }),
+      ],
+      totalCount: 2,
+      totalPages: 1,
     });
 
     const user = userEvent.setup();
     renderHome();
-
-    await waitFor(() => {
-      expect(screen.getByRole('tab', { name: 'My notebooks' })).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByRole('tab', { name: 'My notebooks' }));
 
     await waitFor(() => {
       expect(screen.getByText('Secret Notes')).toBeInTheDocument();
@@ -448,7 +457,7 @@ describe('Home', () => {
     await user.click(menuButtons[0]!);
 
     let menu = screen.getByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: 'Access code' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'Share link & code' })).toBeInTheDocument();
 
     const firstItem = within(menu).getByRole('menuitem', { name: 'Edit' });
     expect(firstItem).toHaveFocus();
@@ -461,7 +470,7 @@ describe('Home', () => {
 
     await user.click(menuButtons[1]!);
     menu = screen.getByRole('menu');
-    expect(within(menu).queryByRole('menuitem', { name: 'Access code' })).not.toBeInTheDocument();
+    expect(within(menu).queryByRole('menuitem', { name: 'Share link & code' })).not.toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Make private' })).toBeInTheDocument();
   });
 
@@ -475,19 +484,7 @@ describe('Home', () => {
       }
       return Promise.resolve(
         jsonResponse({
-          items: [
-            {
-              id: '1',
-              ownerUserName: 'ada',
-              ownerDisplayName: 'Ada',
-              slug: 'ideas',
-              title: 'Ideas',
-              visibility: 'public',
-              updatedAtUtc: '2026-01-01T00:00:00Z',
-              description: null,
-              role: null,
-            },
-          ],
+          items: [summary({ ownerUserName: 'ada', ownerDisplayName: 'Ada', slug: 'ideas', title: 'Ideas', visibility: 'public' })],
           page: 1,
           pageSize: 12,
           totalCount: 13,
@@ -512,6 +509,54 @@ describe('Home', () => {
     expect(screen.getByText('Ideas')).toBeInTheDocument();
   });
 
+  it('leaves a shared notebook after confirmation', async () => {
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
+    let left = false;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const method = (init?.method ?? 'GET').toUpperCase();
+      if (url === '/api/notebooks/s-read/shares/leave' && method === 'POST') {
+        left = true;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (url.startsWith('/api/notebooks/shared?')) {
+        return Promise.resolve(
+          jsonResponse({
+            ...EMPTY_PAGE,
+            items: left ? [] : [summary({ id: 's-read', ownerUserName: 'ada', ownerDisplayName: 'Ada', slug: 'read-doc', title: 'Read Doc' })],
+            totalCount: left ? 0 : 1,
+            totalPages: left ? 0 : 1,
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse(EMPTY_PAGE));
+    });
+
+    const client = createQueryClient();
+    client.setQueryData(['notebook-by-url', SESSION.user.id, true, 'ada', 'read-doc', 0], { id: 's-read' });
+    client.setQueryData(['pages', 's-read', 'tree', SESSION.user.id, 0], []);
+    client.setQueryData(['pages', 's-read', 'blocks', 'p-1', 0], []);
+    client.setQueryData(['notes-search', 's-read', 0, false, 'hello'], { items: [] });
+
+    const user = userEvent.setup();
+    renderHome('/?tab=shared', client);
+
+    expect(await screen.findByText('Read Doc')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Leave' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => expect(screen.queryByText('Read Doc')).not.toBeInTheDocument());
+    expect(client.getQueryData(['notebook-by-url', SESSION.user.id, true, 'ada', 'read-doc', 0])).toBeUndefined();
+    expect(client.getQueryData(['pages', 's-read', 'tree', SESSION.user.id, 0])).toBeUndefined();
+    expect(client.getQueryData(['pages', 's-read', 'blocks', 'p-1', 0])).toBeUndefined();
+    expect(client.getQueryData(['notes-search', 's-read', 0, false, 'hello'])).toBeUndefined();
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/notebooks/s-read/shares/leave',
+      expect.objectContaining({ method: 'POST' }),
+    );
+  });
+
   it('ignores the slash shortcut when a modal is open or a modifier key is held', async () => {
     useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(EMPTY_PAGE));
@@ -528,7 +573,7 @@ describe('Home', () => {
     await user.keyboard('{Control>}/{/Control}');
     expect(search).not.toHaveFocus();
 
-    await user.click(screen.getByRole('button', { name: 'New notebook' }));
+    await user.click(screen.getAllByRole('button', { name: 'New notebook' })[0]!);
     const titleInput = screen.getByLabelText('Title');
     expect(titleInput).toHaveFocus();
 
@@ -536,7 +581,7 @@ describe('Home', () => {
     expect(search).not.toHaveFocus();
   });
 
-  it('preserves the workspace search and open modal when another tab rotates the same session refresh token', async () => {
+  it('preserves the workspace filter and open modal when another tab rotates the same session refresh token', async () => {
     localStorage.setItem(
       'sharpnote.session',
       JSON.stringify({
@@ -552,7 +597,13 @@ describe('Home', () => {
       sessionId: SESSION.sessionId,
       error: null,
     });
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(EMPTY_PAGE));
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (url === '/api/auth/refresh') {
+        return Promise.resolve(jsonResponse(SESSION));
+      }
+      return Promise.resolve(jsonResponse(EMPTY_PAGE));
+    });
 
     const user = userEvent.setup();
     renderHome();
@@ -563,7 +614,7 @@ describe('Home', () => {
 
     const search = screen.getByRole('searchbox');
     await user.type(search, 'draft-search');
-    await user.click(screen.getByRole('button', { name: 'New notebook' }));
+    await user.click(screen.getAllByRole('button', { name: 'New notebook' })[0]!);
     await user.type(screen.getByLabelText('Title'), 'In progress');
 
     const nextPayload = JSON.stringify({
@@ -586,186 +637,6 @@ describe('Home', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByLabelText('Title')).toHaveValue('In progress');
     expect(screen.getByRole('searchbox')).toHaveValue('draft-search');
-  });
-
-  it('shows manage actions for manage collaborators in Shared with me, Edit and Leave for write, and Leave only for read', async () => {
-    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
-    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (url === '/api/notebooks/shared/invitations') {
-        return Promise.resolve(jsonResponse([]));
-      }
-      if (url.startsWith('/api/notebooks/shared?')) {
-        return Promise.resolve(
-          jsonResponse({
-            ...EMPTY_PAGE,
-            items: [
-              {
-                id: 's-manage',
-                ownerUserName: 'ada',
-                ownerDisplayName: 'Ada',
-                slug: 'team-doc',
-                title: 'Team Doc',
-                visibility: 'private',
-                updatedAtUtc: '2026-01-01T00:00:00Z',
-                description: null,
-                role: 'manage',
-              },
-              {
-                id: 's-write',
-                ownerUserName: 'ada',
-                ownerDisplayName: 'Ada',
-                slug: 'write-doc',
-                title: 'Write Doc',
-                visibility: 'private',
-                updatedAtUtc: '2026-01-01T00:00:00Z',
-                description: null,
-                role: 'write',
-              },
-              {
-                id: 's-read',
-                ownerUserName: 'ada',
-                ownerDisplayName: 'Ada',
-                slug: 'read-doc',
-                title: 'Read Doc',
-                visibility: 'private',
-                updatedAtUtc: '2026-01-01T00:00:00Z',
-                description: null,
-                role: 'read',
-              },
-            ],
-            totalCount: 3,
-            totalPages: 1,
-          }),
-        );
-      }
-      return Promise.resolve(jsonResponse(EMPTY_PAGE));
-    });
-
-    const user = userEvent.setup();
-    renderHome();
-
-    await waitFor(() => {
-      expect(screen.getByRole('tab', { name: 'Shared with me' })).toBeInTheDocument();
-    });
-
-    await user.click(screen.getByRole('tab', { name: 'Shared with me' }));
-
-    await waitFor(() => {
-      expect(screen.getByText('Team Doc')).toBeInTheDocument();
-    });
-
-    const menuButtons = screen.getAllByRole('button', { name: 'More actions' });
-    expect(menuButtons).toHaveLength(3);
-
-    await user.click(menuButtons[0]!);
-    let menu = screen.getByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: 'Change URL slug' })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: 'Share' })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: 'Access code' })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: 'Make public' })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: 'Leave shared notebook' })).toBeInTheDocument();
-    expect(within(menu).queryByRole('menuitem', { name: 'Move to trash' })).not.toBeInTheDocument();
-
-    await user.click(menuButtons[1]!);
-    menu = screen.getByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: 'Leave shared notebook' })).toBeInTheDocument();
-    expect(within(menu).queryByRole('menuitem', { name: 'Share' })).not.toBeInTheDocument();
-
-    await user.click(menuButtons[2]!);
-    menu = screen.getByRole('menu');
-    expect(within(menu).queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: 'Leave shared notebook' })).toBeInTheDocument();
-  });
-
-  it('declines a pending invitation and leaves a shared notebook after confirmation', async () => {
-    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
-    let declined = false;
-    let left = false;
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      const method = (init?.method ?? 'GET').toUpperCase();
-      if (url === '/api/notebooks/nb-inv/invitations/inv-1/decline' && method === 'POST') {
-        declined = true;
-        return Promise.resolve(new Response(null, { status: 204 }));
-      }
-      if (url === '/api/notebooks/s-read/shares/leave' && method === 'POST') {
-        left = true;
-        return Promise.resolve(new Response(null, { status: 204 }));
-      }
-      if (url === '/api/notebooks/shared/invitations') {
-        return Promise.resolve(
-          jsonResponse(
-            declined
-              ? []
-              : [
-                  {
-                    id: 'inv-1',
-                    notebookId: 'nb-inv',
-                    title: 'Invited Book',
-                    ownerUserName: 'ada',
-                    ownerDisplayName: 'Ada',
-                    role: 'read',
-                    grantedAtUtc: '2026-01-01T00:00:00Z',
-                  },
-                ],
-          ),
-        );
-      }
-      if (url.startsWith('/api/notebooks/shared?')) {
-        return Promise.resolve(
-          jsonResponse({
-            ...EMPTY_PAGE,
-            items: left
-              ? []
-              : [
-                  {
-                    id: 's-read',
-                    ownerUserName: 'ada',
-                    ownerDisplayName: 'Ada',
-                    slug: 'read-doc',
-                    title: 'Read Doc',
-                    visibility: 'private',
-                    updatedAtUtc: '2026-01-01T00:00:00Z',
-                    description: null,
-                    role: 'read',
-                  },
-                ],
-            totalCount: left ? 0 : 1,
-            totalPages: left ? 0 : 1,
-          }),
-        );
-      }
-      return Promise.resolve(jsonResponse(EMPTY_PAGE));
-    });
-
-    const user = userEvent.setup();
-    renderHome();
-
-    await waitFor(() => {
-      expect(screen.getByRole('tab', { name: 'Shared with me' })).toBeInTheDocument();
-    });
-    await user.click(screen.getByRole('tab', { name: 'Shared with me' }));
-
-    expect(await screen.findByText('Invited Book')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Decline' }));
-    await waitFor(() => expect(screen.queryByText('Invited Book')).not.toBeInTheDocument());
-
-    await user.click(screen.getByRole('button', { name: 'More actions' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Leave shared notebook' }));
-    await user.click(screen.getByRole('button', { name: 'Confirm' }));
-
-    await waitFor(() => expect(screen.queryByText('Read Doc')).not.toBeInTheDocument());
-    expect(fetchSpy).toHaveBeenCalledWith(
-      '/api/notebooks/nb-inv/invitations/inv-1/decline',
-      expect.objectContaining({ method: 'POST' }),
-    );
-    expect(fetchSpy).toHaveBeenCalledWith(
-      '/api/notebooks/s-read/shares/leave',
-      expect.objectContaining({ method: 'POST' }),
-    );
   });
 
   it('refreshes the notebook list when clicking the refresh button', async () => {
@@ -793,7 +664,6 @@ describe('Home', () => {
     const user = userEvent.setup();
     renderHome();
 
-    await user.click(screen.getByRole('tab', { name: 'My notebooks' }));
     const menuButton = await screen.findByRole('button', { name: 'More actions' });
     const card = menuButton.closest('li')!;
 

@@ -4,6 +4,7 @@ import { useAuth } from '@core/auth/auth-store';
 import { sessionManager } from '@core/auth/session-manager';
 import { describeProblem } from '@core/http/api-problem';
 import { useI18nStore, useTranslator } from '@core/i18n/translator';
+import { stripAccessCodeFromHash } from '@core/notebooks/access-code-storage';
 import { authLink } from '@core/routing/return-url';
 import { isPublicPath } from '@core/routing/public-route';
 import { useThemeStore } from '@core/theme/theme-store';
@@ -37,7 +38,7 @@ export function HeaderControls({
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const menuListRef = useRef<HTMLDivElement>(null);
 
-  const currentUrl = location.pathname + location.search + location.hash;
+  const currentUrl = location.pathname + location.search + stripAccessCodeFromHash(location.hash);
 
   useDismissibleMenu(menuOpen, () => setMenuOpen(false), accountMenuRef);
 

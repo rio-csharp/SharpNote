@@ -23,12 +23,14 @@ const CODE_KEYS: Readonly<Record<string, MessageKey>> = {
   oauth_grant_not_found: 'problem.oauthGrantNotFound',
   notebook_not_found: 'problem.notFound',
   notebook_in_trash: 'problem.notebookInTrash',
-  notebook_not_in_trash: 'problem.conflict',
+  notebook_not_in_trash: 'problem.notebookNotInTrash',
+  notebook_title_taken: 'problem.titleTaken',
   notebook_slug_taken: 'problem.slugTaken',
+  notebook_icon_invalid: 'problem.invalidIcon',
   notebook_visibility_invalid: 'problem.invalidRequest',
-  notebook_sort_invalid: 'problem.invalidRequest',
   notebook_share_owner: 'problem.shareOwner',
-  notebook_role_invalid: 'problem.invalidRequest',
+  notebook_share_recipient_invalid: 'problem.invalidRecipient',
+  notebook_share_recipient_not_found: 'problem.recipientNotFound',
   notebook_public_access_code_not_allowed: 'problem.publicAccessCodeNotAllowed',
   page_not_found: 'problem.pageNotFound',
   page_parent_not_found: 'problem.pageParentNotFound',
@@ -56,7 +58,7 @@ const CODE_KEYS: Readonly<Record<string, MessageKey>> = {
   block_duplicate_temp_id: 'problem.invalidRequest',
   block_invalid_temp_id: 'problem.invalidRequest',
   block_unknown_temp_id: 'problem.invalidRequest',
-  concurrency_conflict: 'problem.blockVersionConflict',
+  concurrency_conflict: 'problem.concurrencyConflict',
   'media.storage_quota_exceeded': 'problem.mediaStorageQuotaExceeded',
   'media.file_too_large': 'problem.mediaFileTooLarge',
   'media.unsupported_file_type': 'problem.mediaUnsupportedFileType',
@@ -101,6 +103,20 @@ export function describeProblem(error: unknown, t: TranslateFn = translate): Pro
     : (detail ?? t('problem.httpStatus', { status: error.status }));
 
   return { message, trace: error.status >= 500 ? problem.traceId : null };
+}
+
+export function readProblemCode(error: unknown): string | null {
+  if (!(error instanceof HttpError)) {
+    return null;
+  }
+  return readProblem(error).code;
+}
+
+export function readProblemDetail(error: unknown): string | null {
+  if (!(error instanceof HttpError)) {
+    return null;
+  }
+  return readProblem(error).detail;
 }
 
 function readProblem(error: HttpError): {
