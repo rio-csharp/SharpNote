@@ -7,7 +7,6 @@ using Microsoft.Extensions.Options;
 using SharpNote.Application.Media;
 using SharpNote.Application.Media.Abstractions;
 using SharpNote.Domain.Media;
-using SharpNote.Infrastructure.Notebooks;
 
 namespace SharpNote.Infrastructure.Media;
 
@@ -20,9 +19,15 @@ internal sealed class HmacMediaUploadTicketService : IMediaUploadTicketService
     private readonly TimeProvider _timeProvider;
     private readonly ConcurrentDictionary<Guid, DateTimeOffset> _consumedTickets = new();
 
-    public HmacMediaUploadTicketService(IOptions<AccessCodeEncryptionOptions> options, TimeProvider timeProvider)
+    public HmacMediaUploadTicketService(IOptions<MediaUploadTicketOptions> options, TimeProvider timeProvider)
     {
-        AccessCodeEncryptionOptions.TryReadKey(options.Value.Key, out _key);
+        if (!MediaUploadTicketOptions.TryReadKey(options.Value.Key, out _key))
+        {
+            throw new InvalidOperationException(
+                $"'{MediaUploadTicketOptions.SectionName}:Key' must be a base64-encoded {MediaUploadTicketOptions.KeyLength}-byte key."
+            );
+        }
+
         _timeProvider = timeProvider;
     }
 

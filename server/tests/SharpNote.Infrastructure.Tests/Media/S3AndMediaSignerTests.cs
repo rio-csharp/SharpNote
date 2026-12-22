@@ -12,6 +12,9 @@ public sealed class S3AndMediaSignerTests
     private static IOptions<AccessCodeEncryptionOptions> CreateEncryptionOptions() =>
         Options.Create(new AccessCodeEncryptionOptions { KeyId = "default", Key = "qxyCpllCGjdGSsXYl79eq3cDUMTIraYgJe0IkF9xGwk=" });
 
+    private static IOptions<MediaUploadTicketOptions> CreateUploadTicketOptions() =>
+        Options.Create(new MediaUploadTicketOptions { Key = "c2hhcnBub3RlLWRldi11cGxvYWQtdGlja2V0LWtleSE=" });
+
     [Fact]
     public void S3SecretProtector_round_trips_and_binds_to_user_id()
     {
@@ -72,7 +75,7 @@ public sealed class S3AndMediaSignerTests
     [Fact]
     public void HmacMediaUploadTicketService_validates_rejects_tampered_expired_and_consumed_tickets()
     {
-        var service = new HmacMediaUploadTicketService(CreateEncryptionOptions(), TimeProvider.System);
+        var service = new HmacMediaUploadTicketService(CreateUploadTicketOptions(), TimeProvider.System);
         var userId = Guid.CreateVersion7();
         var notebookId = Guid.CreateVersion7();
 
@@ -91,6 +94,17 @@ public sealed class S3AndMediaSignerTests
 
         var expired = service.CreateTicket(userId, null, null, TimeSpan.FromSeconds(-5));
         Assert.False(service.TryValidate(expired.Ticket, out _));
+    }
+
+    [Fact]
+    public void MediaUploadTicketOptionsValidator_rejects_invalid_keys_and_accepts_32_byte_base64()
+    {
+        var validator = new MediaUploadTicketOptionsValidator();
+
+        Assert.True(validator.Validate(null, new MediaUploadTicketOptions { Key = string.Empty }).Failed);
+        Assert.True(validator.Validate(null, new MediaUploadTicketOptions { Key = "not-base64!" }).Failed);
+        Assert.True(validator.Validate(null, new MediaUploadTicketOptions { Key = Convert.ToBase64String(new byte[16]) }).Failed);
+        Assert.True(validator.Validate(null, CreateUploadTicketOptions().Value).Succeeded);
     }
 
     [Fact]

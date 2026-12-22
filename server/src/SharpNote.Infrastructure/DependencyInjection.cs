@@ -138,6 +138,11 @@ public static class DependencyInjection
             services.AddOptions<MediaOptions>().Bind(configuration.GetRequiredSection(MediaOptions.SectionName)).ValidateOnStart();
             services.AddSingleton<IValidateOptions<MediaOptions>, MediaOptionsValidator>();
             services.AddSingleton(provider => provider.GetRequiredService<IOptions<MediaOptions>>().Value);
+            services
+                .AddOptions<MediaUploadTicketOptions>()
+                .Bind(configuration.GetRequiredSection(MediaUploadTicketOptions.SectionName))
+                .ValidateOnStart();
+            services.AddSingleton<IValidateOptions<MediaUploadTicketOptions>, MediaUploadTicketOptionsValidator>();
             services.AddSingleton<IMediaStorage, LocalFileMediaStorage>();
             services.AddSingleton<IMediaUrlSigner, HmacMediaUrlSigner>();
             services.AddSingleton<IMediaUploadTicketService, HmacMediaUploadTicketService>();
