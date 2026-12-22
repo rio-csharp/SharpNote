@@ -2,8 +2,8 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { sessionRefresher } from '@core/auth/session-refresher';
-import { tokenStorage } from '@core/auth/token-storage';
+import { useAuthStore } from '@core/auth/auth-store';
+import { sessionManager } from '@core/auth/session-manager';
 import { resetI18nStoreForTest } from '@core/i18n/translator';
 import { createQueryClient } from '@core/query/query-client';
 import { Register } from './Register';
@@ -33,8 +33,7 @@ function renderRegister() {
 describe('Register', () => {
   beforeEach(() => {
     localStorage.clear();
-    tokenStorage.resetForTest();
-    sessionRefresher.resetForTest();
+    sessionManager.resetForTest();
     resetI18nStoreForTest();
   });
 
@@ -74,7 +73,7 @@ describe('Register', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('That email is already registered.');
     });
-    expect(tokenStorage.isAuthenticated()).toBe(false);
+    expect(useAuthStore.getState().status).toBe('anonymous');
   });
 
   it('validates username format and password max length before calling the api', async () => {

@@ -3,9 +3,8 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import type { AuthSessionResponse } from '@core/api';
-import { authStore } from '@core/auth/auth-store';
-import { sessionRefresher } from '@core/auth/session-refresher';
-import { tokenStorage } from '@core/auth/token-storage';
+import { sessionManager } from '@core/auth/session-manager';
+import { useAuthStore } from '@core/auth/auth-store';
 import { resetI18nStoreForTest } from '@core/i18n/translator';
 import { createQueryClient } from '@core/query/query-client';
 import { Login } from './Login';
@@ -18,6 +17,7 @@ const SESSION: AuthSessionResponse = {
     displayName: 'Rio',
     createdAtUtc: '2026-11-22T00:00:00+00:00',
   },
+  sessionId: 'sess-1',
   accessToken: 'access',
   accessTokenExpiresAtUtc: '2099-11-22T00:15:00+00:00',
   refreshToken: 'refresh',
@@ -56,8 +56,7 @@ function renderLogin(initialEntry = '/login') {
 describe('Login', () => {
   beforeEach(() => {
     localStorage.clear();
-    tokenStorage.resetForTest();
-    sessionRefresher.resetForTest();
+    sessionManager.resetForTest();
     resetI18nStoreForTest();
   });
 
@@ -87,10 +86,10 @@ describe('Login', () => {
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
     await waitFor(() => {
-      expect(tokenStorage.isAuthenticated()).toBe(true);
+      expect(useAuthStore.getState().status).toBe('authenticated');
     });
 
-    expect(tokenStorage.accessToken()).toBe('access');
+    expect(sessionManager.currentSessionId()).toBe('sess-1');
     expect(fetchSpy).toHaveBeenCalledWith(
       '/api/auth/login',
       expect.objectContaining({
@@ -150,7 +149,7 @@ describe('Login', () => {
   it('does not navigate on behalf of a discarded sign-in', async () => {
     let finish!: (saved: boolean) => void;
     const attempt = new Promise<boolean>((resolve) => { finish = resolve; });
-    vi.spyOn(authStore, 'login').mockReturnValue(attempt);
+    vi.spyOn(sessionManager, 'login').mockReturnValue(attempt);
     const user = userEvent.setup();
     renderLogin('/login?returnUrl=%2Fnotes');
 

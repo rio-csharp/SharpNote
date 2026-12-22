@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import type { RegisterRequest } from '@core/api';
-import { authStore } from '@core/auth/auth-store';
+import { sessionManager } from '@core/auth/session-manager';
 import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 import { authLink, safeDestination } from '@core/routing/return-url';
@@ -40,7 +40,7 @@ export function Register() {
   const passwordRef = useRef<HTMLInputElement>(null);
 
   const mutation = useMutation({
-    mutationFn: (request: RegisterRequest) => authStore.register(request),
+    mutationFn: (request: RegisterRequest) => sessionManager.register(request),
     onSuccess: (saved) => {
       if (saved) {
         void navigate(destination, { replace: true });

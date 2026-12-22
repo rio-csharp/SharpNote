@@ -35,7 +35,7 @@ describe('OAuthAuthorizePage', () => {
     vi.clearAllMocks();
   });
 
-  it('defaults to write when available and submits the original request scope with the selected tier', async () => {
+  it('defaults to read, shows replacement warning when hasActiveGrant is true, and submits selected tier', async () => {
     getContextMock.mockResolvedValue({
       clientId: 'sn_client_1',
       clientName: 'Gemini MCP',
@@ -43,6 +43,7 @@ describe('OAuthAuthorizePage', () => {
       scopes: ['mcp:read', 'mcp:write', 'mcp:manage'],
       resource: 'https://note.example.com/mcp',
       state: 'xyz',
+      hasActiveGrant: true,
     });
     approveMock.mockResolvedValue({
       redirectUrl: 'https://vertexaisearch.cloud.google.com/oauth-redirect?code=abc&state=xyz',
@@ -59,7 +60,10 @@ describe('OAuthAuthorizePage', () => {
     );
 
     expect(await screen.findByText(/Gemini MCP/)).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Read & write' })).toBeChecked();
+    expect(screen.getByText(/https:\/\/note\.example\.com\/mcp/)).toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent(/replace your existing active grant/i);
+    expect(screen.getByRole('radio', { name: 'Read only' })).toBeChecked();
+
     fireEvent.click(screen.getByRole('radio', { name: 'Manage' }));
     fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
 
@@ -78,7 +82,7 @@ describe('OAuthAuthorizePage', () => {
     );
   });
 
-  it('only offers read when the client explicitly requests read', async () => {
+  it('only offers read when the client explicitly requests read and omits replacement warning when no active grant', async () => {
     getContextMock.mockResolvedValue({
       clientId: 'sn_client_1',
       clientName: 'Read-only MCP',
@@ -86,18 +90,20 @@ describe('OAuthAuthorizePage', () => {
       scopes: ['mcp:read'],
       resource: 'https://note.example.com/mcp',
       state: null,
+      hasActiveGrant: false,
     });
     approveMock.mockResolvedValue({ redirectUrl: 'http://127.0.0.1:49152/callback?code=abc' });
 
     renderPage('/connect/authorize?client_id=sn_client_1&scope=mcp%3Aread');
 
     expect(await screen.findByRole('radio', { name: 'Read only' })).toBeChecked();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
     expect(screen.getAllByRole('radio')).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
 
     await waitFor(() => {
       expect(approveMock).toHaveBeenCalledWith(
-        expect.objectContaining({ scope: 'mcp:read', approvedScope: 'mcp:read' }),
+        expect.objectContaining({ approve: false, approvedScope: null }),
       );
     });
   });

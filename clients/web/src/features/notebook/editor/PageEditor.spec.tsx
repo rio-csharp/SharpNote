@@ -148,6 +148,8 @@ describe('PageEditor', () => {
       },
       sessionId: 'session',
       isAuthenticated: true,
+      status: 'authenticated',
+      error: null,
     });
     const get = vi.spyOn(storage, 'getDraft').mockResolvedValue(null);
     const put = vi.spyOn(storage, 'putDraft').mockResolvedValue();
@@ -192,6 +194,8 @@ describe('PageEditor', () => {
       },
       sessionId: 'session',
       isAuthenticated: true,
+      status: 'authenticated',
+      error: null,
     });
     vi.spyOn(blockApi, 'list').mockResolvedValue(makeBlocks());
     vi.spyOn(storage, 'getDraft').mockResolvedValue({

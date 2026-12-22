@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { MemoryRouter } from 'react-router';
 import type { AuthSessionResponse } from '@core/api';
-import { sessionRefresher } from '@core/auth/session-refresher';
-import { tokenStorage } from '@core/auth/token-storage';
+import { useAuthStore } from '@core/auth/auth-store';
+import { sessionManager } from '@core/auth/session-manager';
 import { resetI18nStoreForTest, useI18nStore } from '@core/i18n/translator';
 import { notebookApi, type Notebook } from '@core/notebooks/notebook-api';
 import { createQueryClient } from '@core/query/query-client';
@@ -29,6 +29,7 @@ const SESSION: AuthSessionResponse = {
     displayName: 'Rio',
     createdAtUtc: '2026-11-22T00:00:00+00:00',
   },
+  sessionId: 'sess-1',
   accessToken: 'access',
   accessTokenExpiresAtUtc: '2099-11-22T00:15:00+00:00',
   refreshToken: 'refresh',
@@ -57,8 +58,7 @@ function renderHome() {
 describe('Home', () => {
   beforeEach(() => {
     localStorage.clear();
-    tokenStorage.resetForTest();
-    sessionRefresher.resetForTest();
+    sessionManager.resetForTest();
     resetI18nStoreForTest();
   });
 
@@ -67,7 +67,7 @@ describe('Home', () => {
   });
 
   it('does not show actions for public results while the mine list is loading', async () => {
-    tokenStorage.save(SESSION);
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
     let finish!: (value: typeof EMPTY_PAGE) => void;
     const pending = new Promise<typeof EMPTY_PAGE>((resolve) => { finish = resolve; });
     vi.spyOn(notebookApi, 'list').mockImplementation((scope) =>
@@ -84,7 +84,7 @@ describe('Home', () => {
   });
 
   it('refreshes a saved notebook without closing a newer draft', async () => {
-    tokenStorage.save(SESSION);
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
     let finish!: (value: Notebook) => void;
     let saved = false;
     vi.spyOn(notebookApi, 'list').mockImplementation((scope) => Promise.resolve(
@@ -111,7 +111,7 @@ describe('Home', () => {
   });
 
   it('warns before trashing and only sends a confirmed request', async () => {
-    tokenStorage.save(SESSION);
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
     vi.spyOn(notebookApi, 'list').mockResolvedValue(pageWith('Notes'));
     const trash = vi.spyOn(notebookApi, 'trash').mockResolvedValue(undefined);
     const user = userEvent.setup();
@@ -182,7 +182,7 @@ describe('Home', () => {
   });
 
   it('opens the create modal and creates a notebook for signed-in users', async () => {
-    tokenStorage.save(SESSION);
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
 
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -261,7 +261,7 @@ describe('Home', () => {
   });
 
   it('loads pending invitations only in Shared with me and refreshes the shared list on acceptance', async () => {
-    tokenStorage.save(SESSION);
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
     let accepted = false;
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -366,7 +366,7 @@ describe('Home', () => {
   });
 
   it('keeps the create modal open inside StrictMode', async () => {
-    tokenStorage.save(SESSION);
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(EMPTY_PAGE));
 
     const user = userEvent.setup();
@@ -392,7 +392,7 @@ describe('Home', () => {
   });
 
   it('shows Access code only for private notebooks and supports card menu keyboard navigation', async () => {
-    tokenStorage.save(SESSION);
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       if (url.startsWith('/api/notebooks/public')) {
@@ -513,7 +513,7 @@ describe('Home', () => {
   });
 
   it('ignores the slash shortcut when a modal is open or a modifier key is held', async () => {
-    tokenStorage.save(SESSION);
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(EMPTY_PAGE));
 
     const user = userEvent.setup();
@@ -537,7 +537,21 @@ describe('Home', () => {
   });
 
   it('preserves the workspace search and open modal when another tab rotates the same session refresh token', async () => {
-    tokenStorage.save(SESSION);
+    localStorage.setItem(
+      'sharpnote.session',
+      JSON.stringify({
+        sessionId: SESSION.sessionId,
+        refreshToken: SESSION.refreshToken,
+        refreshTokenExpiresAtUtc: SESSION.refreshTokenExpiresAtUtc,
+      }),
+    );
+    sessionManager.resetForTest();
+    useAuthStore.setState({
+      status: 'authenticated',
+      user: SESSION.user,
+      sessionId: SESSION.sessionId,
+      error: null,
+    });
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(EMPTY_PAGE));
 
     const user = userEvent.setup();
@@ -552,20 +566,10 @@ describe('Home', () => {
     await user.click(screen.getByRole('button', { name: 'New notebook' }));
     await user.type(screen.getByLabelText('Title'), 'In progress');
 
-    const stored = JSON.parse(localStorage.getItem('sharpnote.session')!) as {
-      version: number;
-      revision: number;
-      sessionId: string;
-      refresh: { refreshToken: string; refreshTokenExpiresAtUtc: string };
-    };
     const nextPayload = JSON.stringify({
-      version: 3,
-      revision: stored.revision + 1,
-      sessionId: stored.sessionId,
-      refresh: {
-        refreshToken: 'rotated-refresh',
-        refreshTokenExpiresAtUtc: '2099-12-23T00:00:00+00:00',
-      },
+      sessionId: SESSION.sessionId,
+      refreshToken: 'rotated-refresh',
+      refreshTokenExpiresAtUtc: '2099-12-23T00:00:00+00:00',
     });
 
     act(() => {
@@ -585,7 +589,7 @@ describe('Home', () => {
   });
 
   it('shows manage actions for manage collaborators in Shared with me, Edit and Leave for write, and Leave only for read', async () => {
-    tokenStorage.save(SESSION);
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
     vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       if (url === '/api/notebooks/shared/invitations') {
@@ -677,7 +681,7 @@ describe('Home', () => {
   });
 
   it('declines a pending invitation and leaves a shared notebook after confirmation', async () => {
-    tokenStorage.save(SESSION);
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
     let declined = false;
     let left = false;
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
@@ -765,7 +769,7 @@ describe('Home', () => {
   });
 
   it('refreshes the notebook list when clicking the refresh button', async () => {
-    tokenStorage.save(SESSION);
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
     let version = 1;
     vi.spyOn(notebookApi, 'list').mockImplementation(() =>
       Promise.resolve(pageWith(version === 1 ? 'First version' : 'Updated version')),
@@ -783,7 +787,7 @@ describe('Home', () => {
   });
 
   it('raises the card stacking order while its actions menu is open', async () => {
-    tokenStorage.save(SESSION);
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
     vi.spyOn(notebookApi, 'list').mockResolvedValue(pageWith('Notes'));
 
     const user = userEvent.setup();

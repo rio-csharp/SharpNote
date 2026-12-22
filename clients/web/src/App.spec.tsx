@@ -1,10 +1,10 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import type { AuthSessionResponse } from '@core/api';
-import { sessionRefresher } from '@core/auth/session-refresher';
-import { tokenStorage } from '@core/auth/token-storage';
+import { useAuthStore } from '@core/auth/auth-store';
+import { sessionManager } from '@core/auth/session-manager';
 import { resetI18nStoreForTest, translate } from '@core/i18n/translator';
 import { createQueryClient } from '@core/query/query-client';
 import { resetThemeStoreForTest } from '@core/theme/theme-store';
@@ -19,6 +19,7 @@ const SESSION: AuthSessionResponse = {
     displayName: 'Rio',
     createdAtUtc: '2026-11-22T00:00:00+00:00',
   },
+  sessionId: 'sess-1',
   accessToken: 'access',
   accessTokenExpiresAtUtc: '2099-11-22T00:15:00+00:00',
   refreshToken: 'refresh',
@@ -73,8 +74,8 @@ function renderApp(initialEntries: string[] = ['/']) {
 describe('App', () => {
   beforeEach(() => {
     localStorage.clear();
-    tokenStorage.resetForTest();
-    sessionRefresher.resetForTest();
+
+    sessionManager.resetForTest();
     resetI18nStoreForTest();
     resetThemeStoreForTest();
   });
@@ -82,6 +83,35 @@ describe('App', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
+
+  it('keeps public routes open when storage is inaccessible', async () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Denied', 'SecurityError');
+    });
+    sessionManager.resetForTest();
+    renderApp(['/']);
+    expect(await screen.findByRole('alert')).toHaveTextContent(translate('auth.unavailable'));
+    expect(screen.getByTestId('location')).toHaveTextContent('/');
+    expect(
+      screen.queryByRole('link', { name: translate('header.signIn') }),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each(['/login', '/protected'])(
+    'blocks %s without Web Locks and lets the user retry',
+    async (path) => {
+      const locks = navigator.locks;
+      Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined });
+      sessionManager.resetForTest();
+      renderApp([path]);
+      expect(await screen.findByRole('alert')).toHaveTextContent(translate('auth.unavailable'));
+      expect(screen.queryByTestId('location')).not.toBeInTheDocument();
+      Object.defineProperty(navigator, 'locks', { configurable: true, value: locks });
+      await userEvent.click(screen.getByRole('button', { name: translate('notebooks.retry') }));
+      expect(await screen.findByTestId('location')).toHaveTextContent('/login');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    },
+  );
 
   it('renders the brand', () => {
     renderApp(['/']);
@@ -102,7 +132,9 @@ describe('App', () => {
     unmount();
 
     renderApp(['/notes']);
-    expect(screen.queryByRole('link', { name: translate('header.github') })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', { name: translate('header.github') }),
+    ).not.toBeInTheDocument();
   });
 
   it('sends the visitor to the sign-in page with the page they are on', () => {
@@ -152,29 +184,126 @@ describe('App', () => {
     renderApp(['/protected']);
     expect(screen.getByTestId('location')).toHaveTextContent('/login?returnUrl=%2Fprotected');
 
-    tokenStorage.save(SESSION);
+    useAuthStore.setState({
+      status: 'authenticated',
+      user: SESSION.user,
+      sessionId: SESSION.sessionId,
+      error: null,
+    });
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(SESSION.user));
 
     renderApp(['/login?returnUrl=%2Fnotes%3Fa%3D1']);
     expect(screen.getAllByTestId('location')[1]).toHaveTextContent('/notes?a=1');
   });
 
+  it('keeps protected content hidden until the user retries a failed restore', async () => {
+    localStorage.setItem('sharpnote.session', JSON.stringify(SESSION));
+    sessionManager.resetForTest();
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse(null, 503))
+      .mockResolvedValueOnce(jsonResponse(SESSION));
+    renderApp(['/protected']);
+    expect(await screen.findByRole('alert')).toHaveTextContent(translate('auth.restoreFailed'));
+    expect(screen.queryByTestId('location')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: translate('notebooks.retry') }));
+    expect(await screen.findByTestId('location')).toHaveTextContent('/protected');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves public routes accessible when restoring a session fails', async () => {
+    localStorage.setItem('sharpnote.session', JSON.stringify(SESSION));
+    sessionManager.resetForTest();
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
+    renderApp(['/']);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent('/');
+  });
+
+  function renderSignedInRoute(path: string) {
+    useAuthStore.setState({
+      status: 'authenticated',
+      user: SESSION.user,
+      sessionId: SESSION.sessionId,
+    });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <MemoryRouter initialEntries={[path]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  function switchAccount() {
+    act(() =>
+      useAuthStore.setState({
+        status: 'authenticated',
+        sessionId: 'changed',
+        user: { ...SESSION.user, id: 'other', displayName: 'Ada' },
+      }),
+    );
+  }
+
+  it('discards the previous account’s PAT dialog even if creation finishes after switching', async () => {
+    let finish!: (response: Response) => void;
+    const pending = new Promise<Response>((resolve) => {
+      finish = resolve;
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_, init) =>
+      init?.method === 'POST' ? pending : Promise.resolve(jsonResponse([])),
+    );
+    renderSignedInRoute('/settings/tokens');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: translate('tokens.new') }));
+    await user.type(screen.getByLabelText(translate('tokens.fieldName')), 'Pi');
+    await user.click(screen.getByRole('button', { name: translate('tokens.create') }));
+    expect(await screen.findByText(translate('tokens.creating'))).toBeInTheDocument();
+    switchAccount();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await act(async () => {
+      finish(jsonResponse({ plaintextToken: 'first-account-only' }));
+      await pending;
+    });
+    expect(screen.queryByText('first-account-only')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: translate('tokens.new') }));
+    expect(screen.getByLabelText(translate('tokens.fieldName'))).toHaveValue('');
+  });
+
+  it('reloads OAuth consent and resets the selected tier on account change', async () => {
+    const context = {
+      clientId: 'example',
+      clientName: 'Example',
+      redirectUri: 'https://example.com/callback',
+      resource: 'https://note.example.com/mcp',
+      scopes: ['mcp:read', 'mcp:write', 'mcp:manage'],
+    };
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(jsonResponse({ ...context, hasActiveGrant: true }))
+      .mockResolvedValueOnce(jsonResponse({ ...context, hasActiveGrant: false }));
+    renderSignedInRoute('/connect/authorize?client_id=example');
+    expect(await screen.findByRole('note')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: translate('tokens.scopeManage') }));
+    switchAccount();
+    expect(await screen.findByRole('radio', { name: translate('tokens.scopeRead') })).toBeChecked();
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
   it('hydrates a stored refresh session on reload without flashing sign-in controls', async () => {
     localStorage.setItem(
       'sharpnote.session',
       JSON.stringify({
-        version: 3,
-        revision: 1,
-        sessionId: 'session-1',
-        refresh: {
-          refreshToken: 'refresh',
-          refreshTokenExpiresAtUtc: SESSION.refreshTokenExpiresAtUtc,
-        },
+        sessionId: 'sess-1',
+        refreshToken: 'refresh',
+        refreshTokenExpiresAtUtc: SESSION.refreshTokenExpiresAtUtc,
       }),
     );
-    tokenStorage.resetForTest();
+    sessionManager.resetForTest();
 
-    let resolveRefresh!: (response: Response) => void;
+    let resolveRefresh: ((response: Response) => void) | undefined;
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
       () =>
         new Promise<Response>((resolve) => {
@@ -188,7 +317,8 @@ describe('App', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: translate('header.account') })).toBeInTheDocument();
 
-    resolveRefresh(jsonResponse(SESSION));
+    await waitFor(() => expect(resolveRefresh).toBeTypeOf('function'));
+    resolveRefresh!(jsonResponse(SESSION));
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Rio/i })).toBeInTheDocument();
@@ -201,31 +331,46 @@ describe('App', () => {
   });
 
   it('keeps sign out in the account menu until the visitor opens it', async () => {
-    tokenStorage.save(SESSION);
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(SESSION.user));
+    localStorage.setItem(
+      'sharpnote.session',
+      JSON.stringify({
+        sessionId: SESSION.sessionId,
+        refreshToken: SESSION.refreshToken,
+        refreshTokenExpiresAtUtc: SESSION.refreshTokenExpiresAtUtc,
+      }),
+    );
+    sessionManager.resetForTest();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(SESSION));
 
     const user = userEvent.setup();
     renderApp(['/notes']);
 
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Rio/i }));
+    await user.click(await screen.findByRole('button', { name: /Rio/i }));
     expect(screen.getByRole('menu')).toHaveTextContent(translate('header.signOut'));
   });
 
-  it('leaves a protected page and clears cached queries without waiting for the server to revoke the session', async () => {
-    tokenStorage.save(SESSION);
+  it('reports logout failure with retry and leaves only after server confirms logout', async () => {
+    localStorage.setItem(
+      'sharpnote.session',
+      JSON.stringify({
+        sessionId: SESSION.sessionId,
+        refreshToken: SESSION.refreshToken,
+        refreshTokenExpiresAtUtc: SESSION.refreshTokenExpiresAtUtc,
+      }),
+    );
+    sessionManager.resetForTest();
 
-    let resolveLogout!: (response: Response) => void;
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+    let logoutCalls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (url === '/api/auth/me') {
-        return Promise.resolve(jsonResponse(SESSION.user));
+      if (url === '/api/auth/refresh') {
+        return Promise.resolve(jsonResponse(SESSION));
       }
       if (url === '/api/auth/logout') {
-        return new Promise<Response>((resolve) => {
-          resolveLogout = resolve;
-        });
+        logoutCalls += 1;
+        return Promise.resolve(jsonResponse(null, logoutCalls === 1 ? 503 : 204));
       }
       return Promise.resolve(jsonResponse(null, 404));
     });
@@ -247,15 +392,21 @@ describe('App', () => {
       </QueryClientProvider>,
     );
 
-    await user.click(screen.getByRole('button', { name: /Rio/i }));
+    await user.click(await screen.findByRole('button', { name: /Rio/i }));
     await user.click(screen.getByRole('menuitem', { name: translate('header.signOut') }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('location')).toHaveTextContent('/notes');
+    expect(localStorage.getItem('sharpnote.session')).not.toBeNull();
+
+    await user.click(screen.getByRole('button', { name: translate('notebooks.retry') }));
 
     await waitFor(() => {
       expect(screen.getByTestId('location')).toHaveTextContent('/login');
     });
-
     expect(queryClient.getQueryData(['notebooks', SESSION.user.id])).toBeUndefined();
-    expect(fetchSpy).toHaveBeenCalledWith('/api/auth/logout', expect.anything());
-    resolveLogout(jsonResponse(null, 204));
+    expect(localStorage.getItem('sharpnote.session')).toBeNull();
   });
 });

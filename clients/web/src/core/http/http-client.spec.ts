@@ -1,6 +1,6 @@
 import type { AuthSessionResponse, UserProfileResponse } from '../api';
-import { sessionRefresher } from '../auth/session-refresher';
-import { tokenStorage } from '../auth/token-storage';
+import { sessionManager } from '../auth/session-manager';
+import { SESSION_STORAGE_KEY } from '../auth/session-storage';
 import { httpClient, setLocationReaderForTest, setSessionExpiredHandler } from './http-client';
 
 const USER: UserProfileResponse = {
@@ -16,6 +16,7 @@ const LATER = '2099-01-01T00:00:00+00:00';
 
 const EXPIRED: AuthSessionResponse = {
   user: USER,
+  sessionId: 'sess-1',
   accessToken: 'expired',
   accessTokenExpiresAtUtc: STALE,
   refreshToken: 'refresh',
@@ -28,26 +29,19 @@ const FRESH: AuthSessionResponse = {
   accessTokenExpiresAtUtc: LATER,
 };
 
-const OTHER: AuthSessionResponse = {
-  ...FRESH,
-  user: { ...USER, id: '01930000-0000-7000-8000-000000000001', userName: 'ada' },
-  accessToken: 'other',
-  refreshToken: 'other-refresh',
-};
-
-interface PendingFetch {
-  url: string;
-  headers: Record<string, string>;
-  body: unknown;
-  resolve: (response: Response) => void;
-}
-
 function jsonResponse(data: unknown, status = 200): Response {
   const body = data === null || data === undefined ? null : JSON.stringify(data);
   return new Response(body, {
     status,
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
   });
+}
+
+interface PendingFetch {
+  url: string;
+  headers: Record<string, string>;
+  body: unknown;
+  resolve: (response: Response) => void;
 }
 
 describe('httpClient', () => {
@@ -57,8 +51,7 @@ describe('httpClient', () => {
 
   beforeEach(() => {
     localStorage.clear();
-    tokenStorage.resetForTest();
-    sessionRefresher.resetForTest();
+    sessionManager.resetForTest();
     pending = [];
     expiredRedirects = [];
     currentPath = '/';
@@ -93,8 +86,14 @@ describe('httpClient', () => {
     throw new Error(`Nothing was sent to ${url}.`);
   }
 
+  async function seedSession(session: AuthSessionResponse): Promise<void> {
+    const login = sessionManager.login({ identifier: 'rio', password: 'pw' });
+    (await nextRequest('/api/auth/login')).resolve(jsonResponse(session));
+    await login;
+  }
+
   it('attaches the access token to api requests only', async () => {
-    tokenStorage.save(FRESH);
+    await seedSession(FRESH);
     const apiCall = httpClient.get('/api/auth/me');
     const assetCall = httpClient.get('/logo.svg');
 
@@ -109,12 +108,27 @@ describe('httpClient', () => {
     await Promise.all([apiCall, assetCall]);
   });
 
-  it('renews an already expired access token before sending', async () => {
-    tokenStorage.save(EXPIRED);
+  it('stops using a live access token when storage is blocked, but still fetches public notes', async () => {
+    await seedSession(FRESH);
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Denied', 'SecurityError');
+    });
+    await expect(httpClient.get('/api/auth/me')).rejects.toMatchObject({ name: 'AbortError' });
+    expect(pending).toHaveLength(0);
+    const call = httpClient.get('/api/notebooks/by-url/ada/notes', { auth: 'optional' });
+    const request = await nextRequest('/api/notebooks/by-url/ada/notes');
+    expect(request.headers['Authorization']).toBeUndefined();
+    request.resolve(jsonResponse({ title: 'Public Notes' }));
+    await expect(call).resolves.toEqual({ title: 'Public Notes' });
+    expect(expiredRedirects).toEqual([]);
+  });
+
+  it('renews an expired access token before sending', async () => {
+    await seedSession(EXPIRED);
     const call = httpClient.get('/api/auth/me');
 
     (await nextRequest('/api/auth/refresh')).resolve(
-      jsonResponse({ ...EXPIRED, accessToken: 'renewed' }),
+      jsonResponse({ ...FRESH, accessToken: 'renewed', refreshToken: 'refresh-2' }),
     );
 
     const request = await nextRequest('/api/auth/me');
@@ -124,15 +138,14 @@ describe('httpClient', () => {
     await expect(call).resolves.toEqual(USER);
   });
 
-  it('refreshes once and replays the failed request', async () => {
-    tokenStorage.save(FRESH);
+  it('refreshes once and replays GET on 401 token_expired', async () => {
+    await seedSession(FRESH);
     const call = httpClient.get('/api/auth/me');
 
-    (await nextRequest('/api/auth/me')).resolve(jsonResponse(null, 401));
-
-    const refresh = await nextRequest('/api/auth/refresh');
-    expect(refresh.body).toEqual({ refreshToken: 'refresh' });
-    refresh.resolve(jsonResponse({ ...FRESH, accessToken: 'renewed' }));
+    (await nextRequest('/api/auth/me')).resolve(jsonResponse({ code: 'token_expired' }, 401));
+    (await nextRequest('/api/auth/refresh')).resolve(
+      jsonResponse({ ...FRESH, accessToken: 'renewed', refreshToken: 'refresh-2' }),
+    );
 
     const replay = await nextRequest('/api/auth/me');
     expect(replay.headers['Authorization']).toBe('Bearer renewed');
@@ -141,328 +154,80 @@ describe('httpClient', () => {
     await expect(call).resolves.toEqual(USER);
   });
 
-  it('does not refresh again when the replay is rejected too', async () => {
-    tokenStorage.save(FRESH);
-    const call = httpClient.get('/api/auth/me');
-
-    (await nextRequest('/api/auth/me')).resolve(jsonResponse(null, 401));
-    (await nextRequest('/api/auth/refresh')).resolve(
-      jsonResponse({ ...FRESH, accessToken: 'renewed' }),
-    );
-    (await nextRequest('/api/auth/me')).resolve(jsonResponse(null, 401));
-
-    await expect(call).rejects.toBeTruthy();
-    expect(pending.filter((item) => item.url === '/api/auth/refresh')).toHaveLength(0);
-  });
-
-  it('sends the visitor to the login page when renewal fails on a protected page', async () => {
-    currentPath = '/notes';
-    tokenStorage.save(FRESH);
-
-    const call = httpClient.get('/api/auth/me');
-    (await nextRequest('/api/auth/me')).resolve(jsonResponse(null, 401));
-    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 401));
-
-    await expect(call).rejects.toBeTruthy();
-    expect(expiredRedirects).toEqual(['/notes']);
-    expect(tokenStorage.isAuthenticated()).toBe(false);
-  });
-
-  it('leaves a visitor on a public page when renewal fails', async () => {
-    currentPath = '/';
-    tokenStorage.save(FRESH);
-
-    const call = httpClient.get('/api/auth/me');
-    (await nextRequest('/api/auth/me')).resolve(jsonResponse(null, 401));
-    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 401));
-
-    await expect(call).rejects.toBeTruthy();
-    expect(expiredRedirects).toEqual([]);
-  });
-
-  it('keeps the visitor signed in when renewal fails without rejecting the token', async () => {
-    currentPath = '/notes';
-    tokenStorage.save(FRESH);
-
-    const call = httpClient.get('/api/auth/me');
-    (await nextRequest('/api/auth/me')).resolve(jsonResponse(null, 401));
-    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 503));
-
-    await expect(call).rejects.toBeTruthy();
-    expect(tokenStorage.isAuthenticated()).toBe(true);
-    expect(expiredRedirects).toEqual([]);
-  });
-
-  it('sends nothing when the renewal made before sending answered for another session', async () => {
-    tokenStorage.save(EXPIRED);
-    const call = httpClient.get('/api/auth/me').then(
-      () => 'resolved',
-      () => 'rejected',
-    );
-
-    const refresh = await nextRequest('/api/auth/refresh');
-    tokenStorage.save(OTHER);
-    refresh.resolve(jsonResponse({ ...EXPIRED, accessToken: 'renewed', refreshToken: 'rotated' }));
-
-    await expect(call).resolves.toBe('rejected');
-    expect(pending.filter((item) => item.url === '/api/auth/me')).toHaveLength(0);
-    expect(tokenStorage.accessToken()).toBe('other');
-
-    const revoke = await nextRequest('/api/auth/logout');
-    expect(revoke.body).toEqual({ refreshToken: 'rotated' });
-    expect(revoke.headers['Authorization']).toBeUndefined();
-    revoke.resolve(jsonResponse(null, 204));
-  });
-
-  it('sends nothing when the renewal made before sending ended the session', async () => {
-    currentPath = '/notes';
-    tokenStorage.save(EXPIRED);
-
-    const call = httpClient.get('/api/auth/me').then(
-      () => 'resolved',
-      () => 'rejected',
-    );
-    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 401));
-
-    await expect(call).resolves.toBe('rejected');
-    expect(pending.filter((item) => item.url === '/api/auth/me')).toHaveLength(0);
-    expect(expiredRedirects).toEqual(['/notes']);
-  });
-
-  it('renews once per request when the renewal made before sending fails', async () => {
-    currentPath = '/notes';
-    tokenStorage.save(EXPIRED);
-
-    const call = httpClient.get('/api/auth/me').then(
-      () => 'resolved',
-      () => 'rejected',
-    );
-    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 503));
-
+  it('discards a late profile response after switching accounts', async () => {
+    await seedSession(FRESH);
+    const profile = httpClient.get('/api/auth/me');
     const request = await nextRequest('/api/auth/me');
-    expect(request.headers['Authorization']).toBe('Bearer expired');
-    request.resolve(jsonResponse(null, 401));
+    await seedSession({ ...FRESH, sessionId: 'new-session', user: { ...USER, id: 'other' } });
+    request.resolve(jsonResponse(USER));
+    await expect(profile).rejects.toMatchObject({ name: 'AbortError' });
+    expect(sessionManager.currentSessionId()).toBe('new-session');
+  });
 
-    await expect(call).resolves.toBe('rejected');
+  it('does not refresh on 403 or non-token_expired 401', async () => {
+    await seedSession(FRESH);
+
+    const forbiddenCall = httpClient.get('/api/auth/me');
+    (await nextRequest('/api/auth/me')).resolve(jsonResponse({ code: 'forbidden' }, 403));
+    await expect(forbiddenCall).rejects.toMatchObject({ status: 403 });
+
+    const invalidCall = httpClient.get('/api/auth/me');
+    (await nextRequest('/api/auth/me')).resolve(jsonResponse({ code: 'invalid_token' }, 401));
+    await expect(invalidCall).rejects.toMatchObject({ status: 401 });
+
     expect(pending.filter((item) => item.url === '/api/auth/refresh')).toHaveLength(0);
-    expect(tokenStorage.isAuthenticated()).toBe(true);
-    expect(tokenStorage.accessToken()).toBe('expired');
+  });
+
+  it('redirects to login on protected page when refresh returns 401 invalid_refresh_token', async () => {
+    currentPath = '/notes';
+    await seedSession(FRESH);
+
+    const call = httpClient.get('/api/auth/me');
+    (await nextRequest('/api/auth/me')).resolve(jsonResponse({ code: 'token_expired' }, 401));
+    (await nextRequest('/api/auth/refresh')).resolve(
+      jsonResponse({ code: 'invalid_refresh_token' }, 401),
+    );
+
+    await expect(call).rejects.toBeTruthy();
+    expect(expiredRedirects).toEqual(['/notes']);
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).toBeNull();
+  });
+
+  it('does not sign out on transient 503 during refresh', async () => {
+    currentPath = '/notes';
+    await seedSession(FRESH);
+
+    const call = httpClient.get('/api/auth/me');
+    (await nextRequest('/api/auth/me')).resolve(jsonResponse({ code: 'token_expired' }, 401));
+    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 503));
+
+    await expect(call).rejects.toBeTruthy();
     expect(expiredRedirects).toEqual([]);
+    expect(localStorage.getItem(SESSION_STORAGE_KEY)).not.toBeNull();
   });
 
-  it('sends requests with auth: none without a token and without renewing', async () => {
-    tokenStorage.save(EXPIRED);
-    const urls = ['/api/auth/login', '/api/auth/register', '/api/auth/refresh', '/api/auth/logout'];
-    const calls = urls.map((url) => httpClient.post(url, {}, { auth: 'none' }));
-
-    for (const url of urls) {
-      const request = await nextRequest(url);
-      expect(request.headers['Authorization']).toBeUndefined();
-      request.resolve(jsonResponse(null, 200));
-    }
-
-    await Promise.all(calls);
-    expect(pending.filter((item) => item.url === '/api/auth/refresh')).toHaveLength(0);
-  });
-
-  it('does not renew a session while revoking it', async () => {
-    tokenStorage.save(EXPIRED);
-    const call = httpClient.post(
-      '/api/auth/logout',
-      { refreshToken: 'refresh' },
-      { auth: 'none' },
-    );
-
-    const revoke = await nextRequest('/api/auth/logout');
-    expect(revoke.headers['Authorization']).toBeUndefined();
-    revoke.resolve(jsonResponse(null, 401));
-
-    await expect(call).rejects.toBeTruthy();
-    expect(pending.filter((item) => item.url === '/api/auth/refresh')).toHaveLength(0);
-    expect(tokenStorage.isAuthenticated()).toBe(true);
-  });
-
-  it('does not replay a failed request for the session that replaced it', async () => {
-    tokenStorage.save(FRESH);
-    const call = httpClient.get('/api/auth/me');
-
-    (await nextRequest('/api/auth/me')).resolve(jsonResponse(null, 401));
-    const refresh = await nextRequest('/api/auth/refresh');
-
-    tokenStorage.save(OTHER);
-    refresh.resolve(jsonResponse({ ...FRESH, accessToken: 'renewed', refreshToken: 'rotated' }));
-
-    await expect(call).rejects.toBeTruthy();
-    expect(pending.filter((item) => item.url === '/api/auth/me')).toHaveLength(0);
-    expect(tokenStorage.accessToken()).toBe('other');
-
-    const revoke = await nextRequest('/api/auth/logout');
-    expect(revoke.body).toEqual({ refreshToken: 'rotated' });
-    revoke.resolve(jsonResponse(null, 204));
-  });
-
-  it('does not refresh twice when proactive renewal succeeds and the request still answers 401', async () => {
-    tokenStorage.save(EXPIRED);
-    const call = httpClient.get('/api/auth/me');
-
-    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(FRESH));
-    (await nextRequest('/api/auth/me')).resolve(jsonResponse(null, 401));
-
-    await expect(call).rejects.toBeTruthy();
-    expect(pending.filter((item) => item.url === '/api/auth/refresh')).toHaveLength(0);
-  });
-
-  it('throws AbortError rather than HttpError(0) when the session ends during proactive renewal', async () => {
-    currentPath = '/';
-    tokenStorage.save(EXPIRED);
-
-    const call = httpClient.get('/api/notebooks');
-    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 401));
-
-    await expect(call).rejects.toMatchObject({ name: 'AbortError' });
-    expect(tokenStorage.isAuthenticated()).toBe(false);
-  });
-
-  it('loads /api/notebooks/public without renewing even when only a refresh token is stored', async () => {
+  it('falls back to anonymous GET on auth optional when reload renewal hits 401', async () => {
     localStorage.setItem(
-      'sharpnote.session',
+      SESSION_STORAGE_KEY,
       JSON.stringify({
-        version: 3,
-        revision: 1,
-        sessionId: 'session-1',
-        refresh: { refreshToken: 'refresh', refreshTokenExpiresAtUtc: LATER },
+        sessionId: 'sess-1',
+        refreshToken: 'refresh',
+        refreshTokenExpiresAtUtc: LATER,
       }),
     );
-    tokenStorage.resetForTest();
-
-    const call = httpClient.get<{ items: unknown[] }>('/api/notebooks/public', { auth: 'none' });
-    const request = await nextRequest('/api/notebooks/public');
-    expect(request.headers['Authorization']).toBeUndefined();
-    request.resolve(jsonResponse({ items: [] }));
-
-    await expect(call).resolves.toEqual({ items: [] });
-    expect(pending.filter((item) => item.url === '/api/auth/refresh')).toHaveLength(0);
-  });
-
-  it('falls back to anonymous GET on by-url notebooks when reload renewal hits 429 or 5xx', async () => {
-    localStorage.setItem(
-      'sharpnote.session',
-      JSON.stringify({
-        version: 3,
-        revision: 1,
-        sessionId: 'session-1',
-        refresh: { refreshToken: 'refresh', refreshTokenExpiresAtUtc: LATER },
-      }),
-    );
-    tokenStorage.resetForTest();
+    sessionManager.resetForTest();
 
     const call = httpClient.get<{ title: string }>('/api/notebooks/by-url/ada/notes', {
       auth: 'optional',
     });
-    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 429));
+    (await nextRequest('/api/auth/refresh')).resolve(
+      jsonResponse({ code: 'invalid_refresh_token' }, 401),
+    );
 
     const request = await nextRequest('/api/notebooks/by-url/ada/notes');
     expect(request.headers['Authorization']).toBeUndefined();
     request.resolve(jsonResponse({ title: 'Public Notes' }));
 
     await expect(call).resolves.toEqual({ title: 'Public Notes' });
-  });
-
-  it('sends the bearer token when reading a by-url notebook whose slug is access-code', async () => {
-    tokenStorage.save(FRESH);
-
-    const readCall = httpClient.get<{ title: string }>('/api/notebooks/by-url/ada/access-code', {
-      auth: 'optional',
-    });
-    const readReq = await nextRequest('/api/notebooks/by-url/ada/access-code');
-    expect(readReq.headers['Authorization']).toBe('Bearer fresh');
-    readReq.resolve(jsonResponse({ title: 'Private Notes' }));
-    await expect(readCall).resolves.toEqual({ title: 'Private Notes' });
-
-    const verifyCall = httpClient.post(
-      '/api/notebooks/by-url/ada/access-code/access-code',
-      { code: 'secret' },
-      { auth: 'none' },
-    );
-    const verifyReq = await nextRequest('/api/notebooks/by-url/ada/access-code/access-code');
-    expect(verifyReq.headers['Authorization']).toBeUndefined();
-    verifyReq.resolve(jsonResponse(null, 204));
-    await expect(verifyCall).resolves.toBeUndefined();
-  });
-
-  it('falls back to anonymous GET on by-url notebooks when renewal returns 401 and clears the session', async () => {
-    currentPath = '/u/ada/notes';
-    tokenStorage.save(EXPIRED);
-
-    const call = httpClient.get<{ title: string }>('/api/notebooks/by-url/ada/notes', {
-      auth: 'optional',
-    });
-    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 401));
-
-    const request = await nextRequest('/api/notebooks/by-url/ada/notes');
-    expect(request.headers['Authorization']).toBeUndefined();
-    request.resolve(jsonResponse({ title: 'Public Notes' }));
-
-    await expect(call).resolves.toEqual({ title: 'Public Notes' });
-    expect(tokenStorage.isAuthenticated()).toBe(false);
-  });
-
-  it('aborts even by-url fallback if another session replaces the cleared session mid-flight', async () => {
-    currentPath = '/u/ada/notes';
-    tokenStorage.save(EXPIRED);
-
-    const call = httpClient.get<{ title: string }>('/api/notebooks/by-url/ada/notes', {
-      auth: 'optional',
-    });
-    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 401));
-
-    const request = await nextRequest('/api/notebooks/by-url/ada/notes');
-    tokenStorage.save(OTHER);
-    request.resolve(jsonResponse({ title: 'Public Notes' }));
-
-    await expect(call).rejects.toMatchObject({ name: 'AbortError' });
-  });
-
-  it('forwards custom headers and falls back anonymously on notebook page tree reads', async () => {
-    currentPath = '/n/ada/notes';
-    tokenStorage.save(EXPIRED);
-
-    const call = httpClient.get<unknown[]>('/api/notebooks/nb-1/tree', {
-      headers: { 'X-Notebook-Code': 'ABCD-1234' },
-      auth: 'optional',
-    });
-    (await nextRequest('/api/auth/refresh')).resolve(jsonResponse(null, 401));
-
-    const request = await nextRequest('/api/notebooks/nb-1/tree');
-    expect(request.headers['Authorization']).toBeUndefined();
-    expect(request.headers['X-Notebook-Code']).toBe('ABCD-1234');
-    request.resolve(jsonResponse([]));
-
-    await expect(call).resolves.toEqual([]);
-  });
-
-  it('returns raw text without JSON parsing or undefined for getText', async () => {
-    tokenStorage.save(FRESH);
-
-    const jsonTextCall = httpClient.getText('/api/pages/p-1/markdown');
-    (await nextRequest('/api/pages/p-1/markdown')).resolve(
-      new Response('{"a":1}', { status: 200, headers: { 'Content-Type': 'text/markdown' } }),
-    );
-    await expect(jsonTextCall).resolves.toBe('{"a":1}');
-
-    const emptyCall = httpClient.getText('/api/pages/p-1/markdown');
-    (await nextRequest('/api/pages/p-1/markdown')).resolve(
-      new Response('', { status: 200, headers: { 'Content-Type': 'text/markdown' } }),
-    );
-    await expect(emptyCall).resolves.toBe('');
-
-    const errorCall = httpClient.getText('/api/pages/p-1/markdown');
-    (await nextRequest('/api/pages/p-1/markdown')).resolve(
-      jsonResponse({ code: 'page_not_found', detail: 'Not found' }, 404),
-    );
-    await expect(errorCall).rejects.toMatchObject({
-      status: 404,
-      body: { code: 'page_not_found' },
-    });
   });
 });

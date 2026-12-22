@@ -6,33 +6,29 @@ import type {
   RegisterRequest,
   UserProfileResponse,
 } from '../api';
-import { httpClient } from '../http/http-client';
+import { httpClient, rawHttpClient } from '../http/http-client';
 
 const BASE_URL = '/api/auth';
 
 export const authApi = {
   login(body: LoginRequest): Promise<AuthSessionResponse> {
-    return httpClient.post<AuthSessionResponse>(`${BASE_URL}/login`, body, { auth: 'none' });
+    return rawHttpClient.post<AuthSessionResponse>(`${BASE_URL}/login`, body);
   },
 
   register(body: RegisterRequest): Promise<AuthSessionResponse> {
-    return httpClient.post<AuthSessionResponse>(`${BASE_URL}/register`, body, { auth: 'none' });
+    return rawHttpClient.post<AuthSessionResponse>(`${BASE_URL}/register`, body);
   },
 
   refresh(refreshToken: string): Promise<AuthSessionResponse> {
-    return httpClient.post<AuthSessionResponse>(
-      `${BASE_URL}/refresh`,
-      { refreshToken } satisfies RefreshTokenRequest,
-      { auth: 'none' },
-    );
+    return rawHttpClient.post<AuthSessionResponse>(`${BASE_URL}/refresh`, {
+      refreshToken,
+    } satisfies RefreshTokenRequest);
   },
 
   logout(refreshToken: string): Promise<void> {
-    return httpClient.post<void>(
-      `${BASE_URL}/logout`,
-      { refreshToken } satisfies LogoutRequest,
-      { auth: 'none' },
-    );
+    return rawHttpClient.post<void>(`${BASE_URL}/logout`, {
+      refreshToken,
+    } satisfies LogoutRequest);
   },
 
   me(): Promise<UserProfileResponse> {

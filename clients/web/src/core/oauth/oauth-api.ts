@@ -22,11 +22,7 @@ export const oauthApi = {
     return httpClient.get<OAuthGrantResponse[]>(`${BASE_URL}/grants`);
   },
 
-  revokeGrant(familyId: string): Promise<void> {
-    return httpClient.delete<void>(`${BASE_URL}/grants/${familyId}`);
-  },
-
-  deleteGrantHistory(familyId: string): Promise<void> {
-    return httpClient.delete<void>(`${BASE_URL}/grants/${familyId}/history`);
+  revokeGrant(sessionId: string): Promise<void> {
+    return httpClient.delete<void>(`${BASE_URL}/grants/${sessionId}`);
   },
 };

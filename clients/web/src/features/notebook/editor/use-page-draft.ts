@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { tokenStorage } from '@core/auth/token-storage';
+import { sessionManager } from '@core/auth/session-manager';
 import type { BlockResponse } from '@core/blocks/block-api';
 import { deleteDraft, getDraft, putDraft, type Draft } from '@core/drafts/draft-storage';
 
@@ -52,12 +52,12 @@ export function usePageDraft(userId: string | undefined, pageId: string) {
 
   function schedule(editor: Editor, blocks: BlockResponse[]) {
     if (!userId) return;
-    const generation = tokenStorage.sessionGeneration();
+    const generation = sessionManager.sessionGeneration();
     const doc = editor.state.doc;
     window.clearTimeout(timer.current);
     deadline.current ??= window.setTimeout(flush, 5000);
     pending.current = () => {
-      if (generation !== tokenStorage.sessionGeneration()) return;
+      if (generation !== sessionManager.sessionGeneration()) return;
       void putDraft({
         userId,
         pageId,

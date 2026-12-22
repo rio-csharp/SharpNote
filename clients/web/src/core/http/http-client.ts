@@ -1,5 +1,4 @@
-import { sessionRefresher } from '../auth/session-refresher';
-import { tokenStorage } from '../auth/token-storage';
+import type { AuthStatus } from '../auth/auth-store';
 import { isPublicPath } from '../routing/public-route';
 import { HttpError } from './http-error';
 
@@ -9,28 +8,6 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 export type RequestAuth = 'required' | 'optional' | 'none';
 
 type ResponseMode = 'json' | 'text' | 'stream';
-
-async function sendAnonymousFallback<T>(
-  method: string,
-  fullUrl: string,
-  options?: RequestOptions,
-  mode: ResponseMode = 'json',
-): Promise<T> {
-  const fallbackGeneration = tokenStorage.sessionGeneration();
-  const result = await rawFetch<T>(
-    method,
-    fullUrl,
-    options?.body,
-    null,
-    options?.headers,
-    options?.signal,
-    mode,
-  );
-  if (tokenStorage.sessionGeneration() !== fallbackGeneration) {
-    throw new DOMException('Session ended', 'AbortError');
-  }
-  return result;
-}
 
 export type QueryParams = Record<string, string | number | boolean | undefined>;
 
@@ -42,14 +19,29 @@ export interface RequestOptions {
   auth?: RequestAuth;
 }
 
+export interface AuthTransportCallbacks {
+  prepareRequest(): string | null;
+  getGeneration(): number;
+  hasRefreshSession(): boolean;
+  needsRefresh(): boolean;
+  getStatus(): AuthStatus;
+  refresh(rejectedAccessToken?: string | null): Promise<string | null>;
+}
+
 export type SessionExpiredHandler = (returnUrl: string) => void;
 
+let authCallbacks: AuthTransportCallbacks | null = null;
 let onSessionExpired: SessionExpiredHandler | null = null;
 let lastNotifiedGeneration: number | null = null;
 let currentLocationReader: () => { pathname: string; url: string } = () => ({
   pathname: window.location.pathname,
   url: window.location.pathname + window.location.search,
 });
+
+export function configureAuthTransport(callbacks: AuthTransportCallbacks | null): void {
+  authCallbacks = callbacks;
+  lastNotifiedGeneration = null;
+}
 
 export function setSessionExpiredHandler(handler: SessionExpiredHandler | null): void {
   onSessionExpired = handler;
@@ -94,6 +86,15 @@ export function isAbortError(error: unknown): boolean {
   );
 }
 
+function isTokenExpiredError(error: unknown): boolean {
+  if (!(error instanceof HttpError) || error.status !== 401) {
+    return false;
+  }
+
+  const body = error.body as { code?: unknown } | null;
+  return body?.code === 'token_expired';
+}
+
 function withTimeout(callerSignal?: AbortSignal): {
   signal: AbortSignal;
   clearTimer: () => void;
@@ -133,11 +134,11 @@ function withTimeout(callerSignal?: AbortSignal): {
   };
 }
 
-async function rawFetch<T>(
+export async function rawFetch<T>(
   method: string,
   fullUrl: string,
-  body: unknown,
-  token: string | null,
+  body?: unknown,
+  token: string | null = null,
   extraHeaders?: Record<string, string | undefined>,
   callerSignal?: AbortSignal,
   mode: ResponseMode = 'json',
@@ -213,10 +214,41 @@ async function rawFetch<T>(
   return (text.length === 0 ? undefined : parsed) as T;
 }
 
-async function renewSession(generation: number): Promise<string | null> {
-  const token = await sessionRefresher.refresh();
+async function sendAnonymousFallback<T>(
+  method: string,
+  fullUrl: string,
+  callbacks: AuthTransportCallbacks,
+  options?: RequestOptions,
+  mode: ResponseMode = 'json',
+): Promise<T> {
+  const fallbackGeneration = callbacks.getGeneration();
+  const result = await rawFetch<T>(
+    method,
+    fullUrl,
+    options?.body,
+    null,
+    options?.headers,
+    options?.signal,
+    mode,
+  );
+  if (callbacks.getGeneration() !== fallbackGeneration) {
+    throw new DOMException('Session ended', 'AbortError');
+  }
+  return result;
+}
 
-  if (token === null && !tokenStorage.isAuthenticated() && lastNotifiedGeneration !== generation) {
+async function renewSession(
+  callbacks: AuthTransportCallbacks,
+  generation: number,
+  rejectedAccessToken?: string | null,
+): Promise<string | null> {
+  const token = await callbacks.refresh(rejectedAccessToken);
+
+  if (
+    token === null &&
+    callbacks.getStatus() === 'anonymous' &&
+    lastNotifiedGeneration !== generation
+  ) {
     const location = currentLocationReader();
     if (!isPublicPath(location.pathname)) {
       lastNotifiedGeneration = generation;
@@ -237,7 +269,7 @@ async function request<T>(
   const path = fullUrl.replace(/[?#].*$/, '');
   const auth = options?.auth ?? 'required';
 
-  if (!path.startsWith(API_PATH) || auth === 'none') {
+  if (!path.startsWith(API_PATH) || auth === 'none' || authCallbacks === null) {
     return rawFetch<T>(
       method,
       fullUrl,
@@ -249,36 +281,36 @@ async function request<T>(
     );
   }
 
+  const callbacks = authCallbacks;
   const anonymousFallback = auth === 'optional';
-  const generation = tokenStorage.sessionGeneration();
-  const token = tokenStorage.accessToken();
-  const hasRefresh = tokenStorage.refreshToken() !== null;
+  const generation = callbacks.getGeneration();
+  const token = callbacks.prepareRequest();
+  if (callbacks.getStatus() === 'unavailable') {
+    if (anonymousFallback)
+      return sendAnonymousFallback<T>(method, fullUrl, callbacks, options, mode);
+    throw new DOMException('Sign-in unavailable', 'AbortError');
+  }
+  if (callbacks.getGeneration() !== generation)
+    throw new DOMException('Session changed', 'AbortError');
+  const hasRefresh = callbacks.hasRefreshSession();
   const send = (value: string | null) =>
-    rawFetch<T>(
-      method,
-      fullUrl,
-      options?.body,
-      value,
-      options?.headers,
-      options?.signal,
-      mode,
-    );
+    rawFetch<T>(method, fullUrl, options?.body, value, options?.headers, options?.signal, mode);
 
   let spent = false;
   let activeToken = token;
   let expectedGeneration = generation;
 
-  if ((token !== null && tokenStorage.accessTokenNeedsRefresh()) || (token === null && hasRefresh)) {
-    const renewed = await renewSession(generation);
+  if ((token !== null && callbacks.needsRefresh()) || (token === null && hasRefresh)) {
+    const renewed = await renewSession(callbacks, generation);
     const endedAnonymously =
-      anonymousFallback && renewed === null && !tokenStorage.isAuthenticated();
+      anonymousFallback && renewed === null && !callbacks.hasRefreshSession();
 
-    if (tokenStorage.sessionGeneration() !== generation && !endedAnonymously) {
+    if (callbacks.getGeneration() !== generation && !endedAnonymously) {
       throw new DOMException('Session ended', 'AbortError');
     }
 
     spent = true;
-    expectedGeneration = tokenStorage.sessionGeneration();
+    expectedGeneration = callbacks.getGeneration();
 
     if (renewed === null && token === null && !anonymousFallback) {
       throw new HttpError(0, 'Network error', fullUrl, null);
@@ -288,18 +320,16 @@ async function request<T>(
 
   try {
     const result = await send(activeToken);
-    if (tokenStorage.sessionGeneration() !== expectedGeneration) {
+    if (callbacks.getGeneration() !== expectedGeneration) {
       throw new DOMException('Session ended', 'AbortError');
     }
     return result;
   } catch (error) {
+    const isIdempotent = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
     const renewable =
-      error instanceof HttpError &&
-      error.status === 401 &&
-      !spent &&
-      tokenStorage.refreshToken() !== null;
+      isTokenExpiredError(error) && !spent && callbacks.hasRefreshSession() && isIdempotent;
 
-    const currentGeneration = tokenStorage.sessionGeneration();
+    const currentGeneration = callbacks.getGeneration();
     const canFallback =
       anonymousFallback &&
       error instanceof HttpError &&
@@ -312,27 +342,33 @@ async function request<T>(
 
     if (!renewable) {
       if (canFallback) {
-        return sendAnonymousFallback<T>(method, fullUrl, options, mode);
+        return sendAnonymousFallback<T>(method, fullUrl, callbacks, options, mode);
       }
       throw error;
     }
 
-    const renewed = await renewSession(expectedGeneration);
-    if (renewed !== null && tokenStorage.sessionGeneration() === expectedGeneration) {
+    const renewed = await renewSession(callbacks, expectedGeneration, activeToken);
+    if (renewed !== null && callbacks.getGeneration() === expectedGeneration) {
       const replayed = await send(renewed);
-      if (tokenStorage.sessionGeneration() !== expectedGeneration) {
+      if (callbacks.getGeneration() !== expectedGeneration) {
         throw new DOMException('Session ended', 'AbortError');
       }
       return replayed;
     }
 
-    if (anonymousFallback && renewed === null && !tokenStorage.isAuthenticated()) {
-      return sendAnonymousFallback<T>(method, fullUrl, options, mode);
+    if (anonymousFallback && renewed === null && !callbacks.hasRefreshSession()) {
+      return sendAnonymousFallback<T>(method, fullUrl, callbacks, options, mode);
     }
 
     throw error;
   }
 }
+
+export const rawHttpClient = {
+  post<T>(url: string, body?: unknown): Promise<T> {
+    return rawFetch<T>('POST', url, body, null);
+  },
+};
 
 export const httpClient = {
   get<T>(url: string, options?: Omit<RequestOptions, 'body'>): Promise<T> {

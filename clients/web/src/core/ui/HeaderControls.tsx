@@ -1,7 +1,8 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { authStore, useAuth } from '@core/auth/auth-store';
+import { useAuth } from '@core/auth/auth-store';
+import { sessionManager } from '@core/auth/session-manager';
+import { describeProblem } from '@core/http/api-problem';
 import { useI18nStore, useTranslator } from '@core/i18n/translator';
 import { authLink } from '@core/routing/return-url';
 import { isPublicPath } from '@core/routing/public-route';
@@ -22,16 +23,17 @@ export function HeaderControls({
   showGithubLink = false,
   variant = 'header',
 }: HeaderControlsProps) {
-  const { user, isAuthenticated } = useAuth();
+  const { user, status } = useAuth();
   const isDark = useThemeStore((state) => state.isDark);
   const toggleTheme = useThemeStore((state) => state.toggle);
   const toggleLocale = useI18nStore((state) => state.toggle);
   const t = useTranslator();
   const location = useLocation();
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const menuListRef = useRef<HTMLDivElement>(null);
 
@@ -39,94 +41,119 @@ export function HeaderControls({
 
   useDismissibleMenu(menuOpen, () => setMenuOpen(false), accountMenuRef);
 
-  function handleLogout(): void {
+  async function handleLogout(): Promise<void> {
     const leavingProtectedPage = !isPublicPath(location.pathname);
 
-    setMenuOpen(false);
-    queryClient.clear();
-    void authStore.logout();
+    setLogoutError(null);
+    setLoggingOut(true);
 
-    if (leavingProtectedPage) {
-      void navigate('/login', { replace: true });
+    try {
+      await sessionManager.logout();
+      setMenuOpen(false);
+
+      if (leavingProtectedPage) {
+        void navigate('/login', { replace: true });
+      }
+    } catch (error) {
+      setLogoutError(describeProblem(error, t).message);
+    } finally {
+      setLoggingOut(false);
     }
   }
 
   const isSidebar = variant === 'sidebar';
 
-  const accountSection = isAuthenticated ? (
-    <div ref={accountMenuRef} className={`relative ${isSidebar ? 'min-w-0 flex-1' : ''}`}>
-      <button
-        className={`btn btn--text text-ink ${isSidebar ? 'w-full justify-start px-2' : 'max-w-40'}`}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={menuOpen}
-        onClick={() => setMenuOpen((open) => !open)}
-      >
-        <span className="truncate">{user?.displayName ?? t('header.account')}</span>
-        <svg
-          className={`h-4 w-4 shrink-0 transition-transform duration-150 ${menuOpen ? 'rotate-180' : ''}`}
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
+  const showAccount = status !== 'anonymous';
+  const accountSection =
+    status === 'unavailable' ? null : showAccount ? (
+      <div ref={accountMenuRef} className={`relative ${isSidebar ? 'min-w-0 flex-1' : ''}`}>
+        <button
+          className={`btn btn--text text-ink ${isSidebar ? 'w-full justify-start px-2' : 'max-w-40'}`}
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          disabled={status === 'initializing'}
+          onClick={() => setMenuOpen((open) => !open)}
         >
-          <path d="m6 9 6 6 6-6" />
-        </svg>
-      </button>
+          <span className="truncate">{user?.displayName ?? t('header.account')}</span>
+          <svg
+            className={`h-4 w-4 shrink-0 transition-transform duration-150 ${menuOpen ? 'rotate-180' : ''}`}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
 
-      {menuOpen && (
-        <div
-          ref={menuListRef}
-          className={`menu-pop absolute z-30 min-w-36 overflow-hidden rounded-xl border border-line-strong/40 bg-elevated p-1 shadow-lg backdrop-blur-md ${
-            isSidebar ? 'bottom-full left-0 mb-1' : 'top-full right-0 mt-1'
-          }`}
-          role="menu"
-          onKeyDown={(event) => handleMenuKeyDown(event, menuListRef, () => setMenuOpen(false))}
-        >
-          <Link
-            className="btn btn--text w-full justify-start text-ink hover:bg-ink/8"
-            to="/settings/profile"
-            role="menuitem"
-            onClick={() => setMenuOpen(false)}
+        {menuOpen && (
+          <div
+            ref={menuListRef}
+            className={`menu-pop absolute z-30 min-w-36 overflow-hidden rounded-xl border border-line-strong/40 bg-elevated p-1 shadow-lg backdrop-blur-md ${
+              isSidebar ? 'bottom-full left-0 mb-1' : 'top-full right-0 mt-1'
+            }`}
+            role="menu"
+            onKeyDown={(event) => handleMenuKeyDown(event, menuListRef, () => setMenuOpen(false))}
           >
-            {t('header.profile')}
-          </Link>
-          <Link
-            className="btn btn--text w-full justify-start text-ink hover:bg-ink/8"
-            to="/settings/tokens"
-            role="menuitem"
-            onClick={() => setMenuOpen(false)}
-          >
-            {t('header.tokens')}
-          </Link>
-          <button
-            className="btn btn--text w-full justify-start bg-ink/4 text-ink hover:bg-ink/8"
-            type="button"
-            role="menuitem"
-            onClick={handleLogout}
-          >
-            {t('header.signOut')}
-          </button>
-        </div>
-      )}
-    </div>
-  ) : (
-    !hideAuthLinks && (
-      <div className={`flex items-center gap-1 ${isSidebar ? 'min-w-0 flex-1' : ''}`}>
-        <Link className="btn btn--text px-2 text-ink" to={authLink('/login', currentUrl)}>
-          {t('header.signIn')}
-        </Link>
-        {!isSidebar && (
-          <Link className="btn btn--tonal" to={authLink('/register', currentUrl)}>
-            {t('header.signUp')}
-          </Link>
+            <Link
+              className="btn btn--text w-full justify-start text-ink hover:bg-ink/8"
+              to="/settings/profile"
+              role="menuitem"
+              onClick={() => setMenuOpen(false)}
+            >
+              {t('header.profile')}
+            </Link>
+            <Link
+              className="btn btn--text w-full justify-start text-ink hover:bg-ink/8"
+              to="/settings/tokens"
+              role="menuitem"
+              onClick={() => setMenuOpen(false)}
+            >
+              {t('header.tokens')}
+            </Link>
+            <button
+              className="btn btn--text w-full justify-start bg-ink/4 text-ink hover:bg-ink/8"
+              type="button"
+              role="menuitem"
+              disabled={loggingOut}
+              onClick={() => void handleLogout()}
+            >
+              {t('header.signOut')}
+            </button>
+            {logoutError && (
+              <div className="px-2 py-1.5 text-xs text-error" role="alert">
+                <p>{logoutError}</p>
+                <button
+                  type="button"
+                  className="btn btn--text mt-1 h-auto px-0 py-0 text-xs text-error underline"
+                  disabled={loggingOut}
+                  onClick={() => void handleLogout()}
+                >
+                  {t('notebooks.retry')}
+                </button>
+              </div>
+            )}
+          </div>
         )}
       </div>
-    )
-  );
+    ) : (
+      !hideAuthLinks && (
+        <div className={`flex items-center gap-1 ${isSidebar ? 'min-w-0 flex-1' : ''}`}>
+          <Link className="btn btn--text px-2 text-ink" to={authLink('/login', currentUrl)}>
+            {t('header.signIn')}
+          </Link>
+          {!isSidebar && (
+            <Link className="btn btn--tonal" to={authLink('/register', currentUrl)}>
+              {t('header.signUp')}
+            </Link>
+          )}
+        </div>
+      )
+    );
 
   const preferenceButtons = (
     <div className="flex shrink-0 items-center gap-0.5">
@@ -139,12 +166,7 @@ export function HeaderControls({
           aria-label={t('header.github')}
           title={t('header.github')}
         >
-          <svg
-            className="h-4.5 w-4.5"
-            viewBox="0 0 24 24"
-            fill="currentColor"
-            aria-hidden="true"
-          >
+          <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
           </svg>
         </a>

@@ -1,53 +1,33 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
-import { authStore, useAuth } from '@core/auth/auth-store';
-import { tokenStorage } from '@core/auth/token-storage';
+import { useAuth, useAuthStore } from '@core/auth/auth-store';
+import { sessionManager } from '@core/auth/session-manager';
 import { setSessionExpiredHandler } from '@core/http/http-client';
 import { useI18nStore, useTranslator } from '@core/i18n/translator';
 import { HeaderControls } from '@core/ui/HeaderControls';
 
 export function App() {
-  const { user, isAuthenticated } = useAuth();
+  const { error, status, sessionId } = useAuth();
   const locale = useI18nStore((state) => state.locale);
   const t = useTranslator();
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const previousAuthRef = useRef<{ isAuthenticated: boolean; userId: string | null }>({
-    isAuthenticated,
-    userId: user?.id ?? null,
-  });
-
   const isGuestPage =
     location.pathname.startsWith('/login') || location.pathname.startsWith('/register');
   const isWorkspacePage = location.pathname.startsWith('/n/');
 
   useEffect(() => {
-    if (tokenStorage.isAuthenticated()) {
-      void authStore.refreshProfile();
-    }
-  }, []);
-
-  useEffect(() => {
-    const previous = previousAuthRef.current;
-    const currentUserId = user?.id ?? null;
-
-    if (previous.isAuthenticated && !isAuthenticated) {
-      queryClient.clear();
-    } else if (
-      previous.userId !== null &&
-      currentUserId !== null &&
-      previous.userId !== currentUserId
-    ) {
-      queryClient.clear();
-    } else if (!previous.isAuthenticated && isAuthenticated) {
-      void queryClient.invalidateQueries();
-    }
-
-    previousAuthRef.current = { isAuthenticated, userId: currentUserId };
-  }, [isAuthenticated, user?.id, queryClient]);
+    const unsubscribe = useAuthStore.subscribe((next, previous) => {
+      if (previous.sessionId !== next.sessionId) {
+        queryClient.clear();
+      }
+    });
+    void sessionManager.restore();
+    return unsubscribe;
+  }, [queryClient]);
 
   useEffect(() => {
     setSessionExpiredHandler((returnUrl) => {
@@ -92,11 +72,28 @@ export function App() {
 
           <div className="ml-auto">
             <HeaderControls
+              key={sessionId}
               hideAuthLinks={isGuestPage}
               showGithubLink={location.pathname === '/'}
             />
           </div>
         </header>
+      )}
+
+      {(status === 'unavailable' || (error != null && status !== 'anonymous')) && (
+        <div
+          role="alert"
+          className="flex items-center justify-center gap-3 bg-elevated p-3 text-sm"
+        >
+          <span>{t(status === 'unavailable' ? 'auth.unavailable' : 'auth.restoreFailed')}</span>
+          <button
+            className="btn btn--tonal"
+            type="button"
+            onClick={() => void sessionManager.restore()}
+          >
+            {t('notebooks.retry')}
+          </button>
+        </div>
       )}
 
       <main className="relative flex flex-1 flex-col">

@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react';
+import { Component, Fragment, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useAuth } from '@core/auth/auth-store';
 import { translate } from '@core/i18n/translator';
@@ -17,8 +17,20 @@ const Login = lazy(() =>
 const Register = lazy(() =>
   import('@features/register/Register').then((module) => ({ default: module.Register })),
 );
-const TokensPage = lazy(() =>
-  import('@features/tokens/TokensPage').then((module) => ({ default: module.TokensPage })),
+const IntegrationsPage = lazy(() =>
+  import('@features/settings/IntegrationsPage').then((module) => ({
+    default: module.IntegrationsPage,
+  })),
+);
+const PersonalAccessTokens = lazy(() =>
+  import('@features/tokens/PersonalAccessTokens').then((module) => ({
+    default: module.PersonalAccessTokens,
+  })),
+);
+const ConnectedApps = lazy(() =>
+  import('@features/oauth/ConnectedApps').then((module) => ({
+    default: module.ConnectedApps,
+  })),
 );
 const ProfilePage = lazy(() =>
   import('@features/profile/ProfilePage').then((module) => ({ default: module.ProfilePage })),
@@ -54,11 +66,7 @@ class RouteErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundar
         <p className="text-base font-medium text-ink" role="alert">
           {translate('errorBoundary.title')}
         </p>
-        <button
-          className="btn btn--tonal"
-          type="button"
-          onClick={() => window.location.reload()}
-        >
+        <button className="btn btn--tonal" type="button" onClick={() => window.location.reload()}>
           {translate('errorBoundary.reload')}
         </button>
       </div>
@@ -67,19 +75,21 @@ class RouteErrorBoundary extends Component<{ children: ReactNode }, ErrorBoundar
 }
 
 export function GuestRoute({ children }: { children: ReactNode }) {
-  const { isAuthenticated } = useAuth();
+  const { status, isAuthenticated } = useAuth();
   const { search } = useLocation();
   const destination = safeDestination(new URLSearchParams(search).get('returnUrl'));
+  if (status === 'initializing' || status === 'unavailable') return null;
   return isAuthenticated ? <Navigate to={destination} replace /> : <>{children}</>;
 }
 
 export function AuthRoute({ children }: { children: ReactNode }) {
-  const { isAuthenticated } = useAuth();
+  const { status, sessionId, user } = useAuth();
   const location = useLocation();
   const returnUrl = location.pathname + location.search + location.hash;
 
-  return isAuthenticated ? (
-    <>{children}</>
+  if (status === 'initializing' || status === 'unavailable') return null;
+  return status === 'authenticated' ? (
+    <Fragment key={sessionId ?? user?.id}>{children}</Fragment>
   ) : (
     <Navigate to={authLink('/login', returnUrl)} replace />
   );
@@ -122,7 +132,10 @@ export function AppRoutes() {
               path="/settings/tokens"
               element={
                 <AuthRoute>
-                  <TokensPage />
+                  <IntegrationsPage>
+                    <PersonalAccessTokens />
+                    <ConnectedApps />
+                  </IntegrationsPage>
                 </AuthRoute>
               }
             />

@@ -5,10 +5,17 @@ export interface ModalProps {
   title: string;
   subtitle?: string | null;
   onClose: () => void;
+  dismissible?: boolean;
   children: ReactNode;
 }
 
-export function Modal({ title, subtitle = null, onClose, children }: ModalProps) {
+export function Modal({
+  title,
+  subtitle = null,
+  onClose,
+  dismissible = true,
+  children,
+}: ModalProps) {
   const t = useTranslator();
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -72,7 +79,7 @@ export function Modal({ title, subtitle = null, onClose, children }: ModalProps)
       pressedOutside = isOutside(event);
     };
     const onPointerUp = (event: PointerEvent) => {
-      if (pressedOutside && isOutside(event)) {
+      if (pressedOutside && isOutside(event) && dialog.getAttribute('closedby') !== 'none') {
         dialog.close();
       }
       pressedOutside = false;
@@ -98,7 +105,7 @@ export function Modal({ title, subtitle = null, onClose, children }: ModalProps)
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
-        onCloseRef.current();
+        if (dismissible) onCloseRef.current();
       }}
       onClose={(event) => {
         if (ignoreCloseRef.current || event.currentTarget.open) {
@@ -107,7 +114,7 @@ export function Modal({ title, subtitle = null, onClose, children }: ModalProps)
         onCloseRef.current();
       }}
       className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-visible bg-transparent p-0"
-      {...({ closedby: 'any' } as Record<string, string>)}
+      {...({ closedby: dismissible ? 'any' : 'none' } as Record<string, string>)}
     >
       <div className="rounded-3xl bg-linear-to-br from-brand-1/45 via-brand-2/30 to-brand-3/45 p-px shadow-[0_28px_60px_-32px_rgba(91,75,214,0.55)]">
         <div className="flex max-h-[calc(100dvh-2rem-2px)] flex-col gap-4 rounded-[23px] bg-elevated p-5 backdrop-blur-md">
@@ -121,6 +128,7 @@ export function Modal({ title, subtitle = null, onClose, children }: ModalProps)
             <button
               className="btn btn--icon"
               type="button"
+              disabled={!dismissible}
               onClick={onClose}
               aria-label={t('notebooks.close')}
             >

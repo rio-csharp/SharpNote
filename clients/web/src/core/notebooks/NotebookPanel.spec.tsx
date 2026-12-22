@@ -2,8 +2,8 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AuthSessionResponse } from '@core/api';
-import { sessionRefresher } from '@core/auth/session-refresher';
-import { tokenStorage } from '@core/auth/token-storage';
+import { useAuthStore } from '@core/auth/auth-store';
+import { sessionManager } from '@core/auth/session-manager';
 import { resetI18nStoreForTest } from '@core/i18n/translator';
 import { notebookApi, type AccessCodeStatus, type NotebookSummary } from '@core/notebooks/notebook-api';
 import { createQueryClient } from '@core/query/query-client';
@@ -17,6 +17,7 @@ const SESSION: AuthSessionResponse = {
     displayName: 'Rio',
     createdAtUtc: '2026-11-22T00:00:00+00:00',
   },
+  sessionId: 'sess-1',
   accessToken: 'access',
   accessTokenExpiresAtUtc: '2099-11-22T00:15:00+00:00',
   refreshToken: 'refresh',
@@ -46,10 +47,9 @@ function jsonResponse(data: unknown, status = 200): Response {
 describe('NotebookPanel', () => {
   beforeEach(() => {
     localStorage.clear();
-    tokenStorage.resetForTest();
-    sessionRefresher.resetForTest();
+    sessionManager.resetForTest();
     resetI18nStoreForTest();
-    tokenStorage.save(SESSION);
+    useAuthStore.setState({ status: 'authenticated', user: SESSION.user, sessionId: SESSION.sessionId, error: null });
   });
 
   afterEach(() => {

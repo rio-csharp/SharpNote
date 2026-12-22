@@ -9,7 +9,7 @@ import type {
   UpdateUserStorageConfigRequest,
   UserStorageConfigResponse,
 } from '@core/api';
-import { tokenStorage } from '@core/auth/token-storage';
+import { sessionManager } from '@core/auth/session-manager';
 import { httpClient } from '@core/http/http-client';
 import { notebookCodeHeaders } from '@core/notebooks/notebook-api';
 
@@ -26,14 +26,14 @@ export function invalidateStorageConfigCache(): void {
 }
 
 async function isCustomStorageEnabled(): Promise<boolean> {
-  const generation = tokenStorage.sessionGeneration();
+  const generation = sessionManager.sessionGeneration();
   if (customStorageCache?.generation === generation) {
     return customStorageCache.enabled;
   }
 
   try {
     const config = await mediaApi.getStorageConfig();
-    if (tokenStorage.sessionGeneration() === generation) {
+    if (sessionManager.sessionGeneration() === generation) {
       customStorageCache = { generation, enabled: config.enabled };
     }
     return config.enabled;
@@ -57,7 +57,7 @@ export async function resolveMediaAccess(
     return { url: trimmed, restricted: false };
   }
 
-  const generation = tokenStorage.sessionGeneration();
+  const generation = sessionManager.sessionGeneration();
   const cacheKey = `${generation}:${accessCode ?? ''}:${mediaId}`;
   const cached = signedUrlCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
@@ -158,18 +158,18 @@ export const mediaApi = {
   async updateStorageConfig(
     request: UpdateUserStorageConfigRequest,
   ): Promise<UserStorageConfigResponse> {
-    const generation = tokenStorage.sessionGeneration();
+    const generation = sessionManager.sessionGeneration();
     const updated = await httpClient.put<UserStorageConfigResponse>('/api/storage/config', request);
-    if (tokenStorage.sessionGeneration() === generation) {
+    if (sessionManager.sessionGeneration() === generation) {
       customStorageCache = { generation, enabled: updated.enabled };
     }
     return updated;
   },
 
   async deleteStorageConfig(): Promise<void> {
-    const generation = tokenStorage.sessionGeneration();
+    const generation = sessionManager.sessionGeneration();
     await httpClient.delete<void>('/api/storage/config');
-    if (tokenStorage.sessionGeneration() === generation) {
+    if (sessionManager.sessionGeneration() === generation) {
       customStorageCache = { generation, enabled: false };
     }
   },

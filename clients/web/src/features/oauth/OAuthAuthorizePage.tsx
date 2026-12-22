@@ -7,11 +7,11 @@ import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 import { oauthApi } from '@core/oauth/oauth-api';
 import {
-  DEFAULT_TOKEN_SCOPE,
-  TOKEN_PERMISSIONS,
-  TOKEN_SCOPES,
+  DEFAULT_MCP_TIER,
+  MCP_PERMISSIONS,
+  MCP_TIERS,
   toMcpScope,
-} from '@core/tokens/token-permissions';
+} from '@core/permissions/mcp-permissions';
 
 function extractOrigin(url: string): string {
   try {
@@ -25,24 +25,25 @@ export function OAuthAuthorizePage() {
   const t = useTranslator();
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
-  const [selection, setSelection] = useState<{ request: string; tier: PersonalAccessTokenScope }>();
+  const [selection, setSelection] = useState<{ requestKey: string; tier: PersonalAccessTokenScope }>();
   const [pendingDecision, setPendingDecision] = useState<'allow' | 'deny' | null>(null);
 
   const rawSearch = searchParams.toString();
+  const requestKey = `${user?.id ?? ''}:${rawSearch}`;
 
   const contextQuery = useQuery({
-    queryKey: ['oauth-authorize-context', rawSearch],
+    queryKey: ['oauth-authorize-context', user?.id ?? null, rawSearch],
     queryFn: () => oauthApi.getContext(rawSearch),
     retry: false,
   });
 
   const context = contextQuery.data;
-  const availableTiers = TOKEN_SCOPES.filter((tier) => context?.scopes.includes(toMcpScope(tier)));
+  const availableTiers = MCP_TIERS.filter((tier) => context?.scopes.includes(toMcpScope(tier)));
   const selectedTier =
-    selection?.request === rawSearch && availableTiers.includes(selection.tier)
+    selection?.requestKey === requestKey && availableTiers.includes(selection.tier)
       ? selection.tier
-      : availableTiers.includes(DEFAULT_TOKEN_SCOPE)
-        ? DEFAULT_TOKEN_SCOPE
+      : availableTiers.includes(DEFAULT_MCP_TIER)
+        ? DEFAULT_MCP_TIER
         : availableTiers[0];
 
   const decisionMutation = useMutation({
@@ -102,6 +103,19 @@ export function OAuthAuthorizePage() {
                 {t('oauth.requestingAccess', { client: context.clientName })}
               </p>
 
+              <p className="text-xs break-all text-muted">
+                {t('oauth.resourceLabel', { resource: context.resource })}
+              </p>
+
+              {context.hasActiveGrant && (
+                <p
+                  className="rounded-xl border border-primary/35 bg-primary/8 p-3 text-xs text-ink"
+                  role="note"
+                >
+                  {t('oauth.replaceGrantWarning')}
+                </p>
+              )}
+
               <fieldset
                 className="flex flex-col gap-2 rounded-xl border border-line-strong/40 bg-ink/3 px-3.5 pb-3.5"
                 disabled={decisionMutation.isPending}
@@ -118,15 +132,15 @@ export function OAuthAuthorizePage() {
                         value={tier}
                         checked={selectedTier === tier}
                         aria-describedby={`oauth-permission-${tier}-description`}
-                        onChange={() => setSelection({ request: rawSearch, tier })}
+                        onChange={() => setSelection({ requestKey, tier })}
                       />
-                      {t(TOKEN_PERMISSIONS[tier].label)}
+                      {t(MCP_PERMISSIONS[tier].label)}
                     </label>
                     <p
                       id={`oauth-permission-${tier}-description`}
                       className="pl-5 text-xs text-muted"
                     >
-                      {t(TOKEN_PERMISSIONS[tier].description)}
+                      {t(MCP_PERMISSIONS[tier].description)}
                     </p>
                   </div>
                 ))}

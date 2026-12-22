@@ -75,6 +75,7 @@ export type ApproveOAuthAuthorizationResponse = {
 
 export type AuthSessionResponse = {
     user: UserProfileResponse;
+    sessionId: string;
     accessToken: string;
     accessTokenExpiresAtUtc: string;
     refreshToken: string;
@@ -277,16 +278,17 @@ export type OAuthAuthorizationContextResponse = {
     scopes: Array<string>;
     resource: string;
     state: null | string;
+    hasActiveGrant: boolean;
 };
 
 export type OAuthGrantResponse = {
-    familyId: string;
+    sessionId: string;
     clientId: string;
     clientName: string;
     scopes: Array<string>;
+    resource: string;
     createdAtUtc: string;
     expiresAtUtc: string;
-    isRevoked: boolean;
 };
 
 export type PagedResponseOfNotebookSummaryResponse = {
@@ -337,7 +339,6 @@ export type PersonalAccessTokenResponse = {
     createdAtUtc: string;
     expiresAtUtc: null | string;
     lastUsedAtUtc: null | string;
-    revokedAtUtc: null | string;
 };
 
 export type PersonalAccessTokenScope = 'read' | 'write' | 'manage';
@@ -1022,6 +1023,59 @@ export type PostApiMediaResponses = {
 };
 
 export type PostApiMediaResponse = PostApiMediaResponses[keyof PostApiMediaResponses];
+
+export type PostApiMediaTicketUploadData = {
+    body: {
+        file?: IFormFile;
+    } & {
+        kind?: string;
+    } & {
+        notebookId?: string;
+    };
+    path?: never;
+    query?: {
+        ticket?: string;
+    };
+    url: '/api/media/ticket-upload';
+};
+
+export type PostApiMediaTicketUploadErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+    /**
+     * Insufficient Storage
+     */
+    507: ProblemDetails;
+};
+
+export type PostApiMediaTicketUploadError = PostApiMediaTicketUploadErrors[keyof PostApiMediaTicketUploadErrors];
+
+export type PostApiMediaTicketUploadResponses = {
+    /**
+     * Created
+     */
+    201: MediaAssetResponse;
+};
+
+export type PostApiMediaTicketUploadResponse = PostApiMediaTicketUploadResponses[keyof PostApiMediaTicketUploadResponses];
 
 export type GetApiMediaQuotaData = {
     body?: never;
@@ -2354,16 +2408,16 @@ export type GetApiOauthGrantsResponses = {
 
 export type GetApiOauthGrantsResponse = GetApiOauthGrantsResponses[keyof GetApiOauthGrantsResponses];
 
-export type DeleteApiOauthGrantsByFamilyIdHistoryData = {
+export type DeleteApiOauthGrantsBySessionIdData = {
     body?: never;
     path: {
-        familyId: string;
+        sessionId: string;
     };
     query?: never;
-    url: '/api/oauth/grants/{familyId}/history';
+    url: '/api/oauth/grants/{sessionId}';
 };
 
-export type DeleteApiOauthGrantsByFamilyIdHistoryErrors = {
+export type DeleteApiOauthGrantsBySessionIdErrors = {
     /**
      * Bad Request
      */
@@ -2386,59 +2440,16 @@ export type DeleteApiOauthGrantsByFamilyIdHistoryErrors = {
     500: ProblemDetails;
 };
 
-export type DeleteApiOauthGrantsByFamilyIdHistoryError = DeleteApiOauthGrantsByFamilyIdHistoryErrors[keyof DeleteApiOauthGrantsByFamilyIdHistoryErrors];
+export type DeleteApiOauthGrantsBySessionIdError = DeleteApiOauthGrantsBySessionIdErrors[keyof DeleteApiOauthGrantsBySessionIdErrors];
 
-export type DeleteApiOauthGrantsByFamilyIdHistoryResponses = {
+export type DeleteApiOauthGrantsBySessionIdResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiOauthGrantsByFamilyIdHistoryResponse = DeleteApiOauthGrantsByFamilyIdHistoryResponses[keyof DeleteApiOauthGrantsByFamilyIdHistoryResponses];
-
-export type DeleteApiOauthGrantsByFamilyIdData = {
-    body?: never;
-    path: {
-        familyId: string;
-    };
-    query?: never;
-    url: '/api/oauth/grants/{familyId}';
-};
-
-export type DeleteApiOauthGrantsByFamilyIdErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type DeleteApiOauthGrantsByFamilyIdError = DeleteApiOauthGrantsByFamilyIdErrors[keyof DeleteApiOauthGrantsByFamilyIdErrors];
-
-export type DeleteApiOauthGrantsByFamilyIdResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type DeleteApiOauthGrantsByFamilyIdResponse = DeleteApiOauthGrantsByFamilyIdResponses[keyof DeleteApiOauthGrantsByFamilyIdResponses];
+export type DeleteApiOauthGrantsBySessionIdResponse = DeleteApiOauthGrantsBySessionIdResponses[keyof DeleteApiOauthGrantsBySessionIdResponses];
 
 export type GetApiNotebooksByNotebookIdTreeData = {
     body?: never;
