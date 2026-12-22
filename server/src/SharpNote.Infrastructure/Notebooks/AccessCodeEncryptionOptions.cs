@@ -10,7 +10,7 @@ public sealed class AccessCodeEncryptionOptions
 
     public string Key { get; set; } = string.Empty;
 
-    public string KeyId { get; set; } = "default";
+    public string KeyId { get; set; } = string.Empty;
 
     public Dictionary<string, string> PreviousKeys { get; set; } = [];
 

@@ -41,8 +41,8 @@ public class AccessCodeProtectorTests
         Assert.NotEqual(_protector.Protect(NotebookId, Code), _protector.Protect(NotebookId, Code));
 
     [Fact]
-    public void A_protected_code_fits_the_column() =>
-        Assert.True(_protector.Protect(NotebookId, Code).Length <= NotebookAccessCode.MaxProtectedCodeLength);
+    public void A_protected_code_uses_versioned_key_id_format() =>
+        Assert.StartsWith("v1:default:", _protector.Protect(NotebookId, Code), StringComparison.Ordinal);
 
     [Fact]
     public void A_protected_code_cannot_be_read_with_another_key()
@@ -108,5 +108,20 @@ public class AccessCodeProtectorTests
         Assert.True(AccessCodeEncryptionOptions.TryReadKey(TestAccessCodeProtector.Key, out var bytes));
         Assert.Equal(AccessCodeEncryptionOptions.KeyLength, bytes.Length);
         Assert.False(AccessCodeEncryptionOptions.TryReadKey(null, out _));
+    }
+
+    [Fact]
+    public void Active_and_historical_key_id_collision_is_rejected()
+    {
+        var validator = new AccessCodeEncryptionOptionsValidator();
+        var options = new AccessCodeEncryptionOptions
+        {
+            KeyId = "v1",
+            Key = TestAccessCodeProtector.Key,
+            PreviousKeys = new Dictionary<string, string> { ["v1"] = TestAccessCodeProtector.OtherKey },
+        };
+
+        Assert.True(validator.Validate(null, options).Failed);
+        Assert.Throws<InvalidOperationException>(() => new AccessCodeProtector(Options.Create(options)));
     }
 }

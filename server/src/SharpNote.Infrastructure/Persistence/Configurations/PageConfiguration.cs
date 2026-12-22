@@ -16,6 +16,8 @@ internal static class PageIndexNames
     public const string TrashRoot = "IX_Pages_NotebookId_TrashedRootId";
 
     public const string TitleTrgm = "IX_Pages_Title_Trgm";
+
+    public const string NotebookActiveUpdated = "IX_Pages_NotebookId_Active_UpdatedAtUtc";
 }
 
 internal sealed class PageConfiguration : IEntityTypeConfiguration<Page>
@@ -62,6 +64,12 @@ internal sealed class PageConfiguration : IEntityTypeConfiguration<Page>
         builder.HasIndex(page => new { page.NotebookId, page.TrashedRootId }).HasDatabaseName(PageIndexNames.TrashRoot);
 
         builder.HasIndex(page => page.Title).HasMethod("gin").HasOperators("gin_trgm_ops").HasDatabaseName(PageIndexNames.TitleTrgm);
+
+        builder
+            .HasIndex(page => new { page.NotebookId, page.UpdatedAtUtc })
+            .IsDescending(false, true)
+            .HasFilter("\"TrashedAtUtc\" IS NULL")
+            .HasDatabaseName(PageIndexNames.NotebookActiveUpdated);
 
         builder.HasOne<Notebook>().WithMany().HasForeignKey(page => page.NotebookId).OnDelete(DeleteBehavior.Cascade);
     }

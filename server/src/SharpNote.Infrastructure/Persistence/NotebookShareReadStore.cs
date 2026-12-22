@@ -1,97 +1,64 @@
 using Microsoft.EntityFrameworkCore;
-using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.Abstractions;
-using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Infrastructure.Persistence;
 
 internal sealed class NotebookShareReadStore(SharpNoteDbContext dbContext) : INotebookShareReadStore
 {
-    public Task<NotebookRole?> FindRoleAsync(Guid notebookId, Guid recipientId, CancellationToken cancellationToken) =>
-        dbContext
-            .NotebookShares.Where(share => share.NotebookId == notebookId && share.RecipientId != null && share.RecipientId == recipientId)
-            .Select(share => (NotebookRole?)share.Role)
-            .FirstOrDefaultAsync(cancellationToken);
-
-    public async Task<IReadOnlyList<NotebookInvitationData>> ListPendingInvitationsAsync(
-        Guid recipientId,
-        IReadOnlyCollection<string> recipientIdentifiers,
-        CancellationToken cancellationToken
-    ) =>
-        await (
-            from share in dbContext.NotebookShares
-            join notebook in dbContext.Notebooks on share.NotebookId equals notebook.Id
-            join owner in dbContext.Users on notebook.OwnerId equals owner.Id
-            where
-                share.RecipientId == null
-                && recipientIdentifiers.Contains(share.RecipientIdentifier)
-                && notebook.TrashedAtUtc == null
-                && notebook.OwnerId != recipientId
-            orderby share.GrantedAtUtc descending, share.Id descending
-            select new NotebookInvitationData(share.Id, notebook.Id, notebook.Title, owner.UserName, owner.DisplayName, share.Role)
-        ).ToListAsync(cancellationToken);
+    public Task<bool> ExistsAsync(Guid notebookId, Guid recipientId, CancellationToken cancellationToken) =>
+        dbContext.NotebookShares.AnyAsync(share => share.NotebookId == notebookId && share.RecipientId == recipientId, cancellationToken);
 
     public async Task<IReadOnlyList<NotebookShareData>> ListForNotebookAsync(Guid notebookId, CancellationToken cancellationToken) =>
-        await dbContext
-            .NotebookShares.Where(share => share.NotebookId == notebookId)
-            .OrderByDescending(share => share.GrantedAtUtc)
-            .ThenBy(share => share.RecipientIdentifier)
-            .Select(share => new NotebookShareData(
-                share.NotebookId,
-                share.RecipientIdentifier,
-                share.Role,
-                share.GrantedAtUtc,
-                share.RecipientId == null
-            ))
-            .ToListAsync(cancellationToken);
+        await (
+            from share in dbContext.NotebookShares
+            join recipient in dbContext.Users on share.RecipientId equals recipient.Id
+            where share.NotebookId == notebookId
+            orderby share.GrantedAtUtc descending, recipient.UserName
+            select new NotebookShareData(share.NotebookId, recipient.UserName, share.GrantedAtUtc)
+        ).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<NotebookSummaryData>> ListSharedWithAsync(
         Guid recipientId,
         string? search,
-        NotebookSort? sort,
         int skip,
         int take,
         CancellationToken cancellationToken
-    ) => await Shared(recipientId, search, sort).Skip(skip).Take(take).ToListAsync(cancellationToken);
+    ) =>
+        await (
+            from share in dbContext.NotebookShares
+            join notebook in dbContext.Notebooks.WhereMatchesSearch(search) on share.NotebookId equals notebook.Id
+            join owner in dbContext.Users on notebook.OwnerId equals owner.Id
+            where share.RecipientId == recipientId && notebook.TrashedAtUtc == null
+            let latestPageAtUtc = dbContext
+                .Pages.Where(page => page.NotebookId == notebook.Id && page.TrashedAtUtc == null)
+                .Max(page => (DateTimeOffset?)page.UpdatedAtUtc)
+            let lastActivityAtUtc = latestPageAtUtc != null && latestPageAtUtc.Value > notebook.UpdatedAtUtc
+                ? latestPageAtUtc.Value
+                : notebook.UpdatedAtUtc
+            orderby share.GrantedAtUtc descending, notebook.Id descending
+            select new NotebookSummaryData(
+                notebook.Id,
+                owner.UserName,
+                owner.DisplayName,
+                notebook.Slug,
+                notebook.Title,
+                notebook.Description,
+                notebook.Icon,
+                notebook.Visibility,
+                lastActivityAtUtc,
+                null,
+                null
+            )
+        )
+            .Skip(skip)
+            .Take(take)
+            .ToListAsync(cancellationToken);
 
     public Task<int> CountSharedWithAsync(Guid recipientId, string? search, CancellationToken cancellationToken) =>
         (
             from share in dbContext.NotebookShares
             join notebook in dbContext.Notebooks.WhereMatchesSearch(search) on share.NotebookId equals notebook.Id
-            where share.RecipientId != null && share.RecipientId == recipientId && notebook.TrashedAtUtc == null
-            select share.Id
+            where share.RecipientId == recipientId && notebook.TrashedAtUtc == null
+            select share.NotebookId
         ).CountAsync(cancellationToken);
-
-    private IQueryable<NotebookSummaryData> Shared(Guid recipientId, string? search, NotebookSort? sort)
-    {
-        var joined =
-            from share in dbContext.NotebookShares
-            join notebook in dbContext.Notebooks.WhereMatchesSearch(search) on share.NotebookId equals notebook.Id
-            join owner in dbContext.Users on notebook.OwnerId equals owner.Id
-            where share.RecipientId != null && share.RecipientId == recipientId && notebook.TrashedAtUtc == null
-            select new
-            {
-                share,
-                notebook,
-                owner,
-            };
-
-        var ordered = joined.OrderByNotebookSort(
-            sort,
-            x => x.notebook,
-            q => q.OrderByDescending(x => x.share.GrantedAtUtc).ThenByDescending(x => x.notebook.Id)
-        );
-
-        return ordered.Select(x => new NotebookSummaryData(
-            x.notebook.Id,
-            x.owner.UserName,
-            x.owner.DisplayName,
-            x.notebook.Slug,
-            x.notebook.Title,
-            x.notebook.Visibility,
-            x.notebook.UpdatedAtUtc,
-            x.notebook.Description,
-            x.share.Role
-        ));
-    }
 }

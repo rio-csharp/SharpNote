@@ -8,7 +8,8 @@ internal sealed class AccessCodeEncryptionOptionsValidator : IValidateOptions<Ac
     {
         var failures = new List<string>();
 
-        if (!AccessCodeEncryptionOptions.IsValidKeyId(options.KeyId))
+        var hasValidKeyId = AccessCodeEncryptionOptions.IsValidKeyId(options.KeyId);
+        if (!hasValidKeyId)
         {
             failures.Add($"'{AccessCodeEncryptionOptions.SectionName}:KeyId' is invalid.");
         }
@@ -20,13 +21,18 @@ internal sealed class AccessCodeEncryptionOptionsValidator : IValidateOptions<Ac
             );
         }
 
-        if (
-            options.PreviousKeys.Any(entry =>
-                !AccessCodeEncryptionOptions.IsValidKeyId(entry.Key) || !AccessCodeEncryptionOptions.TryReadKey(entry.Value, out _)
-            )
-        )
+        foreach (var (keyId, rawKey) in options.PreviousKeys)
         {
-            failures.Add($"'{AccessCodeEncryptionOptions.SectionName}:PreviousKeys' contains an invalid entry.");
+            if (!AccessCodeEncryptionOptions.IsValidKeyId(keyId) || !AccessCodeEncryptionOptions.TryReadKey(rawKey, out _))
+            {
+                failures.Add($"'{AccessCodeEncryptionOptions.SectionName}:PreviousKeys' contains an invalid entry.");
+                break;
+            }
+        }
+
+        if (hasValidKeyId && options.PreviousKeys.ContainsKey(options.KeyId))
+        {
+            failures.Add($"'{AccessCodeEncryptionOptions.SectionName}:PreviousKeys' must not collide with the active KeyId.");
         }
 
         return failures.Count > 0 ? ValidateOptionsResult.Fail(failures) : ValidateOptionsResult.Success;

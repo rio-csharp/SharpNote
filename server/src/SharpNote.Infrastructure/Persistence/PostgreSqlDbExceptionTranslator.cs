@@ -10,8 +10,8 @@ internal sealed class PostgreSqlDbExceptionTranslator : IDbExceptionTranslator
         exception switch
         {
             DbUpdateConcurrencyException => new ConcurrencyConflictException(exception),
-            DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } } =>
-                new UniqueConstraintViolationException(exception),
+            DbUpdateException { InnerException: PostgresException { SqlState: PostgresErrorCodes.UniqueViolation } pg } =>
+                new UniqueConstraintViolationException(exception, pg.ConstraintName),
             _ => null,
         };
 }

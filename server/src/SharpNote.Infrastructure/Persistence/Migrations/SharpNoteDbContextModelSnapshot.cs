@@ -612,6 +612,14 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<string>("Icon")
+                        .HasColumnType("text");
+
+                    b.Property<bool>("IsPinned")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<Guid>("OwnerId")
                         .HasColumnType("uuid");
 
@@ -633,8 +641,10 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Visibility")
                         .IsRequired()
+                        .ValueGeneratedOnAdd()
                         .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Private");
 
                     b.Property<uint>("xmin")
                         .IsConcurrencyToken()
@@ -644,110 +654,54 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Description")
-                        .HasDatabaseName("IX_Notebooks_Description_Trgm");
-
-                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Description"), "gin");
-                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Description"), new[] { "gin_trgm_ops" });
-
-                    b.HasIndex("Title")
-                        .HasDatabaseName("IX_Notebooks_Title_Trgm");
-
-                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Title"), "gin");
-                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Title"), new[] { "gin_trgm_ops" });
-
                     b.HasIndex("OwnerId", "Slug")
                         .IsUnique()
                         .HasDatabaseName("IX_Notebooks_OwnerId_Slug");
 
-                    b.HasIndex("OwnerId", "TrashedAtUtc")
-                        .HasDatabaseName("IX_Notebooks_OwnerId_TrashedAtUtc");
-
-                    b.HasIndex("Visibility", "TrashedAtUtc", "UpdatedAtUtc")
-                        .HasDatabaseName("IX_Notebooks_Visibility_TrashedAtUtc_UpdatedAtUtc");
+                    b.HasIndex("UpdatedAtUtc", "Id")
+                        .IsDescending()
+                        .HasDatabaseName("IX_Notebooks_Public_UpdatedAtUtc_Id")
+                        .HasFilter("\"Visibility\" = 'Public' AND \"TrashedAtUtc\" IS NULL");
 
                     b.ToTable("Notebooks", (string)null);
                 });
 
             modelBuilder.Entity("SharpNote.Domain.Notebooks.NotebookAccessCode", b =>
                 {
-                    b.Property<Guid>("Id")
+                    b.Property<Guid>("NotebookId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<bool>("Enabled")
-                        .HasColumnType("boolean");
-
-                    b.Property<Guid>("NotebookId")
-                        .HasColumnType("uuid");
-
                     b.Property<string>("ProtectedCode")
                         .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
-                        .HasColumnName("Code");
+                        .HasColumnType("text");
 
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<uint>("xmin")
-                        .IsConcurrencyToken()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("xid")
-                        .HasColumnName("xmin");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("NotebookId")
-                        .IsUnique()
-                        .HasDatabaseName("IX_NotebookAccessCodes_NotebookId");
+                    b.HasKey("NotebookId");
 
                     b.ToTable("NotebookAccessCodes", (string)null);
                 });
 
             modelBuilder.Entity("SharpNote.Domain.Notebooks.NotebookShare", b =>
                 {
-                    b.Property<Guid>("Id")
+                    b.Property<Guid>("NotebookId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RecipientId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("GrantedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("NotebookId")
-                        .HasColumnType("uuid");
+                    b.HasKey("NotebookId", "RecipientId");
 
-                    b.Property<Guid?>("RecipientId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("RecipientIdentifier")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<string>("Role")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("RecipientIdentifier")
-                        .HasDatabaseName("IX_NotebookShares_Pending_RecipientIdentifier")
-                        .HasFilter("\"RecipientId\" IS NULL");
-
-                    b.HasIndex("NotebookId", "RecipientId")
-                        .IsUnique()
-                        .HasDatabaseName("IX_NotebookShares_NotebookId_RecipientId")
-                        .HasFilter("\"RecipientId\" IS NOT NULL");
-
-                    b.HasIndex("NotebookId", "RecipientIdentifier")
-                        .IsUnique()
-                        .HasDatabaseName("IX_NotebookShares_NotebookId_RecipientIdentifier");
-
-                    b.HasIndex("RecipientId", "GrantedAtUtc")
-                        .HasDatabaseName("IX_NotebookShares_RecipientId_GrantedAtUtc");
+                    b.HasIndex("RecipientId", "GrantedAtUtc", "NotebookId")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("IX_NotebookShares_RecipientId_GrantedAtUtc_NotebookId");
 
                     b.ToTable("NotebookShares", (string)null);
                 });
@@ -822,6 +776,11 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("NotebookId", "TrashedRootId")
                         .HasDatabaseName("IX_Pages_NotebookId_TrashedRootId");
+
+                    b.HasIndex("NotebookId", "UpdatedAtUtc")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("IX_Pages_NotebookId_Active_UpdatedAtUtc")
+                        .HasFilter("\"TrashedAtUtc\" IS NULL");
 
                     b.HasIndex("NotebookId", "ParentId", "SortKey")
                         .HasDatabaseName("IX_Pages_NotebookId_ParentId_SortKey");
@@ -1073,7 +1032,8 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                     b.HasOne("SharpNote.Domain.Identity.User", null)
                         .WithMany()
                         .HasForeignKey("RecipientId")
-                        .OnDelete(DeleteBehavior.NoAction);
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SharpNote.Domain.Pages.Page", b =>

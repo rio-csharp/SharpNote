@@ -20,25 +20,22 @@ public class ShareNotebookConcurrencyTests(LocalDatabase database) : IClassFixtu
     private static readonly DateTimeOffset BaseTime = new(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public async Task A_racing_share_with_a_different_role_survives_unique_constraint_and_updates_the_role()
+    public async Task A_racing_duplicate_share_returns_the_original_grant()
     {
         var (owner, recipient, notebook) = await SeedAsync();
 
         await using var context = database.CreateContext();
         var racingUnitOfWork = new RacingUnitOfWork(new UnitOfWork(context, new PostgreSqlDbExceptionTranslator()), () =>
-            InsertCompetingShare(notebook.Id, recipient, NotebookRole.Read)
+            InsertCompetingShare(notebook.Id, recipient)
         );
 
         await using var provider = BuildProvider(context, owner.Id, racingUnitOfWork);
         var handler = provider.GetRequiredService<IRequestHandler<ShareNotebookCommand, Result<NotebookShareResponse>>>();
 
-        var result = await handler.Handle(
-            new ShareNotebookCommand(notebook.Id, recipient.UserName, NotebookRoleNames.Write),
-            CancellationToken.None
-        );
+        var result = await handler.Handle(new ShareNotebookCommand(notebook.Id, recipient.UserName), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(NotebookRoleNames.Write, result.Value!.Role);
+        Assert.Equal(recipient.UserName, result.Value!.Recipient);
         Assert.Equal(BaseTime, result.Value.GrantedAtUtc);
 
         await using var verifyContext = database.CreateContext();
@@ -48,39 +45,7 @@ public class ShareNotebookConcurrencyTests(LocalDatabase database) : IClassFixtu
             .ToListAsync();
 
         var share = Assert.Single(persisted);
-        Assert.Equal(NotebookRole.Write, share.Role);
-    }
-
-    [Fact]
-    public async Task A_racing_share_with_the_same_role_keeps_the_original_grant()
-    {
-        var (owner, recipient, notebook) = await SeedAsync();
-
-        await using var context = database.CreateContext();
-        var racingUnitOfWork = new RacingUnitOfWork(new UnitOfWork(context, new PostgreSqlDbExceptionTranslator()), () =>
-            InsertCompetingShare(notebook.Id, recipient, NotebookRole.Read)
-        );
-
-        await using var provider = BuildProvider(context, owner.Id, racingUnitOfWork);
-        var handler = provider.GetRequiredService<IRequestHandler<ShareNotebookCommand, Result<NotebookShareResponse>>>();
-
-        var result = await handler.Handle(
-            new ShareNotebookCommand(notebook.Id, recipient.UserName, NotebookRoleNames.Read),
-            CancellationToken.None
-        );
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(NotebookRoleNames.Read, result.Value!.Role);
-        Assert.Equal(BaseTime, result.Value.GrantedAtUtc);
-
-        await using var verifyContext = database.CreateContext();
-        var persisted = await verifyContext
-            .NotebookShares.AsNoTracking()
-            .Where(share => share.NotebookId == notebook.Id && share.RecipientId == recipient.Id)
-            .ToListAsync();
-
-        var share = Assert.Single(persisted);
-        Assert.Equal(NotebookRole.Read, share.Role);
+        Assert.Equal(BaseTime, share.GrantedAtUtc);
     }
 
     private static ServiceProvider BuildProvider(SharpNoteDbContext context, Guid ownerId, IUnitOfWork unitOfWork) =>
@@ -101,7 +66,7 @@ public class ShareNotebookConcurrencyTests(LocalDatabase database) : IClassFixtu
         var suffix = Guid.CreateVersion7().ToString("N")[..12];
         var owner = User.Create($"o_{suffix}", $"o_{suffix}@example.com", "Owner", "hash", BaseTime);
         var recipient = User.Create($"r_{suffix}", $"r_{suffix}@example.com", "Recipient", "hash", BaseTime);
-        var notebook = Notebook.Create(owner.Id, "Shared Notes", null, $"notes-{suffix}", BaseTime, NotebookVisibility.Private);
+        var notebook = Notebook.Create(owner.Id, "Shared Notes", null, null, $"notes-{suffix}", BaseTime);
 
         await using var context = database.CreateContext();
         context.Users.AddRange(owner, recipient);
@@ -111,10 +76,10 @@ public class ShareNotebookConcurrencyTests(LocalDatabase database) : IClassFixtu
         return (owner, recipient, notebook);
     }
 
-    private void InsertCompetingShare(Guid notebookId, User recipient, NotebookRole role)
+    private void InsertCompetingShare(Guid notebookId, User recipient)
     {
         using var racingContext = database.CreateContext();
-        racingContext.NotebookShares.Add(NotebookShare.Create(notebookId, recipient.UserName, recipient.Id, role, BaseTime));
+        racingContext.NotebookShares.Add(NotebookShare.Create(notebookId, recipient.Id, BaseTime));
         racingContext.SaveChanges();
     }
 

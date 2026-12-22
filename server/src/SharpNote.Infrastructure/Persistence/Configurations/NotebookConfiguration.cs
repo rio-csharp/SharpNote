@@ -7,15 +7,11 @@ namespace SharpNote.Infrastructure.Persistence.Configurations;
 
 internal static class NotebookIndexNames
 {
+    public const string OwnerLowerTitle = "IX_Notebooks_OwnerId_LowerTitle";
+
     public const string OwnerSlug = "IX_Notebooks_OwnerId_Slug";
 
-    public const string Trash = "IX_Notebooks_OwnerId_TrashedAtUtc";
-
-    public const string Catalog = "IX_Notebooks_Visibility_TrashedAtUtc_UpdatedAtUtc";
-
-    public const string TitleTrgm = "IX_Notebooks_Title_Trgm";
-
-    public const string DescriptionTrgm = "IX_Notebooks_Description_Trgm";
+    public const string PublicUpdated = "IX_Notebooks_Public_UpdatedAtUtc_Id";
 }
 
 internal sealed class NotebookConfiguration : IEntityTypeConfiguration<Notebook>
@@ -30,46 +26,38 @@ internal sealed class NotebookConfiguration : IEntityTypeConfiguration<Notebook>
 
         builder.Property(notebook => notebook.OwnerId).IsRequired();
 
-        builder.Property(notebook => notebook.Slug).HasMaxLength(NotebookSlug.MaxLength).IsRequired();
-
         builder.Property(notebook => notebook.Title).HasMaxLength(Notebook.MaxTitleLength).IsRequired();
+
+        builder.Property(notebook => notebook.Slug).HasMaxLength(NotebookSlug.MaxLength).IsRequired();
 
         builder.Property(notebook => notebook.Description).HasMaxLength(Notebook.MaxDescriptionLength);
 
-        builder.Property(notebook => notebook.Visibility).HasConversion<string>().HasMaxLength(16).IsRequired();
+        builder.Property(notebook => notebook.Icon).HasColumnType("text");
+
+        builder
+            .Property(notebook => notebook.Visibility)
+            .HasConversion<string>()
+            .HasMaxLength(16)
+            .HasDefaultValue(NotebookVisibility.Private)
+            .IsRequired();
+
+        builder.Property(notebook => notebook.IsPinned).HasDefaultValue(false).IsRequired();
 
         builder.Property(notebook => notebook.CreatedAtUtc).IsRequired();
 
         builder.Property(notebook => notebook.UpdatedAtUtc).IsRequired();
 
-        // A rowversion makes every lifecycle race a conflict instead of a last-writer-wins overwrite.
         builder.Property<uint>("xmin").IsRowVersion();
 
-        // Trashed notebooks keep their row, so the slug stays reserved until the notebook is purged.
+        // Trashed notebooks stay in the table, so titles and slugs remain reserved until permanent deletion.
+        // IX_Notebooks_OwnerId_LowerTitle on ("OwnerId", lower("Title")) is maintained via raw SQL in migrations.
         builder.HasIndex(notebook => new { notebook.OwnerId, notebook.Slug }).IsUnique().HasDatabaseName(NotebookIndexNames.OwnerSlug);
 
-        builder.HasIndex(notebook => new { notebook.OwnerId, notebook.TrashedAtUtc }).HasDatabaseName(NotebookIndexNames.Trash);
-
         builder
-            .HasIndex(notebook => new
-            {
-                notebook.Visibility,
-                notebook.TrashedAtUtc,
-                notebook.UpdatedAtUtc,
-            })
-            .HasDatabaseName(NotebookIndexNames.Catalog);
-
-        builder
-            .HasIndex(notebook => notebook.Title)
-            .HasMethod("gin")
-            .HasOperators("gin_trgm_ops")
-            .HasDatabaseName(NotebookIndexNames.TitleTrgm);
-
-        builder
-            .HasIndex(notebook => notebook.Description)
-            .HasMethod("gin")
-            .HasOperators("gin_trgm_ops")
-            .HasDatabaseName(NotebookIndexNames.DescriptionTrgm);
+            .HasIndex(notebook => new { notebook.UpdatedAtUtc, notebook.Id })
+            .IsDescending(true, true)
+            .HasFilter("\"Visibility\" = 'Public' AND \"TrashedAtUtc\" IS NULL")
+            .HasDatabaseName(NotebookIndexNames.PublicUpdated);
 
         builder.HasOne<User>().WithMany().HasForeignKey(notebook => notebook.OwnerId).OnDelete(DeleteBehavior.Cascade);
     }

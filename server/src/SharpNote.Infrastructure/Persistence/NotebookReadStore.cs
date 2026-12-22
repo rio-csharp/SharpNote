@@ -19,22 +19,118 @@ internal sealed class NotebookReadStore(SharpNoteDbContext dbContext) : INoteboo
         Guid ownerId,
         NotebookListScope scope,
         string? search,
-        NotebookSort? sort,
         int skip,
         int take,
         CancellationToken cancellationToken
-    ) => await Summaries(Owned(ownerId, scope, search), sort, scope).Skip(skip).Take(take).ToListAsync(cancellationToken);
+    )
+    {
+        var owned = Owned(ownerId, scope, search);
+
+        var projected =
+            from notebook in owned
+            join owner in dbContext.Users on notebook.OwnerId equals owner.Id
+            let latestPageAtUtc = dbContext
+                .Pages.Where(page => page.NotebookId == notebook.Id && page.TrashedAtUtc == null)
+                .Max(page => (DateTimeOffset?)page.UpdatedAtUtc)
+            let lastActivityAtUtc = latestPageAtUtc != null && latestPageAtUtc.Value > notebook.UpdatedAtUtc
+                ? latestPageAtUtc.Value
+                : notebook.UpdatedAtUtc
+            select new
+            {
+                notebook.Id,
+                owner.UserName,
+                owner.DisplayName,
+                notebook.Slug,
+                notebook.Title,
+                notebook.Description,
+                notebook.Icon,
+                notebook.Visibility,
+                notebook.IsPinned,
+                notebook.TrashedAtUtc,
+                LastActivityAtUtc = lastActivityAtUtc,
+            };
+
+        if (scope == NotebookListScope.Trash)
+        {
+            return await projected
+                .OrderByDescending(x => x.TrashedAtUtc)
+                .ThenByDescending(x => x.Id)
+                .Skip(skip)
+                .Take(take)
+                .Select(x => new NotebookSummaryData(
+                    x.Id,
+                    x.UserName,
+                    x.DisplayName,
+                    x.Slug,
+                    x.Title,
+                    x.Description,
+                    x.Icon,
+                    x.Visibility,
+                    x.LastActivityAtUtc,
+                    null,
+                    x.TrashedAtUtc
+                ))
+                .ToListAsync(cancellationToken);
+        }
+
+        return await projected
+            .OrderByDescending(x => x.IsPinned)
+            .ThenByDescending(x => x.LastActivityAtUtc)
+            .ThenByDescending(x => x.Id)
+            .Skip(skip)
+            .Take(take)
+            .Select(x => new NotebookSummaryData(
+                x.Id,
+                x.UserName,
+                x.DisplayName,
+                x.Slug,
+                x.Title,
+                x.Description,
+                x.Icon,
+                x.Visibility,
+                x.LastActivityAtUtc,
+                x.IsPinned,
+                null
+            ))
+            .ToListAsync(cancellationToken);
+    }
 
     public Task<int> CountOwnedAsync(Guid ownerId, NotebookListScope scope, string? search, CancellationToken cancellationToken) =>
         Owned(ownerId, scope, search).CountAsync(cancellationToken);
 
     public async Task<IReadOnlyList<NotebookSummaryData>> ListPublicAsync(
         string? search,
-        NotebookSort? sort,
         int skip,
         int take,
         CancellationToken cancellationToken
-    ) => await Summaries(Public(search), sort).Skip(skip).Take(take).ToListAsync(cancellationToken);
+    ) =>
+        await (
+            from notebook in Public(search)
+            join owner in dbContext.Users on notebook.OwnerId equals owner.Id
+            let latestPageAtUtc = dbContext
+                .Pages.Where(page => page.NotebookId == notebook.Id && page.TrashedAtUtc == null)
+                .Max(page => (DateTimeOffset?)page.UpdatedAtUtc)
+            let lastActivityAtUtc = latestPageAtUtc != null && latestPageAtUtc.Value > notebook.UpdatedAtUtc
+                ? latestPageAtUtc.Value
+                : notebook.UpdatedAtUtc
+            orderby lastActivityAtUtc descending, notebook.Id descending
+            select new NotebookSummaryData(
+                notebook.Id,
+                owner.UserName,
+                owner.DisplayName,
+                notebook.Slug,
+                notebook.Title,
+                notebook.Description,
+                notebook.Icon,
+                notebook.Visibility,
+                lastActivityAtUtc,
+                null,
+                null
+            )
+        )
+            .Skip(skip)
+            .Take(take)
+            .ToListAsync(cancellationToken);
 
     public Task<int> CountPublicAsync(string? search, CancellationToken cancellationToken) => Public(search).CountAsync(cancellationToken);
 
@@ -54,32 +150,4 @@ internal sealed class NotebookReadStore(SharpNoteDbContext dbContext) : INoteboo
         dbContext
             .Notebooks.Where(notebook => notebook.TrashedAtUtc == null && notebook.Visibility == NotebookVisibility.Public)
             .WhereMatchesSearch(search);
-
-    private IQueryable<NotebookSummaryData> Summaries(IQueryable<Notebook> notebooks, NotebookSort? sort, NotebookListScope? scope = null)
-    {
-        var joined =
-            from notebook in notebooks
-            join owner in dbContext.Users on notebook.OwnerId equals owner.Id
-            select new { notebook, owner };
-
-        var ordered = joined.OrderByNotebookSort(
-            sort,
-            x => x.notebook,
-            q =>
-                scope == NotebookListScope.Trash
-                    ? q.OrderByDescending(x => x.notebook.TrashedAtUtc).ThenByDescending(x => x.notebook.Id)
-                    : q.OrderByDescending(x => x.notebook.UpdatedAtUtc).ThenByDescending(x => x.notebook.Id)
-        );
-
-        return ordered.Select(x => new NotebookSummaryData(
-            x.notebook.Id,
-            x.owner.UserName,
-            x.owner.DisplayName,
-            x.notebook.Slug,
-            x.notebook.Title,
-            x.notebook.Visibility,
-            x.notebook.UpdatedAtUtc,
-            x.notebook.Description
-        ));
-    }
 }

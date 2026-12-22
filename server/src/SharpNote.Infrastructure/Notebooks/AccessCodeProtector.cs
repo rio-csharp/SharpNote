@@ -43,7 +43,14 @@ public sealed class AccessCodeProtector : IAccessCodeProtector
                 throw new InvalidOperationException($"'{AccessCodeEncryptionOptions.SectionName}:PreviousKeys:{keyId}' is invalid.");
             }
 
-            _keys.TryAdd(keyId, bytes);
+            if (string.Equals(keyId, _activeKeyId, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(
+                    $"'{AccessCodeEncryptionOptions.SectionName}:PreviousKeys:{keyId}' must not collide with the active KeyId."
+                );
+            }
+
+            _keys.Add(keyId, bytes);
         }
     }
 

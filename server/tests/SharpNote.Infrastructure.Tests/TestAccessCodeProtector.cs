@@ -9,5 +9,6 @@ internal static class TestAccessCodeProtector
 
     public const string OtherKey = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
-    public static AccessCodeProtector Create(string key = Key) => new(Options.Create(new AccessCodeEncryptionOptions { Key = key }));
+    public static AccessCodeProtector Create(string key = Key, string keyId = "default") =>
+        new(Options.Create(new AccessCodeEncryptionOptions { KeyId = keyId, Key = key }));
 }
