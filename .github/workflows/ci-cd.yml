@@ -87,6 +87,7 @@ jobs:
             --set config.connectionString="Host=db;Database=sharpnote;Username=u;Password=p" \
             --set config.jwt.signingKey="0123456789abcdef0123456789abcdef" \
             --set config.accessCodeEncryption.key="qxyCpllCGjdGSsXYl79eq3cDUMTIraYgJe0IkF9xGwk=" \
+            --set config.mediaUploadTicket.key="c2hhcnBub3RlLWRldi11cGxvYWQtdGlja2V0LWtleSE=" \
             --set config.oauth.publicBaseUrl="https://api.note.example.com" \
             --set config.oauth.webBaseUrl="https://note.example.com" > /dev/null
 
@@ -199,6 +200,7 @@ jobs:
       CONNECTION_STRING: ${{ secrets.CONNECTION_STRING }}
       JWT_SIGNING_KEY: ${{ secrets.JWT_SIGNING_KEY }}
       ACCESS_CODE_ENCRYPTION_KEY: ${{ secrets.ACCESS_CODE_ENCRYPTION_KEY }}
+      MEDIA_UPLOAD_TICKET_KEY: ${{ secrets.MEDIA_UPLOAD_TICKET_KEY }}
       AI_API_KEY: ${{ secrets.AI_API_KEY }}
       PRONUNCIATION_ENABLED: ${{ vars.PRONUNCIATION_ENABLED || 'false' }}
       PRONUNCIATION_DICTIONARY: ${{ vars.PRONUNCIATION_DICTIONARY || 'collegiate' }}
@@ -257,6 +259,7 @@ jobs:
                   "connectionString": os.environ["CONNECTION_STRING"],
                   "jwt": {"signingKey": os.environ["JWT_SIGNING_KEY"]},
                   "accessCodeEncryption": {"key": os.environ["ACCESS_CODE_ENCRYPTION_KEY"]},
+                  "mediaUploadTicket": {"key": os.environ["MEDIA_UPLOAD_TICKET_KEY"]},
                   "auth": {"registrationEnabled": parse_bool("REGISTRATION_ENABLED")},
                   "oauth": {
                       "publicBaseUrl": os.environ["OAUTH_PUBLIC_BASE_URL"],

@@ -9,6 +9,7 @@ using SharpNote.Application.Notebooks.GetNotebook;
 using SharpNote.Application.Notebooks.ListNotebooks;
 using SharpNote.Application.Notebooks.RenameNotebook;
 using SharpNote.Application.Notebooks.RestoreNotebook;
+using SharpNote.Application.Notebooks.SetNotebookPin;
 using SharpNote.Application.Notebooks.TrashNotebook;
 using SharpNote.Application.Notebooks.UpdateNotebook;
 using SharpNote.Host.ErrorHandling;
@@ -30,7 +31,7 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
     public async Task<ActionResult<NotebookResponse>> Create(CreateNotebookRequest request, CancellationToken cancellationToken)
     {
         var result = await sender.Send(
-            new CreateNotebookCommand(request.Title, request.Description, request.Slug, request.Visibility),
+            new CreateNotebookCommand(request.Title, request.Description, request.Icon, request.Slug),
             cancellationToken
         );
 
@@ -43,27 +44,24 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
     [ProducesResponseType<PagedResponse<NotebookSummaryResponse>>(StatusCodes.Status200OK)]
     public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> List(
         [FromQuery] string? search = null,
-        [FromQuery] string? sort = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = Paging.DefaultPageSize,
         CancellationToken cancellationToken = default
-    ) =>
-        sender.Send(new ListNotebooksQuery(NotebookListScope.Active, page, pageSize, search, sort), cancellationToken).ToActionResult(this);
+    ) => sender.Send(new ListNotebooksQuery(NotebookListScope.Active, page, pageSize, search), cancellationToken).ToActionResult(this);
 
     [HttpGet("trash")]
     [ProducesResponseType<PagedResponse<NotebookSummaryResponse>>(StatusCodes.Status200OK)]
     public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> ListTrash(
         [FromQuery] string? search = null,
-        [FromQuery] string? sort = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = Paging.DefaultPageSize,
         CancellationToken cancellationToken = default
-    ) => sender.Send(new ListNotebooksQuery(NotebookListScope.Trash, page, pageSize, search, sort), cancellationToken).ToActionResult(this);
+    ) => sender.Send(new ListNotebooksQuery(NotebookListScope.Trash, page, pageSize, search), cancellationToken).ToActionResult(this);
 
     [HttpGet("{id:guid}")]
-    [ProducesResponseType<NotebookResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<NotebookReadResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public Task<ActionResult<NotebookResponse>> Get(Guid id, CancellationToken cancellationToken) =>
+    public Task<ActionResult<NotebookReadResponse>> Get(Guid id, CancellationToken cancellationToken) =>
         sender.Send(new GetNotebookQuery(id), cancellationToken).ToActionResult(this);
 
     [HttpPut("{id:guid}")]
@@ -71,7 +69,9 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public Task<ActionResult<NotebookResponse>> Update(Guid id, UpdateNotebookRequest request, CancellationToken cancellationToken) =>
-        sender.Send(new UpdateNotebookCommand(id, request.Title, request.Description), cancellationToken).ToActionResult(this);
+        sender
+            .Send(new UpdateNotebookCommand(id, request.Title, request.Description, request.Icon), cancellationToken)
+            .ToActionResult(this);
 
     [HttpPut("{id:guid}/slug")]
     [ProducesResponseType<NotebookResponse>(StatusCodes.Status200OK)]
@@ -89,6 +89,13 @@ public sealed class NotebooksController(ISender sender) : ControllerBase
         ChangeNotebookVisibilityRequest request,
         CancellationToken cancellationToken
     ) => sender.Send(new ChangeNotebookVisibilityCommand(id, request.Visibility), cancellationToken).ToActionResult(this);
+
+    [HttpPut("{id:guid}/pin")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<IActionResult> SetPin(Guid id, SetNotebookPinRequest request, CancellationToken cancellationToken) =>
+        sender.Send(new SetNotebookPinCommand(id, request.IsPinned), cancellationToken).ToActionResult(this);
 
     [HttpPost("{id:guid}/trash")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

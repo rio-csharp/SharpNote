@@ -28,11 +28,21 @@ public class BlockEndpointTests(NotebookSharingDatabase database) : IClassFixtur
             HttpMethod.Post,
             "/api/notebooks",
             token,
-            """{"title":"Notes","description":null,"slug":"notes","visibility":"public"}"""
+            """{"title":"Notes","description":null,"slug":"notes"}"""
         );
         Assert.Equal(HttpStatusCode.Created, nbRes.StatusCode);
         using var nbDoc = await ReadAsync(nbRes);
         var notebookId = nbDoc.RootElement.GetProperty("id").GetGuid();
+        Assert.Equal("private", nbDoc.RootElement.GetProperty("visibility").GetString());
+
+        using var pubRes = await SendAsync(
+            client,
+            HttpMethod.Put,
+            $"/api/notebooks/{notebookId}/visibility",
+            token,
+            """{"visibility":"public"}"""
+        );
+        Assert.Equal(HttpStatusCode.OK, pubRes.StatusCode);
 
         using var docRes = await SendAsync(
             client,

@@ -46,6 +46,9 @@ config:
   accessCodeEncryption:
     key: ""
     keyId: default
+    previousKeys: {}
+  mediaUploadTicket:
+    key: ""
   auth:
     registrationEnabled: false
     refreshTokenLifetimeDays: 30

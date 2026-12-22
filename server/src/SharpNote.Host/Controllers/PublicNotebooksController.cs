@@ -25,11 +25,10 @@ public sealed class PublicNotebooksController(ISender sender) : ControllerBase
     [ProducesResponseType<PagedResponse<NotebookSummaryResponse>>(StatusCodes.Status200OK)]
     public Task<ActionResult<PagedResponse<NotebookSummaryResponse>>> ListPublic(
         [FromQuery] string? search = null,
-        [FromQuery] string? sort = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = Paging.DefaultPageSize,
         CancellationToken cancellationToken = default
-    ) => sender.Send(new ListPublicNotebooksQuery(page, pageSize, search, sort), cancellationToken).ToActionResult(this);
+    ) => sender.Send(new ListPublicNotebooksQuery(page, pageSize, search), cancellationToken).ToActionResult(this);
 
     [HttpGet("public/{userName}/{slug}")]
     [AllowAnonymous]

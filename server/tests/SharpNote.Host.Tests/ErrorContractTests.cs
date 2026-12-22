@@ -20,10 +20,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public const string AccessCodeEncryptionKey = "qxyCpllCGjdGSsXYl79eq3cDUMTIraYgJe0IkF9xGwk=";
 
+    public const string MediaUploadTicketKey = "c2hhcnBub3RlLWRldi11cGxvYWQtdGlja2V0LWtleSE=";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("Jwt:SigningKey", SigningKey);
         builder.UseSetting("AccessCodeEncryption:Key", AccessCodeEncryptionKey);
+        builder.UseSetting("AccessCodeEncryption:KeyId", "default");
+        builder.UseSetting("MediaUploadTicket:Key", MediaUploadTicketKey);
         builder.UseSetting(
             "ConnectionStrings:SharpNote",
             "Host=localhost;Port=5432;Database=sharpnote_tests;Username=sharpnote;Password=sharpnote_dev_password"

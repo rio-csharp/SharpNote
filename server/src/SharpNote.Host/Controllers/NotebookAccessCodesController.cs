@@ -1,11 +1,9 @@
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.DisableNotebookAccessCode;
 using SharpNote.Application.Notebooks.GetNotebookAccessCode;
 using SharpNote.Application.Notebooks.IssueNotebookAccessCode;
-using SharpNote.Application.Notebooks.VerifyNotebookAccessCode;
 using SharpNote.Host.ErrorHandling;
 
 namespace SharpNote.Host.Controllers;
@@ -19,17 +17,6 @@ namespace SharpNote.Host.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
 public sealed class NotebookAccessCodesController(ISender sender) : ControllerBase
 {
-    [HttpPost("by-url/{userName}/{slug}/access-code")]
-    [AllowAnonymous]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public Task<IActionResult> VerifyAccessCode(
-        string userName,
-        string slug,
-        VerifyNotebookAccessCodeRequest request,
-        CancellationToken cancellationToken
-    ) => sender.Send(new VerifyNotebookAccessCodeCommand(userName, slug, request.Code), cancellationToken).ToActionResult(this);
-
     [HttpGet("{id:guid}/access-code")]
     [ProducesResponseType<NotebookAccessCodeStatusResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

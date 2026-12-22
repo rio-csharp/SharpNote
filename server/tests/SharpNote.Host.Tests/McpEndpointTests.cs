@@ -57,14 +57,11 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
             Assert.Contains(tools, t => t.Name == "import_page_markdown");
 
             var listNotebooks = Assert.Single(tools, t => t.Name == "list_notebooks");
-            var sortDescription = listNotebooks
-                .JsonSchema.GetProperty("properties")
-                .GetProperty("sort")
-                .GetProperty("description")
-                .GetString();
-            Assert.Contains("'updated_desc', default", sortDescription);
-            Assert.Contains("'created_desc'", sortDescription);
-            Assert.Contains("'title_asc'", sortDescription);
+            Assert.False(listNotebooks.JsonSchema.GetProperty("properties").TryGetProperty("sort", out _));
+            Assert.DoesNotContain(tools, t => t.Name == "delete_notebook");
+            Assert.DoesNotContain(tools, t => t.Name == "list_notebook_invitations");
+            Assert.DoesNotContain(tools, t => t.Name == "accept_notebook_invitation");
+            Assert.DoesNotContain(tools, t => t.Name == "decline_notebook_invitation");
 
             var changeSlug = Assert.Single(tools, t => t.Name == "change_notebook_slug");
             Assert.Contains("update_notebook", changeSlug.Description);
@@ -120,17 +117,6 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
                 new Dictionary<string, object?> { ["notebookId"] = notebookId, ["visibility"] = "public" }
             );
             Assert.True(forbiddenManagement.IsError);
-
-            var blockedPublicCreate = await rwMcp.CallToolAsync(
-                "create_notebook",
-                new Dictionary<string, object?>
-                {
-                    ["title"] = "Blocked Public",
-                    ["slug"] = "blocked-public",
-                    ["visibility"] = " PUBLIC ",
-                }
-            );
-            Assert.True(blockedPublicCreate.IsError);
 
             var blockedAccessCode = await rwMcp.CallToolAsync(
                 "get_notebook_access_code",
@@ -214,7 +200,13 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
             );
             Assert.NotEqual(true, createdNb.IsError);
             using var nbDoc = JsonDocument.Parse(Assert.IsType<TextContentBlock>(createdNb.Content[0]).Text);
+            Assert.Equal("private", nbDoc.RootElement.GetProperty("visibility").GetString());
             var notebookId = nbDoc.RootElement.GetProperty("id").GetGuid();
+
+            var deleteException = await Assert.ThrowsAsync<ModelContextProtocol.McpProtocolException>(() =>
+                manageMcp.CallToolAsync("delete_notebook", new Dictionary<string, object?> { ["notebookId"] = notebookId }).AsTask()
+            );
+            Assert.Contains("delete_notebook", deleteException.Message);
             var changedSlug = await manageMcp.CallToolAsync(
                 "change_notebook_slug",
                 new Dictionary<string, object?> { ["notebookId"] = notebookId, ["slug"] = "new-managed-slug" }

@@ -71,20 +71,27 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         Assert.False(registry.IsToolAllowed("apply_block_ops", AiPermissionMode.Read));
         Assert.True(registry.IsToolAllowed("apply_block_ops", AiPermissionMode.Write));
 
-        var declineInvitation = Assert.Single(allTools, tool => tool.Name == "decline_notebook_invitation");
-        Assert.StartsWith("[Permission: write]", declineInvitation.Description);
-        Assert.False(registry.IsToolAllowed("decline_notebook_invitation", AiPermissionMode.Read));
-        Assert.True(registry.IsToolAllowed("decline_notebook_invitation", AiPermissionMode.Write));
+        Assert.DoesNotContain(allTools, tool => tool.Name == "decline_notebook_invitation");
+        Assert.DoesNotContain(allTools, tool => tool.Name == "accept_notebook_invitation");
+        Assert.DoesNotContain(allTools, tool => tool.Name == "list_notebook_invitations");
+        Assert.DoesNotContain(allTools, tool => tool.Name == "delete_notebook");
+
+        var createNotebook = Assert.Single(allTools, tool => tool.Name == "create_notebook");
+        Assert.False(createNotebook.JsonSchema.GetProperty("properties").TryGetProperty("visibility", out _));
+
+        var listNotebooks = Assert.Single(allTools, tool => tool.Name == "list_notebooks");
+        Assert.False(listNotebooks.JsonSchema.GetProperty("properties").TryGetProperty("sort", out _));
+
+        var setPin = Assert.Single(allTools, tool => tool.Name == "set_notebook_pin");
+        Assert.StartsWith("[Permission: manage]", setPin.Description);
+
+        var shareNotebook = Assert.Single(allTools, tool => tool.Name == "share_notebook");
+        Assert.False(shareNotebook.JsonSchema.GetProperty("properties").TryGetProperty("role", out _));
 
         var leaveShared = Assert.Single(allTools, tool => tool.Name == "leave_shared_notebook");
         Assert.StartsWith("[Permission: write]", leaveShared.Description);
         Assert.False(registry.IsToolAllowed("leave_shared_notebook", AiPermissionMode.Read));
         Assert.True(registry.IsToolAllowed("leave_shared_notebook", AiPermissionMode.Write));
-
-        var deleteNotebook = Assert.Single(allTools, tool => tool.Name == "delete_notebook");
-        Assert.StartsWith("[Permission: manage]", deleteNotebook.Description);
-        Assert.False(registry.IsToolAllowed("delete_notebook", AiPermissionMode.Write));
-        Assert.True(registry.IsToolAllowed("delete_notebook", AiPermissionMode.Manage));
 
         Assert.False(registry.IsToolAllowed("get_notebook_access_code", AiPermissionMode.Write));
         Assert.True(registry.IsToolAllowed("get_notebook_access_code", AiPermissionMode.Manage));
@@ -435,23 +442,11 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         private static Result<NotebookGrant> Ok()
         {
             var user = User.Create("rio", "rio@example.com", "Rio", "hash", DateTimeOffset.UtcNow);
-            var notebook = Notebook.Create(user.Id, "Notes", null, "notes", DateTimeOffset.UtcNow);
-            return Result.Success(new NotebookGrant(user, notebook, user.UserName, user.DisplayName, NotebookRole.Manage));
+            var notebook = Notebook.Create(user.Id, "Notes", null, null, "notes", DateTimeOffset.UtcNow);
+            return Result.Success(new NotebookGrant(user, notebook, user.UserName, user.DisplayName, IsOwner: true));
         }
 
         public Task<Result<NotebookGrant>> RequireReadAsync(Guid notebookId, CancellationToken cancellationToken) => Task.FromResult(Ok());
-
-        public Task<Result<NotebookGrant>> RequireWriteAsync(
-            Guid notebookId,
-            CancellationToken cancellationToken,
-            bool lockForUpdate = false
-        ) => Task.FromResult(Ok());
-
-        public Task<Result<NotebookGrant>> RequireManageAsync(
-            Guid notebookId,
-            CancellationToken cancellationToken,
-            bool lockForUpdate = false
-        ) => Task.FromResult(Ok());
 
         public Task<Result<NotebookGrant>> RequireOwnerAsync(
             Guid notebookId,

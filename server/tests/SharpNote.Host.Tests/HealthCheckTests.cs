@@ -126,6 +126,8 @@ public class HealthCheckTests
             builder
                 .UseSetting("Jwt:SigningKey", ApiFactory.SigningKey)
                 .UseSetting("AccessCodeEncryption:Key", ApiFactory.AccessCodeEncryptionKey)
+                .UseSetting("AccessCodeEncryption:KeyId", "default")
+                .UseSetting("MediaUploadTicket:Key", ApiFactory.MediaUploadTicketKey)
                 .UseSetting("ConnectionStrings:SharpNote", connectionString)
                 .UseSetting("OAuth:PublicBaseUrl", "https://note.example.com")
                 .UseSetting("OAuth:WebBaseUrl", "https://note.example.com")

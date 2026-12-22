@@ -39,11 +39,15 @@ public class NotebookEndpointTests(ApiFactory factory) : IClassFixture<ApiFactor
     }
 
     [Fact]
-    public async Task Anonymous_callers_cannot_trash_a_notebook()
+    public async Task Anonymous_callers_cannot_trash_or_pin_a_notebook()
     {
-        using var response = await _client.PostAsync($"/api/notebooks/{Guid.CreateVersion7()}/trash", null);
+        var id = Guid.CreateVersion7();
+        using var trash = await _client.PostAsync($"/api/notebooks/{id}/trash", null);
+        Assert.Equal(HttpStatusCode.Unauthorized, trash.StatusCode);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        using var pinContent = new StringContent("""{"isPinned":true}""", Encoding.UTF8, "application/json");
+        using var pin = await _client.PutAsync($"/api/notebooks/{id}/pin", pinContent);
+        Assert.Equal(HttpStatusCode.Unauthorized, pin.StatusCode);
     }
 
     [Fact]
@@ -71,27 +75,16 @@ public class NotebookEndpointTests(ApiFactory factory) : IClassFixture<ApiFactor
     [InlineData(typeof(NotebooksController), nameof(NotebooksController.Update), "PUT", "{id:guid}")]
     [InlineData(typeof(NotebooksController), nameof(NotebooksController.Rename), "PUT", "{id:guid}/slug")]
     [InlineData(typeof(NotebooksController), nameof(NotebooksController.ChangeVisibility), "PUT", "{id:guid}/visibility")]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.SetPin), "PUT", "{id:guid}/pin")]
     [InlineData(typeof(NotebooksController), nameof(NotebooksController.Trash), "POST", "{id:guid}/trash")]
     [InlineData(typeof(NotebooksController), nameof(NotebooksController.Restore), "POST", "{id:guid}/restore")]
     [InlineData(typeof(NotebooksController), nameof(NotebooksController.Delete), "DELETE", "{id:guid}")]
     [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.ListShared), "GET", "shared")]
-    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.ListInvitations), "GET", "shared/invitations")]
-    [InlineData(
-        typeof(NotebookSharesController),
-        nameof(NotebookSharesController.AcceptInvitation),
-        "POST",
-        "{id:guid}/invitations/{invitationId:guid}/accept"
-    )]
     [InlineData(typeof(PublicNotebooksController), nameof(PublicNotebooksController.GetByUrl), "GET", "by-url/{userName}/{slug}")]
-    [InlineData(
-        typeof(NotebookAccessCodesController),
-        nameof(NotebookAccessCodesController.VerifyAccessCode),
-        "POST",
-        "by-url/{userName}/{slug}/access-code"
-    )]
     [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.ListShares), "GET", "{id:guid}/shares")]
     [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.Share), "POST", "{id:guid}/shares")]
     [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.RevokeShare), "POST", "{id:guid}/shares/revoke")]
+    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.LeaveShare), "POST", "{id:guid}/shares/leave")]
     [InlineData(typeof(NotebookAccessCodesController), nameof(NotebookAccessCodesController.GetAccessCode), "GET", "{id:guid}/access-code")]
     [InlineData(
         typeof(NotebookAccessCodesController),
@@ -122,7 +115,6 @@ public class NotebookEndpointTests(ApiFactory factory) : IClassFixture<ApiFactor
     [InlineData(typeof(PublicNotebooksController), nameof(PublicNotebooksController.ListPublic))]
     [InlineData(typeof(PublicNotebooksController), nameof(PublicNotebooksController.GetPublic))]
     [InlineData(typeof(PublicNotebooksController), nameof(PublicNotebooksController.GetByUrl))]
-    [InlineData(typeof(NotebookAccessCodesController), nameof(NotebookAccessCodesController.VerifyAccessCode))]
     public void Anonymous_read_routes_are_open(Type controllerType, string action) =>
         Assert.Single(Action(controllerType, action).GetCustomAttributes(typeof(AllowAnonymousAttribute), inherit: true));
 
@@ -134,15 +126,15 @@ public class NotebookEndpointTests(ApiFactory factory) : IClassFixture<ApiFactor
     [InlineData(typeof(NotebooksController), nameof(NotebooksController.Update))]
     [InlineData(typeof(NotebooksController), nameof(NotebooksController.Rename))]
     [InlineData(typeof(NotebooksController), nameof(NotebooksController.ChangeVisibility))]
+    [InlineData(typeof(NotebooksController), nameof(NotebooksController.SetPin))]
     [InlineData(typeof(NotebooksController), nameof(NotebooksController.Trash))]
     [InlineData(typeof(NotebooksController), nameof(NotebooksController.Restore))]
     [InlineData(typeof(NotebooksController), nameof(NotebooksController.Delete))]
     [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.ListShared))]
-    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.ListInvitations))]
-    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.AcceptInvitation))]
     [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.ListShares))]
     [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.Share))]
     [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.RevokeShare))]
+    [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.LeaveShare))]
     [InlineData(typeof(NotebookAccessCodesController), nameof(NotebookAccessCodesController.GetAccessCode))]
     [InlineData(typeof(NotebookAccessCodesController), nameof(NotebookAccessCodesController.IssueAccessCode))]
     [InlineData(typeof(NotebookAccessCodesController), nameof(NotebookAccessCodesController.DisableAccessCode))]

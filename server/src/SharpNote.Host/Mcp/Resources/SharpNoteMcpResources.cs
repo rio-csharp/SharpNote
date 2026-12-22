@@ -16,9 +16,7 @@ public sealed class SharpNoteMcpResources(ISender sender)
     [McpServerResource(UriTemplate = "sharpnote://notebooks", Name = "My Notebooks", MimeType = "application/json")]
     [Description("List of the authenticated user's active notebooks.")]
     public async Task<string> ListNotebooks(CancellationToken cancellationToken) =>
-        ToolExecution.UnwrapToJson(
-            await sender.Send(new ListNotebooksQuery(NotebookListScope.Active, 1, 100, null, null), cancellationToken)
-        );
+        ToolExecution.UnwrapToJson(await sender.Send(new ListNotebooksQuery(NotebookListScope.Active, 1, 100, null), cancellationToken));
 
     [McpServerResource(UriTemplate = "sharpnote://notebooks/{notebookId}/tree", Name = "Notebook Page Tree", MimeType = "application/json")]
     [Description("Hierarchical page tree of a notebook.")]

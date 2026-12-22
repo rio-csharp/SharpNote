@@ -107,11 +107,23 @@ public class SearchEndpointTests(NotebookSharingDatabase database) : IClassFixtu
             HttpMethod.Post,
             "/api/notebooks",
             token,
-            $$"""{"title":"{{title}}","description":null,"slug":"{{slug}}","visibility":"{{visibility}}"}"""
+            $$"""{"title":"{{title}}","description":null,"slug":"{{slug}}"}"""
         );
         Assert.Equal(HttpStatusCode.Created, res.StatusCode);
         using var doc = await ReadAsync(res);
-        return doc.RootElement.GetProperty("id").GetGuid();
+        var notebookId = doc.RootElement.GetProperty("id").GetGuid();
+        if (visibility == "public")
+        {
+            using var pub = await SendAsync(
+                client,
+                HttpMethod.Put,
+                $"/api/notebooks/{notebookId}/visibility",
+                token,
+                """{"visibility":"public"}"""
+            );
+            Assert.Equal(HttpStatusCode.OK, pub.StatusCode);
+        }
+        return notebookId;
     }
 
     private static async Task<Guid> CreatePageAsync(HttpClient client, string token, Guid notebookId, string title)

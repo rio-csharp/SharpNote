@@ -64,6 +64,18 @@ spec:
                   key: accessCodeKey
             - name: AccessCodeEncryption__KeyId
               value: {{ .Values.config.accessCodeEncryption.keyId | quote }}
+            {{- range $keyId, $key := .Values.config.accessCodeEncryption.previousKeys }}
+            - name: AccessCodeEncryption__PreviousKeys__{{ $keyId }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sharpnote.fullname" $ }}-secret
+                  key: accessCodePreviousKey-{{ $keyId }}
+            {{- end }}
+            - name: MediaUploadTicket__Key
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sharpnote.fullname" . }}-secret
+                  key: mediaUploadTicketKey
             - name: Auth__RegistrationEnabled
               value: {{ .Values.config.auth.registrationEnabled | quote }}
             - name: Auth__RefreshTokenLifetimeDays

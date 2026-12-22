@@ -117,6 +117,8 @@ public class AuthEndpointTests(NotebookSharingDatabase database) : IClassFixture
             builder.UseEnvironment("Production");
             builder.UseSetting("Jwt:SigningKey", ApiFactory.SigningKey);
             builder.UseSetting("AccessCodeEncryption:Key", ApiFactory.AccessCodeEncryptionKey);
+            builder.UseSetting("AccessCodeEncryption:KeyId", "default");
+            builder.UseSetting("MediaUploadTicket:Key", ApiFactory.MediaUploadTicketKey);
             builder.UseSetting(
                 "ConnectionStrings:SharpNote",
                 "Host=localhost;Port=5432;Database=sharpnote_tests;Username=sharpnote;Password=sharpnote_dev_password"

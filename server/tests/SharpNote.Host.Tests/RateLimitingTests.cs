@@ -31,7 +31,6 @@ public class RateLimitingTests
     [InlineData(typeof(AuthController), nameof(AuthController.Logout))]
     [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.Share))]
     [InlineData(typeof(NotebookSharesController), nameof(NotebookSharesController.RevokeShare))]
-    [InlineData(typeof(NotebookAccessCodesController), nameof(NotebookAccessCodesController.VerifyAccessCode))]
     [InlineData(typeof(SearchController), nameof(SearchController.Search))]
     public void Non_login_endpoints_are_not_rate_limited(Type controller, string action)
     {
