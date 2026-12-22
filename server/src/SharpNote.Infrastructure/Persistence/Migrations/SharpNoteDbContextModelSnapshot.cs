@@ -714,13 +714,8 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<bool>("IsArchived")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("Kind")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
+                    b.Property<string>("Icon")
+                        .HasColumnType("text");
 
                     b.Property<Guid>("NotebookId")
                         .HasColumnType("uuid");
@@ -767,25 +762,35 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Title"), "gin");
                     NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Title"), new[] { "gin_trgm_ops" });
 
+                    b.HasIndex("TrashedRootId")
+                        .HasDatabaseName("IX_Pages_TrashedRootId")
+                        .HasFilter("\"TrashedRootId\" IS NOT NULL");
+
                     b.HasIndex("NotebookId", "Slug")
                         .IsUnique()
                         .HasDatabaseName("IX_Pages_NotebookId_Slug");
-
-                    b.HasIndex("NotebookId", "TrashedAtUtc")
-                        .HasDatabaseName("IX_Pages_NotebookId_TrashedAtUtc");
-
-                    b.HasIndex("NotebookId", "TrashedRootId")
-                        .HasDatabaseName("IX_Pages_NotebookId_TrashedRootId");
 
                     b.HasIndex("NotebookId", "UpdatedAtUtc")
                         .IsDescending(false, true)
                         .HasDatabaseName("IX_Pages_NotebookId_Active_UpdatedAtUtc")
                         .HasFilter("\"TrashedAtUtc\" IS NULL");
 
-                    b.HasIndex("NotebookId", "ParentId", "SortKey")
-                        .HasDatabaseName("IX_Pages_NotebookId_ParentId_SortKey");
+                    b.HasIndex("NotebookId", "TrashedAtUtc", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("IX_Pages_NotebookId_TrashRoots")
+                        .HasFilter("\"TrashedAtUtc\" IS NOT NULL AND \"TrashedRootId\" = \"Id\"");
 
-                    b.ToTable("Pages", (string)null);
+                    b.HasIndex("ParentId", "NotebookId", "SortKey", "Id")
+                        .HasDatabaseName("IX_Pages_ParentId_NotebookId_SortKey_Id");
+
+                    b.ToTable("Pages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Pages_NotSelfParent", "\"ParentId\" IS DISTINCT FROM \"Id\"");
+
+                            t.HasCheckConstraint("CK_Pages_TrashMarkersTogether", "(\"TrashedAtUtc\" IS NULL) = (\"TrashedRootId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_Pages_TrashRootParent", "\"TrashedRootId\" IS NULL OR ((\"TrashedRootId\" = \"Id\") = (\"ParentId\" IS NULL))");
+                        });
                 });
 
             modelBuilder.Entity("SharpNote.Domain.Pronunciations.PronunciationDailyUsage", b =>
@@ -1043,6 +1048,11 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                         .HasForeignKey("NotebookId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("SharpNote.Domain.Pages.Page", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("SharpNote.Domain.Security.UserVault", b =>

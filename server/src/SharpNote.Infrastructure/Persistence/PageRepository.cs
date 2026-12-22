@@ -1,10 +1,11 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using SharpNote.Application.Pages.Abstractions;
 using SharpNote.Domain.Pages;
 
 namespace SharpNote.Infrastructure.Persistence;
 
-internal sealed class PageRepository(SharpNoteDbContext dbContext) : IPageRepository
+internal sealed partial class PageRepository(SharpNoteDbContext dbContext, ILogger<PageRepository> logger) : IPageRepository
 {
     public Task<Guid?> FindNotebookIdAsync(Guid pageId, CancellationToken cancellationToken) =>
         dbContext
@@ -18,24 +19,6 @@ internal sealed class PageRepository(SharpNoteDbContext dbContext) : IPageReposi
 
     public Task<bool> SlugExistsAsync(Guid notebookId, string slug, CancellationToken cancellationToken) =>
         dbContext.Pages.AnyAsync(page => page.NotebookId == notebookId && page.Slug == slug, cancellationToken);
-
-    public async Task<IReadOnlyList<string>> ListSlugsStartingWithAsync(
-        Guid notebookId,
-        string prefix,
-        CancellationToken cancellationToken
-    ) =>
-        await dbContext
-            .Pages.AsNoTracking()
-            .Where(page => page.NotebookId == notebookId && page.Slug.StartsWith(prefix))
-            .Select(page => page.Slug)
-            .ToListAsync(cancellationToken);
-
-    public async Task<IReadOnlyList<Page>> ListActiveByNotebookAsync(Guid notebookId, CancellationToken cancellationToken) =>
-        await dbContext
-            .Pages.Where(page => page.NotebookId == notebookId && page.TrashedAtUtc == null)
-            .OrderBy(page => page.SortKey)
-            .ThenBy(page => page.Id)
-            .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Page>> ListActiveSiblingsAsync(Guid notebookId, Guid? parentId, CancellationToken cancellationToken) =>
         await dbContext

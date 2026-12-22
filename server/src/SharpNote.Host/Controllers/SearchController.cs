@@ -20,9 +20,8 @@ public sealed class SearchController(ISender sender) : ControllerBase
     public Task<ActionResult<SearchNotesResponse>> Search(
         [FromQuery(Name = "q")] string query,
         [FromQuery] Guid? notebookId = null,
-        [FromQuery] bool includeArchived = false,
         [FromQuery] int limit = SearchNotesQuery.DefaultLimit,
         [FromHeader(Name = SharpNoteHeaders.NotebookAccessCode)] string? code = null,
         CancellationToken cancellationToken = default
-    ) => sender.Send(new SearchNotesQuery(query, notebookId, code, includeArchived, limit), cancellationToken).ToActionResult(this);
+    ) => sender.Send(new SearchNotesQuery(query, notebookId, code, limit), cancellationToken).ToActionResult(this);
 }

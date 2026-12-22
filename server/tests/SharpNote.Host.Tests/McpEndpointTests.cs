@@ -79,12 +79,13 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
             Assert.Contains("For move, null or omission puts it first", afterBlockDescription);
 
             var createPage = Assert.Single(tools, t => t.Name == "create_page");
-            var kindDescription = createPage
-                .JsonSchema.GetProperty("properties")
-                .GetProperty("kind")
-                .GetProperty("description")
-                .GetString();
-            Assert.Equal("Page kind: 'document' or 'folder'. Defaults to 'document'.", kindDescription);
+            var createPageProps = createPage.JsonSchema.GetProperty("properties");
+            Assert.False(createPageProps.TryGetProperty("kind", out _));
+            Assert.True(createPageProps.TryGetProperty("icon", out _));
+            Assert.DoesNotContain(tools, t => t.Name == "update_page");
+            Assert.DoesNotContain(tools, t => t.Name == "delete_page");
+            Assert.Contains(tools, t => t.Name == "change_page_title");
+            Assert.Contains(tools, t => t.Name == "change_page_icon");
 
             var prompts = await readOnlyMcp.ListPromptsAsync();
             Assert.Contains(prompts, p => p.Name == "summarize_page");
@@ -126,25 +127,33 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
 
             var createdPage = await rwMcp.CallToolAsync(
                 "create_page",
-                new Dictionary<string, object?> { ["notebookId"] = notebookId, ["title"] = "Architecture" }
+                new Dictionary<string, object?>
+                {
+                    ["notebookId"] = notebookId,
+                    ["title"] = "Architecture",
+                    ["icon"] = "🏛️",
+                }
             );
             Assert.NotEqual(true, createdPage.IsError);
             using var pageDoc = JsonDocument.Parse(Assert.IsType<TextContentBlock>(createdPage.Content[0]).Text);
-            Assert.Equal("document", pageDoc.RootElement.GetProperty("kind").GetString());
+            Assert.False(pageDoc.RootElement.TryGetProperty("kind", out _));
+            Assert.False(pageDoc.RootElement.TryGetProperty("isArchived", out _));
+            Assert.False(pageDoc.RootElement.TryGetProperty("sortKey", out _));
+            Assert.Equal("🏛️", pageDoc.RootElement.GetProperty("icon").GetString());
             pageId = pageDoc.RootElement.GetProperty("id").GetGuid();
 
-            var createdFolder = await rwMcp.CallToolAsync(
+            var createdChild = await rwMcp.CallToolAsync(
                 "create_page",
                 new Dictionary<string, object?>
                 {
                     ["notebookId"] = notebookId,
                     ["title"] = "References",
-                    ["kind"] = "folder",
+                    ["parentId"] = pageId,
                 }
             );
-            Assert.NotEqual(true, createdFolder.IsError);
-            using var folderDoc = JsonDocument.Parse(Assert.IsType<TextContentBlock>(createdFolder.Content[0]).Text);
-            Assert.Equal("folder", folderDoc.RootElement.GetProperty("kind").GetString());
+            Assert.NotEqual(true, createdChild.IsError);
+            using var childDoc = JsonDocument.Parse(Assert.IsType<TextContentBlock>(createdChild.Content[0]).Text);
+            Assert.Equal(pageId, childDoc.RootElement.GetProperty("parentId").GetGuid());
 
             var replaced = await rwMcp.CallToolAsync(
                 "import_page_markdown",
@@ -207,6 +216,11 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
                 manageMcp.CallToolAsync("delete_notebook", new Dictionary<string, object?> { ["notebookId"] = notebookId }).AsTask()
             );
             Assert.Contains("delete_notebook", deleteException.Message);
+
+            var deletePageException = await Assert.ThrowsAsync<ModelContextProtocol.McpProtocolException>(() =>
+                manageMcp.CallToolAsync("delete_page", new Dictionary<string, object?> { ["pageId"] = pageId }).AsTask()
+            );
+            Assert.Contains("delete_page", deletePageException.Message);
             var changedSlug = await manageMcp.CallToolAsync(
                 "change_notebook_slug",
                 new Dictionary<string, object?> { ["notebookId"] = notebookId, ["slug"] = "new-managed-slug" }

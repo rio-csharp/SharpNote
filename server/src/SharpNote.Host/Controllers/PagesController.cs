@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Mvc;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Pages;
+using SharpNote.Application.Pages.ChangePageIcon;
 using SharpNote.Application.Pages.ChangePageSlug;
+using SharpNote.Application.Pages.ChangePageTitle;
 using SharpNote.Application.Pages.CreatePage;
 using SharpNote.Application.Pages.DeletePage;
 using SharpNote.Application.Pages.GetNotebookPageTree;
@@ -13,7 +15,6 @@ using SharpNote.Application.Pages.ListTrashedPages;
 using SharpNote.Application.Pages.MovePage;
 using SharpNote.Application.Pages.RestorePage;
 using SharpNote.Application.Pages.TrashPage;
-using SharpNote.Application.Pages.UpdatePage;
 using SharpNote.Host.ErrorHandling;
 using SharpNote.Host.Hosting;
 
@@ -45,7 +46,7 @@ public sealed class PagesController(ISender sender) : ControllerBase
     public async Task<ActionResult<PageResponse>> Create(Guid notebookId, CreatePageRequest request, CancellationToken cancellationToken)
     {
         var result = await sender.Send(
-            new CreatePageCommand(notebookId, request.Title, request.ParentId, request.Kind, request.Slug, request.AfterPageId),
+            new CreatePageCommand(notebookId, request.Title, request.ParentId, request.Icon, request.Slug, request.AfterPageId),
             cancellationToken
         );
 
@@ -87,12 +88,19 @@ public sealed class PagesController(ISender sender) : ControllerBase
         CancellationToken cancellationToken = default
     ) => sender.Send(new GetPageQuery(id, code), cancellationToken).ToActionResult(this);
 
-    [HttpPut("pages/{id:guid}")]
+    [HttpPut("pages/{id:guid}/title")]
     [ProducesResponseType<PageResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public Task<ActionResult<PageResponse>> Update(Guid id, UpdatePageRequest request, CancellationToken cancellationToken) =>
-        sender.Send(new UpdatePageCommand(id, request.Title, request.IsArchived), cancellationToken).ToActionResult(this);
+    public Task<ActionResult<PageResponse>> ChangeTitle(Guid id, ChangePageTitleRequest request, CancellationToken cancellationToken) =>
+        sender.Send(new ChangePageTitleCommand(id, request.Title), cancellationToken).ToActionResult(this);
+
+    [HttpPut("pages/{id:guid}/icon")]
+    [ProducesResponseType<PageResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<PageResponse>> ChangeIcon(Guid id, ChangePageIconRequest request, CancellationToken cancellationToken) =>
+        sender.Send(new ChangePageIconCommand(id, request.Icon), cancellationToken).ToActionResult(this);
 
     [HttpPut("pages/{id:guid}/slug")]
     [ProducesResponseType<PageResponse>(StatusCodes.Status200OK)]
@@ -126,6 +134,24 @@ public sealed class PagesController(ISender sender) : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
-    public Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
-        sender.Send(new DeletePageCommand(id), cancellationToken).ToActionResult(this);
+    public Task<IActionResult> Delete(
+        Guid id,
+        [FromQuery] DateTimeOffset? expectedTrashedAtUtc = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (expectedTrashedAtUtc is null)
+        {
+            return Task.FromResult<IActionResult>(
+                this.ToProblem(
+                    SharpNote.Application.Common.Errors.Error.Validation(
+                        "page_expected_trashed_at_required",
+                        "The 'expectedTrashedAtUtc' query parameter is required."
+                    )
+                )
+            );
+        }
+
+        return sender.Send(new DeletePageCommand(id, expectedTrashedAtUtc.Value), cancellationToken).ToActionResult(this);
+    }
 }

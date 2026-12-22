@@ -1,7 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SharpNote.Application.Search.Abstractions;
 using SharpNote.Domain.Notebooks;
-using SharpNote.Domain.Pages;
 
 namespace SharpNote.Infrastructure.Persistence;
 
@@ -12,19 +11,17 @@ internal sealed class SearchReadStore(SharpNoteDbContext dbContext) : ISearchRea
     public Task<IReadOnlyList<SearchHitData>> SearchNotebookAsync(
         Guid notebookId,
         string query,
-        bool includeArchived,
         int limit,
         CancellationToken cancellationToken
     )
     {
         var notebooks = dbContext.Notebooks.AsNoTracking().Where(n => n.Id == notebookId && n.TrashedAtUtc == null);
-        return ExecuteSearchAsync(notebooks, query, includeArchived, limit, cancellationToken);
+        return ExecuteSearchAsync(notebooks, query, limit, cancellationToken);
     }
 
     public Task<IReadOnlyList<SearchHitData>> SearchAccessibleAsync(
         Guid userId,
         string query,
-        bool includeArchived,
         int limit,
         CancellationToken cancellationToken
     )
@@ -38,24 +35,18 @@ internal sealed class SearchReadStore(SharpNoteDbContext dbContext) : ISearchRea
             .Notebooks.AsNoTracking()
             .Where(n => n.TrashedAtUtc == null && (n.OwnerId == userId || sharedNotebookIds.Contains(n.Id)));
 
-        return ExecuteSearchAsync(notebooks, query, includeArchived, limit, cancellationToken);
+        return ExecuteSearchAsync(notebooks, query, limit, cancellationToken);
     }
 
     private async Task<IReadOnlyList<SearchHitData>> ExecuteSearchAsync(
         IQueryable<Notebook> notebooks,
         string query,
-        bool includeArchived,
         int limit,
         CancellationToken cancellationToken
     )
     {
         var pattern = BuildLikePattern(query);
-
         var pages = dbContext.Pages.AsNoTracking().Where(p => p.TrashedAtUtc == null);
-        if (!includeArchived)
-        {
-            pages = pages.Where(p => !p.IsArchived);
-        }
 
         var titleHits = await (
             from notebook in notebooks
@@ -71,8 +62,6 @@ internal sealed class SearchReadStore(SharpNoteDbContext dbContext) : ISearchRea
                 page.Id,
                 page.Slug,
                 page.Title,
-                page.Kind,
-                page.IsArchived,
                 null,
                 null,
                 page.Title,
@@ -92,7 +81,6 @@ internal sealed class SearchReadStore(SharpNoteDbContext dbContext) : ISearchRea
             from notebook in notebooks
             join owner in dbContext.Users.AsNoTracking() on notebook.OwnerId equals owner.Id
             join page in pages on notebook.Id equals page.NotebookId
-            where page.Kind == PageKind.Document
             from block in dbContext
                 .Blocks.AsNoTracking()
                 .Where(b => b.PageId == page.Id && EF.Functions.ILike(b.PlainText, pattern, "\\"))
@@ -108,8 +96,6 @@ internal sealed class SearchReadStore(SharpNoteDbContext dbContext) : ISearchRea
                 page.Id,
                 page.Slug,
                 page.Title,
-                page.Kind,
-                page.IsArchived,
                 block.Id,
                 block.Type,
                 block.PlainText,

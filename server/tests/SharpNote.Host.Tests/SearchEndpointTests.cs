@@ -8,7 +8,7 @@ namespace SharpNote.Host.Tests;
 public class SearchEndpointTests(NotebookSharingDatabase database) : IClassFixture<NotebookSharingDatabase>
 {
     [Fact]
-    public async Task Search_covers_page_titles_block_content_scopes_archived_and_permissions_end_to_end()
+    public async Task Search_covers_page_titles_block_content_scopes_and_permissions_end_to_end()
     {
         database.SkipIfUnavailable();
         using var factory = database.NewHost(registrationEnabled: true);
@@ -22,26 +22,20 @@ public class SearchEndpointTests(NotebookSharingDatabase database) : IClassFixtu
 
         var doc1Id = await CreatePageAsync(client, token, publicNbId, "Getting Started");
         var doc2Id = await CreatePageAsync(client, token, privateNbId, "Roadmap");
-        var archivedId = await CreatePageAsync(client, token, privateNbId, "Old Archive");
+        var trashedId = await CreatePageAsync(client, token, privateNbId, "Old Note");
 
         await ImportMarkdownAsync(client, token, doc1Id, "SharpNote supports lightning fast xylophone search.");
         await ImportMarkdownAsync(client, token, doc2Id, "Secret xylophone roadmap item.");
-        await ImportMarkdownAsync(client, token, archivedId, "Archived xylophone note.");
+        await ImportMarkdownAsync(client, token, trashedId, "Trashed xylophone note.");
 
-        using var archiveRes = await SendAsync(
-            client,
-            HttpMethod.Put,
-            $"/api/pages/{archivedId}",
-            token,
-            """{"title":"Old Archive","isArchived":true}"""
-        );
-        Assert.Equal(HttpStatusCode.OK, archiveRes.StatusCode);
+        using var trashRes = await SendAsync(client, HttpMethod.Post, $"/api/pages/{trashedId}/trash", token);
+        Assert.Equal(HttpStatusCode.NoContent, trashRes.StatusCode);
 
         // Anonymous global search -> 401
         using var anonGlobal = await client.GetAsync("/api/search?q=xylophone");
         Assert.Equal(HttpStatusCode.Unauthorized, anonGlobal.StatusCode);
 
-        // Anonymous public notebook search -> 200 with block hit
+        // Anonymous public notebook search -> 200 with block hit and without pageKind/isArchived
         using var anonPublic = await client.GetAsync($"/api/search?q=xylophone&notebookId={publicNbId}");
         Assert.Equal(HttpStatusCode.OK, anonPublic.StatusCode);
         using var anonPublicDoc = await ReadAsync(anonPublic);
@@ -50,22 +44,18 @@ public class SearchEndpointTests(NotebookSharingDatabase database) : IClassFixtu
         Assert.Equal(doc1Id, publicItems[0].GetProperty("pageId").GetGuid());
         Assert.NotEqual(JsonValueKind.Null, publicItems[0].GetProperty("blockId").ValueKind);
         Assert.Contains("xylophone", publicItems[0].GetProperty("snippet").GetString()!);
+        Assert.False(publicItems[0].TryGetProperty("pageKind", out _));
+        Assert.False(publicItems[0].TryGetProperty("isArchived", out _));
 
         // Anonymous private notebook search -> 404
         using var anonPrivate = await client.GetAsync($"/api/search?q=xylophone&notebookId={privateNbId}");
         Assert.Equal(HttpStatusCode.NotFound, anonPrivate.StatusCode);
 
-        // Authenticated global search -> excludes archived by default (2 hits: public + private)
+        // Authenticated global search -> excludes trashed pages (2 hits: public + private)
         using var authGlobal = await SendAsync(client, HttpMethod.Get, "/api/search?q=xylophone", token);
         Assert.Equal(HttpStatusCode.OK, authGlobal.StatusCode);
         using var authGlobalDoc = await ReadAsync(authGlobal);
         Assert.Equal(2, authGlobalDoc.RootElement.GetProperty("items").GetArrayLength());
-
-        // Authenticated global search with includeArchived=true -> 3 hits
-        using var authGlobalArchived = await SendAsync(client, HttpMethod.Get, "/api/search?q=xylophone&includeArchived=true", token);
-        Assert.Equal(HttpStatusCode.OK, authGlobalArchived.StatusCode);
-        using var authGlobalArchivedDoc = await ReadAsync(authGlobalArchived);
-        Assert.Equal(3, authGlobalArchivedDoc.RootElement.GetProperty("items").GetArrayLength());
 
         // Blank query -> 400
         using var blankRes = await SendAsync(client, HttpMethod.Get, "/api/search?q=%20%20", token);
@@ -133,7 +123,7 @@ public class SearchEndpointTests(NotebookSharingDatabase database) : IClassFixtu
             HttpMethod.Post,
             $"/api/notebooks/{notebookId}/pages",
             token,
-            $$"""{"title":"{{title}}","kind":"document"}"""
+            $$"""{"title":"{{title}}"}"""
         );
         Assert.Equal(HttpStatusCode.Created, res.StatusCode);
         using var doc = await ReadAsync(res);

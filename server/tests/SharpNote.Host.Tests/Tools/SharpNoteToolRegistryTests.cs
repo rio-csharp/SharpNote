@@ -75,6 +75,40 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         Assert.DoesNotContain(allTools, tool => tool.Name == "accept_notebook_invitation");
         Assert.DoesNotContain(allTools, tool => tool.Name == "list_notebook_invitations");
         Assert.DoesNotContain(allTools, tool => tool.Name == "delete_notebook");
+        Assert.DoesNotContain(allTools, tool => tool.Name == "update_page");
+        Assert.DoesNotContain(allTools, tool => tool.Name == "delete_page");
+
+        string[] expectedPageTools =
+        [
+            "get_notebook_page_tree",
+            "get_page",
+            "get_page_by_url",
+            "list_trashed_pages",
+            "create_page",
+            "change_page_title",
+            "change_page_icon",
+            "change_page_slug",
+            "move_page",
+            "trash_page",
+            "restore_page",
+        ];
+        foreach (var toolName in expectedPageTools)
+        {
+            Assert.Single(allTools, tool => tool.Name == toolName);
+        }
+
+        var createPageTool = Assert.Single(allTools, tool => tool.Name == "create_page");
+        var createPageProps = createPageTool.JsonSchema.GetProperty("properties");
+        Assert.False(createPageProps.TryGetProperty("kind", out _));
+        Assert.True(createPageProps.TryGetProperty("icon", out _));
+
+        var changePageTitle = Assert.Single(allTools, tool => tool.Name == "change_page_title");
+        Assert.StartsWith("[Permission: write]", changePageTitle.Description);
+        var changePageIcon = Assert.Single(allTools, tool => tool.Name == "change_page_icon");
+        Assert.StartsWith("[Permission: write]", changePageIcon.Description);
+
+        var trashPageTool = Assert.Single(allTools, tool => tool.Name == "trash_page");
+        Assert.StartsWith("[Permission: write]", trashPageTool.Description);
 
         var createNotebook = Assert.Single(allTools, tool => tool.Name == "create_notebook");
         Assert.False(createNotebook.JsonSchema.GetProperty("properties").TryGetProperty("visibility", out _));

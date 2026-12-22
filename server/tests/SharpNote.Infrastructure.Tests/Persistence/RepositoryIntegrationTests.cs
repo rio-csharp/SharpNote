@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Npgsql;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Notebooks;
 using SharpNote.Domain.Blocks;
@@ -134,7 +136,7 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
         nbOld.ChangeVisibility(NotebookVisibility.Public, t0);
         var nbNew = Notebook.Create(owner.Id, "NewNB", null, null, $"new-{suffix}", t0.AddMinutes(10));
         nbNew.ChangeVisibility(NotebookVisibility.Public, t0.AddMinutes(10));
-        var page = Page.Create(nbOld.Id, null, PageKind.Document, "Fresh", "fresh", SortKeys.First(), t0.AddHours(1));
+        var page = Page.Create(nbOld.Id, null, "Fresh", null, "fresh", SortKeys.First(), t0.AddHours(1));
 
         await using (var seed = database.CreateContext())
         {
@@ -174,9 +176,9 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
         var nbC = Notebook.Create(owner.Id, $"NB_C {suffix}", null, null, $"c-{suffix}", t0.AddMinutes(20));
         nbC.ChangeVisibility(NotebookVisibility.Public, t0.AddMinutes(20));
 
-        var aOlder = Page.Create(nbA.Id, null, PageKind.Document, "A1", "a1", SortKeys.First(), t0.AddMinutes(30));
-        var aNewest = Page.Create(nbA.Id, null, PageKind.Document, "A2", "a2", SortKeys.Between(aOlder.SortKey, null), t0.AddHours(2));
-        var bMid = Page.Create(nbB.Id, null, PageKind.Document, "B1", "b1", SortKeys.First(), t0.AddHours(1));
+        var aOlder = Page.Create(nbA.Id, null, "A1", null, "a1", SortKeys.First(), t0.AddMinutes(30));
+        var aNewest = Page.Create(nbA.Id, null, "A2", null, "a2", SortKeys.Between(aOlder.SortKey, null), t0.AddHours(2));
+        var bMid = Page.Create(nbB.Id, null, "B1", null, "b1", SortKeys.First(), t0.AddHours(1));
 
         await using (var seed = database.CreateContext())
         {
@@ -227,7 +229,7 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
         var suffix = Guid.CreateVersion7().ToString("N")[..12];
         var owner = User.Create($"blk_{suffix}", $"blk_{suffix}@example.com", "Owner", "hash", now);
         var notebook = Notebook.Create(owner.Id, "Blocks", null, null, $"blk-{suffix}", now);
-        var page = Page.Create(notebook.Id, null, PageKind.Document, "Doc", "doc", SortKeys.First(), now);
+        var page = Page.Create(notebook.Id, null, "Doc", null, "doc", SortKeys.First(), now);
         var block = Block.Create(page.Id, null, BlockTypes.Paragraph, """{"spans":[]}""", "", SortKeys.First(), now);
 
         await using (var seed = database.CreateContext())
@@ -251,5 +253,222 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
         blockB.Update(BlockTypes.Paragraph, """{"spans":[{"text":"B","marks":[]}]}""", "B", now.AddSeconds(2));
         var uowB = new UnitOfWork(ctxB, new PostgreSqlDbExceptionTranslator());
         await Assert.ThrowsAsync<ConcurrencyConflictException>(() => uowB.SaveChangesAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Page_constraints_self_fk_and_cascade_deletes_are_enforced_by_postgres()
+    {
+        database.SkipIfUnavailable();
+
+        var now = new DateTimeOffset(2026, 12, 12, 12, 0, 0, TimeSpan.Zero);
+        var suffix = Guid.CreateVersion7().ToString("N")[..12];
+        var owner = User.Create($"pgc_{suffix}", $"pgc_{suffix}@example.com", "Owner", "hash", now);
+        var notebook = Notebook.Create(owner.Id, "Hierarchy", null, null, $"hier-{suffix}", now);
+        var root = Page.Create(notebook.Id, null, "Root", "📁", "root", SortKeys.First(), now);
+        var child = Page.Create(notebook.Id, root.Id, "Child", null, "child", SortKeys.First(), now);
+        var grandChild = Page.Create(notebook.Id, child.Id, "GrandChild", null, "grandchild", SortKeys.First(), now);
+
+        await using (var seed = database.CreateContext())
+        {
+            seed.AddRange(owner, notebook, root, child, grandChild);
+            await seed.SaveChangesAsync();
+        }
+
+        // CK_Pages_NotSelfParent
+        await using (var ctx = database.CreateContext())
+        {
+            var ex = await Assert.ThrowsAsync<PostgresException>(() =>
+                ctx.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "Pages" SET "ParentId" = {root.Id} WHERE "Id" = {root.Id}""")
+            );
+            Assert.Equal("CK_Pages_NotSelfParent", ex.ConstraintName);
+        }
+
+        // CK_Pages_TrashMarkersTogether
+        await using (var ctx = database.CreateContext())
+        {
+            var ex = await Assert.ThrowsAsync<PostgresException>(() =>
+                ctx.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "Pages" SET "TrashedAtUtc" = {now} WHERE "Id" = {grandChild.Id}""")
+            );
+            Assert.Equal("CK_Pages_TrashMarkersTogether", ex.ConstraintName);
+        }
+
+        // CK_Pages_TrashRootParent
+        await using (var ctx = database.CreateContext())
+        {
+            var ex = await Assert.ThrowsAsync<PostgresException>(() =>
+                ctx.Database.ExecuteSqlInterpolatedAsync(
+                    $"""UPDATE "Pages" SET "TrashedAtUtc" = {now}, "TrashedRootId" = {child.Id} WHERE "Id" = {child.Id}"""
+                )
+            );
+            Assert.Equal("CK_Pages_TrashRootParent", ex.ConstraintName);
+        }
+
+        // Self-FK ON DELETE NO ACTION blocks deleting parent alone
+        await using (var ctx = database.CreateContext())
+        {
+            var ex = await Assert.ThrowsAsync<PostgresException>(() =>
+                ctx.Database.ExecuteSqlInterpolatedAsync($"""DELETE FROM "Pages" WHERE "Id" = {root.Id}""")
+            );
+            Assert.Equal("23503", ex.SqlState);
+        }
+
+        // Deleting a trashed multi-level group together succeeds
+        await using (var ctx = database.CreateContext())
+        {
+            var group = await ctx.Pages.Where(p => p.NotebookId == notebook.Id).ToListAsync();
+            ctx.Pages.RemoveRange(group);
+            await ctx.SaveChangesAsync();
+        }
+
+        // Deleting a notebook cascades through nested pages
+        var cRoot = Page.Create(notebook.Id, null, "CRoot", null, "c-root", SortKeys.First(), now);
+        var cChild = Page.Create(notebook.Id, cRoot.Id, "CChild", null, "c-child", SortKeys.First(), now);
+        await using (var seed2 = database.CreateContext())
+        {
+            seed2.AddRange(cRoot, cChild);
+            await seed2.SaveChangesAsync();
+        }
+
+        await using (var delNb = database.CreateContext())
+        {
+            var nb = await delNb.Notebooks.SingleAsync(n => n.Id == notebook.Id);
+            delNb.Notebooks.Remove(nb);
+            await delNb.SaveChangesAsync();
+        }
+
+        await using (var verify = database.CreateContext())
+        {
+            Assert.Equal(0, await verify.Pages.CountAsync(p => p.NotebookId == notebook.Id));
+        }
+    }
+
+    [Fact]
+    public async Task Page_hierarchy_ctes_tree_projection_and_trash_descendant_counts_work_on_postgres()
+    {
+        database.SkipIfUnavailable();
+
+        var now = new DateTimeOffset(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+        var suffix = Guid.CreateVersion7().ToString("N")[..12];
+        var owner = User.Create($"cte_{suffix}", $"cte_{suffix}@example.com", "Owner", "hash", now);
+        var notebook = Notebook.Create(owner.Id, "CTE", null, null, $"cte-{suffix}", now);
+
+        var root = Page.Create(notebook.Id, null, "Root", "📘", "root", "a", now);
+        var child = Page.Create(notebook.Id, root.Id, "Child", null, "child", "a", now);
+        var grand = Page.Create(notebook.Id, child.Id, "Grand", null, "grand", "a", now);
+        var preTrashed = Page.Create(notebook.Id, child.Id, "PreTrashed", null, "pre-trashed", "b", now);
+        preTrashed.MoveToTrash(preTrashed.Id, now.AddMinutes(1));
+
+        await using (var seed = database.CreateContext())
+        {
+            seed.AddRange(owner, notebook, root, child, grand, preTrashed);
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var ctx = database.CreateContext())
+        {
+            var repo = new PageRepository(ctx, NullLogger<PageRepository>.Instance);
+            var readStore = new PageReadStore(ctx);
+
+            var treeItems = await readStore.ListTreeItemsAsync(notebook.Id, CancellationToken.None);
+            Assert.Equal(3, treeItems.Count);
+            Assert.Equal(new[] { root.Id, child.Id, grand.Id }.OrderBy(id => id).ToArray(), treeItems.Select(x => x.Id).ToArray());
+            Assert.Null(treeItems.Single(x => x.Id == root.Id).ParentId);
+            Assert.Equal(root.Id, treeItems.Single(x => x.Id == child.Id).ParentId);
+            Assert.Equal(child.Id, treeItems.Single(x => x.Id == grand.Id).ParentId);
+
+            var ancestors = await repo.GetAncestorChainAsync(notebook.Id, grand.Id, CancellationToken.None);
+            Assert.Equal([grand.Id, child.Id, root.Id], ancestors);
+
+            Assert.Empty(await repo.GetAncestorChainAsync(notebook.Id, Guid.CreateVersion7(), CancellationToken.None));
+            Assert.Equal(3, await repo.GetSubtreeHeightAsync(notebook.Id, root.Id, CancellationToken.None));
+
+            var subtree = await repo.ListActiveSubtreeAsync(notebook.Id, root.Id, CancellationToken.None);
+            Assert.Equal(3, subtree.Count);
+
+            // Trashing root cascades only to active descendants (child + grand), not preTrashed.
+            foreach (var member in subtree)
+            {
+                member.MoveToTrash(root.Id, now.AddMinutes(2));
+            }
+            await ctx.SaveChangesAsync();
+
+            var trashRoots = await readStore.ListTrashRootsAsync(notebook.Id, 0, 10, CancellationToken.None);
+            Assert.Equal(2, trashRoots.Count);
+            Assert.Equal(root.Id, trashRoots[0].Id);
+            Assert.Equal(2, trashRoots[0].DescendantCount);
+            Assert.Equal(preTrashed.Id, trashRoots[1].Id);
+            Assert.Equal(0, trashRoots[1].DescendantCount);
+        }
+
+        // Corrupt cycle triggers InvalidOperationException in CTE helpers.
+        var cycA = Page.Create(notebook.Id, null, "A", null, "cyc-a", "c", now);
+        var cycB = Page.Create(notebook.Id, cycA.Id, "B", null, "cyc-b", "a", now);
+        await using (var seedCycle = database.CreateContext())
+        {
+            seedCycle.AddRange(cycA, cycB);
+            await seedCycle.SaveChangesAsync();
+            await seedCycle.Database.ExecuteSqlInterpolatedAsync($"""UPDATE "Pages" SET "ParentId" = {cycB.Id} WHERE "Id" = {cycA.Id}""");
+        }
+
+        await using (var cycleCtx = database.CreateContext())
+        {
+            var repo = new PageRepository(cycleCtx, NullLogger<PageRepository>.Instance);
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                repo.GetAncestorChainAsync(notebook.Id, cycA.Id, CancellationToken.None)
+            );
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                repo.GetSubtreeHeightAsync(notebook.Id, cycA.Id, CancellationToken.None)
+            );
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                repo.ListActiveSubtreeAsync(notebook.Id, cycA.Id, CancellationToken.None)
+            );
+        }
+
+        // Over-depth chain (11 levels) also triggers InvalidOperationException.
+        await using (var seedDeep = database.CreateContext())
+        {
+            Guid? prevId = null;
+            Guid leafId = Guid.Empty;
+            Guid topId = Guid.Empty;
+            for (var i = 1; i <= Page.MaxDepth + 1; i++)
+            {
+                var node = Page.Create(notebook.Id, prevId, $"D{i}", null, $"d-{i}", "z", now);
+                seedDeep.Pages.Add(node);
+                if (i == 1)
+                {
+                    topId = node.Id;
+                }
+                prevId = node.Id;
+                leafId = node.Id;
+            }
+            await seedDeep.SaveChangesAsync();
+
+            var repo = new PageRepository(seedDeep, NullLogger<PageRepository>.Instance);
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                repo.GetAncestorChainAsync(notebook.Id, leafId, CancellationToken.None)
+            );
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                repo.GetSubtreeHeightAsync(notebook.Id, topId, CancellationToken.None)
+            );
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                repo.ListActiveSubtreeAsync(notebook.Id, topId, CancellationToken.None)
+            );
+        }
+
+        // Broken chain: active child pointing to a trashed parent.
+        var brokenParent = Page.Create(notebook.Id, null, "BP", null, "bp", "m", now);
+        var brokenChild = Page.Create(notebook.Id, brokenParent.Id, "BC", null, "bc", "a", now);
+        await using (var seedBroken = database.CreateContext())
+        {
+            seedBroken.AddRange(brokenParent, brokenChild);
+            await seedBroken.SaveChangesAsync();
+            await seedBroken.Database.ExecuteSqlInterpolatedAsync(
+                $"""UPDATE "Pages" SET "ParentId" = NULL, "TrashedAtUtc" = {now}, "TrashedRootId" = {brokenParent.Id} WHERE "Id" = {brokenParent.Id}"""
+            );
+            var repo = new PageRepository(seedBroken, NullLogger<PageRepository>.Instance);
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                repo.GetAncestorChainAsync(notebook.Id, brokenChild.Id, CancellationToken.None)
+            );
+        }
     }
 }
