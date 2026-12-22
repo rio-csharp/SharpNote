@@ -165,6 +165,7 @@ spec:
                   value: {{ .Values.ingress.appHost | quote }}
               {{- end }}
           readinessProbe:
+            periodSeconds: 2
             httpGet:
               path: /health/ready
               port: http
