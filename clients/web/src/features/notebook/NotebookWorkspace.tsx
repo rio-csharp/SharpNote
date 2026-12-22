@@ -1338,7 +1338,9 @@ function NotebookWorkspaceContent({
           subtitle={trashConfirmState.title}
           body={
             <p className="text-sm text-ink">
-              {t('pages.confirmTrashBranch', { count: trashConfirmState.descendantCount })}
+              {trashConfirmState.descendantCount === 1
+                ? t('pages.confirmTrashBranchOne')
+                : t('pages.confirmTrashBranch', { count: trashConfirmState.descendantCount })}
             </p>
           }
           cancelLabel={t('notebooks.cancel')}

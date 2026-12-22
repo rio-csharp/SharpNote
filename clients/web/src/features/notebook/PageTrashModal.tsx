@@ -141,9 +141,11 @@ export function PageTrashModal({
                         <span className="truncate">{item.title}</span>
                       </p>
                       <p className="truncate text-xs text-muted">
-                        {item.descendantCount > 0
-                          ? `${t('pages.descendantCount', { count: item.descendantCount })} · `
-                          : ''}
+                        {item.descendantCount === 1
+                          ? `${t('pages.descendantCountOne')} · `
+                          : item.descendantCount > 1
+                            ? `${t('pages.descendantCount', { count: item.descendantCount })} · `
+                            : ''}
                         {t('pages.trashedAt', { date: formatDate(item.trashedAtUtc) })}
                       </p>
                     </div>
@@ -168,11 +170,13 @@ export function PageTrashModal({
                   {pendingForItem && (
                     <div className="flex flex-wrap items-center gap-1.5 border-t border-line-strong/30 pt-2">
                       <span className="flex-1 text-xs text-error" role="alert">
-                        {pendingForItem.descendantCount > 0
-                          ? t('pages.confirmDeleteBranch', {
-                              count: pendingForItem.descendantCount,
-                            })
-                          : t('pages.confirmDeleteSingle')}
+                        {pendingForItem.descendantCount === 1
+                          ? t('pages.confirmDeleteBranchOne')
+                          : pendingForItem.descendantCount > 1
+                            ? t('pages.confirmDeleteBranch', {
+                                count: pendingForItem.descendantCount,
+                              })
+                            : t('pages.confirmDeleteSingle')}
                       </span>
                       <button
                         className="btn btn--filled"

@@ -64,7 +64,7 @@ describe('PageTrashModal', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
 
     expect(await screen.findByText(/cannot reach the server/i)).toBeInTheDocument();
-    expect(screen.getByText(/permanently delete this page and its 1 subpages/i)).toBeInTheDocument();
+    expect(screen.getByText(/permanently delete this page and its 1 subpage\?/i)).toBeInTheDocument();
     expect(deleteSpy).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
@@ -90,7 +90,7 @@ describe('PageTrashModal', () => {
 
     expect(await screen.findByText(/trash entry has changed/i)).toBeInTheDocument();
     expect(
-      screen.queryByText(/permanently delete this page and its 1 subpages/i),
+      screen.queryByText(/permanently delete this page and its 1 subpage\?/i),
     ).not.toBeInTheDocument();
     await waitFor(() => expect(listSpy).toHaveBeenCalledTimes(2));
   });

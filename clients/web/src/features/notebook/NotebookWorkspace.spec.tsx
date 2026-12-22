@@ -374,14 +374,14 @@ describe('NotebookWorkspace', () => {
     await user.type(screen.getByLabelText('Search pages…'), 'Guides');
     await user.click(screen.getByRole('button', { name: 'Page actions: Guides' }));
     await user.click(screen.getByRole('menuitem', { name: 'Move to trash' }));
-    expect(await screen.findByText(/1 subpages/i)).toBeInTheDocument();
+    expect(await screen.findByText(/1 subpage to trash\?/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(trashSpy).toHaveBeenCalledWith('p-1'));
 
     // Open trash, test stale permanent delete conflict with exact timestamp
     await user.click(screen.getByRole('button', { name: 'Notebook menu' }));
     await user.click(screen.getByRole('menuitem', { name: 'Page trash' }));
-    await screen.findByText(/1 subpages/i);
+    await screen.findByText(/1 subpage\b/i);
     await user.click(screen.getByRole('button', { name: 'Delete forever' }));
     await user.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() =>

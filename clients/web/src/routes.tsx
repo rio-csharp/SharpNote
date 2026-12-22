@@ -96,10 +96,20 @@ export function AuthRoute({ children }: { children: ReactNode }) {
   );
 }
 
+function RouteLoadingFallback() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center px-4">
+      <p className="text-sm text-muted" role="status">
+        {translate('notebooks.loading')}
+      </p>
+    </div>
+  );
+}
+
 export function AppRoutes() {
   return (
     <RouteErrorBoundary>
-      <Suspense fallback={null}>
+      <Suspense fallback={<RouteLoadingFallback />}>
         <Routes>
           <Route element={<App />}>
             <Route index element={<Home />} />
