@@ -7,19 +7,16 @@ public sealed class RefreshToken : Entity
     private RefreshToken()
         : base(Guid.Empty) { }
 
-    private RefreshToken(Guid id, Guid userId, Guid familyId, string tokenHash, DateTimeOffset createdAtUtc, DateTimeOffset expiresAtUtc)
+    private RefreshToken(Guid id, Guid sessionId, string tokenHash, DateTimeOffset createdAtUtc, DateTimeOffset expiresAtUtc)
         : base(id)
     {
-        UserId = userId;
-        FamilyId = familyId;
+        SessionId = sessionId;
         TokenHash = tokenHash;
         CreatedAtUtc = createdAtUtc;
         ExpiresAtUtc = expiresAtUtc;
     }
 
-    public Guid UserId { get; private set; }
-
-    public Guid FamilyId { get; private set; }
+    public Guid SessionId { get; private set; }
 
     public string TokenHash { get; private set; } = string.Empty;
 
@@ -44,36 +41,11 @@ public sealed class RefreshToken : Entity
         RevokedReason = reason;
     }
 
-    public static RefreshToken Create(Guid userId, string tokenHash, DateTimeOffset createdAtUtc, DateTimeOffset expiresAtUtc)
+    public static RefreshToken Create(Guid sessionId, string tokenHash, DateTimeOffset createdAtUtc, DateTimeOffset expiresAtUtc)
     {
-        Validate(userId, tokenHash, createdAtUtc, expiresAtUtc);
-
-        return new RefreshToken(Guid.CreateVersion7(), userId, Guid.CreateVersion7(), tokenHash, createdAtUtc, expiresAtUtc);
-    }
-
-    public static RefreshToken CreateInFamily(
-        Guid userId,
-        Guid familyId,
-        string tokenHash,
-        DateTimeOffset createdAtUtc,
-        DateTimeOffset expiresAtUtc
-    )
-    {
-        Validate(userId, tokenHash, createdAtUtc, expiresAtUtc);
-
-        if (familyId == Guid.Empty)
+        if (sessionId == Guid.Empty)
         {
-            throw new ArgumentException("The family of a refresh token is required.", nameof(familyId));
-        }
-
-        return new RefreshToken(Guid.CreateVersion7(), userId, familyId, tokenHash, createdAtUtc, expiresAtUtc);
-    }
-
-    private static void Validate(Guid userId, string tokenHash, DateTimeOffset createdAtUtc, DateTimeOffset expiresAtUtc)
-    {
-        if (userId == Guid.Empty)
-        {
-            throw new ArgumentException("The owner of a refresh token is required.", nameof(userId));
+            throw new ArgumentException("The session of a refresh token is required.", nameof(sessionId));
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(tokenHash);
@@ -82,5 +54,7 @@ public sealed class RefreshToken : Entity
         {
             throw new ArgumentException("A refresh token must expire after it was created.", nameof(expiresAtUtc));
         }
+
+        return new RefreshToken(Guid.CreateVersion7(), sessionId, tokenHash, createdAtUtc, expiresAtUtc);
     }
 }

@@ -11,7 +11,7 @@ public sealed class OAuthOptions
 
     public string WebBaseUrl { get; set; } = string.Empty;
 
-    public int AccessTokenLifetimeMinutes { get; set; } = 60;
+    public int AccessTokenLifetimeMinutes { get; set; } = 15;
 
     public int RefreshTokenLifetimeDays { get; set; } = 30;
 

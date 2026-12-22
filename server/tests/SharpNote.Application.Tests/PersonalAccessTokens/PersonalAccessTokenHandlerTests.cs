@@ -16,7 +16,7 @@ public sealed class PersonalAccessTokenHandlerTests
     [Fact]
     public async Task Create_ValidRequest_PersistsHashedTokenAndReturnsPlaintextOnce()
     {
-        var (currentUser, users, repo, hasher, uow, clock, user) = CreateHarness();
+        var (currentUser, _, repo, hasher, uow, clock, user) = CreateHarness();
         var handler = new CreatePersonalAccessTokenCommandHandler(currentUser, repo, hasher, uow, clock);
 
         var expiresAt = Now.AddDays(30);
@@ -32,6 +32,7 @@ public sealed class PersonalAccessTokenHandlerTests
         Assert.Equal(PersonalAccessTokenScope.Write, result.Value.Token.Scope);
         Assert.Equal(expiresAt, result.Value.Token.ExpiresAtUtc);
         Assert.Equal(1, uow.SaveChangesCount);
+        Assert.True(uow.Transactions.Single().Committed);
         Assert.Single(repo.Items);
         Assert.Equal(user.Id, repo.Items[0].UserId);
     }
@@ -53,10 +54,21 @@ public sealed class PersonalAccessTokenHandlerTests
     }
 
     [Fact]
-    public async Task Create_WhenActiveLimitReached_ReturnsLimitReached()
+    public async Task Create_WhenActiveLimitReached_ExcludesExpiredTokensAndEnforcesLimit()
     {
         var (currentUser, _, repo, hasher, uow, clock, user) = CreateHarness();
-        for (var i = 0; i < CreatePersonalAccessTokenCommandHandler.MaxActiveTokensPerUser; i++)
+        repo.Add(
+            PersonalAccessToken.Create(
+                user.Id,
+                "Expired",
+                "sn_pat_exp00001",
+                new string('E', 64),
+                PersonalAccessTokenScope.Read,
+                Now.AddDays(-2),
+                Now.AddDays(-1)
+            )
+        );
+        for (var i = 0; i < CreatePersonalAccessTokenCommandHandler.MaxActiveTokensPerUser - 1; i++)
         {
             repo.Add(
                 PersonalAccessToken.Create(
@@ -72,23 +84,40 @@ public sealed class PersonalAccessTokenHandlerTests
         }
 
         var handler = new CreatePersonalAccessTokenCommandHandler(currentUser, repo, hasher, uow, clock);
-        var result = await handler.Handle(
+        var allowed = await handler.Handle(
+            new CreatePersonalAccessTokenCommand("Fiftieth", PersonalAccessTokenScope.Read, null),
+            CancellationToken.None
+        );
+        Assert.True(allowed.IsSuccess);
+
+        var blocked = await handler.Handle(
             new CreatePersonalAccessTokenCommand("Overflow", PersonalAccessTokenScope.Read, null),
             CancellationToken.None
         );
 
-        Assert.False(result.IsSuccess);
-        Assert.Equal(PersonalAccessTokenErrors.LimitReached.Code, result.Error!.Code);
+        Assert.False(blocked.IsSuccess);
+        Assert.Equal(PersonalAccessTokenErrors.LimitReached.Code, blocked.Error!.Code);
     }
 
     [Fact]
-    public async Task List_ReturnsOnlyCurrentUsersTokens()
+    public async Task List_ReturnsOnlyCurrentUsersActiveTokens()
     {
-        var (currentUser, _, repo, _, _, _, user) = CreateHarness();
+        var (currentUser, _, repo, _, _, clock, user) = CreateHarness();
         var otherUserId = Guid.CreateVersion7();
 
         repo.Add(
             PersonalAccessToken.Create(user.Id, "Mine", "sn_pat_11111111", new string('1', 64), PersonalAccessTokenScope.Read, Now, null)
+        );
+        repo.Add(
+            PersonalAccessToken.Create(
+                user.Id,
+                "Expired",
+                "sn_pat_33333333",
+                new string('3', 64),
+                PersonalAccessTokenScope.Read,
+                Now.AddDays(-2),
+                Now.AddDays(-1)
+            )
         );
         repo.Add(
             PersonalAccessToken.Create(
@@ -102,7 +131,7 @@ public sealed class PersonalAccessTokenHandlerTests
             )
         );
 
-        var handler = new ListPersonalAccessTokensQueryHandler(currentUser, repo);
+        var handler = new ListPersonalAccessTokensQueryHandler(currentUser, repo, clock);
         var result = await handler.Handle(new ListPersonalAccessTokensQuery(), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
@@ -112,9 +141,9 @@ public sealed class PersonalAccessTokenHandlerTests
     }
 
     [Fact]
-    public async Task Revoke_OwnedToken_RevokesAndIsIdempotent()
+    public async Task Revoke_OwnedToken_HardDeletesAndSecondAttemptReturnsNotFound()
     {
-        var (currentUser, _, repo, _, uow, clock, user) = CreateHarness();
+        var (currentUser, _, repo, _, _, _, user) = CreateHarness();
         var token = PersonalAccessToken.Create(
             user.Id,
             "Cursor",
@@ -126,21 +155,21 @@ public sealed class PersonalAccessTokenHandlerTests
         );
         repo.Add(token);
 
-        var handler = new RevokePersonalAccessTokenCommandHandler(currentUser, repo, uow, clock);
+        var handler = new RevokePersonalAccessTokenCommandHandler(currentUser, repo);
 
         var first = await handler.Handle(new RevokePersonalAccessTokenCommand(token.Id), CancellationToken.None);
         var second = await handler.Handle(new RevokePersonalAccessTokenCommand(token.Id), CancellationToken.None);
 
         Assert.True(first.IsSuccess);
-        Assert.True(second.IsSuccess);
-        Assert.Equal(Now, token.RevokedAtUtc);
-        Assert.Equal(1, uow.SaveChangesCount);
+        Assert.False(second.IsSuccess);
+        Assert.Equal(PersonalAccessTokenErrors.NotFound.Code, second.Error!.Code);
+        Assert.Empty(repo.Items);
     }
 
     [Fact]
     public async Task Revoke_OtherUsersToken_ReturnsNotFound()
     {
-        var (currentUser, _, repo, _, uow, clock, _) = CreateHarness();
+        var (currentUser, _, repo, _, _, _, _) = CreateHarness();
         var token = PersonalAccessToken.Create(
             Guid.CreateVersion7(),
             "Other",
@@ -152,12 +181,12 @@ public sealed class PersonalAccessTokenHandlerTests
         );
         repo.Add(token);
 
-        var handler = new RevokePersonalAccessTokenCommandHandler(currentUser, repo, uow, clock);
+        var handler = new RevokePersonalAccessTokenCommandHandler(currentUser, repo);
         var result = await handler.Handle(new RevokePersonalAccessTokenCommand(token.Id), CancellationToken.None);
 
         Assert.False(result.IsSuccess);
         Assert.Equal(PersonalAccessTokenErrors.NotFound.Code, result.Error!.Code);
-        Assert.Equal(0, uow.SaveChangesCount);
+        Assert.Single(repo.Items);
     }
 
     [Fact]
@@ -206,16 +235,28 @@ public sealed class PersonalAccessTokenHandlerTests
 
         public void Add(PersonalAccessToken token) => Items.Add(token);
 
-        public Task<PersonalAccessToken?> FindByIdForUserAsync(Guid tokenId, Guid userId, CancellationToken cancellationToken) =>
-            Task.FromResult(Items.FirstOrDefault(token => token.Id == tokenId && token.UserId == userId));
+        public Task AcquireUserLockAsync(Guid userId, CancellationToken cancellationToken) => Task.CompletedTask;
 
-        public Task<IReadOnlyList<PersonalAccessToken>> ListByUserAsync(Guid userId, CancellationToken cancellationToken) =>
+        public Task<IReadOnlyList<PersonalAccessToken>> ListActiveByUserAsync(
+            Guid userId,
+            DateTimeOffset nowUtc,
+            CancellationToken cancellationToken
+        ) =>
             Task.FromResult<IReadOnlyList<PersonalAccessToken>>(
-                Items.Where(token => token.UserId == userId).OrderByDescending(token => token.CreatedAtUtc).ToList()
+                Items
+                    .Where(token => token.UserId == userId && token.IsActive(nowUtc))
+                    .OrderByDescending(token => token.CreatedAtUtc)
+                    .ToList()
             );
 
         public Task<int> CountActiveByUserAsync(Guid userId, DateTimeOffset nowUtc, CancellationToken cancellationToken) =>
             Task.FromResult(Items.Count(token => token.UserId == userId && token.IsActive(nowUtc)));
+
+        public Task<bool> DeleteByIdForUserAsync(Guid tokenId, Guid userId, CancellationToken cancellationToken)
+        {
+            var removed = Items.RemoveAll(token => token.Id == tokenId && token.UserId == userId);
+            return Task.FromResult(removed == 1);
+        }
     }
 
     private sealed class FakePersonalAccessTokenHasher : IPersonalAccessTokenHasher

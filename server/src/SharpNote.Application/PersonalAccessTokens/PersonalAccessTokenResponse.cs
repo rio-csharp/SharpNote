@@ -9,19 +9,9 @@ public sealed record PersonalAccessTokenResponse(
     PersonalAccessTokenScope Scope,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? ExpiresAtUtc,
-    DateTimeOffset? LastUsedAtUtc,
-    DateTimeOffset? RevokedAtUtc
+    DateTimeOffset? LastUsedAtUtc
 )
 {
     public static PersonalAccessTokenResponse From(PersonalAccessToken token) =>
-        new(
-            token.Id,
-            token.Name,
-            token.TokenPrefix,
-            token.Scope,
-            token.CreatedAtUtc,
-            token.ExpiresAtUtc,
-            token.LastUsedAtUtc,
-            token.RevokedAtUtc
-        );
+        new(token.Id, token.Name, token.TokenPrefix, token.Scope, token.CreatedAtUtc, token.ExpiresAtUtc, token.LastUsedAtUtc);
 }

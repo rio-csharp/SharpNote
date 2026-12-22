@@ -14,6 +14,8 @@ public sealed class SharpNoteDbContext(DbContextOptions<SharpNoteDbContext> opti
 {
     public DbSet<User> Users => Set<User>();
 
+    public DbSet<UserSession> UserSessions => Set<UserSession>();
+
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     public DbSet<PersonalAccessToken> PersonalAccessTokens => Set<PersonalAccessToken>();
@@ -22,7 +24,7 @@ public sealed class SharpNoteDbContext(DbContextOptions<SharpNoteDbContext> opti
 
     public DbSet<OAuthAuthorizationCode> OAuthAuthorizationCodes => Set<OAuthAuthorizationCode>();
 
-    public DbSet<OAuthRefreshToken> OAuthRefreshTokens => Set<OAuthRefreshToken>();
+    public DbSet<OAuthGrant> OAuthGrants => Set<OAuthGrant>();
 
     public DbSet<Notebook> Notebooks => Set<Notebook>();
 

@@ -16,7 +16,8 @@ public class RegisterCommandHandlerTests
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly FakePasswordHasher _passwordHasher = new();
     private readonly FakeAccessTokenGenerator _accessTokens = new();
-    private readonly FakeRefreshTokenService _refreshTokens = new();
+    private readonly FakeSessionService _sessions = new();
+    private readonly FakeRefreshTokenPolicy _policy = new();
     private readonly FakeRegistrationPolicy _registration = new();
 
     public RegisterCommandHandlerTests() =>
@@ -29,17 +30,21 @@ public class RegisterCommandHandlerTests
     [Fact]
     public async Task Valid_command_creates_the_user_and_returns_a_session()
     {
+        var expectedSessionId = Guid.CreateVersion7();
+        _sessions.NextSessionId = expectedSessionId;
+
         var result = await Handle("tom@example.com", "tom", "Passw0rd!", "Tom");
 
         Assert.True(result.IsSuccess);
         Assert.NotNull(result.Value);
         Assert.Equal("tom", result.Value!.User.UserName);
         Assert.Equal("tom@example.com", result.Value.User.Email);
+        Assert.Equal(expectedSessionId, result.Value.SessionId);
         Assert.Equal("token-for-tom", result.Value.AccessToken);
         Assert.Equal("refresh-1", result.Value.RefreshToken);
         Assert.Single(_users.Users);
         Assert.Equal(1, _unitOfWork.SaveChangesCount);
-        Assert.Single(_refreshTokens.IssuedFor);
+        Assert.Single(_sessions.StartedFor);
     }
 
     [Fact]
@@ -76,9 +81,7 @@ public class RegisterCommandHandlerTests
         Assert.Equal(AuthErrors.EmailAlreadyRegistered, result.Error);
         Assert.Single(_users.Users);
         Assert.Equal(1, _unitOfWork.SaveChangesCount);
-
-        // Only the first, successful registration minted a refresh token.
-        Assert.Single(_refreshTokens.IssuedFor);
+        Assert.Single(_sessions.StartedFor);
     }
 
     [Fact]
@@ -138,7 +141,7 @@ public class RegisterCommandHandlerTests
             TimeProvider.System,
             _registration,
             _passwordHasher,
-            new AuthSessionIssuer(_accessTokens, _refreshTokens)
+            new AuthSessionIssuer(_accessTokens, _sessions, _policy)
         ).Handle(new RegisterCommand("tom@example.com", "tom", "Passw0rd!", "Tom"), CancellationToken.None);
 
         Assert.Equal(AuthErrors.RegistrationDisabled, result.Error);
@@ -159,6 +162,6 @@ public class RegisterCommandHandlerTests
             TimeProvider.System,
             _registration,
             _passwordHasher,
-            new AuthSessionIssuer(_accessTokens, _refreshTokens)
+            new AuthSessionIssuer(_accessTokens, _sessions, _policy)
         ).Handle(new RegisterCommand(email, userName, password, displayName), CancellationToken.None);
 }

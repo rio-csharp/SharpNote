@@ -13,7 +13,8 @@ public sealed record OAuthAuthorizationContextResponse(
     string RedirectUri,
     IReadOnlyList<string> Scopes,
     string Resource,
-    string? State
+    string? State,
+    bool HasActiveGrant
 );
 
 public sealed record PrepareOAuthAuthorizationQuery(
@@ -132,7 +133,9 @@ internal static class OAuthAuthorizationValidator
 public sealed class PrepareOAuthAuthorizationQueryHandler(
     ICurrentUserService currentUser,
     IOAuthClientMetadataResolver clientResolver,
-    IOAuthSettings settings
+    IOAuthGrantStore grantStore,
+    IOAuthSettings settings,
+    TimeProvider timeProvider
 ) : IQueryHandler<PrepareOAuthAuthorizationQuery, Result<OAuthAuthorizationContextResponse>>
 {
     public async Task<Result<OAuthAuthorizationContextResponse>> Handle(
@@ -165,6 +168,12 @@ public sealed class PrepareOAuthAuthorizationQueryHandler(
         }
 
         var (client, scopes, resource) = validated.Value!;
+        var hasActiveGrant = await grantStore.HasActiveGrantAsync(
+            user.Value!.Id,
+            client.ClientId,
+            timeProvider.GetUtcNow(),
+            cancellationToken
+        );
         return Result.Success(
             new OAuthAuthorizationContextResponse(
                 client.ClientId,
@@ -172,7 +181,8 @@ public sealed class PrepareOAuthAuthorizationQueryHandler(
                 query.RedirectUri!.Trim(),
                 scopes,
                 resource,
-                query.State
+                query.State,
+                hasActiveGrant
             )
         );
     }

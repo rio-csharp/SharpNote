@@ -286,9 +286,9 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                     b.ToTable("OAuthClients", (string)null);
                 });
 
-            modelBuilder.Entity("SharpNote.Domain.Identity.OAuthRefreshToken", b =>
+            modelBuilder.Entity("SharpNote.Domain.Identity.OAuthGrant", b =>
                 {
-                    b.Property<Guid>("Id")
+                    b.Property<Guid>("SessionId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("ClientId")
@@ -301,51 +301,21 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
 
-                    b.Property<DateTimeOffset>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<DateTimeOffset>("ExpiresAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("FamilyId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset?>("LastUsedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<string>("Resource")
                         .IsRequired()
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
-
-                    b.Property<DateTimeOffset?>("RevokedAtUtc")
-                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Scope")
                         .IsRequired()
                         .HasMaxLength(128)
                         .HasColumnType("character varying(128)");
 
-                    b.Property<string>("TokenHash")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
+                    b.HasKey("SessionId");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
+                    b.HasIndex("ClientId", "SessionId");
 
-                    b.HasKey("Id");
-
-                    b.HasIndex("ExpiresAtUtc");
-
-                    b.HasIndex("FamilyId");
-
-                    b.HasIndex("TokenHash")
-                        .IsUnique();
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("OAuthRefreshTokens", (string)null);
+                    b.ToTable("OAuthGrants", (string)null);
                 });
 
             modelBuilder.Entity("SharpNote.Domain.Identity.PersonalAccessToken", b =>
@@ -366,9 +336,6 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
-
-                    b.Property<DateTimeOffset?>("RevokedAtUtc")
-                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Scope")
                         .IsRequired()
@@ -409,9 +376,6 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("ExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("FamilyId")
-                        .HasColumnType("uuid");
-
                     b.Property<DateTimeOffset?>("RevokedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -419,24 +383,24 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
                     b.HasKey("Id");
 
                     b.HasIndex("ExpiresAtUtc");
 
-                    b.HasIndex("FamilyId");
+                    b.HasIndex("SessionId")
+                        .IsUnique()
+                        .HasFilter("\"RevokedAtUtc\" IS NULL");
 
                     b.HasIndex("TokenHash")
                         .IsUnique();
-
-                    b.HasIndex("UserId");
 
                     b.ToTable("RefreshTokens", (string)null);
                 });
@@ -480,6 +444,42 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_Users_UserName");
 
                     b.ToTable("Users", (string)null);
+                });
+
+            modelBuilder.Entity("SharpNote.Domain.Identity.UserSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LastRefreshedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RevokedReason")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Type", "CreatedAtUtc");
+
+                    b.ToTable("UserSessions", (string)null);
                 });
 
             modelBuilder.Entity("SharpNote.Domain.Media.MediaAsset", b =>
@@ -990,11 +990,11 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("SharpNote.Domain.Identity.OAuthRefreshToken", b =>
+            modelBuilder.Entity("SharpNote.Domain.Identity.OAuthGrant", b =>
                 {
-                    b.HasOne("SharpNote.Domain.Identity.User", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
+                    b.HasOne("SharpNote.Domain.Identity.UserSession", null)
+                        .WithOne()
+                        .HasForeignKey("SharpNote.Domain.Identity.OAuthGrant", "SessionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -1009,6 +1009,15 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("SharpNote.Domain.Identity.RefreshToken", b =>
+                {
+                    b.HasOne("SharpNote.Domain.Identity.UserSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SharpNote.Domain.Identity.UserSession", b =>
                 {
                     b.HasOne("SharpNote.Domain.Identity.User", null)
                         .WithMany()

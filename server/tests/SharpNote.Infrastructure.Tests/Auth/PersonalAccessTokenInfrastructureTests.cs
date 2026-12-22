@@ -25,7 +25,7 @@ public sealed class PersonalAccessTokenInfrastructureTests(LocalDatabase databas
     }
 
     [Fact]
-    public async Task Authenticator_validates_active_token_updates_last_used_and_rejects_revoked_or_expired()
+    public async Task Authenticator_validates_active_token_updates_last_used_and_rejects_deleted_or_expired()
     {
         database.SkipIfUnavailable();
         var hasher = new PersonalAccessTokenHasher();
@@ -80,16 +80,21 @@ public sealed class PersonalAccessTokenInfrastructureTests(LocalDatabase databas
             Assert.NotNull(persisted.LastUsedAtUtc);
 
             var repo = new PersonalAccessTokenRepository(verify);
-            var tracked = await repo.FindByIdForUserAsync(activeToken.Id, user.Id, CancellationToken.None);
-            Assert.NotNull(tracked);
-            tracked.Revoke(DateTimeOffset.UtcNow);
-            await verify.SaveChangesAsync();
+            var activeList = await repo.ListActiveByUserAsync(user.Id, now, CancellationToken.None);
+            Assert.Single(activeList);
+            Assert.Equal(activeToken.Id, activeList[0].Id);
+            Assert.Equal(1, await repo.CountActiveByUserAsync(user.Id, now, CancellationToken.None));
+
+            Assert.False(await repo.DeleteByIdForUserAsync(activeToken.Id, Guid.CreateVersion7(), CancellationToken.None));
+            Assert.True(await repo.DeleteByIdForUserAsync(activeToken.Id, user.Id, CancellationToken.None));
+            Assert.False(await repo.DeleteByIdForUserAsync(activeToken.Id, user.Id, CancellationToken.None));
         }
 
-        await using (var afterRevoke = database.CreateContext())
+        await using (var afterDelete = database.CreateContext())
         {
-            var authenticator = new PersonalAccessTokenAuthenticator(afterRevoke, hasher, TimeProvider.System);
+            var authenticator = new PersonalAccessTokenAuthenticator(afterDelete, hasher, TimeProvider.System);
             Assert.Null(await authenticator.AuthenticateAsync(activePlaintext, CancellationToken.None));
+            Assert.False(await afterDelete.PersonalAccessTokens.AnyAsync(t => t.Id == activeToken.Id));
         }
     }
 }

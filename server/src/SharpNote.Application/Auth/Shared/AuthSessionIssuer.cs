@@ -1,21 +1,24 @@
 using SharpNote.Application.Auth.Abstractions;
+using SharpNote.Application.Sessions;
 using SharpNote.Domain.Identity;
 
 namespace SharpNote.Application.Auth.Shared;
 
-internal sealed class AuthSessionIssuer(IAccessTokenGenerator accessTokens, IRefreshTokenService refreshTokens) : IAuthSessionIssuer
+public static class FirstPartySessionPolicy
 {
-    public async Task<AuthSessionResponse> IssueAsync(User user, CancellationToken cancellationToken)
-    {
-        var accessToken = accessTokens.Generate(user);
-        var refreshToken = await refreshTokens.StartSessionAsync(user.Id, cancellationToken);
-        return AuthSessionResponse.From(user, accessToken, refreshToken);
-    }
+    public static readonly TimeSpan ReuseGrace = TimeSpan.FromSeconds(30);
 
-    public async Task<AuthSessionResponse> RotateAsync(User user, Guid familyId, CancellationToken cancellationToken)
+    public static SessionPolicy Create(IRefreshTokenPolicy policy) =>
+        new(SessionType.FirstParty, TimeSpan.FromDays(policy.LifetimeDays), ReuseGrace);
+}
+
+internal sealed class AuthSessionIssuer(IAccessTokenGenerator accessTokens, ISessionService sessions, IRefreshTokenPolicy policy)
+    : IAuthSessionIssuer
+{
+    public AuthSessionResponse Issue(User user)
     {
-        var accessToken = accessTokens.Generate(user);
-        var refreshToken = await refreshTokens.RotateSessionAsync(user.Id, familyId, cancellationToken);
-        return AuthSessionResponse.From(user, accessToken, refreshToken);
+        var started = sessions.StartSession(user.Id, FirstPartySessionPolicy.Create(policy));
+        var accessToken = accessTokens.Generate(user, started.SessionId);
+        return AuthSessionResponse.From(user, started.SessionId, accessToken, started.RefreshToken);
     }
 }

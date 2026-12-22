@@ -45,27 +45,20 @@ internal sealed class OAuthAuthorizationCodeConfiguration : IEntityTypeConfigura
     }
 }
 
-internal sealed class OAuthRefreshTokenConfiguration : IEntityTypeConfiguration<OAuthRefreshToken>
+internal sealed class OAuthGrantConfiguration : IEntityTypeConfiguration<OAuthGrant>
 {
-    public void Configure(EntityTypeBuilder<OAuthRefreshToken> builder)
+    public void Configure(EntityTypeBuilder<OAuthGrant> builder)
     {
-        builder.ToTable("OAuthRefreshTokens");
+        builder.ToTable("OAuthGrants");
 
-        builder.HasKey(t => t.Id);
-        builder.Property(t => t.Id).ValueGeneratedNever();
-        builder.Property(t => t.FamilyId).IsRequired();
-        builder.Property(t => t.ClientId).HasMaxLength(OAuthAuthorizationCode.MaxClientIdLength).IsRequired();
-        builder.Property(t => t.ClientName).HasMaxLength(OAuthAuthorizationCode.MaxClientNameLength).IsRequired();
-        builder.Property(t => t.TokenHash).HasMaxLength(64).IsRequired();
-        builder.Property(t => t.Scope).HasMaxLength(OAuthAuthorizationCode.MaxScopeLength).IsRequired();
-        builder.Property(t => t.Resource).HasMaxLength(OAuthAuthorizationCode.MaxResourceLength).IsRequired();
-        builder.Property(t => t.CreatedAtUtc).IsRequired();
-        builder.Property(t => t.ExpiresAtUtc).IsRequired();
+        builder.HasKey(g => g.SessionId);
+        builder.Property(g => g.SessionId).ValueGeneratedNever();
+        builder.Property(g => g.ClientId).HasMaxLength(OAuthAuthorizationCode.MaxClientIdLength).IsRequired();
+        builder.Property(g => g.ClientName).HasMaxLength(OAuthAuthorizationCode.MaxClientNameLength).IsRequired();
+        builder.Property(g => g.Scope).HasMaxLength(OAuthAuthorizationCode.MaxScopeLength).IsRequired();
+        builder.Property(g => g.Resource).HasMaxLength(OAuthAuthorizationCode.MaxResourceLength).IsRequired();
 
-        builder.HasIndex(t => t.TokenHash).IsUnique();
-        builder.HasIndex(t => t.UserId);
-        builder.HasIndex(t => t.FamilyId);
-        builder.HasIndex(t => t.ExpiresAtUtc);
-        builder.HasOne<User>().WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(g => new { g.ClientId, g.SessionId });
+        builder.HasOne<UserSession>().WithOne().HasForeignKey<OAuthGrant>(g => g.SessionId).OnDelete(DeleteBehavior.Cascade);
     }
 }

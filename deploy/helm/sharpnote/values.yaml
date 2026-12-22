@@ -52,7 +52,7 @@ config:
   oauth:
     publicBaseUrl: ""
     webBaseUrl: ""
-    accessTokenLifetimeMinutes: 60
+    accessTokenLifetimeMinutes: 15
     refreshTokenLifetimeDays: 30
     authorizationCodeLifetimeSeconds: 300
   cors:

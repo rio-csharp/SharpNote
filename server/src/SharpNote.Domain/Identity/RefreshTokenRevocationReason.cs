@@ -3,6 +3,8 @@ namespace SharpNote.Domain.Identity;
 public enum RefreshTokenRevocationReason
 {
     Rotated,
-    LoggedOut,
+    Logout,
     Compromised,
+    Replaced,
+    GrantRevoked,
 }

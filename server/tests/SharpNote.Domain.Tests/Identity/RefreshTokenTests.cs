@@ -9,41 +9,21 @@ public class RefreshTokenTests
     [Fact]
     public void Create_sets_the_expected_values()
     {
+        var sessionId = Guid.CreateVersion7();
         var expiresAt = Now.AddDays(30);
-        var token = RefreshToken.Create(Guid.CreateVersion7(), "hash", Now, expiresAt);
+        var token = RefreshToken.Create(sessionId, "hash", Now, expiresAt);
 
+        Assert.Equal(sessionId, token.SessionId);
         Assert.Equal("hash", token.TokenHash);
         Assert.Equal(Now, token.CreatedAtUtc);
         Assert.Equal(expiresAt, token.ExpiresAtUtc);
         Assert.Null(token.RevokedAtUtc);
         Assert.Equal(7, token.Id.Version);
+        Assert.NotEqual(sessionId, token.Id);
     }
 
     [Fact]
-    public void Create_starts_a_new_family_of_its_own()
-    {
-        var token = RefreshToken.Create(Guid.CreateVersion7(), "hash", Now, Now.AddDays(1));
-
-        Assert.NotEqual(Guid.Empty, token.FamilyId);
-        Assert.NotEqual(token.Id, token.FamilyId);
-    }
-
-    [Fact]
-    public void CreateInFamily_keeps_the_family_but_not_the_token_id()
-    {
-        var familyId = Guid.CreateVersion7();
-        var token = RefreshToken.CreateInFamily(Guid.CreateVersion7(), familyId, "hash", Now, Now.AddDays(1));
-
-        Assert.Equal(familyId, token.FamilyId);
-        Assert.NotEqual(familyId, token.Id);
-    }
-
-    [Fact]
-    public void CreateInFamily_rejects_an_empty_family() =>
-        Assert.Throws<ArgumentException>(() => RefreshToken.CreateInFamily(Guid.CreateVersion7(), Guid.Empty, "hash", Now, Now.AddDays(1)));
-
-    [Fact]
-    public void Create_rejects_an_empty_owner() =>
+    public void Create_rejects_an_empty_session() =>
         Assert.Throws<ArgumentException>(() => RefreshToken.Create(Guid.Empty, "hash", Now, Now.AddDays(1)));
 
     [Fact]
@@ -76,11 +56,11 @@ public class RefreshTokenTests
     {
         var token = RefreshToken.Create(Guid.CreateVersion7(), "hash", Now, Now.AddDays(1));
 
-        token.Revoke(Now.AddHours(1), RefreshTokenRevocationReason.LoggedOut);
+        token.Revoke(Now.AddHours(1), RefreshTokenRevocationReason.Logout);
 
         Assert.False(token.IsActive(Now.AddHours(2)));
         Assert.Equal(Now.AddHours(1), token.RevokedAtUtc);
-        Assert.Equal(RefreshTokenRevocationReason.LoggedOut, token.RevokedReason);
+        Assert.Equal(RefreshTokenRevocationReason.Logout, token.RevokedReason);
     }
 
     [Fact]
@@ -96,12 +76,25 @@ public class RefreshTokenTests
     }
 
     [Fact]
-    public void A_token_that_is_both_revoked_and_expired_is_not_active()
+    public void UserSession_tracks_refresh_and_revocation()
     {
-        var token = RefreshToken.Create(Guid.CreateVersion7(), "hash", Now, Now.AddDays(1));
+        var userId = Guid.CreateVersion7();
+        var session = UserSession.Create(userId, SessionType.FirstParty, Now, Now.AddDays(30));
 
-        token.Revoke(Now.AddHours(1), RefreshTokenRevocationReason.LoggedOut);
+        Assert.Equal(userId, session.UserId);
+        Assert.Equal(SessionType.FirstParty, session.Type);
+        Assert.Null(session.LastRefreshedAtUtc);
+        Assert.True(session.IsActive(Now));
 
-        Assert.False(token.IsActive(Now.AddDays(2)));
+        var refreshedAt = Now.AddDays(20);
+        session.RecordRefresh(refreshedAt, refreshedAt.AddDays(30));
+        Assert.Equal(refreshedAt, session.LastRefreshedAtUtc);
+        Assert.Equal(refreshedAt.AddDays(30), session.ExpiresAtUtc);
+        Assert.True(session.IsActive(Now.AddDays(40)));
+
+        session.Revoke(Now.AddDays(21), SessionRevocationReason.Logout);
+        session.Revoke(Now.AddDays(22), SessionRevocationReason.Compromised);
+        Assert.False(session.IsActive(Now.AddDays(21)));
+        Assert.Equal(SessionRevocationReason.Logout, session.RevokedReason);
     }
 }

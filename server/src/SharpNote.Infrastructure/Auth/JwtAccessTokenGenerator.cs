@@ -15,14 +15,17 @@ internal sealed class JwtAccessTokenGenerator(IOptions<JwtOptions> options, IJwt
 
     private readonly JwtOptions _options = options.Value;
 
-    public AccessToken Generate(User user)
+    public AccessToken Generate(User user, Guid sessionId)
     {
         var issuedAt = timeProvider.GetUtcNow();
         var expiresAt = issuedAt.AddMinutes(_options.AccessTokenLifetimeMinutes);
 
         var descriptor = new SecurityTokenDescriptor
         {
-            Subject = new ClaimsIdentity([new Claim(AuthClaims.Subject, user.Id.ToString())]),
+            Subject = new ClaimsIdentity([
+                new Claim(AuthClaims.Subject, user.Id.ToString()),
+                new Claim(AuthClaims.SessionId, sessionId.ToString()),
+            ]),
             Issuer = _options.Issuer,
             Audience = _options.Audience,
             IssuedAt = issuedAt.UtcDateTime,

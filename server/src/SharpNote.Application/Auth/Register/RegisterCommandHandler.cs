@@ -48,7 +48,7 @@ public sealed class RegisterCommandHandler(
 
         users.Add(user);
 
-        var session = await sessionIssuer.IssueAsync(user, cancellationToken);
+        var session = sessionIssuer.Issue(user);
 
         try
         {

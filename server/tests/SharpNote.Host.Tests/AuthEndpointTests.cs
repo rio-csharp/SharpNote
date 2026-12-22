@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
+using SharpNote.Application.Auth;
 using SharpNote.Host.ErrorHandling;
 
 namespace SharpNote.Host.Tests;
@@ -30,8 +32,11 @@ public class AuthEndpointTests(NotebookSharingDatabase database) : IClassFixture
         Assert.Equal(HttpStatusCode.OK, register.StatusCode);
         Assert.True(register.Headers.CacheControl?.NoStore);
         using var registerDoc = await ReadAsync(register);
+        var sessionId = registerDoc.RootElement.GetProperty("sessionId").GetString()!;
         var accessToken = registerDoc.RootElement.GetProperty("accessToken").GetString()!;
         var refreshToken = registerDoc.RootElement.GetProperty("refreshToken").GetString()!;
+        Assert.True(registerDoc.RootElement.GetProperty("user").TryGetProperty("createdAtUtc", out _));
+        Assert.Equal(sessionId, new JsonWebTokenHandler().ReadJsonWebToken(accessToken).GetClaim(AuthClaims.SessionId).Value);
 
         using var meRequest = new HttpRequestMessage(HttpMethod.Get, "/api/auth/me");
         meRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
@@ -39,12 +44,26 @@ public class AuthEndpointTests(NotebookSharingDatabase database) : IClassFixture
         Assert.Equal(HttpStatusCode.OK, me.StatusCode);
         using var meDoc = await ReadAsync(me);
         Assert.Equal(userName, meDoc.RootElement.GetProperty("userName").GetString());
+        Assert.True(meDoc.RootElement.TryGetProperty("createdAtUtc", out _));
 
         using var refresh = await client.PostAsync("/api/auth/refresh", Json($$"""{"refreshToken":"{{refreshToken}}"}"""));
         Assert.Equal(HttpStatusCode.OK, refresh.StatusCode);
         using var refreshDoc = await ReadAsync(refresh);
         var rotatedRefresh = refreshDoc.RootElement.GetProperty("refreshToken").GetString()!;
+        var rotatedAccess = refreshDoc.RootElement.GetProperty("accessToken").GetString()!;
+        Assert.Equal(sessionId, refreshDoc.RootElement.GetProperty("sessionId").GetString());
+        Assert.Equal(sessionId, new JsonWebTokenHandler().ReadJsonWebToken(rotatedAccess).GetClaim(AuthClaims.SessionId).Value);
         Assert.NotEqual(refreshToken, rotatedRefresh);
+
+        using var secondLogin = await client.PostAsync(
+            "/api/auth/login",
+            Json($$"""{"identifier":"{{userName}}","password":"Passw0rd!"}""")
+        );
+        Assert.Equal(HttpStatusCode.OK, secondLogin.StatusCode);
+        using var secondLoginDoc = await ReadAsync(secondLogin);
+        var secondSessionId = secondLoginDoc.RootElement.GetProperty("sessionId").GetString()!;
+        var secondRefresh = secondLoginDoc.RootElement.GetProperty("refreshToken").GetString()!;
+        Assert.NotEqual(sessionId, secondSessionId);
 
         using var logout = await client.PostAsync("/api/auth/logout", Json($$"""{"refreshToken":"{{rotatedRefresh}}"}"""));
         Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
@@ -52,8 +71,11 @@ public class AuthEndpointTests(NotebookSharingDatabase database) : IClassFixture
         using var refreshAfterLogout = await client.PostAsync("/api/auth/refresh", Json($$"""{"refreshToken":"{{rotatedRefresh}}"}"""));
         Assert.Equal(HttpStatusCode.Unauthorized, refreshAfterLogout.StatusCode);
 
-        using var login = await client.PostAsync("/api/auth/login", Json($$"""{"identifier":"{{userName}}","password":"Passw0rd!"}"""));
-        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        using var secondRefreshAfterFirstLogout = await client.PostAsync(
+            "/api/auth/refresh",
+            Json($$"""{"refreshToken":"{{secondRefresh}}"}""")
+        );
+        Assert.Equal(HttpStatusCode.OK, secondRefreshAfterFirstLogout.StatusCode);
     }
 
     [Fact]

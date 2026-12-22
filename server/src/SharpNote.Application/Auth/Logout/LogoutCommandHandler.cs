@@ -1,14 +1,14 @@
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
-using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Messaging;
+using SharpNote.Application.Sessions;
 using SharpNote.Application.Vault;
+using SharpNote.Domain.Identity;
 
 namespace SharpNote.Application.Auth.Logout;
 
 public sealed class LogoutCommandHandler(
-    IUnitOfWork unitOfWork,
-    IRefreshTokenService refreshTokens,
+    ISessionService sessions,
     ICurrentUserAccessor currentUserAccessor,
     IUserVaultSessionStore vaultSessions
 ) : ICommandHandler<LogoutCommand, Result>
@@ -20,9 +20,13 @@ public sealed class LogoutCommandHandler(
             vaultSessions.Clear(userId);
         }
 
-        // Idempotent: an unknown or already revoked token still ends in a successful logout.
-        await refreshTokens.RevokeAsync(command.RefreshToken, cancellationToken);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await sessions.RevokeByRefreshTokenAsync(
+            command.RefreshToken,
+            SessionType.FirstParty,
+            SessionRevocationReason.Logout,
+            RefreshTokenRevocationReason.Logout,
+            cancellationToken
+        );
 
         return Result.Success();
     }

@@ -30,9 +30,8 @@ public sealed class PersonalAccessTokenTests
         Assert.Equal(CreatedAt, token.CreatedAtUtc);
         Assert.Equal(expiresAt, token.ExpiresAtUtc);
         Assert.Null(token.LastUsedAtUtc);
-        Assert.Null(token.RevokedAtUtc);
         Assert.True(token.IsActive(CreatedAt));
-        Assert.True(token.IsActive(expiresAt.AddSeconds(-1)));
+        Assert.True(token.IsActive(expiresAt.AddTicks(-1)));
         Assert.False(token.IsActive(expiresAt));
     }
 
@@ -86,29 +85,6 @@ public sealed class PersonalAccessTokenTests
         Assert.Throws<ArgumentOutOfRangeException>(() =>
             PersonalAccessToken.Create(userId, "Test", "sn_pat_12345678", hash, (PersonalAccessTokenScope)999, CreatedAt, null)
         );
-    }
-
-    [Fact]
-    public void Revoke_DeactivatesTokenAndIsIdempotent()
-    {
-        var token = PersonalAccessToken.Create(
-            Guid.CreateVersion7(),
-            "Cursor",
-            "sn_pat_12345678",
-            new string('C', 64),
-            PersonalAccessTokenScope.Read,
-            CreatedAt,
-            null
-        );
-
-        var firstRevoke = CreatedAt.AddHours(1);
-        var secondRevoke = CreatedAt.AddHours(2);
-
-        token.Revoke(firstRevoke);
-        token.Revoke(secondRevoke);
-
-        Assert.Equal(firstRevoke, token.RevokedAtUtc);
-        Assert.False(token.IsActive(firstRevoke));
     }
 
     [Fact]

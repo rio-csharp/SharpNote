@@ -13,7 +13,8 @@ public class LoginCommandHandlerTests
     private readonly FakeUnitOfWork _unitOfWork = new();
     private readonly FakePasswordHasher _passwordHasher = new();
     private readonly FakeAccessTokenGenerator _accessTokens = new();
-    private readonly FakeRefreshTokenService _refreshTokens = new();
+    private readonly FakeSessionService _sessions = new();
+    private readonly FakeRefreshTokenPolicy _policy = new();
 
     public LoginCommandHandlerTests()
     {
@@ -23,14 +24,20 @@ public class LoginCommandHandlerTests
     [Fact]
     public async Task Email_and_password_return_a_session()
     {
+        var expectedSessionId = Guid.CreateVersion7();
+        _sessions.NextSessionId = expectedSessionId;
+
         var result = await Handle("tom@example.com", "Passw0rd!");
 
         Assert.True(result.IsSuccess);
         Assert.Equal("tom", result.Value!.User.UserName);
+        Assert.Equal(expectedSessionId, result.Value.SessionId);
         Assert.Equal("token-for-tom", result.Value.AccessToken);
         Assert.Equal("refresh-1", result.Value.RefreshToken);
         Assert.Single(_accessTokens.GeneratedFor);
-        Assert.Single(_refreshTokens.IssuedFor);
+        Assert.Equal(expectedSessionId, _accessTokens.GeneratedFor[0].SessionId);
+        Assert.Single(_sessions.StartedFor);
+        Assert.Equal(SessionType.FirstParty, _sessions.StartedFor[0].Policy.Type);
         Assert.Equal(1, _unitOfWork.SaveChangesCount);
     }
 
@@ -63,7 +70,7 @@ public class LoginCommandHandlerTests
 
         Assert.Equal(AuthErrors.InvalidCredentials, result.Error);
         Assert.Empty(_accessTokens.GeneratedFor);
-        Assert.Empty(_refreshTokens.IssuedFor);
+        Assert.Empty(_sessions.StartedFor);
         Assert.Equal(0, _unitOfWork.SaveChangesCount);
     }
 
@@ -81,7 +88,7 @@ public class LoginCommandHandlerTests
     }
 
     private Task<Result<AuthSessionResponse>> Handle(string identifier, string password) =>
-        new LoginCommandHandler(_users, _unitOfWork, _passwordHasher, new AuthSessionIssuer(_accessTokens, _refreshTokens)).Handle(
+        new LoginCommandHandler(_users, _unitOfWork, _passwordHasher, new AuthSessionIssuer(_accessTokens, _sessions, _policy)).Handle(
             new LoginCommand(identifier, password),
             CancellationToken.None
         );

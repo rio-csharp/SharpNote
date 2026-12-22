@@ -33,13 +33,16 @@ public sealed class CreatePersonalAccessTokenCommandHandler(
             return PersonalAccessTokenErrors.InvalidScope;
         }
 
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        await tokens.AcquireUserLockAsync(user.Value!.Id, cancellationToken);
+
         var nowUtc = timeProvider.GetUtcNow();
         if (command.ExpiresAtUtc is not null && command.ExpiresAtUtc.Value <= nowUtc)
         {
             return PersonalAccessTokenErrors.InvalidExpiration;
         }
 
-        var activeCount = await tokens.CountActiveByUserAsync(user.Value!.Id, nowUtc, cancellationToken);
+        var activeCount = await tokens.CountActiveByUserAsync(user.Value.Id, nowUtc, cancellationToken);
         if (activeCount >= MaxActiveTokensPerUser)
         {
             return PersonalAccessTokenErrors.LimitReached;
@@ -50,6 +53,7 @@ public sealed class CreatePersonalAccessTokenCommandHandler(
 
         tokens.Add(token);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         return Result.Success(new CreatePersonalAccessTokenResponse(PersonalAccessTokenResponse.From(token), plaintext));
     }

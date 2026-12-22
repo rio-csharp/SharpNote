@@ -47,22 +47,9 @@ public sealed class PersonalAccessToken : Entity
 
     public DateTimeOffset? LastUsedAtUtc { get; private set; }
 
-    public DateTimeOffset? RevokedAtUtc { get; private set; }
+    public bool IsActive(DateTimeOffset nowUtc) => IsActive(ExpiresAtUtc, nowUtc);
 
-    public bool IsActive(DateTimeOffset nowUtc) => IsActive(ExpiresAtUtc, RevokedAtUtc, nowUtc);
-
-    public static bool IsActive(DateTimeOffset? expiresAtUtc, DateTimeOffset? revokedAtUtc, DateTimeOffset nowUtc) =>
-        revokedAtUtc is null && (expiresAtUtc is null || nowUtc < expiresAtUtc.Value);
-
-    public void Revoke(DateTimeOffset revokedAtUtc)
-    {
-        if (RevokedAtUtc is not null)
-        {
-            return;
-        }
-
-        RevokedAtUtc = revokedAtUtc;
-    }
+    public static bool IsActive(DateTimeOffset? expiresAtUtc, DateTimeOffset nowUtc) => expiresAtUtc is null || nowUtc < expiresAtUtc.Value;
 
     public void MarkUsed(DateTimeOffset usedAtUtc)
     {

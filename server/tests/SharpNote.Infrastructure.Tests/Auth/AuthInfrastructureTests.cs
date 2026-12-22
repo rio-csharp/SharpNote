@@ -4,9 +4,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
-using SharpNote.Application.Auth.Shared;
+using SharpNote.Application.Auth;
+using SharpNote.Application.Sessions;
 using SharpNote.Domain.Identity;
 using SharpNote.Infrastructure.Auth;
+using SharpNote.Infrastructure.Persistence;
 using SharpNote.Infrastructure.Tests.Persistence;
 
 namespace SharpNote.Infrastructure.Tests.Auth;
@@ -43,20 +45,22 @@ public class AuthInfrastructureTests(LocalDatabase database) : IClassFixture<Loc
     }
 
     [Fact]
-    public async Task JwtAccessTokenGenerator_issues_tokens_accepted_by_JwtValidationParametersProvider()
+    public async Task JwtAccessTokenGenerator_issues_tokens_with_sid_accepted_by_JwtValidationParametersProvider()
     {
         var options = Options.Create(JwtSettings);
         var signingKeys = new SymmetricJwtSigningKeyProvider(options);
         var generator = new JwtAccessTokenGenerator(options, signingKeys, TimeProvider.System);
         var validationProvider = new JwtValidationParametersProvider(options, signingKeys);
         var user = User.Create("tom", "tom@example.com", "Tom", "hash", DateTimeOffset.UtcNow);
-        var issued = generator.Generate(user);
+        var sessionId = Guid.CreateVersion7();
+        var issued = generator.Generate(user, sessionId);
 
         var handler = new JsonWebTokenHandler { MapInboundClaims = false };
         var result = await handler.ValidateTokenAsync(issued.Value, validationProvider.CreateParameters());
 
         Assert.True(result.IsValid);
-        Assert.Equal(user.Id.ToString(), result.ClaimsIdentity.FindFirst("sub")?.Value);
+        Assert.Equal(user.Id.ToString(), result.ClaimsIdentity.FindFirst(AuthClaims.Subject)?.Value);
+        Assert.Equal(sessionId.ToString(), result.ClaimsIdentity.FindFirst(AuthClaims.SessionId)?.Value);
     }
 
     [Fact]
@@ -94,43 +98,54 @@ public class AuthInfrastructureTests(LocalDatabase database) : IClassFixture<Loc
     }
 
     [Fact]
-    public async Task Logout_revokes_all_active_tokens_in_the_session_family_and_cleanup_deletes_expired_rows()
+    public async Task Logout_revokes_session_and_cleanup_deletes_expired_refresh_tokens()
     {
         database.SkipIfUnavailable();
 
         var now = new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
         var suffix = Guid.CreateVersion7().ToString("N")[..12];
         var user = User.Create($"u_{suffix}", $"u_{suffix}@example.com", "User", "hash", now);
+        var policy = new SessionPolicy(SessionType.FirstParty, TimeSpan.FromDays(30), TimeSpan.FromSeconds(30));
 
+        Guid sessionId;
         await using (var setup = database.CreateContext())
         {
             setup.Users.Add(user);
-            var service = new RefreshTokenService(
-                new RefreshTokenStore(setup),
+            var service = new SessionService(
+                new SessionStore(setup),
                 new RefreshTokenHasher(),
-                new RefreshTokenPolicy(Options.Create(new AuthOptions { RefreshTokenLifetimeDays = 30 })),
+                new UnitOfWork(setup, new PostgreSqlDbExceptionTranslator()),
                 new FixedTimeProvider(now)
             );
-            var initial = await service.StartSessionAsync(user.Id, CancellationToken.None);
+            var started = service.StartSession(user.Id, policy);
+            sessionId = started.SessionId;
             await setup.SaveChangesAsync();
 
-            var consumption = await service.ConsumeAsync(initial.Value, CancellationToken.None);
-            var rotated = await service.RotateSessionAsync(user.Id, consumption.FamilyId!.Value, CancellationToken.None);
+            await using var tx = await setup.Database.BeginTransactionAsync();
+            var rotated = await service.RotateAsync(started.RefreshToken.Value, policy, CancellationToken.None);
+            Assert.Equal(SessionRotationStatus.Rotated, rotated.Status);
             await setup.SaveChangesAsync();
+            await tx.CommitAsync();
 
-            // Revoking using the rotated token still revokes the sibling active token in the same family.
-            await service.RevokeAsync(initial.Value, CancellationToken.None);
+            await service.RevokeByRefreshTokenAsync(
+                started.RefreshToken.Value,
+                SessionType.FirstParty,
+                SessionRevocationReason.Logout,
+                RefreshTokenRevocationReason.Logout,
+                CancellationToken.None
+            );
 
-            var secondConsumption = await service.ConsumeAsync(rotated.Value, CancellationToken.None);
-            Assert.Null(secondConsumption.UserId);
+            await using var tx2 = await setup.Database.BeginTransactionAsync();
+            var afterLogout = await service.RotateAsync(rotated.RefreshToken!.Value, policy, CancellationToken.None);
+            Assert.Equal(SessionRotationStatus.Invalid, afterLogout.Status);
         }
 
         await using (var cleanupContext = database.CreateContext())
         {
-            var cleaner = new RefreshTokenStore(cleanupContext);
+            var cleaner = new SessionStore(cleanupContext);
             var deleted = await cleaner.DeleteExpiredAsync(now.AddDays(31), 100, CancellationToken.None);
             Assert.True(deleted >= 2);
-            Assert.False(await cleanupContext.RefreshTokens.AnyAsync(token => token.UserId == user.Id));
+            Assert.False(await cleanupContext.RefreshTokens.AnyAsync(token => token.SessionId == sessionId));
         }
     }
 

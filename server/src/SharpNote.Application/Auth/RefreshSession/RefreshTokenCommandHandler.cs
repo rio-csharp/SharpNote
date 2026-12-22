@@ -3,40 +3,50 @@ using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Messaging;
+using SharpNote.Application.Sessions;
 
 namespace SharpNote.Application.Auth.RefreshSession;
 
 public sealed class RefreshTokenCommandHandler(
     IUserRepository users,
     IUnitOfWork unitOfWork,
-    IRefreshTokenService refreshTokens,
-    IAuthSessionIssuer sessionIssuer
+    ISessionService sessions,
+    IRefreshTokenPolicy policy,
+    IAccessTokenGenerator accessTokens
 ) : ICommandHandler<RefreshTokenCommand, Result<AuthSessionResponse>>
 {
     public async Task<Result<AuthSessionResponse>> Handle(RefreshTokenCommand command, CancellationToken cancellationToken)
     {
-        // Consume revokes immediately and rotate only stages, so both share one transaction.
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
 
-        var consumption = await refreshTokens.ConsumeAsync(command.RefreshToken, cancellationToken);
-        var user = consumption.UserId is { } userId ? await users.FindByIdAsync(userId, cancellationToken) : null;
+        var rotation = await sessions.RotateAsync(command.RefreshToken, FirstPartySessionPolicy.Create(policy), cancellationToken);
 
-        if (user is null || consumption.FamilyId is not { } familyId)
+        if (rotation.Status == SessionRotationStatus.ReusedRevoked)
         {
-            if (consumption.FamilyRevoked || consumption.UserId is not null)
-            {
-                await unitOfWork.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-            }
-
+            await transaction.CommitAsync(cancellationToken);
             return AuthErrors.InvalidRefreshToken;
         }
 
-        var session = await sessionIssuer.RotateAsync(user, familyId, cancellationToken);
+        if (
+            rotation.Status != SessionRotationStatus.Rotated
+            || rotation.UserId is not { } userId
+            || rotation.SessionId is not { } sessionId
+            || rotation.RefreshToken is null
+        )
+        {
+            return AuthErrors.InvalidRefreshToken;
+        }
 
+        var user = await users.FindByIdAsync(userId, cancellationToken);
+        if (user is null)
+        {
+            return AuthErrors.InvalidRefreshToken;
+        }
+
+        var accessToken = accessTokens.Generate(user, sessionId);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
-        return Result.Success(session);
+        return Result.Success(AuthSessionResponse.From(user, sessionId, accessToken, rotation.RefreshToken));
     }
 }

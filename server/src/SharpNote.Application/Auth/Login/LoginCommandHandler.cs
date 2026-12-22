@@ -37,7 +37,7 @@ public sealed class LoginCommandHandler(
             users.UpdatePasswordHash(user);
         }
 
-        var session = await sessionIssuer.IssueAsync(user, cancellationToken);
+        var session = sessionIssuer.Issue(user);
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
 

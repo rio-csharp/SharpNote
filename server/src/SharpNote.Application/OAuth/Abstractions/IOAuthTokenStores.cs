@@ -11,33 +11,29 @@ public interface IOAuthAuthorizationCodeStore
     Task<bool> TryConsumeAsync(Guid codeId, DateTimeOffset nowUtc, CancellationToken cancellationToken);
 }
 
-public interface IOAuthRefreshTokenStore
+public interface IOAuthGrantStore
 {
-    void Add(OAuthRefreshToken token);
+    void Add(OAuthGrant grant);
 
-    Task<OAuthRefreshToken?> FindByHashAsync(string tokenHash, CancellationToken cancellationToken);
+    Task<OAuthGrant?> FindBySessionIdAsync(Guid sessionId, CancellationToken cancellationToken);
 
-    Task AcquireFamilyLockAsync(Guid familyId, CancellationToken cancellationToken);
+    Task AcquireUserClientLockAsync(Guid userId, string clientId, CancellationToken cancellationToken);
 
-    Task<bool> TryRevokeActiveAsync(Guid tokenId, DateTimeOffset nowUtc, CancellationToken cancellationToken);
+    Task<bool> HasActiveGrantAsync(Guid userId, string clientId, DateTimeOffset nowUtc, CancellationToken cancellationToken);
 
-    Task RevokeFamilyAsync(Guid familyId, DateTimeOffset revokedAtUtc, CancellationToken cancellationToken);
+    Task<int> ReplaceActiveGrantsAsync(Guid userId, string clientId, DateTimeOffset nowUtc, CancellationToken cancellationToken);
 
-    Task<int> RevokeFamilyForUserAsync(Guid familyId, Guid userId, DateTimeOffset revokedAtUtc, CancellationToken cancellationToken);
-
-    Task<int> DeleteFamilyForUserAsync(Guid familyId, Guid userId, CancellationToken cancellationToken);
-
-    Task<IReadOnlyList<OAuthGrantFamily>> ListFamiliesByUserAsync(Guid userId, DateTimeOffset nowUtc, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ActiveOAuthGrant>> ListActiveByUserAsync(Guid userId, DateTimeOffset nowUtc, CancellationToken cancellationToken);
 }
 
-public sealed record OAuthGrantFamily(
-    Guid FamilyId,
+public sealed record ActiveOAuthGrant(
+    Guid SessionId,
     string ClientId,
     string ClientName,
     string Scope,
+    string Resource,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset ExpiresAtUtc,
-    bool IsRevoked
+    DateTimeOffset ExpiresAtUtc
 );
 
 public interface IOAuthTokenGenerator

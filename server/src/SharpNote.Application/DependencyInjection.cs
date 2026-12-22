@@ -12,6 +12,7 @@ using SharpNote.Application.Notebooks.Shared;
 using SharpNote.Application.Pages.Abstractions;
 using SharpNote.Application.Pages.Shared;
 using SharpNote.Application.Pronunciations;
+using SharpNote.Application.Sessions;
 using SharpNote.Application.Tools;
 
 namespace SharpNote.Application;
@@ -29,7 +30,7 @@ public static class DependencyInjection
 
             services.AddScoped<ICurrentUserService, CurrentUserService>();
             services.AddScoped<IAuthSessionIssuer, AuthSessionIssuer>();
-            services.AddScoped<IRefreshTokenService, RefreshTokenService>();
+            services.AddScoped<ISessionService, SessionService>();
 
             services.AddScoped<INotebookAccessResolver, NotebookAccessResolver>();
             services.AddScoped<INotebookAccessCodeVerifier, NotebookAccessCodeVerifier>();

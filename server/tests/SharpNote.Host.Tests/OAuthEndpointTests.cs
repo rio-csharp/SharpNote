@@ -8,9 +8,9 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SharpNote.Application.Auth;
+using SharpNote.Application.OAuth.Abstractions;
 using SharpNote.Host.Authentication;
 using SharpNote.Infrastructure.OAuth;
 
@@ -33,10 +33,8 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
         Assert.Equal($"https://note.example.com/connect/authorize{query}", response.Headers.Location?.OriginalString);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Discovery_dcr_pkce_authorize_token_refresh_and_grant_deletion_work_end_to_end(bool revokeFirst)
+    [Fact]
+    public async Task Discovery_dcr_pkce_authorize_token_refresh_replacement_and_revoke_work_end_to_end()
     {
         database.SkipIfUnavailable();
         using var factory = database.NewHost(registrationEnabled: true);
@@ -70,16 +68,18 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
         Assert.Equal(HttpStatusCode.Created, dcr.StatusCode);
         using var dcrDoc = await ReadAsync(dcr);
         var clientId = dcrDoc.RootElement.GetProperty("client_id").GetString()!;
-        const string redirectUri = "https://vertexaisearch.cloud.google.com/oauth-redirect";
 
+        using var dcrSameName = await client.PostAsync(
+            "/oauth/register",
+            Json("""{"client_name":"Gemini MCP","redirect_uris":["https://vertexaisearch.cloud.google.com/oauth-redirect"]}""")
+        );
+        using var dcrSameNameDoc = await ReadAsync(dcrSameName);
+        var secondClientId = dcrSameNameDoc.RootElement.GetProperty("client_id").GetString()!;
+        Assert.NotEqual(clientId, secondClientId);
+
+        const string redirectUri = "https://vertexaisearch.cloud.google.com/oauth-redirect";
         var codeVerifier = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
         var codeChallenge = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(codeVerifier)));
-
-        var authorizeQuery =
-            $"?client_id={Uri.EscapeDataString(clientId)}&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&code_challenge={codeChallenge}&code_challenge_method=S256&state=xyz";
-        using var authorizeRedirect = await client.GetAsync($"/oauth/authorize{authorizeQuery}");
-        Assert.Equal(HttpStatusCode.Redirect, authorizeRedirect.StatusCode);
-        Assert.Equal($"https://note.example.com/connect/authorize{authorizeQuery}", authorizeRedirect.Headers.Location?.OriginalString);
 
         using var ctxReq = new HttpRequestMessage(
             HttpMethod.Get,
@@ -90,6 +90,7 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
         Assert.Equal(HttpStatusCode.OK, ctxRes.StatusCode);
         using var ctxDoc = await ReadAsync(ctxRes);
         Assert.Equal("Gemini MCP", ctxDoc.RootElement.GetProperty("clientName").GetString());
+        Assert.False(ctxDoc.RootElement.GetProperty("hasActiveGrant").GetBoolean());
         Assert.Equal([AuthClaims.McpReadScope, AuthClaims.McpWriteScope, AuthClaims.McpManageScope], ReadScopes(ctxDoc.RootElement));
 
         using var approveReq = new HttpRequestMessage(HttpMethod.Post, "/api/oauth/authorize/approve")
@@ -140,6 +141,7 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
         Assert.Equal(HttpStatusCode.OK, tokenRes.StatusCode);
         using var tokenDoc = await ReadAsync(tokenRes);
         Assert.Equal("mcp:read mcp:write", tokenDoc.RootElement.GetProperty("scope").GetString());
+        Assert.Equal(900, tokenDoc.RootElement.GetProperty("expires_in").GetInt32());
         var oauthAccessToken = tokenDoc.RootElement.GetProperty("access_token").GetString()!;
         var oauthRefreshToken = tokenDoc.RootElement.GetProperty("refresh_token").GetString()!;
 
@@ -173,57 +175,63 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
         Assert.Equal(HttpStatusCode.OK, refreshRes.StatusCode);
         using var rotatedDoc = await ReadAsync(refreshRes);
         Assert.Equal("mcp:read mcp:write", rotatedDoc.RootElement.GetProperty("scope").GetString());
+        Assert.Equal(900, rotatedDoc.RootElement.GetProperty("expires_in").GetInt32());
         var rotatedRefresh = rotatedDoc.RootElement.GetProperty("refresh_token").GetString()!;
         Assert.NotEqual(oauthRefreshToken, rotatedRefresh);
 
-        using var grantsReq = new HttpRequestMessage(HttpMethod.Get, "/api/oauth/grants");
-        grantsReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
-        using var grantsRes = await client.SendAsync(grantsReq);
-        Assert.Equal(HttpStatusCode.OK, grantsRes.StatusCode);
-        using var grantsDoc = await ReadAsync(grantsRes);
-        var grant = Assert.Single(grantsDoc.RootElement.EnumerateArray());
-        Assert.Equal([AuthClaims.McpReadScope, AuthClaims.McpWriteScope], ReadScopes(grant));
-        Assert.False(grant.GetProperty("isRevoked").GetBoolean());
-        var familyId = grant.GetProperty("familyId").GetGuid();
-        var historyUrl = $"/api/oauth/grants/{familyId}/history";
-        using var other = factory.CreateClient();
-        var otherName = $"other_{Guid.NewGuid():N}"[..16];
-        using var registration = await other.PostAsync(
-            "/api/auth/register",
-            Json($$"""{"email":"{{otherName}}@example.com","userName":"{{otherName}}","password":"Passw0rd!","displayName":"Other"}""")
+        // Second authorization for same client reports hasActiveGrant=true; approving without exchanging keeps old grant.
+        using var ctx2Req = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"/api/oauth/authorize/context?client_id={Uri.EscapeDataString(clientId)}&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&code_challenge={codeChallenge}&code_challenge_method=S256&scope=mcp%3Amanage&resource=https://note.example.com/mcp"
         );
-        using var otherDoc = await ReadAsync(registration);
-        other.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
-            "Bearer",
-            otherDoc.RootElement.GetProperty("accessToken").GetString()
+        ctx2Req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
+        using var ctx2Res = await client.SendAsync(ctx2Req);
+        using var ctx2Doc = await ReadAsync(ctx2Res);
+        Assert.True(ctx2Doc.RootElement.GetProperty("hasActiveGrant").GetBoolean());
+
+        using var ctxSameNameReq = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"/api/oauth/authorize/context?client_id={Uri.EscapeDataString(secondClientId)}&redirect_uri={Uri.EscapeDataString(redirectUri)}&response_type=code&code_challenge={codeChallenge}&code_challenge_method=S256&scope=mcp%3Aread&resource=https://note.example.com/mcp"
         );
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
-        if (revokeFirst)
-        {
-            using var revokeGrantRes = await client.DeleteAsync($"/api/oauth/grants/{familyId}");
-            Assert.Equal(HttpStatusCode.NoContent, revokeGrantRes.StatusCode);
-            using var revokedList = await client.GetAsync("/api/oauth/grants");
-            using var revokedDoc = await ReadAsync(revokedList);
-            var revoked = Assert.Single(revokedDoc.RootElement.EnumerateArray());
-            Assert.True(revoked.GetProperty("isRevoked").GetBoolean());
-            Assert.Equal(familyId, revoked.GetProperty("familyId").GetGuid());
-        }
+        ctxSameNameReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
+        using var ctxSameNameRes = await client.SendAsync(ctxSameNameReq);
+        using var ctxSameNameDoc = await ReadAsync(ctxSameNameRes);
+        Assert.False(ctxSameNameDoc.RootElement.GetProperty("hasActiveGrant").GetBoolean());
 
-        using var otherList = await other.GetAsync("/api/oauth/grants");
-        using var otherGrants = await ReadAsync(otherList);
-        Assert.Empty(otherGrants.RootElement.EnumerateArray());
-        using var denied = await other.DeleteAsync(historyUrl);
-        Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
-        await using var db = database.CreateContext();
-        var rows = db.OAuthRefreshTokens.Where(t => t.FamilyId == familyId);
-        Assert.Equal(2, await rows.CountAsync(TestContext.Current.CancellationToken));
-        if (!revokeFirst)
+        using var approve2Req = new HttpRequestMessage(HttpMethod.Post, "/api/oauth/authorize/approve")
         {
-            await DeleteHistoryAsync();
-        }
-        client.DefaultRequestHeaders.Authorization = null;
+            Content = Json(
+                $$"""{"clientId":"{{clientId}}","redirectUri":"{{redirectUri}}","responseType":"code","scope":"mcp:manage","approvedScope":"mcp:read","codeChallenge":"{{codeChallenge}}","codeChallengeMethod":"S256","resource":"https://note.example.com/mcp","approve":true}"""
+            ),
+        };
+        approve2Req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
+        using var approve2Res = await client.SendAsync(approve2Req);
+        using var approve2Doc = await ReadAsync(approve2Res);
+        var authCode2 = System.Web.HttpUtility.ParseQueryString(
+            new Uri(approve2Doc.RootElement.GetProperty("redirectUrl").GetString()!).Query
+        )["code"]!;
 
-        using var refreshAfterRevoke = await client.PostAsync(
+        // Exchanging second code replaces old grant with read-only grant.
+        using var token2Res = await client.PostAsync(
+            "/oauth/token",
+            new FormUrlEncodedContent(
+                new Dictionary<string, string>
+                {
+                    ["grant_type"] = "authorization_code",
+                    ["code"] = authCode2,
+                    ["redirect_uri"] = redirectUri,
+                    ["client_id"] = clientId,
+                    ["code_verifier"] = codeVerifier,
+                    ["resource"] = "https://note.example.com/mcp",
+                }
+            )
+        );
+        Assert.Equal(HttpStatusCode.OK, token2Res.StatusCode);
+        using var token2Doc = await ReadAsync(token2Res);
+        Assert.Equal("mcp:read", token2Doc.RootElement.GetProperty("scope").GetString());
+        var replacedRefresh = token2Doc.RootElement.GetProperty("refresh_token").GetString()!;
+
+        using var oldRefreshAfterReplace = await client.PostAsync(
             "/oauth/token",
             new FormUrlEncodedContent(
                 new Dictionary<string, string>
@@ -234,24 +242,45 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
                 }
             )
         );
-        Assert.Equal(HttpStatusCode.BadRequest, refreshAfterRevoke.StatusCode);
-        if (revokeFirst)
-        {
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
-            await DeleteHistoryAsync();
-        }
+        Assert.Equal(HttpStatusCode.BadRequest, oldRefreshAfterReplace.StatusCode);
 
-        async Task DeleteHistoryAsync()
-        {
-            using var deleted = await client.DeleteAsync(historyUrl);
-            Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
-            Assert.False(await rows.AnyAsync(TestContext.Current.CancellationToken));
-            using var repeated = await client.DeleteAsync(historyUrl);
-            Assert.Equal(HttpStatusCode.NotFound, repeated.StatusCode);
-            using var remaining = await client.GetAsync("/api/oauth/grants");
-            using var remainingDoc = await ReadAsync(remaining);
-            Assert.Empty(remainingDoc.RootElement.EnumerateArray());
-        }
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
+        using var grantsRes = await client.GetAsync("/api/oauth/grants");
+        Assert.Equal(HttpStatusCode.OK, grantsRes.StatusCode);
+        using var grantsDoc = await ReadAsync(grantsRes);
+        var grant = Assert.Single(grantsDoc.RootElement.EnumerateArray());
+        var sessionId = grant.GetProperty("sessionId").GetGuid();
+        Assert.Equal(clientId, grant.GetProperty("clientId").GetString());
+        Assert.Equal("https://note.example.com/mcp", grant.GetProperty("resource").GetString());
+        Assert.Equal([AuthClaims.McpReadScope], ReadScopes(grant));
+        Assert.False(grant.TryGetProperty("isRevoked", out _));
+        Assert.False(grant.TryGetProperty("familyId", out _));
+
+        using var revokeGrantRes = await client.DeleteAsync($"/api/oauth/grants/{sessionId}");
+        Assert.Equal(HttpStatusCode.NoContent, revokeGrantRes.StatusCode);
+        using var repeatRevokeRes = await client.DeleteAsync($"/api/oauth/grants/{sessionId}");
+        Assert.Equal(HttpStatusCode.NotFound, repeatRevokeRes.StatusCode);
+
+        using var grantsAfterRevoke = await client.GetAsync("/api/oauth/grants");
+        using var grantsAfterDoc = await ReadAsync(grantsAfterRevoke);
+        Assert.Empty(grantsAfterDoc.RootElement.EnumerateArray());
+
+        using var historyDeleted = await client.DeleteAsync($"/api/oauth/grants/{sessionId}/history");
+        Assert.Equal(HttpStatusCode.NotFound, historyDeleted.StatusCode);
+
+        client.DefaultRequestHeaders.Authorization = null;
+        using var refreshAfterRevoke = await client.PostAsync(
+            "/oauth/token",
+            new FormUrlEncodedContent(
+                new Dictionary<string, string>
+                {
+                    ["grant_type"] = "refresh_token",
+                    ["refresh_token"] = replacedRefresh,
+                    ["client_id"] = clientId,
+                }
+            )
+        );
+        Assert.Equal(HttpStatusCode.BadRequest, refreshAfterRevoke.StatusCode);
     }
 
     [Fact]
@@ -478,6 +507,166 @@ public sealed class OAuthEndpointTests(NotebookSharingDatabase database) : IClas
         Assert.Equal(HttpStatusCode.OK, token.StatusCode);
         using var tokenDoc = await ReadAsync(token);
         Assert.Equal(AuthClaims.McpReadScope, tokenDoc.RootElement.GetProperty("scope").GetString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Distinct_codes_replace_one_grant_even_during_renewal(bool useMetadata)
+    {
+        database.SkipIfUnavailable();
+        using var host = database.NewHost(registrationEnabled: true);
+        using var factory = host.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+                services.AddSingleton<ICimdDocumentFetcher>(new LoopbackClientMetadataFetcher("native"))
+            )
+        );
+        using var client = factory.CreateClient();
+        var userName = $"grant_{Guid.CreateVersion7().ToString("N")[..10]}";
+        using var registerUser = await client.PostAsync(
+            "/api/auth/register",
+            Json($$"""{"email":"{{userName}}@example.com","userName":"{{userName}}","password":"Passw0rd!","displayName":"Race User"}""")
+        );
+        Assert.Equal(HttpStatusCode.OK, registerUser.StatusCode);
+        using var userDoc = await ReadAsync(registerUser);
+        var spaJwt = userDoc.RootElement.GetProperty("accessToken").GetString()!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
+        var redirectUri = useMetadata ? "http://127.0.0.1:49152/callback" : "https://example.com/callback";
+        var clientId = LoopbackClientMetadataFetcher.ClientId;
+        if (!useMetadata)
+        {
+            using var dcr = await client.PostAsync(
+                "/oauth/register",
+                Json($$"""{"client_name":"Test","redirect_uris":["{{redirectUri}}"]}""")
+            );
+            using var registration = await ReadAsync(dcr);
+            clientId = registration.RootElement.GetProperty("client_id").GetString()!;
+        }
+
+        var verifier = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
+        var challenge = Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
+        async Task<string> Approve()
+        {
+            using var response = await client.PostAsync(
+                "/api/oauth/authorize/approve",
+                Json(
+                    $$"""{"clientId":"{{clientId}}","redirectUri":"{{redirectUri}}","responseType":"code","approvedScope":"mcp:read","codeChallenge":"{{challenge}}","codeChallengeMethod":"S256","approve":true}"""
+                )
+            );
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var doc = await ReadAsync(response);
+            var url = new Uri(doc.RootElement.GetProperty("redirectUrl").GetString()!);
+            return System.Web.HttpUtility.ParseQueryString(url.Query)["code"]!;
+        }
+
+        Task<HttpResponseMessage> Exchange(HttpClient sender, string code) =>
+            sender.PostAsync(
+                "/oauth/token",
+                new FormUrlEncodedContent(
+                    new Dictionary<string, string>
+                    {
+                        ["grant_type"] = "authorization_code",
+                        ["client_id"] = clientId,
+                        ["redirect_uri"] = redirectUri,
+                        ["code"] = code,
+                        ["code_verifier"] = verifier,
+                    }
+                )
+            );
+
+        async Task<string?> Refresh(string token)
+        {
+            using var response = await client.PostAsync(
+                "/oauth/token",
+                new FormUrlEncodedContent(
+                    new Dictionary<string, string>
+                    {
+                        ["grant_type"] = "refresh_token",
+                        ["client_id"] = clientId,
+                        ["refresh_token"] = token,
+                    }
+                )
+            );
+            if (response.StatusCode == HttpStatusCode.BadRequest)
+            {
+                using var error = await ReadAsync(response);
+                Assert.Equal("invalid_grant", error.RootElement.GetProperty("error").GetString());
+                return null;
+            }
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            using var doc = await ReadAsync(response);
+            return doc.RootElement.GetProperty("refresh_token").GetString()!;
+        }
+
+        async Task<string> ActiveSession()
+        {
+            using var response = await client.GetAsync("/api/oauth/grants");
+            using var doc = await ReadAsync(response);
+            return Assert.Single(doc.RootElement.EnumerateArray()).GetProperty("sessionId").GetString()!;
+        }
+
+        var first = await Approve();
+        var second = await Approve();
+        Assert.NotEqual(first, second);
+        var exchanges = await Task.WhenAll(Exchange(client, first), Exchange(client, second));
+        using var left = exchanges[0];
+        using var right = exchanges[1];
+        Assert.Equal(HttpStatusCode.OK, left.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, right.StatusCode);
+        using var leftDoc = await ReadAsync(left);
+        using var rightDoc = await ReadAsync(right);
+        var active = await ActiveSession();
+        var winner = Assert.Single(
+            (
+                await Task.WhenAll(
+                    Refresh(leftDoc.RootElement.GetProperty("refresh_token").GetString()!),
+                    Refresh(rightDoc.RootElement.GetProperty("refresh_token").GetString()!)
+                )
+            ).OfType<string>()
+        );
+
+        var replacement = await Approve();
+        var generator = factory.Services.GetRequiredService<IOAuthTokenGenerator>();
+        using var broken = factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<IOAuthTokenGenerator>(new FailingIssuer(generator)))
+        );
+        using var failingClient = broken.CreateClient();
+        using var failed = await Exchange(failingClient, replacement);
+        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+        Assert.Equal(active, await ActiveSession());
+        var afterFailure = await Refresh(winner);
+        Assert.NotNull(afterFailure);
+
+        var renewal = Refresh(afterFailure);
+        using var replaced = await Exchange(client, replacement);
+        Assert.Equal(HttpStatusCode.OK, replaced.StatusCode);
+        if (await renewal is { } successor)
+        {
+            Assert.Null(await Refresh(successor));
+        }
+        Assert.NotEqual(active, await ActiveSession());
+        using var replacementDoc = await ReadAsync(replaced);
+        Assert.NotNull(await Refresh(replacementDoc.RootElement.GetProperty("refresh_token").GetString()!));
+    }
+
+    private sealed class FailingIssuer(IOAuthTokenGenerator inner) : IOAuthTokenGenerator
+    {
+        public string GenerateClientId() => inner.GenerateClientId();
+
+        public (string Plaintext, string Hash) GenerateOpaqueToken() => inner.GenerateOpaqueToken();
+
+        public string? TryComputeOpaqueTokenHash(string token) => inner.TryComputeOpaqueTokenHash(token);
+
+        public bool VerifyPkceS256(string codeVerifier, string expectedCodeChallenge) =>
+            inner.VerifyPkceS256(codeVerifier, expectedCodeChallenge);
+
+        public (string AccessToken, int ExpiresInSeconds) GenerateAccessToken(
+            Guid userId,
+            string clientId,
+            string scope,
+            string resource,
+            DateTimeOffset nowUtc
+        ) => throw new InvalidOperationException("Simulated signing failure.");
     }
 
     private sealed class LoopbackClientMetadataFetcher(string? applicationType) : ICimdDocumentFetcher

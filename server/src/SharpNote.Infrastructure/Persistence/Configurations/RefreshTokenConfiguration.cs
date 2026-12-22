@@ -18,7 +18,7 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
 
         builder.Property(token => token.CreatedAtUtc).IsRequired();
 
-        builder.Property(token => token.FamilyId).IsRequired();
+        builder.Property(token => token.SessionId).IsRequired();
 
         builder.Property(token => token.RevokedReason).HasConversion<string>().HasMaxLength(32);
 
@@ -26,12 +26,10 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
 
         builder.HasIndex(token => token.TokenHash).IsUnique();
 
-        builder.HasIndex(token => token.UserId);
-
-        builder.HasIndex(token => token.FamilyId);
+        builder.HasIndex(token => token.SessionId).IsUnique().HasFilter("\"RevokedAtUtc\" IS NULL");
 
         builder.HasIndex(token => token.ExpiresAtUtc);
 
-        builder.HasOne<User>().WithMany().HasForeignKey(token => token.UserId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<UserSession>().WithMany().HasForeignKey(token => token.SessionId).OnDelete(DeleteBehavior.Cascade);
     }
 }

@@ -31,12 +31,11 @@ internal sealed class PersonalAccessTokenAuthenticator(
                 token.UserId,
                 token.Scope,
                 token.ExpiresAtUtc,
-                token.RevokedAtUtc,
                 token.LastUsedAtUtc,
             })
             .SingleOrDefaultAsync(cancellationToken);
 
-        if (match is null || !PersonalAccessToken.IsActive(match.ExpiresAtUtc, match.RevokedAtUtc, nowUtc))
+        if (match is null || !PersonalAccessToken.IsActive(match.ExpiresAtUtc, nowUtc))
         {
             return null;
         }

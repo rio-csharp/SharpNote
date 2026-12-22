@@ -17,6 +17,7 @@ using SharpNote.Application.PersonalAccessTokens.Abstractions;
 using SharpNote.Application.Pronunciations;
 using SharpNote.Application.Pronunciations.Abstractions;
 using SharpNote.Application.Search.Abstractions;
+using SharpNote.Application.Sessions.Abstractions;
 using SharpNote.Application.Vault;
 using SharpNote.Infrastructure.Ai;
 using SharpNote.Infrastructure.Auth;
@@ -67,7 +68,7 @@ public static class DependencyInjection
             services.AddScoped<IPersonalAccessTokenRepository, PersonalAccessTokenRepository>();
             services.AddScoped<IOAuthClientStore, OAuthClientStore>();
             services.AddScoped<IOAuthAuthorizationCodeStore, OAuthAuthorizationCodeStore>();
-            services.AddScoped<IOAuthRefreshTokenStore, OAuthRefreshTokenStore>();
+            services.AddScoped<IOAuthGrantStore, OAuthGrantStore>();
             services.AddScoped<INotebookRepository, NotebookRepository>();
             services.AddScoped<INotebookReadStore, NotebookReadStore>();
             services.AddScoped<INotebookShareRepository, NotebookShareRepository>();
@@ -100,9 +101,9 @@ public static class DependencyInjection
 
             services.AddSingleton<IRefreshTokenPolicy, RefreshTokenPolicy>();
             services.AddSingleton<IRefreshTokenHasher, RefreshTokenHasher>();
-            services.AddScoped<RefreshTokenStore>();
-            services.AddScoped<IRefreshTokenStore>(provider => provider.GetRequiredService<RefreshTokenStore>());
-            services.AddScoped<IExpiredRefreshTokenCleaner>(provider => provider.GetRequiredService<RefreshTokenStore>());
+            services.AddScoped<SessionStore>();
+            services.AddScoped<ISessionStore>(provider => provider.GetRequiredService<SessionStore>());
+            services.AddScoped<IExpiredRefreshTokenCleaner>(provider => provider.GetRequiredService<SessionStore>());
             services.AddHostedService<RefreshTokenCleanupService>();
 
             services.AddSingleton<IPersonalAccessTokenHasher, PersonalAccessTokenHasher>();
