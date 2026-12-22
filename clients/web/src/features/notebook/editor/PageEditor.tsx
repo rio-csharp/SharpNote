@@ -33,6 +33,7 @@ import { diffBlocksToOps, hasBlockChanges } from './block-diff';
 import { BlockDragHandle } from './BlockDragHandle';
 import { createEditorExtensions } from './create-extensions';
 import './editor-styles.css';
+import { FootnotePopover, type FootnotePopoverTarget } from './FootnotePopover';
 import { WordPronunciationPopover, type WordPopoverTarget } from './WordPronunciationPopover';
 import {
   EditorHeaderActions,
@@ -242,6 +243,7 @@ function PageEditorCanvas({
   const [importFormat, setImportFormat] = useState<PageFileFormat | null>(null);
   const [exporting, setExporting] = useState(false);
   const [wordPopover, setWordPopover] = useState<WordPopoverTarget | null>(null);
+  const [footnotePopover, setFootnotePopover] = useState<FootnotePopoverTarget | null>(null);
 
   const effectiveEditing = isEditing;
 
@@ -661,10 +663,27 @@ function PageEditorCanvas({
     if (!fnRef) return;
     const id = fnRef.getAttribute('data-footnote-ref');
     if (!id) return;
-    const target = editorContainerRef.current?.querySelector(
-      `[data-footnote-id="${CSS.escape(id)}"]`,
-    );
-    target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const container = editorContainerRef.current;
+    const target = container?.querySelector(`[data-footnote-id="${CSS.escape(id)}"]`);
+    if (container && target) {
+      const text = (target.querySelector('.sn-footnote__body')?.textContent ?? target.textContent ?? '').trim();
+      const containerRect = container.getBoundingClientRect();
+      const refRect = fnRef.getBoundingClientRect();
+      const popoverWidth = Math.min(320, Math.max(240, containerRect.width - 16));
+      const left = Math.max(
+        0,
+        Math.min(refRect.left - containerRect.left, Math.max(0, containerRect.width - popoverWidth)),
+      );
+      setWordPopover(null);
+      setFootnotePopover({
+        id,
+        text: text || t('editor.footnoteEmpty'),
+        top: refRect.bottom - containerRect.top + 6,
+        left,
+      });
+    } else if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
   }
 
   const audioErrorKey = useAudioPlayerStore((s) => s.errorKey);
@@ -859,6 +878,12 @@ function PageEditorCanvas({
             <WordPronunciationPopover
               target={wordPopover}
               onClose={() => setWordPopover(null)}
+            />
+          )}
+          {!effectiveEditing && footnotePopover && (
+            <FootnotePopover
+              target={footnotePopover}
+              onClose={() => setFootnotePopover(null)}
             />
           )}
           <EditorContent editor={editor} />

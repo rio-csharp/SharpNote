@@ -6,12 +6,15 @@ import {
   type AiMode,
   type AiSessionSummaryResponse,
 } from '@core/ai/ai-api';
+import { describeProblem } from '@core/http/api-problem';
 import { isAbortError } from '@core/http/http-client';
+import { ConfirmModal } from '@core/ui/ConfirmModal';
 import { handleMenuKeyDown } from '@core/ui/roving-focus';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import { AiMarkdown } from './AiMarkdown';
 
 const AI_MODES: readonly AiMode[] = ['read', 'write', 'manage'];
+const MAX_SESSION_TITLE_LENGTH = 120;
 
 type AiRunStatus =
   | { kind: 'idle' }
@@ -307,6 +310,13 @@ export function AiChatPanel({
   const [status, setStatus] = useState<AiRunStatus>({ kind: 'idle' });
   const [loadingSessions, setLoadingSessions] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [renameSaving, setRenameSaving] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const compacting = status.kind === 'compacting';
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
@@ -450,10 +460,95 @@ export function AiChatPanel({
     setActiveCompacted(false);
     setMessages([]);
     setError(null);
+    setRenaming(false);
+    setRenameError(null);
+  }
+
+  function openRename(): void {
+    if (!activeSessionId || running || compacting) return;
+    const current = sessions.find((s) => s.id === activeSessionId);
+    setRenameDraft(current?.title ?? '');
+    setRenameError(null);
+    setRenaming(true);
+  }
+
+  function cancelRename(): void {
+    if (renameSaving) return;
+    setRenaming(false);
+    setRenameError(null);
+  }
+
+  async function submitRename(event: React.FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (!activeSessionId || renameSaving) return;
+
+    const trimmed = renameDraft.trim().replace(/\r?\n/g, ' ');
+    if (!trimmed) {
+      setRenameError(t('pages.aiRenameEmpty'));
+      return;
+    }
+    if (trimmed.length > MAX_SESSION_TITLE_LENGTH) {
+      setRenameError(t('pages.aiRenameTooLong'));
+      return;
+    }
+
+    setRenameSaving(true);
+    setRenameError(null);
+    try {
+      const updated = await aiApi.renameSession(activeSessionId, trimmed);
+      if (!mountedRef.current) return;
+      setSessions((current) =>
+        current.map((session) => (session.id === updated.id ? updated : session)),
+      );
+      setRenaming(false);
+    } catch (reason) {
+      if (mountedRef.current && !isAbortError(reason)) {
+        setRenameError(describeProblem(reason, t).message);
+      }
+    } finally {
+      if (mountedRef.current) {
+        setRenameSaving(false);
+      }
+    }
+  }
+
+  async function confirmDeleteSession(): Promise<void> {
+    if (!activeSessionId || deleting) return;
+    const targetId = activeSessionId;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      await aiApi.deleteSession(targetId);
+      if (!mountedRef.current) return;
+      setConfirmDeleteOpen(false);
+      setRenaming(false);
+      setRenameError(null);
+      const list = await refreshSessions();
+      if (!mountedRef.current) return;
+      const next = list.find((s) => !s.isCompacted);
+      if (next) {
+        await loadSessionDetail(next.id);
+      } else {
+        setActiveSessionId(null);
+        setActiveCompacted(false);
+        setMessages([]);
+        setError(null);
+      }
+    } catch (reason) {
+      if (mountedRef.current && !isAbortError(reason)) {
+        setDeleteError(describeProblem(reason, t).message);
+      }
+    } finally {
+      if (mountedRef.current) {
+        setDeleting(false);
+      }
+    }
   }
 
   async function handleSelectSession(value: string): Promise<void> {
     if (running || compacting) return;
+    setRenaming(false);
+    setRenameError(null);
     if (!value) {
       startNewSession();
       return;
@@ -583,6 +678,18 @@ export function AiChatPanel({
           case 'run.completed':
             flushPendingDelta();
             setStatus({ kind: 'idle' });
+            if (item.data?.limitReached) {
+              setMessages((current) => [
+                ...current,
+                {
+                  id: `limit-${Date.now()}`,
+                  role: 'assistant',
+                  kind: 'message',
+                  content: t('pages.aiLimitReached'),
+                  toolNames: [],
+                },
+              ]);
+            }
             void refreshSessions().catch(() => undefined);
             break;
         }
@@ -632,6 +739,10 @@ export function AiChatPanel({
     [t],
   );
 
+  const activeSession = useMemo(
+    () => sessions.find((session) => session.id === activeSessionId) ?? null,
+    [sessions, activeSessionId],
+  );
   const inputDisabled = running || loadingSessions || compacting || activeCompacted;
 
   function handleInputKeyDown(event: React.KeyboardEvent<HTMLTextAreaElement>): void {
@@ -648,20 +759,68 @@ export function AiChatPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1">
         <SelectMenu<string>
           label={t('pages.aiSessionSelect')}
           value={activeSessionId ?? ''}
           options={sessionOptions}
           onChange={(value) => void handleSelectSession(value)}
-          disabled={running || compacting}
+          disabled={running || compacting || renaming || deleting}
           className="min-w-0 flex-1"
           buttonClassName="flex h-8 w-full cursor-pointer items-center justify-between gap-1.5 rounded-xl border border-line-strong/60 bg-surface-soft px-2.5 text-left text-xs text-ink transition-colors hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-55"
           menuClassName="left-0 right-0 min-w-52"
         />
         <button
           type="button"
-          className="btn btn--text h-8 px-2 text-xs"
+          className="btn btn--text h-8 w-7 shrink-0 p-0 text-xs"
+          aria-label={t('pages.aiRenameSession')}
+          title={t('pages.aiRenameSession')}
+          disabled={running || compacting || deleting || !activeSessionId}
+          onClick={openRename}
+        >
+          <svg
+            className="h-3.5 w-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className="btn btn--text h-8 w-7 shrink-0 p-0 text-xs text-error"
+          aria-label={t('pages.aiDeleteSession')}
+          title={t('pages.aiDeleteSession')}
+          disabled={running || compacting || deleting || !activeSessionId}
+          onClick={() => {
+            setDeleteError(null);
+            setConfirmDeleteOpen(true);
+          }}
+        >
+          <svg
+            className="h-3.5 w-3.5"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M3 6h18" />
+            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className="btn btn--text h-8 shrink-0 px-2 text-xs"
           disabled={running || compacting || !activeSessionId || activeCompacted || messages.length === 0}
           onClick={() => {
             void handleCompact();
@@ -671,7 +830,7 @@ export function AiChatPanel({
         </button>
         <button
           type="button"
-          className="btn btn--text h-8 px-2 text-xs"
+          className="btn btn--text h-8 shrink-0 px-2 text-xs"
           aria-label={t('pages.aiNewSession')}
           title={t('pages.aiNewSession')}
           disabled={running || loadingSessions || compacting}
@@ -680,6 +839,55 @@ export function AiChatPanel({
           +
         </button>
       </div>
+
+      {renaming && activeSessionId && (
+        <form
+          onSubmit={(event) => void submitRename(event)}
+          className="flex flex-col gap-1.5 rounded-xl border border-line-strong/60 bg-surface-soft p-2"
+        >
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              autoFocus
+              aria-label={t('pages.aiRenameSessionPlaceholder')}
+              placeholder={t('pages.aiRenameSessionPlaceholder')}
+              value={renameDraft}
+              disabled={renameSaving}
+              onChange={(event) => {
+                setRenameDraft(event.target.value);
+                if (renameError) setRenameError(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  cancelRename();
+                }
+              }}
+              className="h-7 min-w-0 flex-1 rounded-lg border border-line-strong/60 bg-card px-2 text-xs text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
+            />
+            <button
+              type="submit"
+              className="btn btn--tonal h-7 shrink-0 px-2 text-[11px]"
+              disabled={renameSaving}
+            >
+              {t('pages.aiRenameSave')}
+            </button>
+            <button
+              type="button"
+              className="btn btn--text h-7 shrink-0 px-2 text-[11px]"
+              disabled={renameSaving}
+              onClick={cancelRename}
+            >
+              {t('pages.aiRenameCancel')}
+            </button>
+          </div>
+          {renameError && (
+            <p className="text-[11px] text-error" role="alert">
+              {renameError}
+            </p>
+          )}
+        </form>
+      )}
 
       <AiMessageList
         messages={messages}
@@ -744,6 +952,27 @@ export function AiChatPanel({
           </div>
         </div>
       </form>
+      {confirmDeleteOpen && activeSessionId && (
+        <ConfirmModal
+          title={t('pages.aiDeleteSessionTitle')}
+          body={t('pages.aiDeleteSessionBody', { title: activeSession?.title ?? '' })}
+          cancelLabel={t('pages.aiRenameCancel')}
+          confirmLabel={t('pages.aiDeleteSession')}
+          confirmTone="danger"
+          pending={deleting}
+          error={
+            deleteError ? (
+              <p className="text-xs text-error" role="alert">
+                {deleteError}
+              </p>
+            ) : null
+          }
+          onCancel={() => {
+            if (!deleting) setConfirmDeleteOpen(false);
+          }}
+          onConfirm={() => void confirmDeleteSession()}
+        />
+      )}
     </div>
   );
 }

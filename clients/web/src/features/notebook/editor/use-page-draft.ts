@@ -6,7 +6,7 @@ import { deleteDraft, getDraft, putDraft, type Draft } from '@core/drafts/draft-
 
 export function draftBaseline(blocks: BlockResponse[]) {
   return JSON.stringify(
-    blocks.map(({ id, version, parentBlockId, sortKey }) => [id, version, parentBlockId, sortKey]),
+    blocks.map(({ id, version, parentBlockId }) => [id, version, parentBlockId]),
   );
 }
 

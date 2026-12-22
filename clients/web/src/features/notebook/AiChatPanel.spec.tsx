@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as aiApiModule from '@core/ai/ai-api';
+import { HttpError } from '@core/http/http-error';
 import { AiChatPanel } from './AiChatPanel';
 
 describe('AiChatPanel', () => {
@@ -169,5 +170,118 @@ describe('AiChatPanel', () => {
 
     rerender(<AiChatPanel notebookId="nb-1" active={true} />);
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+  });
+
+  it('validates and renames the active session inline, displaying server errors', async () => {
+    const user = userEvent.setup();
+    const session = {
+      id: 's-1',
+      notebookId: 'nb-1',
+      title: 'Initial Title',
+      isCompacted: false,
+      compactedFromSessionId: null,
+      lastInputTokens: 10,
+      createdAtUtc: '2026-12-15T00:00:00Z',
+      updatedAtUtc: '2026-12-15T00:00:00Z',
+    };
+    vi.spyOn(aiApiModule.aiApi, 'listSessions').mockResolvedValue([session]);
+    vi.spyOn(aiApiModule.aiApi, 'getSession').mockResolvedValue({ ...session, messages: [] });
+    const renameSpy = vi
+      .spyOn(aiApiModule.aiApi, 'renameSession')
+      .mockRejectedValueOnce(
+        new HttpError(400, 'Bad Request', '/api/ai/sessions/s-1/title', {
+          code: 'ai_session_title_invalid',
+        }),
+      )
+      .mockResolvedValueOnce({ ...session, title: 'Renamed Title' });
+
+    render(<AiChatPanel notebookId="nb-1" />);
+
+    const renameButton = screen.getByRole('button', { name: 'Rename' });
+    await waitFor(() => expect(renameButton).not.toBeDisabled());
+    await user.click(renameButton);
+
+    const input = screen.getByLabelText('Session title');
+    await user.clear(input);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Session title cannot be empty.');
+    expect(renameSpy).not.toHaveBeenCalled();
+
+    await user.type(input, 'Server Rejected');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Session title must be between 1 and 120 characters.',
+    );
+
+    await user.clear(input);
+    await user.type(input, 'Renamed Title');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Select AI session' })).toHaveTextContent(
+        'Renamed Title',
+      ),
+    );
+  });
+
+  it('requires confirmation before deleting a session and clears the view', async () => {
+    const user = userEvent.setup();
+    const session = {
+      id: 's-1',
+      notebookId: 'nb-1',
+      title: 'To Delete',
+      isCompacted: false,
+      compactedFromSessionId: null,
+      lastInputTokens: 10,
+      createdAtUtc: '2026-12-15T00:00:00Z',
+      updatedAtUtc: '2026-12-15T00:00:00Z',
+    };
+    const listSpy = vi
+      .spyOn(aiApiModule.aiApi, 'listSessions')
+      .mockResolvedValueOnce([session])
+      .mockResolvedValueOnce([]);
+    vi.spyOn(aiApiModule.aiApi, 'getSession').mockResolvedValue({ ...session, messages: [] });
+    const deleteSpy = vi.spyOn(aiApiModule.aiApi, 'deleteSession').mockResolvedValue(undefined);
+
+    render(<AiChatPanel notebookId="nb-1" />);
+
+    const deleteButton = screen.getByRole('button', { name: 'Delete' });
+    await waitFor(() => expect(deleteButton).not.toBeDisabled());
+    await user.click(deleteButton);
+
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(deleteSpy).not.toHaveBeenCalled();
+
+    await user.click(deleteButton);
+    const confirmDialog = screen.getByRole('dialog');
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(deleteSpy).toHaveBeenCalledWith('s-1'));
+    await waitFor(() => expect(listSpy).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('button', { name: 'Select AI session' })).toHaveTextContent('New');
+  });
+
+  it('renders iteration-limit continuation notice without showing an error alert', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(aiApiModule, 'streamAiChat').mockImplementation(async function* () {
+      await Promise.resolve();
+      yield { type: 'session.ready', data: { sessionId: 's-1', title: 'Long task' } };
+      yield {
+        type: 'text.delta',
+        data: { text: 'Reached the tool step limit. Send a message to continue.' },
+      };
+      yield { type: 'run.completed', data: { sessionId: 's-1', limitReached: true } };
+    });
+
+    render(<AiChatPanel notebookId="nb-1" />);
+    const textarea = screen.getByLabelText('Ask SharpNote AI…');
+    await waitFor(() => expect(textarea).not.toBeDisabled());
+    await user.type(textarea, 'Keep going{Enter}');
+
+    expect(
+      await screen.findByText('Reached the tool step limit. Send a message to continue.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });

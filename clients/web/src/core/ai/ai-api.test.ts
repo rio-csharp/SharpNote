@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { httpClient } from '@core/http/http-client';
-import { streamAiChat } from './ai-api';
+import { aiApi, streamAiChat } from './ai-api';
 
 function sseResponse(chunks: string[]): Response {
   const encoder = new TextEncoder();
@@ -30,7 +30,7 @@ describe('streamAiChat', () => {
         sseResponse([
           'event: session.ready\ndata: {"sessionId":"s-1","title":"Chat"}\n\n',
           'event: text.delta\ndata: {"text":"Hello"}\n\n',
-          'event: run.completed\ndata: {"sessionId":"s-1","inputTokens":42}',
+          'event: run.completed\ndata: {"sessionId":"s-1","inputTokens":42,"limitReached":true}',
         ]),
       );
 
@@ -59,7 +59,32 @@ describe('streamAiChat', () => {
     expect(events).toEqual([
       { type: 'session.ready', data: { sessionId: 's-1', title: 'Chat' } },
       { type: 'text.delta', data: { text: 'Hello' } },
-      { type: 'run.completed', data: { sessionId: 's-1', inputTokens: 42 } },
+      { type: 'run.completed', data: { sessionId: 's-1', inputTokens: 42, limitReached: true } },
     ]);
+  });
+
+  it('renames and deletes AI sessions via the expected endpoints', async () => {
+    const put = vi.spyOn(httpClient, 'put').mockResolvedValue({
+      id: 's-1',
+      notebookId: 'nb-1',
+      title: 'Renamed',
+      isCompacted: false,
+      compactedFromSessionId: null,
+      lastInputTokens: 10,
+      createdAtUtc: '2026-12-15T00:00:00Z',
+      updatedAtUtc: '2026-12-15T00:00:00Z',
+    });
+    const del = vi.spyOn(httpClient, 'delete').mockResolvedValue(undefined);
+
+    const updated = await aiApi.renameSession('s-1', 'Renamed');
+    await aiApi.deleteSession('s-1');
+
+    expect(put).toHaveBeenCalledWith(
+      '/api/ai/sessions/s-1/title',
+      { title: 'Renamed' },
+      { signal: undefined },
+    );
+    expect(updated.title).toBe('Renamed');
+    expect(del).toHaveBeenCalledWith('/api/ai/sessions/s-1', { signal: undefined });
   });
 });

@@ -12,7 +12,11 @@ function canonicalizeValue(value: unknown): unknown {
   }
   if (value !== null && typeof value === 'object') {
     const entries = Object.entries(value as Record<string, unknown>)
-      .filter(([, v]) => v !== undefined && v !== null)
+      .filter(([k, v]) => {
+        if (v === undefined || v === null) return false;
+        if (k === 'marks' && Array.isArray(v) && v.length === 0) return false;
+        return true;
+      })
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     const normalized: Record<string, unknown> = {};
     for (const [k, v] of entries) {
@@ -27,14 +31,6 @@ function contentsEqual(a: BlockContent, b: BlockContent): boolean {
   return JSON.stringify(canonicalizeValue(a)) === JSON.stringify(canonicalizeValue(b));
 }
 
-function compareSortKeys(a: BlockResponse, b: BlockResponse): number {
-  if (a.sortKey < b.sortKey) return -1;
-  if (a.sortKey > b.sortKey) return 1;
-  if (a.id < b.id) return -1;
-  if (a.id > b.id) return 1;
-  return 0;
-}
-
 function isSingleEmptyParagraph(blocks: readonly LocalBlock[]): boolean {
   if (blocks.length !== 1) return false;
   const only = blocks[0];
@@ -47,7 +43,8 @@ export function diffBlocksToOps(
   baseline: readonly BlockResponse[],
   current: readonly LocalBlock[],
 ): BlockOpRequest[] {
-  if (baseline.length === 0 && isSingleEmptyParagraph(current)) {
+  const effectiveCurrent = isSingleEmptyParagraph(current) ? [] : current;
+  if (baseline.length === 0 && effectiveCurrent.length === 0) {
     return [];
   }
 
@@ -59,7 +56,7 @@ export function diffBlocksToOps(
   const effectiveIdMap = new Map<string, string>();
   const usedTempIds = new Set<string>();
 
-  for (const block of current) {
+  for (const block of effectiveCurrent) {
     if (baselineById.has(block.id)) {
       effectiveIdMap.set(block.id, block.id);
     } else {
@@ -72,7 +69,7 @@ export function diffBlocksToOps(
     }
   }
 
-  const normalizedCurrent: LocalBlock[] = current.map((block) => ({
+  const normalizedCurrent: LocalBlock[] = effectiveCurrent.map((block) => ({
     id: effectiveIdMap.get(block.id)!,
     parentId: block.parentId !== null ? (effectiveIdMap.get(block.parentId) ?? null) : null,
     type: block.type,
@@ -112,7 +109,6 @@ export function diffBlocksToOps(
   }
 
   for (const [parentId, list] of grouped.entries()) {
-    list.sort(compareSortKeys);
     serverChildren.set(
       parentId,
       list.map((b) => b.id),
@@ -170,7 +166,7 @@ export function diffBlocksToOps(
         tempId: block.id,
         type: block.type,
         parentBlockId: targetParentId,
-        afterBlockId: prevSiblingId ?? '',
+        afterBlockId: prevSiblingId,
         content: block.content,
       });
 
@@ -197,13 +193,15 @@ export function diffBlocksToOps(
       continue;
     }
 
+    const moveBaseVersion = expectedVersions.get(block.id) ?? baselineById.get(block.id)?.version ?? 1;
     ops.push({
       op: 'move',
       blockId: block.id,
       parentBlockId: targetParentId,
       afterBlockId: prevSiblingId,
+      baseVersion: moveBaseVersion,
     });
-    expectedVersions.set(block.id, (expectedVersions.get(block.id) ?? 1) + 1);
+    expectedVersions.set(block.id, moveBaseVersion + 1);
 
     const oldSiblings = serverChildren.get(currentParentId);
     if (oldSiblings) {

@@ -214,7 +214,8 @@ export function spansToInlineNodes(spans: readonly BlockSpan[] | undefined): JSO
       continue;
     }
 
-    const isMath = span.marks.some((m) => m.kind === 'math');
+    const marks = span.marks ?? [];
+    const isMath = marks.some((m) => m.kind === 'math');
     if (isMath) {
       nodes.push({
         type: 'inlineMath',
@@ -223,7 +224,7 @@ export function spansToInlineNodes(spans: readonly BlockSpan[] | undefined): JSO
       continue;
     }
 
-    const audioBtn = span.marks.find((m) => m.kind === 'audioButton');
+    const audioBtn = marks.find((m) => m.kind === 'audioButton');
     if (audioBtn?.kind === 'audioButton') {
       nodes.push({
         type: 'inlineAudioButton',
@@ -232,7 +233,7 @@ export function spansToInlineNodes(spans: readonly BlockSpan[] | undefined): JSO
       continue;
     }
 
-    const tipTapMarks = span.marks
+    const tipTapMarks = marks
       .map(markToTipTap)
       .filter((m): m is NonNullable<typeof m> => m !== null);
 
@@ -288,10 +289,10 @@ export function inlineNodesToSpans(nodes: readonly JSONContent[] | undefined): B
   const merged: BlockSpan[] = [];
   for (const span of raw) {
     const prev = merged[merged.length - 1];
-    if (prev && marksEqual(prev.marks, span.marks)) {
+    if (prev && marksEqual(prev.marks ?? [], span.marks ?? [])) {
       prev.text += span.text;
     } else {
-      merged.push({ text: span.text, marks: span.marks });
+      merged.push({ text: span.text, marks: span.marks ?? [] });
     }
   }
 

@@ -25,14 +25,6 @@ import {
   spansToInlineNodes,
 } from './span-adapter';
 
-function compareSortKeys(a: BlockResponse, b: BlockResponse): number {
-  if (a.sortKey < b.sortKey) return -1;
-  if (a.sortKey > b.sortKey) return 1;
-  if (a.id < b.id) return -1;
-  if (a.id > b.id) return 1;
-  return 0;
-}
-
 function paragraphNode(spans: readonly BlockSpan[], blockId?: string): JSONContent {
   const inline = spansToInlineNodes(spans);
   const node: JSONContent = {
@@ -351,10 +343,6 @@ export function blocksToDoc(blocks: readonly BlockResponse[]): JSONContent {
     } else {
       childrenByParent.set(parentId, [block]);
     }
-  }
-
-  for (const list of childrenByParent.values()) {
-    list.sort(compareSortKeys);
   }
 
   const rootNodes = buildSiblingNodes(childrenByParent.get(null) ?? [], childrenByParent);

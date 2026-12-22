@@ -1,6 +1,7 @@
 import type {
   AiChatRequest,
   AiMessageResponse,
+  AiRenameSessionRequest,
   AiSessionDetailResponse,
   AiSessionSummaryResponse,
 } from '@core/api';
@@ -27,7 +28,12 @@ export type AiStreamEvent =
   | { type: 'tool.finished'; data: { id: string; name: string; isError?: boolean } }
   | {
       type: 'run.completed';
-      data: { sessionId?: string; inputTokens?: number; compactThresholdTokens?: number } | null;
+      data: {
+        sessionId?: string;
+        inputTokens?: number;
+        compactThresholdTokens?: number;
+        limitReached?: boolean;
+      } | null;
     }
   | { type: 'run.failed'; data: { message: string } };
 
@@ -65,6 +71,23 @@ export const aiApi = {
       undefined,
       { signal },
     );
+  },
+
+  renameSession(
+    sessionId: string,
+    title: string,
+    signal?: AbortSignal,
+  ): Promise<AiSessionSummaryResponse> {
+    const body: AiRenameSessionRequest = { title };
+    return httpClient.put<AiSessionSummaryResponse>(
+      `/api/ai/sessions/${encodeURIComponent(sessionId)}/title`,
+      body,
+      { signal },
+    );
+  },
+
+  async deleteSession(sessionId: string, signal?: AbortSignal): Promise<void> {
+    await httpClient.delete<void>(`/api/ai/sessions/${encodeURIComponent(sessionId)}`, { signal });
   },
 };
 
@@ -158,6 +181,9 @@ function parseSseEvent(raw: string): AiStreamEvent | null {
                 : {}),
               ...(typeof record['compactThresholdTokens'] === 'number'
                 ? { compactThresholdTokens: record['compactThresholdTokens'] }
+                : {}),
+              ...(typeof record['limitReached'] === 'boolean'
+                ? { limitReached: record['limitReached'] }
                 : {}),
             }
           : null,

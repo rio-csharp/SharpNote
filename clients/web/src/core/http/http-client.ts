@@ -7,7 +7,7 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 
 export type RequestAuth = 'required' | 'optional' | 'none';
 
-type ResponseMode = 'json' | 'text' | 'stream';
+type ResponseMode = 'json' | 'text' | 'blob' | 'stream';
 
 export type QueryParams = Record<string, string | number | boolean | undefined>;
 
@@ -165,7 +165,8 @@ export async function rawFetch<T>(
 
   const timeout = withTimeout(callerSignal);
   let response: Response;
-  let text: string;
+  let text = '';
+  let blob: Blob | null = null;
   let keepAbortForwarding = false;
 
   try {
@@ -180,7 +181,11 @@ export async function rawFetch<T>(
       keepAbortForwarding = true;
       return response as T;
     }
-    text = await response.text();
+    if (mode === 'blob' && response.ok) {
+      blob = await response.blob();
+    } else {
+      text = await response.text();
+    }
   } catch (error) {
     if (isAbortError(error) && callerSignal?.aborted) {
       throw error;
@@ -205,6 +210,10 @@ export async function rawFetch<T>(
 
   if (!response.ok) {
     throw new HttpError(response.status, response.statusText, fullUrl, parsed);
+  }
+
+  if (mode === 'blob') {
+    return blob as T;
   }
 
   if (mode === 'text') {
@@ -377,6 +386,10 @@ export const httpClient = {
 
   getText(url: string, options?: Omit<RequestOptions, 'body'>): Promise<string> {
     return request<string>('GET', url, options, 'text');
+  },
+
+  getBlob(url: string, options?: Omit<RequestOptions, 'body'>): Promise<Blob> {
+    return request<Blob>('GET', url, options, 'blob');
   },
 
   post<T>(url: string, body?: unknown, options?: Omit<RequestOptions, 'body'>): Promise<T> {

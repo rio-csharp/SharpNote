@@ -6,7 +6,6 @@ import type {
   BlockResponse as ApiBlockResponse,
   ImportPageNativeRequest,
   ImportPageMarkdownRequest as ApiImportPageMarkdownRequest,
-  RekeyedBlockResponse,
 } from '@core/api';
 import { httpClient } from '../http/http-client';
 import { notebookCodeHeaders } from '../notebooks/notebook-api';
@@ -57,7 +56,7 @@ export type BlockMark =
 
 export interface BlockSpan {
   text: string;
-  marks: BlockMark[];
+  marks?: BlockMark[] | null;
 }
 
 export interface ParagraphContent {
@@ -169,8 +168,6 @@ export type ApplyBlockOpsRequest = Omit<ApiApplyBlockOpsRequest, 'ops'> & {
 export type BlockOpResult = Omit<BlockOpResultResponse, 'op'> & {
   op: BlockOpType;
 };
-
-export type RekeyedBlock = RekeyedBlockResponse;
 
 export type ApplyBlockOpsResponse = Omit<ApiApplyBlockOpsResponse, 'results'> & {
   results: BlockOpResult[];

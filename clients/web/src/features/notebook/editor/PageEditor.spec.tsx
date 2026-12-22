@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { blockApi, type BlockResponse } from '@core/blocks/block-api';
@@ -30,21 +30,15 @@ function makeBlocks(): BlockResponse[] {
       id: '00000000-0000-0000-0000-000000000001',
       parentBlockId: null,
       type: 'heading',
-      content: { level: 2, spans: [{ text: 'Overview', marks: [] }] },
-      sortKey: 'a0',
+      content: { level: 2, spans: [{ text: 'Overview' }] },
       version: 1,
-      createdAtUtc: '2026-01-01T00:00:00Z',
-      updatedAtUtc: '2026-01-01T00:00:00Z',
     },
     {
       id: '00000000-0000-0000-0000-000000000002',
       parentBlockId: null,
       type: 'paragraph',
-      content: { spans: [{ text: 'Hello SharpNote', marks: [] }] },
-      sortKey: 'a1',
+      content: { spans: [{ text: 'Hello SharpNote' }] },
       version: 1,
-      createdAtUtc: '2026-01-01T00:00:00Z',
-      updatedAtUtc: '2026-01-01T00:00:00Z',
     },
   ];
 }
@@ -105,7 +99,7 @@ describe('PageEditor', () => {
       .mockResolvedValue(makeBlocks());
     const save = vi
       .spyOn(blockApi, 'applyBatch')
-      .mockResolvedValue({ results: [], rekeyed: [], pageUpdatedAtUtc: '' });
+      .mockResolvedValue({ results: [], pageUpdatedAtUtc: '' });
     renderEditor();
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
     await user.selectOptions(screen.getByLabelText('Language'), 'typescript');
@@ -158,7 +152,7 @@ describe('PageEditor', () => {
     vi.spyOn(blockApi, 'list').mockResolvedValue(blocks);
     const save = vi
       .spyOn(blockApi, 'applyBatch')
-      .mockResolvedValue({ results: [], rekeyed: [], pageUpdatedAtUtc: '' });
+      .mockResolvedValue({ results: [], pageUpdatedAtUtc: '' });
     const first = renderEditor();
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
     await user.selectOptions(screen.getByLabelText('Language'), 'typescript');
@@ -234,7 +228,6 @@ describe('PageEditor', () => {
     vi.spyOn(blockApi, 'list').mockResolvedValue(makeBlocks());
     const applyBatchSpy = vi.spyOn(blockApi, 'applyBatch').mockResolvedValue({
       results: [],
-      rekeyed: [],
       pageUpdatedAtUtc: '2026-01-01T00:00:00Z',
     });
     const onPageUpdated = vi.fn();
@@ -300,10 +293,7 @@ describe('PageEditor', () => {
         parentBlockId: null,
         type: 'code',
         content: { code: 'x = 1', language: 'python', caption: null },
-        sortKey: 'a2',
         version: 2,
-        createdAtUtc: '2026-01-01T00:00:00Z',
-        updatedAtUtc: '2026-01-01T00:00:00Z',
       },
     ];
     listSpy.mockReset();
@@ -336,26 +326,19 @@ describe('PageEditor', () => {
         parentBlockId: null,
         type: 'code',
         content: { code: 'let a = 1;', language: 'javascript', caption: null },
-        sortKey: 'a0',
         version: 5,
-        createdAtUtc: '2026-01-01T00:00:00Z',
-        updatedAtUtc: '2026-01-01T00:00:00Z',
       },
       {
         id: '00000000-0000-0000-0000-000000000004',
         parentBlockId: null,
         type: 'paragraph',
-        content: { spans: [{ text: 'End', marks: [] }] },
-        sortKey: 'a1',
+        content: { spans: [{ text: 'End' }] },
         version: 1,
-        createdAtUtc: '2026-01-01T00:00:00Z',
-        updatedAtUtc: '2026-01-01T00:00:00Z',
       },
     ];
     vi.spyOn(blockApi, 'list').mockResolvedValue(initial);
     const applyBatchSpy = vi.spyOn(blockApi, 'applyBatch').mockResolvedValue({
       results: [],
-      rekeyed: [],
       pageUpdatedAtUtc: '2026-01-02T00:00:00Z',
     });
 
@@ -377,5 +360,40 @@ describe('PageEditor', () => {
         ],
       });
     });
+  });
+
+  it('opens an inline popover when clicking a footnoteRef in read mode', async () => {
+    vi.spyOn(blockApi, 'list').mockResolvedValue([
+      {
+        id: '00000000-0000-0000-0000-000000000010',
+        parentBlockId: null,
+        type: 'paragraph',
+        content: {
+          spans: [
+            { text: 'Claim' },
+            { text: '1', marks: [{ kind: 'footnoteRef', id: 'fn1' }] },
+          ],
+        },
+        version: 1,
+      },
+      {
+        id: '00000000-0000-0000-0000-000000000011',
+        parentBlockId: null,
+        type: 'footnote',
+        content: {
+          identifier: 'fn1',
+          spans: [{ text: 'Supporting source note' }],
+        },
+        version: 1,
+      },
+    ]);
+
+    renderEditor({ canWrite: false });
+    const refEl = await screen.findByText('1');
+    fireEvent.click(refEl);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('[^fn1]');
+    expect(dialog).toHaveTextContent('Supporting source note');
   });
 });

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { MessageKey } from '@core/i18n/translator';
-import { resolveMediaUrl } from './media-api';
+import { resolvePlayableMediaUrl } from './use-media-url';
 
 interface AudioPlayerState {
   activeId: string | null;
@@ -67,7 +67,7 @@ export const useAudioPlayerStore = create<AudioPlayerState>((set, get) => ({
     const audio = sharedAudio;
     set({ activeId: id, loadingId: id, errorId: null, errorKey: null });
 
-    void resolveMediaUrl(url, accessCode)
+    void resolvePlayableMediaUrl(url, accessCode)
       .then((playableUrl) => {
         if (seq !== playbackSeq) {
           return;
