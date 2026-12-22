@@ -9,7 +9,7 @@ public static class MarkdownImportModes
     public const string Append = "append";
 }
 
-public sealed record ImportPageMarkdownRequest(string Markdown, string? Mode = null);
+public sealed record ImportPageMarkdownRequest(string Markdown, string Mode);
 
 public sealed record ImportPageMarkdownCommand(Guid PageId, string Markdown, string Mode = MarkdownImportModes.Replace)
     : ICommand<Result<IReadOnlyList<BlockResponse>>>;

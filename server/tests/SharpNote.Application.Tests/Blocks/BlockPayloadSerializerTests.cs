@@ -83,4 +83,27 @@ public class BlockPayloadSerializerTests
         Assert.Null(normalized);
         Assert.NotNull(error);
     }
+
+    [Fact]
+    public void TryNormalize_omits_empty_marks_and_null_table_header_and_accepts_omitted_or_null_values()
+    {
+        var paraOk = BlockPayloadSerializer.TryNormalize(
+            BlockTypes.Paragraph,
+            ParseJson("""{"spans":[{"text":"Plain","marks":[]},{"text":"Also","marks":null},{"text":"Direct"}]}"""),
+            out var para,
+            out _
+        );
+        Assert.True(paraOk);
+        Assert.DoesNotContain("marks", para!.ContentJson);
+
+        var tableOk = BlockPayloadSerializer.TryNormalize(
+            BlockTypes.Table,
+            ParseJson("""{"alignments":["left"],"header":null,"rows":[[[{"text":"Cell","marks":[]}]]]}"""),
+            out var table,
+            out _
+        );
+        Assert.True(tableOk);
+        Assert.DoesNotContain("header", table!.ContentJson);
+        Assert.DoesNotContain("marks", table.ContentJson);
+    }
 }

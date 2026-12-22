@@ -1,11 +1,13 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Pronunciations;
 using SharpNote.Application.Pronunciations.GetWordPronunciation;
 using SharpNote.Application.Pronunciations.GetWordPronunciationAudio;
 using SharpNote.Host.ErrorHandling;
+using SharpNote.Host.Hosting;
 
 namespace SharpNote.Host.Controllers;
 
@@ -16,7 +18,11 @@ namespace SharpNote.Host.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
-public sealed class PronunciationsController(ISender sender) : ControllerBase
+public sealed class PronunciationsController(
+    ISender sender,
+    WordPronunciationResolver resolver,
+    IOptions<MediaWorkerOptions> mediaWorkerOptions
+) : ControllerBase
 {
     [HttpGet("{word}")]
     [AllowAnonymous]
@@ -31,6 +37,33 @@ public sealed class PronunciationsController(ISender sender) : ControllerBase
 
         Response.Headers[HeaderNames.CacheControl] = "public, max-age=86400";
         return Ok(result.Value);
+    }
+
+    [HttpGet("{word}/audio/authorize")]
+    [AllowAnonymous]
+    [ProducesResponseType<MediaAuthorizeResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> AuthorizeAudio(string word, CancellationToken cancellationToken = default)
+    {
+        if (!MediaWorkerAuth.IsAuthorized(Request, mediaWorkerOptions))
+        {
+            return NotFound();
+        }
+
+        var result = await resolver.ResolveAsync(word, cancellationToken);
+        if (result.Error is { } error)
+        {
+            return this.ToProblem(error);
+        }
+
+        var entry = result.Value!;
+        if (string.IsNullOrWhiteSpace(entry.AudioStorageKey) || string.IsNullOrWhiteSpace(entry.Sha256))
+        {
+            return NotFound();
+        }
+
+        Response.Headers[HeaderNames.CacheControl] = "private, no-store";
+        return Ok(new MediaAuthorizeResponse(entry.AudioStorageKey, entry.ContentType ?? "audio/mpeg", entry.Sha256, entry.SizeBytes ?? 0));
     }
 
     [HttpGet("{word}/audio")]

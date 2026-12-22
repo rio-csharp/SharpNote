@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using SharpNote.Application.Blocks.Markdown;
@@ -22,8 +23,11 @@ public static class NativeDocument
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
+    private static readonly JsonWriterOptions WriterOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     public static string DescribeSchema() => """
         Native JSON document shape: {"schemaVersion":1,"blocks":[{"type":"paragraph","content":{"spans":[{"text":"Hello","marks":[{"kind":"bold"},{"kind":"color","name":"warning"},{"kind":"highlight","name":"info"}]}]},"children":[]}]}.
+        Omit "marks" on spans with no marks (omitted or null is treated as empty). Omit optional scalar fields and "table.header" when null.
         Block types and content:
         - paragraph, quote, toggle, bulleted-list: {"spans":[...]}
         - heading: {"level":1-6,"spans":[...]}
@@ -32,20 +36,47 @@ public static class NativeDocument
         - todo: {"checked":boolean,"spans":[...]}
         - code: {"code":"...","language":"...","caption"?:"..."}
         - divider: {}
-        - table: {"alignments":["none|left|center|right"],"header":[...]|null,"rows":[[...]]}
+        - table: {"alignments":["none|left|center|right"],"header"?:[...],"rows":[[...]]}
         - image: {"url":"...","alt"?:"...","caption"?:"..."}
         - audio: {"url":"...","title"?:"...","subtitleUrl"?:"...","caption"?:"..."}
         - math: {"expression":"..."}
         - footnote: {"identifier":"...","spans":[...]}
+        List items (bulleted-list, numbered-list, todo) are single item blocks, not wrapper lists; consecutive sibling items form a list.
         Container blocks (may have non-empty children): quote, callout, toggle, bulleted-list, numbered-list, todo, footnote.
         Inline mark kinds: bold, italic, underline, strike, code, kbd, sup, sub, math, pronunciation, link ({"kind":"link","href":"..."}), audio ({"kind":"audio","href":"..."}), audioButton ({"kind":"audioButton","href":"..."}), color or highlight ({"kind":"color","name":"primary|info|success|warning|danger|muted"}), footnoteRef ({"kind":"footnoteRef","id":"..."}).
         """;
 
-    public static string Export(IReadOnlyList<BlockResponse> blocks)
+    public static string Export(IReadOnlyList<Block> blocks)
     {
         var children = blocks.OrderBy(b => b.SortKey, StringComparer.Ordinal).ThenBy(b => b.Id).ToLookup(b => b.ParentBlockId);
-        Node[] Build(Guid? id) => children[id].Select(b => new Node(b.Type, b.Content, Build(b.Id))).ToArray();
-        return JsonSerializer.Serialize(new Document(1, Build(null)), Options);
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, WriterOptions))
+        {
+            writer.WriteStartObject();
+            writer.WriteNumber("schemaVersion", 1);
+            writer.WritePropertyName("blocks");
+            WriteNodes(writer, null, children);
+            writer.WriteEndObject();
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static void WriteNodes(Utf8JsonWriter writer, Guid? parentId, ILookup<Guid?, Block> children)
+    {
+        writer.WriteStartArray();
+        foreach (var block in children[parentId])
+        {
+            writer.WriteStartObject();
+            writer.WriteString("type", block.Type);
+            writer.WritePropertyName("content");
+            writer.WriteRawValue(block.ContentJson, skipInputValidation: true);
+            writer.WritePropertyName("children");
+            WriteNodes(writer, block.Id, children);
+            writer.WriteEndObject();
+        }
+
+        writer.WriteEndArray();
     }
 
     public static Result<IReadOnlyList<ParsedMarkdownBlock>> Parse(string document)

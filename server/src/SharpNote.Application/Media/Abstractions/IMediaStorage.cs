@@ -2,7 +2,7 @@ namespace SharpNote.Application.Media.Abstractions;
 
 public interface IMediaStorage
 {
-    Task SaveAsync(string storageKey, Stream content, CancellationToken cancellationToken);
+    Task SaveAsync(string storageKey, Stream content, string contentType, CancellationToken cancellationToken);
 
     Task<Stream?> OpenReadAsync(string storageKey, CancellationToken cancellationToken);
 

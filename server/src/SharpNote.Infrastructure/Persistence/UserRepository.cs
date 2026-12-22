@@ -15,6 +15,18 @@ internal sealed class UserRepository(SharpNoteDbContext dbContext) : IUserReposi
     public Task<User?> FindByIdAsync(Guid id, CancellationToken cancellationToken) =>
         dbContext.Users.AsNoTracking().FirstOrDefaultAsync(user => user.Id == id, cancellationToken);
 
+    public Task<User?> FindForUpdateAsync(Guid id, CancellationToken cancellationToken)
+    {
+        if (dbContext.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Locking a user for update requires a transaction.");
+        }
+
+        return dbContext
+            .Users.FromSql($"SELECT * FROM \"Users\" WHERE \"Id\" = {id} FOR NO KEY UPDATE")
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
     public Task<User?> FindByEmailAsync(string email, CancellationToken cancellationToken) =>
         dbContext.Users.AsNoTracking().FirstOrDefaultAsync(user => user.Email == email, cancellationToken);
 

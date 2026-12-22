@@ -4,8 +4,12 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+using SharpNote.Application.Media.Abstractions;
 
 namespace SharpNote.Host.Tests;
 
@@ -32,7 +36,16 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
     public async Task Mcp_enforces_the_three_pat_tiers_and_the_approved_oauth_scope()
     {
         database.SkipIfUnavailable();
-        using var factory = database.NewHost(registrationEnabled: true);
+        var storage = new InMemoryMediaStorage();
+        using var factory = database
+            .NewHost(registrationEnabled: true)
+            .WithWebHostBuilder(builder =>
+                builder.ConfigureTestServices(services =>
+                {
+                    services.RemoveAll<IMediaStorage>();
+                    services.AddSingleton<IMediaStorage>(storage);
+                })
+            );
         using var apiClient = factory.CreateClient();
 
         var userName = $"mcp_{Guid.CreateVersion7().ToString("N")[..12]}";
@@ -76,7 +89,7 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
                 .GetProperty("afterBlockId")
                 .GetProperty("description")
                 .GetString();
-            Assert.Contains("For move, null or omission puts it first", afterBlockDescription);
+            Assert.Contains("Null or omission puts it first", afterBlockDescription);
 
             var createPage = Assert.Single(tools, t => t.Name == "create_page");
             var createPageProps = createPage.JsonSchema.GetProperty("properties");
@@ -260,7 +273,16 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
     public async Task Mcp_media_tools_and_ticket_and_pat_uploads_work_end_to_end()
     {
         database.SkipIfUnavailable();
-        using var factory = database.NewHost(registrationEnabled: true);
+        var storage = new InMemoryMediaStorage();
+        using var factory = database
+            .NewHost(registrationEnabled: true)
+            .WithWebHostBuilder(builder =>
+                builder.ConfigureTestServices(services =>
+                {
+                    services.RemoveAll<IMediaStorage>();
+                    services.AddSingleton<IMediaStorage>(storage);
+                })
+            );
         using var apiClient = factory.CreateClient();
 
         var userName = $"mcpmedia_{Guid.CreateVersion7().ToString("N")[..10]}";
@@ -303,13 +325,19 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
             Assert.NotEqual(true, ticketResult.IsError);
             using var ticketDoc = JsonDocument.Parse(Assert.IsType<TextContentBlock>(ticketResult.Content[0]).Text);
             var relativeUploadUrl = ticketDoc.RootElement.GetProperty("relativeUploadUrl").GetString()!;
-            Assert.StartsWith("/api/media/ticket-upload?ticket=", relativeUploadUrl);
+            var ticketHeader = ticketDoc.RootElement.GetProperty("ticketHeader").GetString()!;
+            var ticket = ticketDoc.RootElement.GetProperty("ticket").GetString()!;
+            Assert.Equal("/api/media/ticket-upload", relativeUploadUrl);
+            Assert.Equal("X-Upload-Ticket", ticketHeader);
+            Assert.False(string.IsNullOrWhiteSpace(ticket));
             Assert.Equal("audio", ticketDoc.RootElement.GetProperty("kind").GetString());
 
             using (var wrongKindForm = new MultipartFormDataContent())
             {
                 wrongKindForm.Add(new ByteArrayContent([0x89, 0x50, 0x4E, 0x47]), "file", "cover.png");
-                using var wrongKindRes = await apiClient.PostAsync(relativeUploadUrl, wrongKindForm);
+                using var wrongKindReq = new HttpRequestMessage(HttpMethod.Post, relativeUploadUrl) { Content = wrongKindForm };
+                wrongKindReq.Headers.TryAddWithoutValidation(ticketHeader, ticket);
+                using var wrongKindRes = await apiClient.SendAsync(wrongKindReq);
                 Assert.Equal(HttpStatusCode.BadRequest, wrongKindRes.StatusCode);
             }
 
@@ -318,7 +346,9 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
             using (var audioForm = new MultipartFormDataContent())
             {
                 audioForm.Add(new ByteArrayContent(audioBytes), "file", "clip.mp3");
-                using var uploadRes = await apiClient.PostAsync(relativeUploadUrl, audioForm);
+                using var uploadReq = new HttpRequestMessage(HttpMethod.Post, relativeUploadUrl) { Content = audioForm };
+                uploadReq.Headers.TryAddWithoutValidation(ticketHeader, ticket);
+                using var uploadRes = await apiClient.SendAsync(uploadReq);
                 Assert.Equal(HttpStatusCode.Created, uploadRes.StatusCode);
                 using var uploadDoc = await ReadAsync(uploadRes);
                 uploadedMediaId = uploadDoc.RootElement.GetProperty("id").GetGuid();
@@ -326,23 +356,33 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
                 Assert.Equal($"/api/media/{uploadedMediaId}", uploadDoc.RootElement.GetProperty("url").GetString());
             }
 
-            using (var replayForm = new MultipartFormDataContent())
+            using (var markdownForm = new MultipartFormDataContent())
             {
-                replayForm.Add(new ByteArrayContent(audioBytes), "file", "clip.mp3");
-                using var replayRes = await apiClient.PostAsync(relativeUploadUrl, replayForm);
-                Assert.Equal(HttpStatusCode.Unauthorized, replayRes.StatusCode);
+                markdownForm.Add(new ByteArrayContent(Encoding.UTF8.GetBytes("# Not allowed")), "file", "note.md");
+                using var markdownReq = new HttpRequestMessage(HttpMethod.Post, relativeUploadUrl) { Content = markdownForm };
+                markdownReq.Headers.TryAddWithoutValidation(ticketHeader, ticket);
+                using var markdownRes = await apiClient.SendAsync(markdownReq);
+                Assert.Equal(HttpStatusCode.BadRequest, markdownRes.StatusCode);
             }
 
-            var signedResult = await writeMcp.CallToolAsync(
-                "sign_media_urls",
-                new Dictionary<string, object?> { ["mediaIds"] = new[] { uploadedMediaId } }
-            );
-            Assert.NotEqual(true, signedResult.IsError);
-            using var signedDoc = JsonDocument.Parse(Assert.IsType<TextContentBlock>(signedResult.Content[0]).Text);
-            var signedUrl = signedDoc.RootElement.GetProperty("urls").GetProperty(uploadedMediaId.ToString()).GetString()!;
-
-            using (var downloadRes = await apiClient.GetAsync(signedUrl))
+            using (var replayForm = new MultipartFormDataContent())
             {
+                replayForm.Add(new ByteArrayContent(audioBytes), "file", "clip2.mp3");
+                using var replayReq = new HttpRequestMessage(HttpMethod.Post, relativeUploadUrl) { Content = replayForm };
+                replayReq.Headers.TryAddWithoutValidation(ticketHeader, ticket);
+                using var replayRes = await apiClient.SendAsync(replayReq);
+                Assert.Equal(HttpStatusCode.Created, replayRes.StatusCode);
+                using var replayDoc = await ReadAsync(replayRes);
+                var secondMediaId = replayDoc.RootElement.GetProperty("id").GetGuid();
+                Assert.NotEqual(uploadedMediaId, secondMediaId);
+            }
+
+            var mediaUrl = $"/api/media/{uploadedMediaId}";
+
+            using (var downloadReq = new HttpRequestMessage(HttpMethod.Get, mediaUrl))
+            {
+                downloadReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
+                using var downloadRes = await apiClient.SendAsync(downloadReq);
                 Assert.Equal(HttpStatusCode.OK, downloadRes.StatusCode);
                 var downloaded = await downloadRes.Content.ReadAsByteArrayAsync();
                 Assert.Equal(audioBytes, downloaded);
@@ -354,8 +394,10 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
             );
             Assert.NotEqual(true, deleteResult.IsError);
 
-            using (var afterDeleteRes = await apiClient.GetAsync(signedUrl))
+            using (var afterDeleteReq = new HttpRequestMessage(HttpMethod.Get, mediaUrl))
             {
+                afterDeleteReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", spaJwt);
+                using var afterDeleteRes = await apiClient.SendAsync(afterDeleteReq);
                 Assert.Equal(HttpStatusCode.NotFound, afterDeleteRes.StatusCode);
             }
         }
@@ -471,6 +513,30 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
     }
 
     private static StringContent Json(string payload) => new(payload, Encoding.UTF8, "application/json");
+
+    private sealed class InMemoryMediaStorage : IMediaStorage
+    {
+        private readonly Dictionary<string, byte[]> _objects = [];
+
+        public async Task SaveAsync(string storageKey, Stream content, string contentType, CancellationToken cancellationToken)
+        {
+            using var ms = new MemoryStream();
+            await content.CopyToAsync(ms, cancellationToken);
+            _objects[storageKey] = ms.ToArray();
+        }
+
+        public Task<Stream?> OpenReadAsync(string storageKey, CancellationToken cancellationToken) =>
+            Task.FromResult<Stream?>(_objects.TryGetValue(storageKey, out var bytes) ? new MemoryStream(bytes) : null);
+
+        public Task<bool> ExistsAsync(string storageKey, CancellationToken cancellationToken) =>
+            Task.FromResult(_objects.ContainsKey(storageKey));
+
+        public Task DeleteAsync(string storageKey, CancellationToken cancellationToken)
+        {
+            _objects.Remove(storageKey);
+            return Task.CompletedTask;
+        }
+    }
 
     private static async Task<JsonDocument> ReadAsync(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync());

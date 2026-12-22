@@ -10,5 +10,6 @@ public enum ErrorKind
     PayloadTooLarge,
     RateLimited,
     InsufficientStorage,
+    ServiceUnavailable,
     Unexpected,
 }

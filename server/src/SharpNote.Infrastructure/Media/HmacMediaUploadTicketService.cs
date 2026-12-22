@@ -1,5 +1,4 @@
 using System.Buffers.Text;
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -13,11 +12,9 @@ namespace SharpNote.Infrastructure.Media;
 internal sealed class HmacMediaUploadTicketService : IMediaUploadTicketService
 {
     private const string TicketVersion = "v1";
-    private const int PruneThreshold = 256;
 
     private readonly byte[] _key;
     private readonly TimeProvider _timeProvider;
-    private readonly ConcurrentDictionary<Guid, DateTimeOffset> _consumedTickets = new();
 
     public HmacMediaUploadTicketService(IOptions<MediaUploadTicketOptions> options, TimeProvider timeProvider)
     {
@@ -31,16 +28,18 @@ internal sealed class HmacMediaUploadTicketService : IMediaUploadTicketService
         _timeProvider = timeProvider;
     }
 
-    public IssuedMediaUploadTicket CreateTicket(Guid userId, MediaKind? kind, Guid? notebookId, TimeSpan lifetime)
+    public IssuedMediaUploadTicket CreateTicket(Guid userId, MediaKind? kind, Guid notebookId, TimeSpan lifetime)
     {
+        ArgumentOutOfRangeException.ThrowIfEqual(userId, Guid.Empty);
+        ArgumentOutOfRangeException.ThrowIfEqual(notebookId, Guid.Empty);
+
         var ticketId = Guid.CreateVersion7();
         var expiresAtUtc = _timeProvider.GetUtcNow().Add(lifetime);
         var expUnix = expiresAtUtc.ToUnixTimeSeconds();
         var kindText = kind is { } k ? MediaFileRules.FormatKind(k) : string.Empty;
-        var notebookText = notebookId is { } nb ? nb.ToString("N") : string.Empty;
 
         var rawPayload =
-            $"{TicketVersion}|{ticketId:N}|{userId:N}|{kindText}|{notebookText}|{expUnix.ToString(CultureInfo.InvariantCulture)}";
+            $"{TicketVersion}|{ticketId:N}|{userId:N}|{kindText}|{notebookId:N}|{expUnix.ToString(CultureInfo.InvariantCulture)}";
         var encodedPayload = Base64Url.EncodeToString(Encoding.UTF8.GetBytes(rawPayload));
         var signature = ComputeSignature(encodedPayload);
         return new IssuedMediaUploadTicket($"{encodedPayload}.{signature}", DateTimeOffset.FromUnixTimeSeconds(expUnix));
@@ -98,15 +97,9 @@ internal sealed class HmacMediaUploadTicketService : IMediaUploadTicketService
             return false;
         }
 
-        Guid? notebookId = null;
-        if (!string.IsNullOrEmpty(parts[4]))
+        if (!Guid.TryParseExact(parts[4], "N", out var notebookId) || notebookId == Guid.Empty)
         {
-            if (!Guid.TryParseExact(parts[4], "N", out var parsedNotebookId))
-            {
-                return false;
-            }
-
-            notebookId = parsedNotebookId;
+            return false;
         }
 
         if (!long.TryParse(parts[5], NumberStyles.Integer, CultureInfo.InvariantCulture, out var expUnix))
@@ -120,30 +113,8 @@ internal sealed class HmacMediaUploadTicketService : IMediaUploadTicketService
             return false;
         }
 
-        if (_consumedTickets.ContainsKey(ticketId))
-        {
-            return false;
-        }
-
         payload = new MediaUploadTicketPayload(ticketId, userId, kind, notebookId, DateTimeOffset.FromUnixTimeSeconds(expUnix));
         return true;
-    }
-
-    public void MarkConsumed(Guid ticketId, DateTimeOffset expiresAtUtc)
-    {
-        _consumedTickets[ticketId] = expiresAtUtc;
-
-        if (_consumedTickets.Count > PruneThreshold)
-        {
-            var now = _timeProvider.GetUtcNow();
-            foreach (var entry in _consumedTickets)
-            {
-                if (entry.Value < now)
-                {
-                    _consumedTickets.TryRemove(entry.Key, out _);
-                }
-            }
-        }
     }
 
     private string ComputeSignature(string encodedPayload)

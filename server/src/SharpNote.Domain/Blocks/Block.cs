@@ -13,16 +13,7 @@ public sealed class Block : Entity, ISortable
     private Block()
         : base(Guid.Empty) { }
 
-    private Block(
-        Guid id,
-        Guid pageId,
-        Guid? parentBlockId,
-        string type,
-        string contentJson,
-        string plainText,
-        string sortKey,
-        DateTimeOffset createdAtUtc
-    )
+    private Block(Guid id, Guid pageId, Guid? parentBlockId, string type, string contentJson, string plainText, string sortKey)
         : base(id)
     {
         PageId = pageId;
@@ -32,8 +23,6 @@ public sealed class Block : Entity, ISortable
         PlainText = plainText;
         SortKey = sortKey;
         Version = 1;
-        CreatedAtUtc = createdAtUtc;
-        UpdatedAtUtc = createdAtUtc;
     }
 
     public Guid PageId { get; private set; }
@@ -50,19 +39,7 @@ public sealed class Block : Entity, ISortable
 
     public long Version { get; private set; }
 
-    public DateTimeOffset CreatedAtUtc { get; private set; }
-
-    public DateTimeOffset UpdatedAtUtc { get; private set; }
-
-    public static Block Create(
-        Guid pageId,
-        Guid? parentBlockId,
-        string type,
-        string contentJson,
-        string plainText,
-        string sortKey,
-        DateTimeOffset createdAtUtc
-    )
+    public static Block Create(Guid pageId, Guid? parentBlockId, string type, string contentJson, string plainText, string sortKey)
     {
         if (pageId == Guid.Empty)
         {
@@ -81,25 +58,33 @@ public sealed class Block : Entity, ISortable
             ValidateType(type),
             ValidateContentJson(contentJson),
             ValidatePlainText(plainText),
-            ValidateSortKey(sortKey),
-            createdAtUtc
+            ValidateSortKey(sortKey)
         );
     }
 
-    public void Update(string type, string contentJson, string plainText, DateTimeOffset updatedAtUtc)
+    public bool Update(string type, string contentJson, string plainText)
     {
         var validatedType = ValidateType(type);
         var validatedContentJson = ValidateContentJson(contentJson);
         var validatedPlainText = ValidatePlainText(plainText);
 
+        if (
+            string.Equals(Type, validatedType, StringComparison.Ordinal)
+            && string.Equals(ContentJson, validatedContentJson, StringComparison.Ordinal)
+            && string.Equals(PlainText, validatedPlainText, StringComparison.Ordinal)
+        )
+        {
+            return false;
+        }
+
         Type = validatedType;
         ContentJson = validatedContentJson;
         PlainText = validatedPlainText;
         Version++;
-        UpdatedAtUtc = updatedAtUtc;
+        return true;
     }
 
-    public void MoveTo(Guid? parentBlockId, string sortKey, DateTimeOffset updatedAtUtc)
+    public bool MoveTo(Guid? parentBlockId, string sortKey)
     {
         if (parentBlockId == Guid.Empty)
         {
@@ -112,15 +97,15 @@ public sealed class Block : Entity, ISortable
         }
 
         var validatedSortKey = ValidateSortKey(sortKey);
-        if (parentBlockId == ParentBlockId && validatedSortKey == SortKey)
+        if (parentBlockId == ParentBlockId && string.Equals(validatedSortKey, SortKey, StringComparison.Ordinal))
         {
-            return;
+            return false;
         }
 
         ParentBlockId = parentBlockId;
         SortKey = validatedSortKey;
         Version++;
-        UpdatedAtUtc = updatedAtUtc;
+        return true;
     }
 
     public void Rekey(string sortKey) => SortKey = ValidateSortKey(sortKey);

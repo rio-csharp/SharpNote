@@ -204,6 +204,161 @@ public sealed class AiChatServiceTests
     }
 
     [Fact]
+    public async Task Compaction_preserves_full_tool_list_with_tool_mode_none()
+    {
+        var repo = new InMemoryAiSessionRepository();
+        var echoTool = AIFunctionFactory.Create(() => "ok", "echo");
+        var client = new FakeChatClient([
+            [new ChatResponseUpdate(ChatRole.Assistant, "First")],
+            [new ChatResponseUpdate(ChatRole.Assistant, "Summary")],
+        ]);
+        var service = CreateService(client, new FakeToolProvider("Instructions", [echoTool]), repo);
+
+        Guid sessionId = Guid.Empty;
+        await foreach (
+            var item in service.StreamMessageAsync(NotebookId, null, "Hello", null, AiPermissionMode.Read, CancellationToken.None)
+        )
+        {
+            if (item.Type == "session.ready")
+                sessionId = GetGuidProperty(item.Data, "sessionId");
+        }
+
+        var compacted = await service.CompactSessionAsync(NotebookId, sessionId, CancellationToken.None);
+        Assert.True(compacted.IsSuccess);
+
+        Assert.Equal(2, client.RecordedOptions.Count);
+        var compactOptions = client.RecordedOptions[1];
+        Assert.NotNull(compactOptions);
+        Assert.Single(compactOptions.Tools!);
+        Assert.Equal("echo", compactOptions.Tools![0].Name);
+        Assert.Equal(ChatToolMode.None, compactOptions.ToolMode);
+    }
+
+    [Fact]
+    public async Task Persists_assistant_and_each_tool_result_immediately_before_subsequent_tool_failure()
+    {
+        var repo = new InMemoryAiSessionRepository();
+        var firstTool = AIFunctionFactory.Create(() => "mutated-note", "first_tool");
+        var failingTool = AIFunctionFactory.Create(
+            (Func<string>)(() => throw new OperationCanceledException("stream canceled")),
+            "second_tool"
+        );
+        var client = new FakeChatClient([
+            [
+                new ChatResponseUpdate
+                {
+                    Role = ChatRole.Assistant,
+                    Contents =
+                    [
+                        new FunctionCallContent("call-1", "first_tool", new Dictionary<string, object?>()),
+                        new FunctionCallContent("call-2", "second_tool", new Dictionary<string, object?>()),
+                    ],
+                },
+            ],
+            [new ChatResponseUpdate(ChatRole.Assistant, "Done")],
+        ]);
+        var service = CreateService(client, new FakeToolProvider("Instructions", [firstTool, failingTool]), repo);
+
+        Guid sessionId = Guid.Empty;
+        await foreach (
+            var item in service.StreamMessageAsync(NotebookId, null, "Do two things", null, AiPermissionMode.Write, CancellationToken.None)
+        )
+        {
+            if (item.Type == "session.ready")
+                sessionId = GetGuidProperty(item.Data, "sessionId");
+        }
+
+        var messages = await repo.ListMessagesAsync(sessionId, CancellationToken.None);
+        Assert.Contains(messages, m => m.Role == "assistant" && m.ToolCallsJson is not null);
+        Assert.Contains(messages, m => m.Role == "tool" && m.ToolName == "first_tool" && m.Content.Contains("mutated-note"));
+        Assert.True(repo.SaveCount >= 5);
+    }
+
+    [Fact]
+    public async Task Reaching_max_tool_iterations_completes_gracefully_with_continuation_notice()
+    {
+        var repo = new InMemoryAiSessionRepository();
+        var echoTool = AIFunctionFactory.Create(() => "loop-ok", "echo");
+        var turns = Enumerable
+            .Range(0, 4)
+            .Select(_ =>
+                (IReadOnlyList<ChatResponseUpdate>)
+                    [
+                        new ChatResponseUpdate
+                        {
+                            Role = ChatRole.Assistant,
+                            Contents = [new FunctionCallContent($"call-{Guid.NewGuid():N}", "echo", new Dictionary<string, object?>())],
+                        },
+                    ]
+            )
+            .ToList();
+        var client = new FakeChatClient(turns);
+        var service = CreateService(client, new FakeToolProvider("Instructions", [echoTool]), repo);
+
+        var events = new List<AiStreamEvent>();
+        Guid sessionId = Guid.Empty;
+        await foreach (
+            var item in service.StreamMessageAsync(NotebookId, null, "Loop forever", null, AiPermissionMode.Read, CancellationToken.None)
+        )
+        {
+            events.Add(item);
+            if (item.Type == "session.ready")
+                sessionId = GetGuidProperty(item.Data, "sessionId");
+        }
+
+        Assert.DoesNotContain(events, e => e.Type == "run.failed");
+        Assert.DoesNotContain(events, e => e.Type == "text.delta");
+        var completed = Assert.Single(events, e => e.Type == "run.completed");
+        using var completedJson = JsonDocument.Parse(JsonSerializer.Serialize(completed.Data));
+        Assert.True(completedJson.RootElement.GetProperty("limitReached").GetBoolean());
+
+        var detail = await service.GetSessionAsync(sessionId, CancellationToken.None);
+        Assert.True(detail.IsSuccess);
+        Assert.NotEqual(Guid.Empty, detail.Value!.Id);
+    }
+
+    [Fact]
+    public async Task Rename_and_delete_session_validate_and_preserve_continuation_session()
+    {
+        var repo = new InMemoryAiSessionRepository();
+        var client = new FakeChatClient([
+            [new ChatResponseUpdate(ChatRole.Assistant, "First")],
+            [new ChatResponseUpdate(ChatRole.Assistant, "Summary")],
+        ]);
+        var service = CreateService(client, new FakeToolProvider("Instructions", []), repo);
+
+        Guid oldId = Guid.Empty;
+        await foreach (
+            var item in service.StreamMessageAsync(NotebookId, null, "Hello", null, AiPermissionMode.Read, CancellationToken.None)
+        )
+        {
+            if (item.Type == "session.ready")
+                oldId = GetGuidProperty(item.Data, "sessionId");
+        }
+
+        var emptyRename = await service.RenameSessionAsync(oldId, "   ", CancellationToken.None);
+        Assert.False(emptyRename.IsSuccess);
+        Assert.Equal("ai_session_title_invalid", emptyRename.Error!.Code);
+
+        var renamed = await service.RenameSessionAsync(oldId, "  Renamed chat  ", CancellationToken.None);
+        Assert.True(renamed.IsSuccess);
+        Assert.Equal("Renamed chat", renamed.Value!.Title);
+
+        var compacted = await service.CompactSessionAsync(NotebookId, oldId, CancellationToken.None);
+        Assert.True(compacted.IsSuccess);
+        var newId = compacted.Value!.Id;
+        Assert.Equal(oldId, compacted.Value.CompactedFromSessionId);
+
+        var deleted = await service.DeleteSessionAsync(oldId, CancellationToken.None);
+        Assert.True(deleted.IsSuccess);
+        Assert.Null(await repo.FindByIdAsync(oldId, CancellationToken.None));
+
+        var continuation = await repo.FindByIdAsync(newId, CancellationToken.None);
+        Assert.NotNull(continuation);
+        Assert.Null(continuation!.CompactedFromSessionId);
+    }
+
+    [Fact]
     public async Task GetSessionAsync_omits_empty_tool_call_assistant_rows()
     {
         var repo = new InMemoryAiSessionRepository();
@@ -326,7 +481,7 @@ public sealed class AiChatServiceTests
             MaxToolIterations = 4,
             CompactThresholdTokens = compactThresholdTokens,
         };
-        var unitOfWork = new NoOpUnitOfWork();
+        var unitOfWork = new CountingUnitOfWork(repository as InMemoryAiSessionRepository);
         var toolInvoker = new AiToolInvoker(tools, NullLogger<AiToolInvoker>.Instance);
         var compactor = new AiSessionCompactor(tools, clientFactory, options, repository, unitOfWork, TimeProvider.System);
 
@@ -355,9 +510,13 @@ public sealed class AiChatServiceTests
         public Guid? UserId => userId;
     }
 
-    private sealed class NoOpUnitOfWork : IUnitOfWork
+    private sealed class CountingUnitOfWork(InMemoryAiSessionRepository? repo) : IUnitOfWork
     {
-        public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task SaveChangesAsync(CancellationToken cancellationToken)
+        {
+            repo?.RecordSave();
+            return Task.CompletedTask;
+        }
 
         public void DiscardChanges() { }
 
@@ -388,6 +547,10 @@ public sealed class AiChatServiceTests
         private readonly Dictionary<Guid, AiSession> _sessions = [];
         private readonly List<AiMessage> _messages = [];
 
+        public int SaveCount { get; private set; }
+
+        public void RecordSave() => SaveCount++;
+
         public Task<AiSession?> FindByIdAsync(Guid sessionId, CancellationToken cancellationToken) =>
             Task.FromResult(_sessions.GetValueOrDefault(sessionId));
 
@@ -403,6 +566,20 @@ public sealed class AiChatServiceTests
             Task.FromResult<IReadOnlyList<AiMessage>>(_messages.Where(m => m.SessionId == sessionId).OrderBy(m => m.Sequence).ToArray());
 
         public void AddSession(AiSession session) => _sessions[session.Id] = session;
+
+        public void RemoveSession(AiSession session)
+        {
+            _sessions.Remove(session.Id);
+            _messages.RemoveAll(m => m.SessionId == session.Id);
+            foreach (var key in _sessions.Keys.ToList())
+            {
+                var candidate = _sessions[key];
+                if (candidate.CompactedFromSessionId == session.Id)
+                {
+                    typeof(AiSession).GetProperty(nameof(AiSession.CompactedFromSessionId))!.SetValue(candidate, null);
+                }
+            }
+        }
 
         public void AddMessage(AiMessage message) => _messages.Add(message);
     }
@@ -428,6 +605,7 @@ public sealed class AiChatServiceTests
     {
         private int _turnIndex;
         public List<IReadOnlyList<ChatMessage>> RecordedRequests { get; } = [];
+        public List<ChatOptions?> RecordedOptions { get; } = [];
 
         public Task<ChatResponse> GetResponseAsync(
             IEnumerable<ChatMessage> messages,
@@ -442,6 +620,7 @@ public sealed class AiChatServiceTests
         )
         {
             RecordedRequests.Add(messages.ToList());
+            RecordedOptions.Add(options);
             var updates = turns[_turnIndex++];
             foreach (var update in updates)
             {

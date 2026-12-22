@@ -29,7 +29,17 @@ public sealed class WordPronunciationResolver(
         return WordLockStripes[index];
     }
 
-    public async Task<Result<WordPronunciation>> ResolveAsync(string rawWord, CancellationToken cancellationToken)
+    public Task<Result<WordPronunciation>> ResolveAsync(string rawWord, CancellationToken cancellationToken) =>
+        ResolveInternalAsync(rawWord, bypassAvailableCache: false, cancellationToken);
+
+    public Task<Result<WordPronunciation>> RefetchAsync(string rawWord, CancellationToken cancellationToken) =>
+        ResolveInternalAsync(rawWord, bypassAvailableCache: true, cancellationToken);
+
+    private async Task<Result<WordPronunciation>> ResolveInternalAsync(
+        string rawWord,
+        bool bypassAvailableCache,
+        CancellationToken cancellationToken
+    )
     {
         if (!PronunciationWordNormalizer.TryNormalize(rawWord, out var normalized))
         {
@@ -38,7 +48,7 @@ public sealed class WordPronunciationResolver(
 
         var now = timeProvider.GetUtcNow();
         var existing = await repository.FindByNormalizedWordAsync(normalized, cancellationToken);
-        if (await TryReturnExistingAsync(existing, normalized, now, cancellationToken) is { } fastResult)
+        if (!bypassAvailableCache && TryReturnExisting(existing, normalized, now) is { } fastResult)
         {
             return fastResult;
         }
@@ -49,7 +59,7 @@ public sealed class WordPronunciationResolver(
         {
             now = timeProvider.GetUtcNow();
             existing = await repository.FindByNormalizedWordAsync(normalized, cancellationToken);
-            if (await TryReturnExistingAsync(existing, normalized, now, cancellationToken) is { } lockedResult)
+            if (!bypassAvailableCache && TryReturnExisting(existing, normalized, now) is { } lockedResult)
             {
                 return lockedResult;
             }
@@ -106,12 +116,13 @@ public sealed class WordPronunciationResolver(
                 return PronunciationErrors.NotFound(normalized);
             }
 
+            var contentType = string.IsNullOrWhiteSpace(lookup.ContentType) ? "audio/mpeg" : lookup.ContentType;
             var sha256 = Convert.ToHexStringLower(SHA256.HashData(lookup.AudioBytes));
             var storageKey = $"pronunciations/{sha256[..2]}/{sha256}.mp3";
             if (!await mediaStorage.ExistsAsync(storageKey, cancellationToken))
             {
                 using var ms = new MemoryStream(lookup.AudioBytes, writable: false);
-                await mediaStorage.SaveAsync(storageKey, ms, cancellationToken);
+                await mediaStorage.SaveAsync(storageKey, ms, contentType, cancellationToken);
             }
 
             var displayWord = string.IsNullOrWhiteSpace(lookup.DisplayWord) ? normalized : lookup.DisplayWord.Trim();
@@ -125,8 +136,6 @@ public sealed class WordPronunciationResolver(
             {
                 phonetic = phonetic[..WordPronunciation.MaxPhoneticLength];
             }
-
-            var contentType = string.IsNullOrWhiteSpace(lookup.ContentType) ? "audio/mpeg" : lookup.ContentType;
 
             WordPronunciation persisted;
             if (existing is null)
@@ -170,23 +179,14 @@ public sealed class WordPronunciationResolver(
         }
     }
 
-    private async Task<Result<WordPronunciation>?> TryReturnExistingAsync(
-        WordPronunciation? existing,
-        string normalized,
-        DateTimeOffset now,
-        CancellationToken cancellationToken
-    )
+    private Result<WordPronunciation>? TryReturnExisting(WordPronunciation? existing, string normalized, DateTimeOffset now)
     {
         if (existing is null)
         {
             return null;
         }
 
-        if (
-            existing.Status == WordPronunciationStatus.Available
-            && !string.IsNullOrWhiteSpace(existing.AudioStorageKey)
-            && await mediaStorage.ExistsAsync(existing.AudioStorageKey, cancellationToken)
-        )
+        if (existing.Status == WordPronunciationStatus.Available && !string.IsNullOrWhiteSpace(existing.AudioStorageKey))
         {
             return Result.Success(existing);
         }

@@ -7,7 +7,7 @@ namespace SharpNote.Infrastructure.Persistence.Configurations;
 
 internal static class BlockIndexNames
 {
-    public const string Siblings = "IX_Blocks_PageId_ParentBlockId_SortKey";
+    public const string Siblings = "IX_Blocks_PageId_ParentBlockId_SortKey_Id";
 
     public const string PlainTextTrgm = "IX_Blocks_PlainText_Trgm";
 }
@@ -16,7 +16,9 @@ internal sealed class BlockConfiguration : IEntityTypeConfiguration<Block>
 {
     public void Configure(EntityTypeBuilder<Block> builder)
     {
-        builder.ToTable("Blocks");
+        builder.ToTable("Blocks", table =>
+            table.HasCheckConstraint("CK_Blocks_ParentBlockId_NotSelf", "\"ParentBlockId\" IS DISTINCT FROM \"Id\"")
+        );
 
         builder.HasKey(block => block.Id);
 
@@ -34,16 +36,13 @@ internal sealed class BlockConfiguration : IEntityTypeConfiguration<Block>
 
         builder.Property(block => block.Version).IsRequired().IsConcurrencyToken();
 
-        builder.Property(block => block.CreatedAtUtc).IsRequired();
-
-        builder.Property(block => block.UpdatedAtUtc).IsRequired();
-
         builder
             .HasIndex(block => new
             {
                 block.PageId,
                 block.ParentBlockId,
                 block.SortKey,
+                block.Id,
             })
             .HasDatabaseName(BlockIndexNames.Siblings);
 

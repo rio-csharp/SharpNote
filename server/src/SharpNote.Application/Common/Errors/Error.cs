@@ -16,5 +16,7 @@ public sealed record Error(string Code, string Message, ErrorKind Kind)
 
     public static Error InsufficientStorage(string code, string message) => new(code, message, ErrorKind.InsufficientStorage);
 
+    public static Error ServiceUnavailable(string code, string message) => new(code, message, ErrorKind.ServiceUnavailable);
+
     public static Error Unexpected(string code, string message) => new(code, message, ErrorKind.Unexpected);
 }

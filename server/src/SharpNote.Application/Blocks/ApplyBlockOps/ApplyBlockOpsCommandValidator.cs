@@ -41,6 +41,14 @@ public sealed class ApplyBlockOpsCommandValidator : AbstractValidator<ApplyBlock
                         .Must(tempId => !Guid.TryParse(tempId, out _))
                         .WithMessage("TempId must not be a GUID.")
                         .When(op => !string.IsNullOrWhiteSpace(op.TempId));
+                    RuleFor(op => op.ParentBlockId)
+                        .Must(id => !string.IsNullOrWhiteSpace(id))
+                        .WithMessage("ParentBlockId cannot be empty; use null for root.")
+                        .When(op => op.ParentBlockId is not null);
+                    RuleFor(op => op.AfterBlockId)
+                        .Must(id => !string.IsNullOrWhiteSpace(id))
+                        .WithMessage("AfterBlockId cannot be empty; use null for the first position.")
+                        .When(op => op.AfterBlockId is not null);
                 }
             );
 
@@ -55,11 +63,28 @@ public sealed class ApplyBlockOpsCommandValidator : AbstractValidator<ApplyBlock
             );
 
             When(
-                op => op.Op is BlockOpNames.Move or BlockOpNames.Delete,
+                op => op.Op == BlockOpNames.Move,
                 () =>
                 {
                     RuleFor(op => op.BlockId).NotEmpty();
-                    RuleFor(op => op.BaseVersion).GreaterThanOrEqualTo(1).When(op => op.BaseVersion is not null);
+                    RuleFor(op => op.BaseVersion).NotNull().GreaterThanOrEqualTo(1);
+                    RuleFor(op => op.ParentBlockId)
+                        .Must(id => !string.IsNullOrWhiteSpace(id))
+                        .WithMessage("ParentBlockId cannot be empty; use null for root.")
+                        .When(op => op.ParentBlockId is not null);
+                    RuleFor(op => op.AfterBlockId)
+                        .Must(id => !string.IsNullOrWhiteSpace(id))
+                        .WithMessage("AfterBlockId cannot be empty; use null for the first position.")
+                        .When(op => op.AfterBlockId is not null);
+                }
+            );
+
+            When(
+                op => op.Op == BlockOpNames.Delete,
+                () =>
+                {
+                    RuleFor(op => op.BlockId).NotEmpty();
+                    RuleFor(op => op.BaseVersion).NotNull().GreaterThanOrEqualTo(1);
                 }
             );
         }

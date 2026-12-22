@@ -26,5 +26,7 @@ internal sealed class AiSessionRepository(SharpNoteDbContext dbContext) : IAiSes
 
     public void AddSession(AiSession session) => dbContext.AiSessions.Add(session);
 
+    public void RemoveSession(AiSession session) => dbContext.AiSessions.Remove(session);
+
     public void AddMessage(AiMessage message) => dbContext.AiMessages.Add(message);
 }

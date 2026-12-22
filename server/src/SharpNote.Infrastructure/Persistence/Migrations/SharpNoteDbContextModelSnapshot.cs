@@ -145,9 +145,6 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<DateTimeOffset>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<Guid>("PageId")
                         .HasColumnType("uuid");
 
@@ -169,9 +166,6 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
-                    b.Property<DateTimeOffset>("UpdatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
                     b.Property<long>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("bigint");
@@ -186,10 +180,13 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("PlainText"), "gin");
                     NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("PlainText"), new[] { "gin_trgm_ops" });
 
-                    b.HasIndex("PageId", "ParentBlockId", "SortKey")
-                        .HasDatabaseName("IX_Blocks_PageId_ParentBlockId_SortKey");
+                    b.HasIndex("PageId", "ParentBlockId", "SortKey", "Id")
+                        .HasDatabaseName("IX_Blocks_PageId_ParentBlockId_SortKey_Id");
 
-                    b.ToTable("Blocks", (string)null);
+                    b.ToTable("Blocks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Blocks_ParentBlockId_NotSelf", "\"ParentBlockId\" IS DISTINCT FROM \"Id\"");
+                        });
                 });
 
             modelBuilder.Entity("SharpNote.Domain.Identity.OAuthAuthorizationCode", b =>
@@ -423,10 +420,20 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<long>("MaxFileSizeBytes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(20971520L);
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
+
+                    b.Property<long>("StorageQuotaBytes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1073741824L);
 
                     b.Property<string>("UserName")
                         .IsRequired()
@@ -495,10 +502,6 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("ExternalUrl")
-                        .HasMaxLength(2048)
-                        .HasColumnType("character varying(2048)");
-
                     b.Property<string>("FileName")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -528,76 +531,16 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)");
 
-                    b.Property<string>("StorageProvider")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
-
                     b.HasKey("Id");
 
                     b.HasIndex("NotebookId");
 
                     b.HasIndex("OwnerUserId");
 
-                    b.HasIndex("StorageProvider", "Sha256");
-
-                    b.HasIndex("StorageProvider", "StorageKey");
-
-                    b.ToTable("MediaAssets", (string)null);
-                });
-
-            modelBuilder.Entity("SharpNote.Domain.Media.UserStorageConfig", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("AccessKeyId")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
-
-                    b.Property<string>("Bucket")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)");
-
-                    b.Property<bool>("Enabled")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("EncryptedSecretAccessKey")
-                        .IsRequired()
-                        .HasMaxLength(1024)
-                        .HasColumnType("character varying(1024)");
-
-                    b.Property<string>("Endpoint")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
-                    b.Property<bool>("ForcePathStyle")
-                        .HasColumnType("boolean");
-
-                    b.Property<string>("PublicBaseUrl")
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
-                    b.Property<string>("Region")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<DateTimeOffset>("UpdatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId")
+                    b.HasIndex("StorageKey")
                         .IsUnique();
 
-                    b.ToTable("UserStorageConfigs", (string)null);
+                    b.ToTable("MediaAssets", (string)null);
                 });
 
             modelBuilder.Entity("SharpNote.Domain.Notebooks.Notebook", b =>
@@ -867,41 +810,6 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                     b.ToTable("WordPronunciations", (string)null);
                 });
 
-            modelBuilder.Entity("SharpNote.Domain.Security.UserVault", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<int>("Iterations")
-                        .HasColumnType("integer");
-
-                    b.Property<string>("KeyVerifierCiphertext")
-                        .IsRequired()
-                        .HasMaxLength(512)
-                        .HasColumnType("character varying(512)");
-
-                    b.Property<string>("SaltBase64")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)");
-
-                    b.Property<DateTimeOffset>("UpdatedAtUtc")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("UserId")
-                        .HasColumnType("uuid");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("UserId")
-                        .IsUnique();
-
-                    b.ToTable("UserVaults", (string)null);
-                });
-
             modelBuilder.Entity("SharpNote.Domain.Ai.AiMessage", b =>
                 {
                     b.HasOne("SharpNote.Domain.Ai.AiSession", null)
@@ -999,15 +907,6 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("SharpNote.Domain.Media.UserStorageConfig", b =>
-                {
-                    b.HasOne("SharpNote.Domain.Identity.User", null)
-                        .WithOne()
-                        .HasForeignKey("SharpNote.Domain.Media.UserStorageConfig", "UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-                });
-
             modelBuilder.Entity("SharpNote.Domain.Notebooks.Notebook", b =>
                 {
                     b.HasOne("SharpNote.Domain.Identity.User", null)
@@ -1053,15 +952,6 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.NoAction);
-                });
-
-            modelBuilder.Entity("SharpNote.Domain.Security.UserVault", b =>
-                {
-                    b.HasOne("SharpNote.Domain.Identity.User", null)
-                        .WithOne()
-                        .HasForeignKey("SharpNote.Domain.Security.UserVault", "UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

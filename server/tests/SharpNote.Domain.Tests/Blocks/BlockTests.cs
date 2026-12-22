@@ -5,68 +5,63 @@ namespace SharpNote.Domain.Tests.Blocks;
 
 public class BlockTests
 {
-    private static readonly DateTimeOffset CreatedAt = new(2026, 12, 10, 10, 0, 0, TimeSpan.Zero);
-
     [Fact]
     public void Create_initializes_version_and_fields()
     {
         var pageId = Guid.CreateVersion7();
 
-        var block = Block.Create(pageId, null, BlockTypes.Paragraph, "{\"spans\":[]}", "", SortKeys.First(), CreatedAt);
+        var block = Block.Create(pageId, null, BlockTypes.Paragraph, "{\"spans\":[]}", "", SortKeys.First());
 
         Assert.Equal(pageId, block.PageId);
         Assert.Null(block.ParentBlockId);
         Assert.Equal(BlockTypes.Paragraph, block.Type);
         Assert.Equal(1, block.Version);
-        Assert.Equal(CreatedAt, block.CreatedAtUtc);
-        Assert.Equal(CreatedAt, block.UpdatedAtUtc);
     }
 
     [Fact]
     public void Create_rejects_unknown_type_and_empty_ids()
     {
-        Assert.Throws<ArgumentException>(() => Block.Create(Guid.Empty, null, BlockTypes.Paragraph, "{}", "", SortKeys.First(), CreatedAt));
+        Assert.Throws<ArgumentException>(() => Block.Create(Guid.Empty, null, BlockTypes.Paragraph, "{}", "", SortKeys.First()));
         Assert.Throws<ArgumentException>(() =>
-            Block.Create(Guid.CreateVersion7(), Guid.Empty, BlockTypes.Paragraph, "{}", "", SortKeys.First(), CreatedAt)
+            Block.Create(Guid.CreateVersion7(), Guid.Empty, BlockTypes.Paragraph, "{}", "", SortKeys.First())
         );
-        Assert.Throws<ArgumentException>(() =>
-            Block.Create(Guid.CreateVersion7(), null, "unknown-type", "{}", "", SortKeys.First(), CreatedAt)
-        );
+        Assert.Throws<ArgumentException>(() => Block.Create(Guid.CreateVersion7(), null, "unknown-type", "{}", "", SortKeys.First()));
     }
 
     [Fact]
-    public void Update_and_MoveTo_increment_version_and_Rekey_does_not()
+    public void Update_and_MoveTo_increment_version_only_on_change_and_Rekey_does_not()
     {
         var pageId = Guid.CreateVersion7();
         var parentId = Guid.CreateVersion7();
-        var block = Block.Create(pageId, null, BlockTypes.Paragraph, "{}", "old", SortKeys.First(), CreatedAt);
-        var updatedAt = CreatedAt.AddMinutes(1);
+        var block = Block.Create(pageId, null, BlockTypes.Paragraph, "{}", "old", SortKeys.First());
 
-        block.Update(BlockTypes.Heading, "{\"level\":1,\"spans\":[]}", "new", updatedAt);
+        Assert.False(block.Update(BlockTypes.Paragraph, "{}", "old"));
+        Assert.Equal(1, block.Version);
+
+        Assert.True(block.Update(BlockTypes.Heading, "{\"level\":1,\"spans\":[]}", "new"));
         Assert.Equal(BlockTypes.Heading, block.Type);
         Assert.Equal("new", block.PlainText);
         Assert.Equal(2, block.Version);
-        Assert.Equal(updatedAt, block.UpdatedAtUtc);
 
-        var movedAt = updatedAt.AddMinutes(1);
-        block.MoveTo(parentId, "z", movedAt);
+        Assert.False(block.MoveTo(null, SortKeys.First()));
+        Assert.Equal(2, block.Version);
+
+        Assert.True(block.MoveTo(parentId, "z"));
         Assert.Equal(parentId, block.ParentBlockId);
         Assert.Equal("z", block.SortKey);
         Assert.Equal(3, block.Version);
-        Assert.Equal(movedAt, block.UpdatedAtUtc);
 
         block.Rekey("a");
         Assert.Equal("a", block.SortKey);
         Assert.Equal(3, block.Version);
-        Assert.Equal(movedAt, block.UpdatedAtUtc);
     }
 
     [Fact]
     public void MoveTo_rejects_self_parent()
     {
-        var block = Block.Create(Guid.CreateVersion7(), null, BlockTypes.Quote, "{}", "", SortKeys.First(), CreatedAt);
+        var block = Block.Create(Guid.CreateVersion7(), null, BlockTypes.Quote, "{}", "", SortKeys.First());
 
-        Assert.Throws<InvalidOperationException>(() => block.MoveTo(block.Id, "b", CreatedAt.AddMinutes(1)));
+        Assert.Throws<InvalidOperationException>(() => block.MoveTo(block.Id, "b"));
     }
 
     [Fact]
@@ -100,8 +95,8 @@ public class BlockTests
         var pageId = Guid.CreateVersion7();
         var longKey = new string('0', SortKeys.RebalanceThreshold) + "1";
         var nextKey = new string('0', SortKeys.RebalanceThreshold) + "2";
-        var first = Block.Create(pageId, null, BlockTypes.Paragraph, "{}", "", longKey, CreatedAt);
-        var second = Block.Create(pageId, null, BlockTypes.Paragraph, "{}", "", nextKey, CreatedAt);
+        var first = Block.Create(pageId, null, BlockTypes.Paragraph, "{}", "", longKey);
+        var second = Block.Create(pageId, null, BlockTypes.Paragraph, "{}", "", nextKey);
         var siblings = new[] { first, second };
 
         var middleKey = SortKeys.KeyForInsert(siblings, 1);

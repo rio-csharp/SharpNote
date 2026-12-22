@@ -12,7 +12,13 @@ public static class MediaErrors
     public static Error UnsupportedFileType(string message) => Error.Validation("media.unsupported_file_type", message);
 
     public static Error StorageQuotaExceeded() =>
-        Error.InsufficientStorage("media.storage_quota_exceeded", "Server media storage budget has been reached.");
+        Error.InsufficientStorage("media.storage_quota_exceeded", "Your media storage quota has been reached.");
+
+    public static Error InstanceStorageLimitReached() =>
+        Error.ServiceUnavailable("media.instance_storage_limit_reached", "Storage capacity limit has been reached.");
+
+    public static Error StorageUnavailable() =>
+        Error.ServiceUnavailable("media.storage_unavailable", "Media storage is temporarily unavailable.");
 
     public static Error NotFound() => Error.NotFound("media.not_found", "Media asset was not found.");
 

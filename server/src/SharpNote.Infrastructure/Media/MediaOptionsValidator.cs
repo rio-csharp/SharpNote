@@ -9,9 +9,35 @@ internal sealed class MediaOptionsValidator : IValidateOptions<MediaOptions>
     {
         var failures = new List<string>();
 
-        if (string.IsNullOrWhiteSpace(options.RootPath))
+        if (
+            string.IsNullOrWhiteSpace(options.Endpoint)
+            || !Uri.TryCreate(options.Endpoint.Trim(), UriKind.Absolute, out var endpointUri)
+            || (endpointUri.Scheme != Uri.UriSchemeHttps && endpointUri.Scheme != Uri.UriSchemeHttp)
+            || !string.IsNullOrEmpty(endpointUri.Query)
+            || !string.IsNullOrEmpty(endpointUri.Fragment)
+        )
         {
-            failures.Add("Media:RootPath is required.");
+            failures.Add("Media:Endpoint must be an absolute http(s) URL without query or fragment.");
+        }
+
+        if (string.IsNullOrWhiteSpace(options.Bucket))
+        {
+            failures.Add("Media:Bucket is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(options.Region))
+        {
+            failures.Add("Media:Region is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(options.AccessKeyId))
+        {
+            failures.Add("Media:AccessKeyId is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(options.SecretAccessKey))
+        {
+            failures.Add("Media:SecretAccessKey is required.");
         }
 
         if (options.MaxTotalStorageBytes <= 0)
@@ -22,6 +48,11 @@ internal sealed class MediaOptionsValidator : IValidateOptions<MediaOptions>
         if (options.MaxFileSizeBytes <= 0)
         {
             failures.Add("Media:MaxFileSizeBytes must be positive.");
+        }
+
+        if (options.DailyUploadLimitBytes < 0)
+        {
+            failures.Add("Media:DailyUploadLimitBytes cannot be negative.");
         }
 
         if (options.MaxTotalStorageBytes > 0 && options.MaxFileSizeBytes > options.MaxTotalStorageBytes)

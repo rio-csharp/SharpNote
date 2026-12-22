@@ -4,7 +4,6 @@ using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Media;
 using SharpNote.Application.Media.DeleteMedia;
 using SharpNote.Application.Media.GetMediaQuota;
-using SharpNote.Application.Media.SignMediaUrls;
 using SharpNote.Application.Media.UploadTicket;
 
 namespace SharpNote.Application.Tools;
@@ -14,11 +13,11 @@ public sealed class MediaTools(ISender sender, IToolScopeAccessor scopeAccessor)
 {
     [SharpNoteTool(Name = "create_media_upload_ticket", RequiredMode = AiPermissionMode.Write)]
     [Description(
-        "Create a short-lived, single-use HTTP upload URL for uploading an image, audio, or subtitle file via multipart/form-data (form field 'file') without needing an Authorization header. Pass notebookId when embedding the uploaded media into a shared or public notebook so readers can access it."
+        "Create a short-lived (15-minute), reusable stateless HTTP upload URL bound to a required notebookId for uploading any number of image, audio, or subtitle files via multipart/form-data (form field 'file') without needing an Authorization header. Rejects .md files (use import_page_markdown for Markdown). Neither success nor failure consumes the ticket or extends its expiry."
     )]
     public async Task<string> CreateMediaUploadTicket(
+        [Description("Required notebook ID to bind uploaded media assets to.")] Guid notebookId,
         [Description("Optional media kind restriction: 'image', 'audio', or 'subtitle'.")] string? kind = null,
-        [Description("Optional notebook ID to associate with the uploaded media for shared/public read access.")] Guid? notebookId = null,
         CancellationToken cancellationToken = default
     )
     {
@@ -28,21 +27,13 @@ public sealed class MediaTools(ISender sender, IToolScopeAccessor scopeAccessor)
             throw new ToolExecutionException("media.unsupported_file_type: Media 'kind' must be image, audio, or subtitle.");
         }
 
-        return ToolExecution.UnwrapToJson(await sender.Send(new CreateMediaUploadTicketCommand(parsedKind, notebookId), cancellationToken));
+        return ToolExecution.UnwrapToJson(await sender.Send(new CreateMediaUploadTicketCommand(notebookId, parsedKind), cancellationToken));
     }
 
     [SharpNoteTool(Name = "get_media_quota", ReadOnly = true, Idempotent = true)]
-    [Description("Get the server media storage quota (usedBytes, maxTotalBytes, remainingBytes, maxFileSizeBytes).")]
+    [Description("Get the current user's media storage quota (usedBytes, maxTotalBytes, remainingBytes, maxFileSizeBytes).")]
     public async Task<string> GetMediaQuota(CancellationToken cancellationToken = default) =>
         ToolExecution.UnwrapToJson(await sender.Send(new GetMediaQuotaQuery(), cancellationToken));
-
-    [SharpNoteTool(Name = "sign_media_urls", ReadOnly = true, Idempotent = true)]
-    [Description("Generate temporary signed download URLs for one or more accessible media asset IDs.")]
-    public async Task<string> SignMediaUrls(
-        [Description("List of media asset IDs to sign (up to 100).")] IReadOnlyList<Guid> mediaIds,
-        [Description("Optional access code for a private notebook.")] string? accessCode = null,
-        CancellationToken cancellationToken = default
-    ) => ToolExecution.UnwrapToJson(await sender.Send(new SignMediaUrlsCommand(mediaIds, accessCode), cancellationToken));
 
     [SharpNoteTool(Name = "delete_media", Destructive = true, RequiredMode = AiPermissionMode.Write)]
     [Description("Permanently delete a media asset owned by the current user.")]

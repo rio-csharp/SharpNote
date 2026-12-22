@@ -12,5 +12,7 @@ public interface IAiSessionRepository
 
     void AddSession(AiSession session);
 
+    void RemoveSession(AiSession session);
+
     void AddMessage(AiMessage message);
 }

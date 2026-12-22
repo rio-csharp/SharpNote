@@ -33,6 +33,47 @@ public sealed class WordPronunciationResolverTests
         Assert.Equal("i-ˈfem-rəl", first.Value.Phonetic);
         Assert.Equal(1, provider.CallCount);
         Assert.Single(storage.Files);
+        Assert.Equal(1, storage.ExistsCallCount);
+    }
+
+    [Fact]
+    public async Task Audio_handler_refetches_when_cached_object_stream_is_missing()
+    {
+        var repo = new InMemoryWordPronunciationRepository();
+        var storage = new InMemoryMediaStorage();
+        var provider = new CountingPronunciationProvider(
+            PronunciationLookupResult.FoundResult("ephemeral", "i-ˈfem-rəl", [1, 2, 3, 4], "audio/mpeg")
+        );
+        var options = new PronunciationOptions
+        {
+            Enabled = true,
+            ApiKey = "test-key",
+            DailyLimit = 1000,
+        };
+        var resolver = new WordPronunciationResolver(repo, provider, storage, new FakeUnitOfWork(), options, TimeProvider.System);
+        var audioHandler = new SharpNote.Application.Pronunciations.GetWordPronunciationAudio.GetWordPronunciationAudioHandler(
+            resolver,
+            storage
+        );
+
+        var first = await audioHandler.Handle(
+            new SharpNote.Application.Pronunciations.GetWordPronunciationAudio.GetWordPronunciationAudioQuery("ephemeral"),
+            default
+        );
+        Assert.True(first.IsSuccess);
+        first.Value!.Content.Dispose();
+        Assert.Equal(1, provider.CallCount);
+
+        storage.Files.Clear();
+
+        var refetched = await audioHandler.Handle(
+            new SharpNote.Application.Pronunciations.GetWordPronunciationAudio.GetWordPronunciationAudioQuery("ephemeral"),
+            default
+        );
+        Assert.True(refetched.IsSuccess);
+        refetched.Value!.Content.Dispose();
+        Assert.Equal(2, provider.CallCount);
+        Assert.Single(storage.Files);
     }
 
     [Fact]
@@ -107,8 +148,9 @@ public sealed class WordPronunciationResolverTests
     private sealed class InMemoryMediaStorage : IMediaStorage
     {
         public Dictionary<string, byte[]> Files { get; } = [];
+        public int ExistsCallCount { get; private set; }
 
-        public async Task SaveAsync(string storageKey, Stream content, CancellationToken cancellationToken)
+        public async Task SaveAsync(string storageKey, Stream content, string contentType, CancellationToken cancellationToken)
         {
             using var ms = new MemoryStream();
             await content.CopyToAsync(ms, cancellationToken);
@@ -118,8 +160,11 @@ public sealed class WordPronunciationResolverTests
         public Task<Stream?> OpenReadAsync(string storageKey, CancellationToken cancellationToken) =>
             Task.FromResult<Stream?>(Files.TryGetValue(storageKey, out var bytes) ? new MemoryStream(bytes) : null);
 
-        public Task<bool> ExistsAsync(string storageKey, CancellationToken cancellationToken) =>
-            Task.FromResult(Files.ContainsKey(storageKey));
+        public Task<bool> ExistsAsync(string storageKey, CancellationToken cancellationToken)
+        {
+            ExistsCallCount++;
+            return Task.FromResult(Files.ContainsKey(storageKey));
+        }
 
         public Task DeleteAsync(string storageKey, CancellationToken cancellationToken)
         {

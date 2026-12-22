@@ -37,7 +37,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Auth:RegistrationEnabled", bool.FalseString);
         builder.UseSetting("OAuth:PublicBaseUrl", "https://note.example.com");
         builder.UseSetting("OAuth:WebBaseUrl", "https://note.example.com");
-        builder.UseSetting("Media:RootPath", Path.Combine(Path.GetTempPath(), "sharpnote-test-media"));
+        builder.UseSetting("Media:Endpoint", "https://test.r2.cloudflarestorage.com");
+        builder.UseSetting("Media:Bucket", "test-bucket");
+        builder.UseSetting("Media:AccessKeyId", "test-ak");
+        builder.UseSetting("Media:SecretAccessKey", "test-sk");
     }
 }
 

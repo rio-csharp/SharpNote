@@ -91,11 +91,17 @@ public class BlockEndpointTests(NotebookSharingDatabase database) : IClassFixtur
         Assert.Equal(HttpStatusCode.OK, batchRes.StatusCode);
         using var batchDoc = await ReadAsync(batchRes);
         Assert.Equal(2, batchDoc.RootElement.GetProperty("results").GetArrayLength());
+        Assert.False(batchDoc.RootElement.TryGetProperty("rekeyed", out _));
+        Assert.False(batchDoc.RootElement.GetProperty("results")[0].TryGetProperty("sortKey", out _));
 
         using var publicBlocksRes = await client.GetAsync($"/api/pages/{pageId}/blocks");
         Assert.Equal(HttpStatusCode.OK, publicBlocksRes.StatusCode);
         using var publicBlocksDoc = await ReadAsync(publicBlocksRes);
         Assert.Equal(2, publicBlocksDoc.RootElement.GetArrayLength());
+        var firstBlock = publicBlocksDoc.RootElement[0];
+        Assert.False(firstBlock.TryGetProperty("sortKey", out _));
+        Assert.False(firstBlock.TryGetProperty("createdAtUtc", out _));
+        Assert.False(firstBlock.TryGetProperty("updatedAtUtc", out _));
 
         using var publicMarkdownRes = await client.GetAsync($"/api/pages/{pageId}/markdown");
         Assert.Equal(HttpStatusCode.OK, publicMarkdownRes.StatusCode);
@@ -136,7 +142,7 @@ public class BlockEndpointTests(NotebookSharingDatabase database) : IClassFixtur
             HttpMethod.Post,
             $"/api/pages/{pageId}/blocks/batch",
             token,
-            $$"""{"ops":[{"op":"delete","blockId":"{{rootListId}}"}]}"""
+            $$"""{"ops":[{"op":"delete","blockId":"{{rootListId}}","baseVersion":1}]}"""
         );
         Assert.Equal(HttpStatusCode.OK, deleteParentRes.StatusCode);
 

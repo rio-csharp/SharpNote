@@ -10,6 +10,8 @@ public interface IUserRepository
 
     Task<User?> FindByIdAsync(Guid id, CancellationToken cancellationToken);
 
+    Task<User?> FindForUpdateAsync(Guid id, CancellationToken cancellationToken);
+
     Task<User?> FindByEmailAsync(string email, CancellationToken cancellationToken);
 
     Task<User?> FindByUserNameAsync(string userName, CancellationToken cancellationToken);

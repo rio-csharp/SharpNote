@@ -20,8 +20,7 @@ public sealed class ExportPageNativeQueryHandler(IPageAccessResolver accessResol
         var page = pageResult.Value!;
 
         var blocks = await blockRepository.ListByPageAsync(page.Id, cancellationToken, asNoTracking: true);
-        var responses = blocks.Select(BlockResponse.From).ToList();
 
-        return Result.Success(NativeDocument.Export(responses));
+        return Result.Success(NativeDocument.Export(blocks));
     }
 }

@@ -37,6 +37,9 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         var registry = new SharpNoteToolRegistry(services);
 
         Assert.NotEmpty(registry.Instructions);
+        Assert.DoesNotContain("sign_media_urls", registry.Instructions);
+        Assert.Contains("required notebookId", registry.Instructions);
+        Assert.Contains("Omit \"marks\"", registry.Instructions);
 
         var allTools = registry.AllTools;
         var exportPage = Assert.Single(allTools, tool => tool.Name == "export_page_markdown");
@@ -134,14 +137,18 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         Assert.StartsWith("[Permission: read]", getMediaQuota.Description);
         Assert.True(registry.IsToolAllowed("get_media_quota", AiPermissionMode.Read));
 
-        var signMediaUrls = Assert.Single(allTools, tool => tool.Name == "sign_media_urls");
-        Assert.StartsWith("[Permission: read]", signMediaUrls.Description);
-        Assert.True(registry.IsToolAllowed("sign_media_urls", AiPermissionMode.Read));
+        Assert.DoesNotContain(allTools, tool => tool.Name == "sign_media_urls");
 
         var createMediaUploadTicket = Assert.Single(allTools, tool => tool.Name == "create_media_upload_ticket");
         Assert.StartsWith("[Permission: write]", createMediaUploadTicket.Description);
+        Assert.Contains("reusable", createMediaUploadTicket.Description);
+        Assert.Contains(".md", createMediaUploadTicket.Description);
         Assert.False(registry.IsToolAllowed("create_media_upload_ticket", AiPermissionMode.Read));
         Assert.True(registry.IsToolAllowed("create_media_upload_ticket", AiPermissionMode.Write));
+        Assert.Contains(
+            "notebookId",
+            createMediaUploadTicket.JsonSchema.GetProperty("required").EnumerateArray().Select(e => e.GetString())
+        );
 
         var deleteMedia = Assert.Single(allTools, tool => tool.Name == "delete_media");
         Assert.StartsWith("[Permission: write]", deleteMedia.Description);
@@ -170,7 +177,7 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         var sender = new StubSender(request =>
         {
             captured = Assert.IsType<ApplyBlockOpsCommand>(request);
-            return Result.Success(new ApplyBlockOpsResponse([], [], DateTimeOffset.UtcNow));
+            return Result.Success(new ApplyBlockOpsResponse([], DateTimeOffset.UtcNow));
         });
 
         var httpContext = new DefaultHttpContext
@@ -458,6 +465,12 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
             Task.FromResult<IReadOnlyList<AiMessage>>(_messages.Where(m => m.SessionId == sessionId).OrderBy(m => m.Sequence).ToArray());
 
         public void AddSession(AiSession session) => _sessions[session.Id] = session;
+
+        public void RemoveSession(AiSession session)
+        {
+            _sessions.Remove(session.Id);
+            _messages.RemoveAll(m => m.SessionId == session.Id);
+        }
 
         public void AddMessage(AiMessage message) => _messages.Add(message);
     }

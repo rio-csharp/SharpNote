@@ -7,8 +7,6 @@ namespace SharpNote.Application.Tests.Blocks;
 
 public class MarkdownBlockRoundTripTests
 {
-    private static readonly DateTimeOffset Now = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
-
     [Fact]
     public void Importer_parses_full_gfm_math_alerts_toggle_footnotes_and_raw_html_as_code()
     {
@@ -135,7 +133,7 @@ public class MarkdownBlockRoundTripTests
                         BlockTypes.Paragraph,
                         new ParagraphPayload(Spans.FromPlainText(text))
                     );
-                    return Block.Create(pageId, null, BlockTypes.Paragraph, normalized.ContentJson, normalized.PlainText, keys[index], Now);
+                    return Block.Create(pageId, null, BlockTypes.Paragraph, normalized.ContentJson, normalized.PlainText, keys[index]);
                 }
             )
             .ToList();
@@ -156,15 +154,7 @@ public class MarkdownBlockRoundTripTests
         }
 
         var quotePayload = BlockPayloadSerializer.Serialize(BlockTypes.Quote, new QuotePayload(Spans.FromPlainText("# plain quote")));
-        var quoteBlock = Block.Create(
-            pageId,
-            null,
-            BlockTypes.Quote,
-            quotePayload.ContentJson,
-            quotePayload.PlainText,
-            SortKeys.First(),
-            Now
-        );
+        var quoteBlock = Block.Create(pageId, null, BlockTypes.Quote, quotePayload.ContentJson, quotePayload.PlainText, SortKeys.First());
         var exportedQuote = MarkdownBlockExporter.Export([quoteBlock]);
         var reimportedQuote = MarkdownBlockImporter.Parse(exportedQuote);
         Assert.True(reimportedQuote.IsSuccess);
@@ -391,7 +381,7 @@ public class MarkdownBlockRoundTripTests
     private static Block MakeBlock(Guid pageId, Guid? parentId, string type, object payload, string sortKey)
     {
         var normalized = BlockPayloadSerializer.Serialize(type, payload);
-        return Block.Create(pageId, parentId, type, normalized.ContentJson, normalized.PlainText, sortKey, Now);
+        return Block.Create(pageId, parentId, type, normalized.ContentJson, normalized.PlainText, sortKey);
     }
 
     private static List<Block> Materialize(IReadOnlyList<ParsedMarkdownBlock> nodes, Guid? parentId = null)
@@ -402,7 +392,7 @@ public class MarkdownBlockRoundTripTests
         for (var i = 0; i < nodes.Count; i++)
         {
             var node = nodes[i];
-            var block = Block.Create(pageId, parentId, node.Type, node.ContentJson, node.PlainText, keys[i], Now);
+            var block = Block.Create(pageId, parentId, node.Type, node.ContentJson, node.PlainText, keys[i]);
             list.Add(block);
             if (node.Children.Count > 0)
             {

@@ -1,5 +1,4 @@
 using SharpNote.Application.Notebooks.Abstractions;
-using SharpNote.Application.Vault;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Media;
 using SharpNote.Domain.Notebooks;
@@ -15,15 +14,10 @@ public interface IMediaAccessEvaluator
         CancellationToken cancellationToken,
         IDictionary<Guid, Notebook?>? notebookCache = null
     );
-
-    bool IsRestrictedPrivateS3(MediaAsset asset, User? user);
 }
 
-internal sealed class MediaAccessEvaluator(
-    INotebookReadStore notebooks,
-    INotebookReadAccessEvaluator readAccessEvaluator,
-    IUserVaultSessionStore vaultSessions
-) : IMediaAccessEvaluator
+internal sealed class MediaAccessEvaluator(INotebookReadStore notebooks, INotebookReadAccessEvaluator readAccessEvaluator)
+    : IMediaAccessEvaluator
 {
     public async Task<bool> CanReadAsync(
         MediaAsset asset,
@@ -59,15 +53,5 @@ internal sealed class MediaAccessEvaluator(
 
         var access = await readAccessEvaluator.EvaluateAsync(user, notebook, accessCode, cancellationToken);
         return access is not null;
-    }
-
-    public bool IsRestrictedPrivateS3(MediaAsset asset, User? user)
-    {
-        if (asset.StorageProvider != MediaStorageProvider.UserS3 || !string.IsNullOrWhiteSpace(asset.ExternalUrl))
-        {
-            return false;
-        }
-
-        return user is null || user.Id != asset.OwnerUserId || vaultSessions.TryGetKey(asset.OwnerUserId) is null;
     }
 }

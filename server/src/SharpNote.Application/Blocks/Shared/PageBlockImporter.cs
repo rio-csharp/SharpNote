@@ -58,17 +58,23 @@ internal static class PageBlockImporter
 
         var now = timeProvider.GetUtcNow();
         var resultingBlocks = new List<Block>(totalCount);
+        var hasChanges = false;
 
         if (isReplace)
         {
             if (existing.Count > 0)
             {
                 blockRepository.RemoveRange(existing);
+                hasChanges = true;
             }
 
-            var created = MaterializeRoots(page.Id, parsed, existingRoots: [], now);
-            blockRepository.AddRange(created);
-            resultingBlocks.AddRange(created);
+            var created = MaterializeRoots(page.Id, parsed, existingRoots: []);
+            if (created.Count > 0)
+            {
+                blockRepository.AddRange(created);
+                resultingBlocks.AddRange(created);
+                hasChanges = true;
+            }
         }
         else
         {
@@ -78,13 +84,21 @@ internal static class PageBlockImporter
                 .ThenBy(block => block.Id)
                 .ToList();
 
-            var created = MaterializeRoots(page.Id, parsed, existingRoots, now);
-            blockRepository.AddRange(created);
+            var created = MaterializeRoots(page.Id, parsed, existingRoots);
+            if (created.Count > 0)
+            {
+                blockRepository.AddRange(created);
+                hasChanges = true;
+            }
+
             resultingBlocks.AddRange(existing);
             resultingBlocks.AddRange(created);
         }
 
-        page.MarkContentChanged(now);
+        if (hasChanges)
+        {
+            page.MarkContentChanged(now);
+        }
 
         var saveResult = await unitOfWork.TrySaveAsync(cancellationToken);
         if (!saveResult.IsSuccess)
@@ -103,12 +117,7 @@ internal static class PageBlockImporter
         return Result.Success<IReadOnlyList<BlockResponse>>(ordered);
     }
 
-    private static List<Block> MaterializeRoots(
-        Guid pageId,
-        IReadOnlyList<ParsedMarkdownBlock> parsedRoots,
-        List<Block> existingRoots,
-        DateTimeOffset now
-    )
+    private static List<Block> MaterializeRoots(Guid pageId, IReadOnlyList<ParsedMarkdownBlock> parsedRoots, List<Block> existingRoots)
     {
         var created = new List<Block>();
         if (parsedRoots.Count == 0)
@@ -133,12 +142,11 @@ internal static class PageBlockImporter
                     parsedRoots[i].Type,
                     parsedRoots[i].ContentJson,
                     parsedRoots[i].PlainText,
-                    key,
-                    now
+                    key
                 );
                 workingSiblings.Add(placeholder);
                 created.Add(placeholder);
-                MaterializeChildren(pageId, placeholder.Id, parsedRoots[i].Children, now, created);
+                MaterializeChildren(pageId, placeholder.Id, parsedRoots[i].Children, created);
             }
 
             return created;
@@ -147,21 +155,15 @@ internal static class PageBlockImporter
         for (var i = 0; i < parsedRoots.Count; i++)
         {
             var node = parsedRoots[i];
-            var block = Block.Create(pageId, null, node.Type, node.ContentJson, node.PlainText, rootKeys[i], now);
+            var block = Block.Create(pageId, null, node.Type, node.ContentJson, node.PlainText, rootKeys[i]);
             created.Add(block);
-            MaterializeChildren(pageId, block.Id, node.Children, now, created);
+            MaterializeChildren(pageId, block.Id, node.Children, created);
         }
 
         return created;
     }
 
-    private static void MaterializeChildren(
-        Guid pageId,
-        Guid parentId,
-        IReadOnlyList<ParsedMarkdownBlock> children,
-        DateTimeOffset now,
-        List<Block> output
-    )
+    private static void MaterializeChildren(Guid pageId, Guid parentId, IReadOnlyList<ParsedMarkdownBlock> children, List<Block> output)
     {
         if (children.Count == 0)
         {
@@ -172,9 +174,9 @@ internal static class PageBlockImporter
         for (var i = 0; i < children.Count; i++)
         {
             var child = children[i];
-            var block = Block.Create(pageId, parentId, child.Type, child.ContentJson, child.PlainText, keys[i], now);
+            var block = Block.Create(pageId, parentId, child.Type, child.ContentJson, child.PlainText, keys[i]);
             output.Add(block);
-            MaterializeChildren(pageId, block.Id, child.Children, now, output);
+            MaterializeChildren(pageId, block.Id, child.Children, output);
         }
     }
 

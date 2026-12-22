@@ -84,10 +84,9 @@ internal sealed class SearchReadStore(SharpNoteDbContext dbContext) : ISearchRea
             from block in dbContext
                 .Blocks.AsNoTracking()
                 .Where(b => b.PageId == page.Id && EF.Functions.ILike(b.PlainText, pattern, "\\"))
-                .OrderByDescending(b => b.UpdatedAtUtc)
-                .ThenByDescending(b => b.Id)
+                .OrderByDescending(b => b.Id)
                 .Take(MaxBlockHitsPerPage)
-            orderby block.UpdatedAtUtc descending, block.Id descending
+            orderby page.UpdatedAtUtc descending, block.Id descending
             select new SearchHitData(
                 notebook.Id,
                 notebook.Title,
@@ -99,7 +98,7 @@ internal sealed class SearchReadStore(SharpNoteDbContext dbContext) : ISearchRea
                 block.Id,
                 block.Type,
                 block.PlainText,
-                block.UpdatedAtUtc
+                page.UpdatedAtUtc
             )
         )
             .Take(remaining)

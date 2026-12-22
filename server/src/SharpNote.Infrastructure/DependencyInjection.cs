@@ -18,7 +18,6 @@ using SharpNote.Application.Pronunciations;
 using SharpNote.Application.Pronunciations.Abstractions;
 using SharpNote.Application.Search.Abstractions;
 using SharpNote.Application.Sessions.Abstractions;
-using SharpNote.Application.Vault;
 using SharpNote.Infrastructure.Ai;
 using SharpNote.Infrastructure.Auth;
 using SharpNote.Infrastructure.Media;
@@ -26,7 +25,6 @@ using SharpNote.Infrastructure.Notebooks;
 using SharpNote.Infrastructure.OAuth;
 using SharpNote.Infrastructure.Persistence;
 using SharpNote.Infrastructure.Pronunciations;
-using SharpNote.Infrastructure.Vault;
 
 namespace SharpNote.Infrastructure;
 
@@ -80,8 +78,6 @@ public static class DependencyInjection
             services.AddScoped<ISearchReadStore, SearchReadStore>();
             services.AddScoped<IAiSessionRepository, AiSessionRepository>();
             services.AddScoped<IMediaAssetRepository, MediaAssetRepository>();
-            services.AddScoped<IUserStorageConfigRepository, UserStorageConfigRepository>();
-            services.AddScoped<IUserVaultRepository, UserVaultRepository>();
             services.AddScoped<IWordPronunciationRepository, WordPronunciationRepository>();
         }
 
@@ -143,13 +139,8 @@ public static class DependencyInjection
                 .Bind(configuration.GetRequiredSection(MediaUploadTicketOptions.SectionName))
                 .ValidateOnStart();
             services.AddSingleton<IValidateOptions<MediaUploadTicketOptions>, MediaUploadTicketOptionsValidator>();
-            services.AddSingleton<IMediaStorage, LocalFileMediaStorage>();
-            services.AddSingleton<IMediaUrlSigner, HmacMediaUrlSigner>();
+            services.AddSingleton<IMediaStorage, S3MediaStorage>();
             services.AddSingleton<IMediaUploadTicketService, HmacMediaUploadTicketService>();
-            services.AddSingleton<IStorageSecretProtector, S3SecretProtector>();
-            services.AddSingleton<IS3Presigner, S3SigV4Presigner>();
-            services.AddSingleton<IUserVaultCrypto, UserVaultCrypto>();
-            services.AddSingleton<IUserVaultSessionStore, InMemoryUserVaultSessionStore>();
         }
 
         private void AddPronunciationInfrastructure(IConfiguration configuration)

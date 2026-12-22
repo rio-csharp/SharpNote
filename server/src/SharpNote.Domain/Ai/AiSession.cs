@@ -84,6 +84,23 @@ public sealed class AiSession : Entity
         UpdatedAtUtc = nowUtc;
     }
 
+    public void Rename(string title, DateTimeOffset nowUtc)
+    {
+        var trimmed = (title ?? string.Empty).Trim().ReplaceLineEndings(" ");
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            throw new ArgumentException("Session title cannot be empty.", nameof(title));
+        }
+
+        if (trimmed.Length > MaxTitleLength)
+        {
+            throw new ArgumentException($"Session title cannot exceed {MaxTitleLength} characters.", nameof(title));
+        }
+
+        Title = trimmed;
+        UpdatedAtUtc = nowUtc;
+    }
+
     public static string NormalizeTitle(string? title)
     {
         var trimmed = (title ?? string.Empty).Trim().ReplaceLineEndings(" ");

@@ -26,7 +26,18 @@ public sealed class GetWordPronunciationAudioHandler(WordPronunciationResolver r
         var stream = await mediaStorage.OpenReadAsync(entry.AudioStorageKey!, cancellationToken);
         if (stream is null)
         {
-            return PronunciationErrors.NotFound(entry.NormalizedWord);
+            var refetched = await resolver.RefetchAsync(entry.NormalizedWord, cancellationToken);
+            if (refetched.Error is { } refetchError)
+            {
+                return refetchError;
+            }
+
+            entry = refetched.Value!;
+            stream = await mediaStorage.OpenReadAsync(entry.AudioStorageKey!, cancellationToken);
+            if (stream is null)
+            {
+                return PronunciationErrors.NotFound(entry.NormalizedWord);
+            }
         }
 
         return Result.Success(new WordPronunciationAudioResult(stream, entry.ContentType ?? "audio/mpeg", entry.Sha256!));

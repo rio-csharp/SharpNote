@@ -2,6 +2,7 @@ using System.Text.Json;
 using SharpNote.Application.Blocks;
 using SharpNote.Application.Blocks.ApplyBlockOps;
 using SharpNote.Application.Blocks.ExportPageMarkdown;
+using SharpNote.Application.Blocks.ExportPageNative;
 using SharpNote.Application.Blocks.ImportPageMarkdown;
 using SharpNote.Application.Blocks.ListPageBlocks;
 using SharpNote.Application.Common.Errors;
@@ -76,21 +77,21 @@ public class BlockHandlerTests
                         BlockOpNames.Insert,
                         TempId: "t-quote",
                         Type: BlockTypes.Quote,
-                        Content: Json("""{"spans":[{"text":"Parent","marks":[]}]}""")
+                        Content: Json("""{"spans":[{"text":"Parent"}]}""")
                     ),
                     new BlockOpRequest(
                         BlockOpNames.Insert,
                         TempId: "t-child",
                         Type: BlockTypes.Paragraph,
                         ParentBlockId: "t-quote",
-                        Content: Json("""{"spans":[{"text":"Child","marks":[]}]}""")
+                        Content: Json("""{"spans":[{"text":"Child"}]}""")
                     ),
                     new BlockOpRequest(
                         BlockOpNames.Insert,
                         TempId: "t-second",
                         Type: BlockTypes.Paragraph,
                         AfterBlockId: "t-quote",
-                        Content: Json("""{"spans":[{"text":"Second","marks":[]}]}""")
+                        Content: Json("""{"spans":[{"text":"Second"}]}""")
                     ),
                 ]
             ),
@@ -111,7 +112,7 @@ public class BlockHandlerTests
                         BlockOpNames.Update,
                         BlockId: quoteId.ToString(),
                         Type: BlockTypes.Paragraph,
-                        Content: Json("""{"spans":[{"text":"Cannot shrink","marks":[]}]}"""),
+                        Content: Json("""{"spans":[{"text":"Cannot shrink"}]}"""),
                         BaseVersion: 1
                     ),
                 ]
@@ -129,7 +130,7 @@ public class BlockHandlerTests
                         BlockOpNames.Update,
                         BlockId: secondId.ToString(),
                         Type: BlockTypes.Heading,
-                        Content: Json("""{"level":2,"spans":[{"text":"Promoted","marks":[]}]}"""),
+                        Content: Json("""{"level":2,"spans":[{"text":"Promoted"}]}"""),
                         BaseVersion: 1
                     ),
                     new BlockOpRequest(BlockOpNames.Move, BlockId: secondId.ToString(), AfterBlockId: null, BaseVersion: 2),
@@ -147,7 +148,7 @@ public class BlockHandlerTests
                     new BlockOpRequest(
                         BlockOpNames.Update,
                         BlockId: secondId.ToString(),
-                        Content: Json("""{"level":2,"spans":[{"text":"Stale","marks":[]}]}"""),
+                        Content: Json("""{"level":2,"spans":[{"text":"Stale"}]}"""),
                         BaseVersion: 1
                     ),
                 ]
@@ -158,7 +159,7 @@ public class BlockHandlerTests
         Assert.Equal(BlockErrors.VersionConflict.Code, staleUpdate.Error!.Code);
 
         var deleteQuote = await batchHandler.Handle(
-            new ApplyBlockOpsCommand(doc.Id, [new BlockOpRequest(BlockOpNames.Delete, BlockId: quoteId.ToString())]),
+            new ApplyBlockOpsCommand(doc.Id, [new BlockOpRequest(BlockOpNames.Delete, BlockId: quoteId.ToString(), BaseVersion: 1)]),
             default
         );
         Assert.True(deleteQuote.IsSuccess);
@@ -169,6 +170,124 @@ public class BlockHandlerTests
         Assert.Equal(secondId, remaining.Id);
         Assert.Equal(BlockTypes.Heading, remaining.Type);
         Assert.DoesNotContain(listed.Value!, b => b.Id == childId);
+    }
+
+    [Fact]
+    public async Task ApplyBatch_enforces_unified_placement_explicit_parent_and_noop_semantics()
+    {
+        var (s, _, blocks, access, doc, _) = Setup();
+        var batchHandler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
+        var listHandler = new ListPageBlocksQueryHandler(access, blocks);
+        var initialPageUpdated = doc.UpdatedAtUtc;
+        s.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        var seeded = await batchHandler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Insert,
+                        TempId: "t1",
+                        Type: BlockTypes.Quote,
+                        ParentBlockId: null,
+                        AfterBlockId: null,
+                        Content: Json("""{"spans":[{"text":"First"}]}""")
+                    ),
+                    new BlockOpRequest(
+                        BlockOpNames.Insert,
+                        TempId: "t0",
+                        Type: BlockTypes.Paragraph,
+                        ParentBlockId: null,
+                        AfterBlockId: null,
+                        Content: Json("""{"spans":[{"text":"Prepended"}]}""")
+                    ),
+                    new BlockOpRequest(
+                        BlockOpNames.Insert,
+                        TempId: "tc",
+                        Type: BlockTypes.Paragraph,
+                        ParentBlockId: "t1",
+                        AfterBlockId: null,
+                        Content: Json("""{"spans":[{"text":"Child"}]}""")
+                    ),
+                ]
+            ),
+            default
+        );
+        Assert.True(seeded.IsSuccess);
+        var firstId = seeded.Value!.Results[0].BlockId;
+        var prependedId = seeded.Value.Results[1].BlockId;
+        var childId = seeded.Value.Results[2].BlockId;
+
+        var list = (await listHandler.Handle(new ListPageBlocksQuery(doc.Id), default)).Value!;
+        Assert.Equal([prependedId, firstId, childId], list.Select(b => b.Id).ToArray());
+
+        var mismatch = await batchHandler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Insert,
+                        Type: BlockTypes.Paragraph,
+                        ParentBlockId: null,
+                        AfterBlockId: childId.ToString(),
+                        Content: Json("""{"spans":[]}""")
+                    ),
+                ]
+            ),
+            default
+        );
+        Assert.False(mismatch.IsSuccess);
+        Assert.Equal(BlockErrors.AfterBlockNotFound.Code, mismatch.Error!.Code);
+
+        s.Clock.Advance(TimeSpan.FromMinutes(5));
+        var afterSeed = doc.UpdatedAtUtc;
+        Assert.True(afterSeed > initialPageUpdated);
+
+        var noop = await batchHandler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Update,
+                        BlockId: prependedId.ToString(),
+                        Content: Json("""{"spans":[{"text":"Prepended"}]}"""),
+                        BaseVersion: 1
+                    ),
+                    new BlockOpRequest(
+                        BlockOpNames.Move,
+                        BlockId: prependedId.ToString(),
+                        ParentBlockId: null,
+                        AfterBlockId: null,
+                        BaseVersion: 1
+                    ),
+                ]
+            ),
+            default
+        );
+        Assert.True(noop.IsSuccess);
+        Assert.All(noop.Value!.Results, r => Assert.Equal(1, r.Version));
+        Assert.Equal(afterSeed, noop.Value.PageUpdatedAtUtc);
+        Assert.Equal(afterSeed, doc.UpdatedAtUtc);
+    }
+
+    [Fact]
+    public async Task Validator_rejects_empty_afterBlockId_and_missing_baseVersion_on_move_and_delete()
+    {
+        var pageId = Guid.CreateVersion7();
+        var blockId = Guid.CreateVersion7().ToString();
+        var validator = new ApplyBlockOpsCommandValidator();
+
+        var emptyAfterInsert = new ApplyBlockOpsCommand(
+            pageId,
+            [new BlockOpRequest(BlockOpNames.Insert, Type: BlockTypes.Paragraph, AfterBlockId: "", Content: Json("""{"spans":[]}"""))]
+        );
+        Assert.False((await validator.ValidateAsync(emptyAfterInsert)).IsValid);
+
+        var missingBaseVersionMove = new ApplyBlockOpsCommand(pageId, [new BlockOpRequest(BlockOpNames.Move, BlockId: blockId)]);
+        Assert.False((await validator.ValidateAsync(missingBaseVersionMove)).IsValid);
+
+        var missingBaseVersionDelete = new ApplyBlockOpsCommand(pageId, [new BlockOpRequest(BlockOpNames.Delete, BlockId: blockId)]);
+        Assert.False((await validator.ValidateAsync(missingBaseVersionDelete)).IsValid);
     }
 
     [Fact]
@@ -203,11 +322,19 @@ public class BlockHandlerTests
     }
 
     [Fact]
-    public async Task ImportMarkdown_supports_replace_and_append_modes()
+    public async Task ImportMarkdown_supports_replace_and_append_modes_and_leaves_empty_replace_timestamp_unchanged()
     {
         var (s, _, blocks, access, doc, _) = Setup();
         var importHandler = new ImportPageMarkdownCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
         var exportHandler = new ExportPageMarkdownQueryHandler(access, blocks);
+        var nativeExportHandler = new ExportPageNativeQueryHandler(access, blocks);
+
+        var originalUpdated = doc.UpdatedAtUtc;
+        s.Clock.Advance(TimeSpan.FromMinutes(2));
+        var emptyReplace = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, "", MarkdownImportModes.Replace), default);
+        Assert.True(emptyReplace.IsSuccess);
+        Assert.Empty(emptyReplace.Value!);
+        Assert.Equal(originalUpdated, doc.UpdatedAtUtc);
 
         var first = await importHandler.Handle(
             new ImportPageMarkdownCommand(doc.Id, "# Intro\n\nParagraph one", MarkdownImportModes.Replace),
@@ -215,6 +342,10 @@ public class BlockHandlerTests
         );
         Assert.True(first.IsSuccess);
         Assert.Equal(2, first.Value!.Count);
+
+        var native = await nativeExportHandler.Handle(new ExportPageNativeQuery(doc.Id), default);
+        Assert.True(native.IsSuccess);
+        Assert.DoesNotContain("\"marks\":[]", native.Value!);
 
         var appended = await importHandler.Handle(
             new ImportPageMarkdownCommand(doc.Id, "## Next\n\nParagraph two", MarkdownImportModes.Append),
@@ -257,14 +388,13 @@ public class BlockHandlerTests
     }
 
     [Fact]
-    public async Task ApplyBatch_returns_final_sort_keys_and_rekeyed_siblings_after_rebalance()
+    public async Task ApplyBatch_rebalances_internally_without_exposing_sortKeys_or_incrementing_sibling_versions()
     {
         var (s, _, blocks, access, doc, _) = Setup();
-        var now = s.Clock.GetUtcNow();
         var longKeyA = new string('0', SortKeys.RebalanceThreshold) + "1";
         var longKeyB = new string('0', SortKeys.RebalanceThreshold) + "2";
-        var blockA = Block.Create(doc.Id, null, BlockTypes.Paragraph, """{"spans":[]}""", "", longKeyA, now);
-        var blockB = Block.Create(doc.Id, null, BlockTypes.Paragraph, """{"spans":[]}""", "", longKeyB, now);
+        var blockA = Block.Create(doc.Id, null, BlockTypes.Paragraph, """{"spans":[]}""", "", longKeyA);
+        var blockB = Block.Create(doc.Id, null, BlockTypes.Paragraph, """{"spans":[]}""", "", longKeyB);
         blocks.Blocks.AddRange([blockA, blockB]);
 
         var handler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
@@ -277,7 +407,7 @@ public class BlockHandlerTests
                         TempId: "t-mid",
                         Type: BlockTypes.Paragraph,
                         AfterBlockId: blockA.Id.ToString(),
-                        Content: Json("""{"spans":[{"text":"Middle","marks":[]}]}""")
+                        Content: Json("""{"spans":[{"text":"Middle"}]}""")
                     ),
                 ]
             ),
@@ -286,13 +416,11 @@ public class BlockHandlerTests
 
         Assert.True(result.IsSuccess);
         var inserted = Assert.Single(result.Value!.Results);
-        Assert.Equal(2, result.Value.Rekeyed.Count);
-
-        var rekeyedMap = result.Value.Rekeyed.ToDictionary(item => item.BlockId, item => item.SortKey);
-        Assert.Equal(blockA.SortKey, rekeyedMap[blockA.Id]);
-        Assert.Equal(blockB.SortKey, rekeyedMap[blockB.Id]);
-        Assert.True(string.CompareOrdinal(rekeyedMap[blockA.Id], inserted.SortKey) < 0);
-        Assert.True(string.CompareOrdinal(inserted.SortKey, rekeyedMap[blockB.Id]) < 0);
+        var mid = blocks.Blocks.Single(b => b.Id == inserted.BlockId);
+        Assert.True(string.CompareOrdinal(blockA.SortKey, mid.SortKey) < 0);
+        Assert.True(string.CompareOrdinal(mid.SortKey, blockB.SortKey) < 0);
+        Assert.Equal(1, blockA.Version);
+        Assert.Equal(1, blockB.Version);
     }
 
     [Fact]
@@ -340,9 +468,8 @@ public class BlockHandlerTests
     public async Task ApplyBatch_treats_redundant_child_delete_after_parent_delete_as_idempotent()
     {
         var (s, _, blocks, access, doc, _) = Setup();
-        var now = s.Clock.GetUtcNow();
-        var parent = Block.Create(doc.Id, null, BlockTypes.Quote, """{"spans":[]}""", "", SortKeys.First(), now);
-        var child = Block.Create(doc.Id, parent.Id, BlockTypes.Paragraph, """{"spans":[]}""", "", SortKeys.First(), now);
+        var parent = Block.Create(doc.Id, null, BlockTypes.Quote, """{"spans":[]}""", "", SortKeys.First());
+        var child = Block.Create(doc.Id, parent.Id, BlockTypes.Paragraph, """{"spans":[]}""", "", SortKeys.First());
         blocks.Blocks.AddRange([parent, child]);
 
         var handler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
@@ -350,7 +477,7 @@ public class BlockHandlerTests
             new ApplyBlockOpsCommand(
                 doc.Id,
                 [
-                    new BlockOpRequest(BlockOpNames.Delete, BlockId: parent.Id.ToString()),
+                    new BlockOpRequest(BlockOpNames.Delete, BlockId: parent.Id.ToString(), BaseVersion: 1),
                     new BlockOpRequest(BlockOpNames.Delete, BlockId: child.Id.ToString(), BaseVersion: 1),
                 ]
             ),
@@ -360,5 +487,39 @@ public class BlockHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(2, result.Value!.Results.Count);
         Assert.Empty(blocks.Blocks);
+    }
+
+    [Fact]
+    public async Task ApplyBatch_moves_block_across_sibling_containers_and_keeps_order()
+    {
+        var (s, _, blocks, access, doc, _) = Setup();
+        var containerA = Block.Create(doc.Id, null, BlockTypes.Quote, """{"spans":[]}""", "", SortKeys.Between(null, "m"));
+        var containerB = Block.Create(doc.Id, null, BlockTypes.Toggle, """{"spans":[]}""", "", SortKeys.Between("m", null));
+        var childA = Block.Create(doc.Id, containerA.Id, BlockTypes.Paragraph, """{"spans":[{"text":"A"}]}""", "A", SortKeys.First());
+        var childB = Block.Create(doc.Id, containerB.Id, BlockTypes.Paragraph, """{"spans":[{"text":"B"}]}""", "B", SortKeys.First());
+        blocks.Blocks.AddRange([containerA, containerB, childA, childB]);
+
+        var handler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
+        var result = await handler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Move,
+                        BlockId: childA.Id.ToString(),
+                        ParentBlockId: containerB.Id.ToString(),
+                        AfterBlockId: childB.Id.ToString(),
+                        BaseVersion: 1
+                    ),
+                ]
+            ),
+            default
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(containerB.Id, childA.ParentBlockId);
+        Assert.Equal(2, childA.Version);
+        Assert.True(string.CompareOrdinal(childB.SortKey, childA.SortKey) < 0);
+        Assert.Equal(1, childB.Version);
     }
 }

@@ -32,6 +32,25 @@ public sealed class AiController(AiChatService chat, ILogger<AiController> logge
     public Task<ActionResult<AiSessionDetailResponse>> GetSession(Guid sessionId, CancellationToken cancellationToken) =>
         chat.GetSessionAsync(sessionId, cancellationToken).ToActionResult(this);
 
+    [HttpPut("ai/sessions/{sessionId:guid}/title")]
+    [ProducesResponseType<AiSessionSummaryResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public Task<ActionResult<AiSessionSummaryResponse>> RenameSession(
+        Guid sessionId,
+        [FromBody] AiRenameSessionRequest request,
+        CancellationToken cancellationToken
+    ) => chat.RenameSessionAsync(sessionId, request?.Title, cancellationToken).ToActionResult(this);
+
+    [HttpDelete("ai/sessions/{sessionId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public Task<IActionResult> DeleteSession(Guid sessionId, CancellationToken cancellationToken) =>
+        chat.DeleteSessionAsync(sessionId, cancellationToken).ToActionResult(this);
+
     [HttpPost("notebooks/{notebookId:guid}/ai/sessions/{sessionId:guid}/compact")]
     [EnableRateLimiting(RateLimiterExtensions.AiPolicy)]
     [ProducesResponseType<AiSessionDetailResponse>(StatusCodes.Status200OK)]

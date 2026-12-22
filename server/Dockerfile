@@ -12,7 +12,10 @@ RUN dotnet restore src/SharpNote.Host/SharpNote.Host.csproj
 COPY src/ src/
 RUN dotnet publish src/SharpNote.Host/SharpNote.Host.csproj -c Release --no-restore -o /app/publish /p:UseAppHost=false
 RUN ConnectionStrings__SharpNote="Host=localhost;Port=5432;Database=design;Username=design;Password=design" \
-    Media__RootPath="/tmp/media" \
+    Media__Endpoint="https://design.r2.cloudflarestorage.com" \
+    Media__Bucket="design" \
+    Media__AccessKeyId="design" \
+    Media__SecretAccessKey="design" \
     /tmp/ef/dotnet-ef migrations bundle \
       --project src/SharpNote.Infrastructure \
       --startup-project src/SharpNote.Host \

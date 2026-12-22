@@ -131,7 +131,10 @@ public class HealthCheckTests
                 .UseSetting("ConnectionStrings:SharpNote", connectionString)
                 .UseSetting("OAuth:PublicBaseUrl", "https://note.example.com")
                 .UseSetting("OAuth:WebBaseUrl", "https://note.example.com")
-                .UseSetting("Media:RootPath", Path.Combine(Path.GetTempPath(), "sharpnote-test-media"))
+                .UseSetting("Media:Endpoint", "https://test.r2.cloudflarestorage.com")
+                .UseSetting("Media:Bucket", "test-bucket")
+                .UseSetting("Media:AccessKeyId", "test-ak")
+                .UseSetting("Media:SecretAccessKey", "test-sk")
                 .UseSetting("HealthChecks:ReadyTimeoutSeconds", readyTimeoutSeconds);
     }
 }

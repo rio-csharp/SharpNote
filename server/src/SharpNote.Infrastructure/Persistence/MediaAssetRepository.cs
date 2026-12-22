@@ -9,35 +9,22 @@ internal sealed class MediaAssetRepository(SharpNoteDbContext dbContext) : IMedi
     public Task<MediaAsset?> FindByIdAsync(Guid id, CancellationToken cancellationToken) =>
         dbContext.MediaAssets.SingleOrDefaultAsync(asset => asset.Id == id, cancellationToken);
 
-    public async Task<IReadOnlyList<MediaAsset>> FindByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
-        ids.Count == 0
-            ? []
-            : await dbContext.MediaAssets.AsNoTracking().Where(asset => ids.Contains(asset.Id)).ToListAsync(cancellationToken);
-
-    public Task<MediaAsset?> FindLocalBySha256Async(string sha256, CancellationToken cancellationToken) =>
-        dbContext
+    public async Task<long> GetUserStorageBytesAsync(Guid ownerUserId, CancellationToken cancellationToken) =>
+        await dbContext
             .MediaAssets.AsNoTracking()
-            .Where(asset => asset.StorageProvider == MediaStorageProvider.Local && asset.Sha256 == sha256)
-            .OrderBy(asset => asset.CreatedAtUtc)
-            .FirstOrDefaultAsync(cancellationToken);
+            .Where(asset => asset.OwnerUserId == ownerUserId)
+            .SumAsync(asset => (long?)asset.SizeBytes, cancellationToken)
+        ?? 0L;
 
-    public async Task<long> GetTotalLocalStorageBytesAsync(CancellationToken cancellationToken)
-    {
-        var sizes = await dbContext
+    public async Task<long> GetTotalStorageBytesAsync(CancellationToken cancellationToken) =>
+        await dbContext.MediaAssets.AsNoTracking().SumAsync(asset => (long?)asset.SizeBytes, cancellationToken) ?? 0L;
+
+    public async Task<long> GetStorageBytesSinceAsync(DateTimeOffset sinceUtc, CancellationToken cancellationToken) =>
+        await dbContext
             .MediaAssets.AsNoTracking()
-            .Where(asset => asset.StorageProvider == MediaStorageProvider.Local)
-            .GroupBy(asset => asset.StorageKey)
-            .Select(group => group.Max(asset => asset.SizeBytes))
-            .ToListAsync(cancellationToken);
-
-        return sizes.Sum();
-    }
-
-    public Task<int> CountLocalByStorageKeyAsync(string storageKey, CancellationToken cancellationToken) =>
-        dbContext.MediaAssets.CountAsync(
-            asset => asset.StorageProvider == MediaStorageProvider.Local && asset.StorageKey == storageKey,
-            cancellationToken
-        );
+            .Where(asset => asset.CreatedAtUtc >= sinceUtc)
+            .SumAsync(asset => (long?)asset.SizeBytes, cancellationToken)
+        ?? 0L;
 
     public void Add(MediaAsset asset) => dbContext.MediaAssets.Add(asset);
 

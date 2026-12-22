@@ -22,9 +22,12 @@ internal sealed class SecurityHeadersMiddleware(RequestDelegate next, IOptions<S
                 headers.TryAdd(HeaderNames.ContentSecurityPolicy, _options.ContentSecurityPolicy);
             }
 
-            if (_options.NoStorePrefixes.Any(prefix => path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase)))
+            if (
+                _options.NoStorePrefixes.Any(prefix => path.StartsWithSegments(prefix, StringComparison.OrdinalIgnoreCase))
+                && !headers.ContainsKey(HeaderNames.CacheControl)
+            )
             {
-                headers.TryAdd(HeaderNames.CacheControl, "no-store");
+                headers[HeaderNames.CacheControl] = "no-store";
             }
 
             return Task.CompletedTask;

@@ -51,6 +51,7 @@ internal static class ApiProblemDetails
             StatusCodes.Status413PayloadTooLarge => "payload_too_large",
             StatusCodes.Status415UnsupportedMediaType => "unsupported_media_type",
             StatusCodes.Status429TooManyRequests => "too_many_requests",
+            StatusCodes.Status503ServiceUnavailable => "service_unavailable",
             StatusCodes.Status507InsufficientStorage => "insufficient_storage",
             _ => "unexpected_error",
         };
@@ -66,6 +67,7 @@ internal static class ApiProblemDetails
             ErrorKind.PayloadTooLarge => StatusCodes.Status413PayloadTooLarge,
             ErrorKind.RateLimited => StatusCodes.Status429TooManyRequests,
             ErrorKind.InsufficientStorage => StatusCodes.Status507InsufficientStorage,
+            ErrorKind.ServiceUnavailable => StatusCodes.Status503ServiceUnavailable,
             _ => StatusCodes.Status500InternalServerError,
         };
 }

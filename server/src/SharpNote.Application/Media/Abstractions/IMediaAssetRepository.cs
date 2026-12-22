@@ -6,13 +6,11 @@ public interface IMediaAssetRepository
 {
     Task<MediaAsset?> FindByIdAsync(Guid id, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<MediaAsset>> FindByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+    Task<long> GetUserStorageBytesAsync(Guid ownerUserId, CancellationToken cancellationToken);
 
-    Task<MediaAsset?> FindLocalBySha256Async(string sha256, CancellationToken cancellationToken);
+    Task<long> GetTotalStorageBytesAsync(CancellationToken cancellationToken);
 
-    Task<long> GetTotalLocalStorageBytesAsync(CancellationToken cancellationToken);
-
-    Task<int> CountLocalByStorageKeyAsync(string storageKey, CancellationToken cancellationToken);
+    Task<long> GetStorageBytesSinceAsync(DateTimeOffset sinceUtc, CancellationToken cancellationToken);
 
     void Add(MediaAsset asset);
 

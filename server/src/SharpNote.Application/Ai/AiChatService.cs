@@ -107,6 +107,57 @@ public sealed class AiChatService(
         return Result.Success(AiMessageMapper.ToDetail(session, messages));
     }
 
+    public async Task<Result<AiSessionSummaryResponse>> RenameSessionAsync(
+        Guid sessionId,
+        string? title,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (currentUser.UserId is not { } userId)
+            return Result.Failure<AiSessionSummaryResponse>(Error.Unauthorized("unauthorized", "Authentication required."));
+
+        var trimmed = (title ?? string.Empty).Trim().ReplaceLineEndings(" ");
+        if (string.IsNullOrEmpty(trimmed))
+            return Result.Failure<AiSessionSummaryResponse>(Error.Validation("ai_session_title_invalid", "Session title cannot be empty."));
+        if (trimmed.Length > AiSession.MaxTitleLength)
+            return Result.Failure<AiSessionSummaryResponse>(
+                Error.Validation("ai_session_title_invalid", $"Session title cannot exceed {AiSession.MaxTitleLength} characters.")
+            );
+
+        var session = await sessionRepository.FindByIdAsync(sessionId, cancellationToken);
+        if (session is null || session.UserId != userId)
+            return Result.Failure<AiSessionSummaryResponse>(Error.NotFound("ai_session_not_found", "AI session was not found."));
+
+        session.Rename(trimmed, timeProvider.GetUtcNow());
+
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (ConcurrencyConflictException)
+        {
+            return Result.Failure<AiSessionSummaryResponse>(
+                Error.Conflict("ai_session_conflict", "This session was modified concurrently. Please try again.")
+            );
+        }
+
+        return Result.Success(AiMessageMapper.ToSummary(session));
+    }
+
+    public async Task<Result> DeleteSessionAsync(Guid sessionId, CancellationToken cancellationToken = default)
+    {
+        if (currentUser.UserId is not { } userId)
+            return Error.Unauthorized("unauthorized", "Authentication required.");
+
+        var session = await sessionRepository.FindByIdAsync(sessionId, cancellationToken);
+        if (session is null || session.UserId != userId)
+            return Error.NotFound("ai_session_not_found", "AI session was not found.");
+
+        sessionRepository.RemoveSession(session);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return Result.Success();
+    }
+
     public async Task<Result<AiSessionDetailResponse>> CompactSessionAsync(
         Guid notebookId,
         Guid sessionId,
@@ -352,6 +403,8 @@ public sealed class AiChatService(
                 yield break;
             }
 
+            await SaveOrThrowConflictAsync(cancellationToken);
+
             for (var index = 0; index < order.Count; index++)
             {
                 var id = order[index];
@@ -394,12 +447,20 @@ public sealed class AiChatService(
                 sessionRepository.AddMessage(
                     AiMessage.CreateTool(session.Id, nextSequence++, id, toolName, result, timeProvider.GetUtcNow())
                 );
+                await SaveOrThrowConflictAsync(cancellationToken);
             }
-
-            await SaveOrThrowConflictAsync(cancellationToken);
         }
 
-        throw new AiChatException("AI tool-call limit exceeded.");
+        yield return new(
+            "run.completed",
+            new
+            {
+                sessionId = session.Id,
+                inputTokens = session.LastInputTokens,
+                compactThresholdTokens = options.CompactThresholdTokens,
+                limitReached = true,
+            }
+        );
     }
 
     private async Task SaveOrThrowConflictAsync(CancellationToken cancellationToken)

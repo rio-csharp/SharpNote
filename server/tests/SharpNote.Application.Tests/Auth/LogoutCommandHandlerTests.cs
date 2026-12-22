@@ -1,8 +1,6 @@
-using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Auth.Logout;
 using SharpNote.Application.Common;
 using SharpNote.Application.Tests.Fakes;
-using SharpNote.Application.Vault;
 using SharpNote.Domain.Identity;
 
 namespace SharpNote.Application.Tests.Auth;
@@ -30,22 +28,5 @@ public class LogoutCommandHandlerTests
     }
 
     private Task<Result> Handle(string token) =>
-        new LogoutCommandHandler(_sessions, new NullCurrentUserAccessor(), new NullVaultSessionStore()).Handle(
-            new LogoutCommand(token),
-            CancellationToken.None
-        );
-
-    private sealed class NullCurrentUserAccessor : ICurrentUserAccessor
-    {
-        public Guid? UserId => null;
-    }
-
-    private sealed class NullVaultSessionStore : IUserVaultSessionStore
-    {
-        public void SetKey(Guid userId, byte[] key, TimeSpan ttl) { }
-
-        public byte[]? TryGetKey(Guid userId) => null;
-
-        public void Clear(Guid userId) { }
-    }
+        new LogoutCommandHandler(_sessions).Handle(new LogoutCommand(token), CancellationToken.None);
 }

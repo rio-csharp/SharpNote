@@ -100,13 +100,6 @@ public sealed class BlocksController(ISender sender) : ControllerBase
         CancellationToken cancellationToken = default
     ) =>
         sender
-            .Send(
-                new ImportPageMarkdownCommand(
-                    pageId,
-                    request.Markdown,
-                    string.IsNullOrWhiteSpace(request.Mode) ? MarkdownImportModes.Replace : request.Mode.Trim().ToLowerInvariant()
-                ),
-                cancellationToken
-            )
+            .Send(new ImportPageMarkdownCommand(pageId, request.Markdown, request.Mode ?? string.Empty), cancellationToken)
             .ToActionResult(this);
 }

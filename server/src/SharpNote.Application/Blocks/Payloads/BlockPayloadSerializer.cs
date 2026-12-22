@@ -135,10 +135,6 @@ public static class BlockPayloadSerializer
                         }
                         writer.WriteEndArray();
                     }
-                    else
-                    {
-                        writer.WriteNull("header");
-                    }
                     writer.WritePropertyName("rows");
                     writer.WriteStartArray();
                     foreach (var row in table.Rows)
@@ -827,27 +823,30 @@ public static class BlockPayloadSerializer
         {
             writer.WriteStartObject();
             writer.WriteString("text", item.Text);
-            writer.WritePropertyName("marks");
-            writer.WriteStartArray();
-            foreach (var mark in item.Marks)
+            if (item.Marks.Count > 0)
             {
-                writer.WriteStartObject();
-                writer.WriteString("kind", mark.Kind);
-                if (mark.Href is not null)
+                writer.WritePropertyName("marks");
+                writer.WriteStartArray();
+                foreach (var mark in item.Marks)
                 {
-                    writer.WriteString("href", mark.Href);
+                    writer.WriteStartObject();
+                    writer.WriteString("kind", mark.Kind);
+                    if (mark.Href is not null)
+                    {
+                        writer.WriteString("href", mark.Href);
+                    }
+                    if (mark.Color is { } color)
+                    {
+                        writer.WriteString("name", FormatPaletteColor(color));
+                    }
+                    if (mark.FootnoteId is not null)
+                    {
+                        writer.WriteString("id", mark.FootnoteId);
+                    }
+                    writer.WriteEndObject();
                 }
-                if (mark.Color is { } color)
-                {
-                    writer.WriteString("name", FormatPaletteColor(color));
-                }
-                if (mark.FootnoteId is not null)
-                {
-                    writer.WriteString("id", mark.FootnoteId);
-                }
-                writer.WriteEndObject();
+                writer.WriteEndArray();
             }
-            writer.WriteEndArray();
             writer.WriteEndObject();
         }
         writer.WriteEndArray();

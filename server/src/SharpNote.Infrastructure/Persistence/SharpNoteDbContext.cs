@@ -6,7 +6,6 @@ using SharpNote.Domain.Media;
 using SharpNote.Domain.Notebooks;
 using SharpNote.Domain.Pages;
 using SharpNote.Domain.Pronunciations;
-using SharpNote.Domain.Security;
 
 namespace SharpNote.Infrastructure.Persistence;
 
@@ -41,10 +40,6 @@ public sealed class SharpNoteDbContext(DbContextOptions<SharpNoteDbContext> opti
     public DbSet<AiMessage> AiMessages => Set<AiMessage>();
 
     public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
-
-    public DbSet<UserStorageConfig> UserStorageConfigs => Set<UserStorageConfig>();
-
-    public DbSet<UserVault> UserVaults => Set<UserVault>();
 
     public DbSet<WordPronunciation> WordPronunciations => Set<WordPronunciation>();
 

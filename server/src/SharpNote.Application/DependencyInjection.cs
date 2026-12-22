@@ -38,7 +38,6 @@ public static class DependencyInjection
 
             services.AddScoped<IPageAccessResolver, PageAccessResolver>();
             services.AddScoped<IMediaAccessEvaluator, MediaAccessEvaluator>();
-            services.AddScoped<IUserStorageSecretService, UserStorageSecretService>();
             services.AddScoped<WordPronunciationResolver>();
 
             services.AddScoped<SharpNoteToolRegistry>();

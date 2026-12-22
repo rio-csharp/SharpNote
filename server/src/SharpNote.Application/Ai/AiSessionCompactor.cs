@@ -32,10 +32,14 @@ public sealed class AiSessionCompactor(
         compactMessages.Add(new ChatMessage(ChatRole.User, prompt));
 
         var client = clientFactory.Create(options.Model);
+        var compactOptions = new ChatOptions
+        {
+            ModelId = options.Model,
+            Tools = tools.AllTools.Cast<AITool>().ToList(),
+            ToolMode = ChatToolMode.None,
+        };
         var summaryBuilder = new StringBuilder();
-        await foreach (
-            var update in client.GetStreamingResponseAsync(compactMessages, new ChatOptions { ModelId = options.Model }, cancellationToken)
-        )
+        await foreach (var update in client.GetStreamingResponseAsync(compactMessages, compactOptions, cancellationToken))
         {
             foreach (var error in update.Contents.OfType<ErrorContent>())
                 throw new AiChatException(error.Message ?? "Failed to compact conversation.");

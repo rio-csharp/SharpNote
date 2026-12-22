@@ -23,6 +23,7 @@ internal static class ServiceCollectionExtensions
             services.AddSharpNoteResponseCompression();
             services.AddSharpNoteRateLimiter(configuration);
             services.AddSharpNoteHealthChecks(configuration);
+            services.Configure<MediaWorkerOptions>(configuration.GetSection(MediaWorkerOptions.SectionName));
             services.AddSharpNoteAuthentication();
             services.AddSharpNoteMcp();
 

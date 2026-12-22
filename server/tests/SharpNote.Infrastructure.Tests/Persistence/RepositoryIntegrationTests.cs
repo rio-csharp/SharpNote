@@ -230,7 +230,7 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
         var owner = User.Create($"blk_{suffix}", $"blk_{suffix}@example.com", "Owner", "hash", now);
         var notebook = Notebook.Create(owner.Id, "Blocks", null, null, $"blk-{suffix}", now);
         var page = Page.Create(notebook.Id, null, "Doc", null, "doc", SortKeys.First(), now);
-        var block = Block.Create(page.Id, null, BlockTypes.Paragraph, """{"spans":[]}""", "", SortKeys.First(), now);
+        var block = Block.Create(page.Id, null, BlockTypes.Paragraph, """{"spans":[]}""", "", SortKeys.First());
 
         await using (var seed = database.CreateContext())
         {
@@ -241,18 +241,85 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
             await seed.SaveChangesAsync();
         }
 
+        await using (var selfCheck = database.CreateContext())
+        {
+            var ex = await Assert.ThrowsAsync<PostgresException>(() =>
+                selfCheck.Database.ExecuteSqlInterpolatedAsync(
+                    $"""UPDATE "Blocks" SET "ParentBlockId" = {block.Id} WHERE "Id" = {block.Id}"""
+                )
+            );
+            Assert.Equal("CK_Blocks_ParentBlockId_NotSelf", ex.ConstraintName);
+        }
+
         await using var ctxA = database.CreateContext();
         await using var ctxB = database.CreateContext();
 
         var blockA = (await new BlockRepository(ctxA).ListByPageAsync(page.Id, CancellationToken.None)).Single();
         var blockB = (await new BlockRepository(ctxB).ListByPageAsync(page.Id, CancellationToken.None)).Single();
 
-        blockA.Update(BlockTypes.Paragraph, """{"spans":[{"text":"A","marks":[]}]}""", "A", now.AddSeconds(1));
+        Assert.True(blockA.Update(BlockTypes.Paragraph, """{"spans":[{"text":"A"}]}""", "A"));
         await new UnitOfWork(ctxA, new PostgreSqlDbExceptionTranslator()).SaveChangesAsync(CancellationToken.None);
 
-        blockB.Update(BlockTypes.Paragraph, """{"spans":[{"text":"B","marks":[]}]}""", "B", now.AddSeconds(2));
+        Assert.True(blockB.Update(BlockTypes.Paragraph, """{"spans":[{"text":"B"}]}""", "B"));
         var uowB = new UnitOfWork(ctxB, new PostgreSqlDbExceptionTranslator());
         await Assert.ThrowsAsync<ConcurrencyConflictException>(() => uowB.SaveChangesAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task User_storage_defaults_and_unique_media_storage_key_are_enforced_by_postgres()
+    {
+        database.SkipIfUnavailable();
+
+        var now = new DateTimeOffset(2026, 12, 22, 12, 0, 0, TimeSpan.Zero);
+        var suffix = Guid.CreateVersion7().ToString("N")[..12];
+        var user = User.Create($"med_{suffix}", $"med_{suffix}@example.com", "Media", "hash", now);
+
+        await using (var seed = database.CreateContext())
+        {
+            seed.Users.Add(user);
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var verify = database.CreateContext())
+        {
+            var persisted = await verify.Users.AsNoTracking().SingleAsync(u => u.Id == user.Id);
+            Assert.Equal(1_073_741_824L, persisted.StorageQuotaBytes);
+            Assert.Equal(20_971_520L, persisted.MaxFileSizeBytes);
+        }
+
+        var key = $"media/{user.Id:N}/dup.png";
+        await using (var mediaCtx = database.CreateContext())
+        {
+            mediaCtx.MediaAssets.Add(
+                SharpNote.Domain.Media.MediaAsset.Create(
+                    user.Id,
+                    SharpNote.Domain.Media.MediaKind.Image,
+                    key,
+                    "1.png",
+                    "image/png",
+                    10,
+                    "sha1",
+                    now
+                )
+            );
+            await mediaCtx.SaveChangesAsync();
+
+            mediaCtx.MediaAssets.Add(
+                SharpNote.Domain.Media.MediaAsset.Create(
+                    user.Id,
+                    SharpNote.Domain.Media.MediaKind.Image,
+                    key,
+                    "2.png",
+                    "image/png",
+                    10,
+                    "sha2",
+                    now
+                )
+            );
+            var uow = new UnitOfWork(mediaCtx, new PostgreSqlDbExceptionTranslator());
+            var ex = await Assert.ThrowsAsync<UniqueConstraintViolationException>(() => uow.SaveChangesAsync(CancellationToken.None));
+            Assert.Equal("IX_MediaAssets_StorageKey", ex.ConstraintName);
+        }
     }
 
     [Fact]

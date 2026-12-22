@@ -29,6 +29,10 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.Property(user => user.PasswordHash).HasMaxLength(256).IsRequired();
 
+        builder.Property(user => user.StorageQuotaBytes).HasDefaultValue(User.DefaultStorageQuotaBytes).IsRequired();
+
+        builder.Property(user => user.MaxFileSizeBytes).HasDefaultValue(User.DefaultMaxFileSizeBytes).IsRequired();
+
         builder.Property(user => user.CreatedAtUtc).IsRequired();
 
         builder.HasIndex(user => user.Email).IsUnique().HasDatabaseName(UserIndexNames.Email);
