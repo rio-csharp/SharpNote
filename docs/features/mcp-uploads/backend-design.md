@@ -24,7 +24,7 @@ Ticket issuance and file transfer are separate requests. The MCP tool checks [OA
 
 ## Ticket fields
 
-Proposed target: one notebook per ticket. These are logical fields, not a decision to create a database table.
+Target: one required notebook per ticket (`notebookId` is required on `create_media_upload_ticket` so every uploaded asset has explicit notebook authorization). These are logical fields carried in a stateless HMAC-signed ticket; no database table is required.
 
 | Fields | Type | Meaning |
 | --- | --- | --- |
@@ -61,5 +61,8 @@ The local client reads files from the user's device. The model does not need to 
 
 - Accept any number of uploads before expiry, subject to separate size, quota and rate limits. Every successful file receives its own ID and object key.
 - A failed upload does not consume the ticket. Success just before expiry does not extend the deadline. A new request after expiry needs a new ticket through MCP.
-- Reject invalid or expired tickets and out-of-scope targets before writing to S3.
-- **Open:** exact lifetime, signed ticket versus server-side record, and what happens to outstanding tickets when the originating grant or PAT is revoked. File formats and note creation are [product questions](requirements.md).
+- Reject invalid or expired tickets and out-of-scope targets before writing to R2.
+- Use a fixed 15-minute lifetime with stateless HMAC signing (`HmacMediaUploadTicketService`), isolated from notebook access-code encryption keys.
+- Revoking the originating OAuth grant or PAT does not maintain a ticket revocation table; any outstanding ticket expires naturally within its remaining 15-minute window (matching the 15-minute OAuth JWT boundary).
+- Update `MediaTools.CreateMediaUploadTicket` description and contract to reflect reusable (not single-use) tickets with required `notebookId`. Retain `get_media_quota` and `delete_media` (Write scope, destructive hint).
+- Allow only image, audio, and subtitle files validated by `MediaFileRules`; reject `.md` uploads (use `import_page_markdown` instead).

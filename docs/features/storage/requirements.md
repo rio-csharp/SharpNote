@@ -2,18 +2,23 @@
 
 [Feature guide](../../README.md) · [Frontend design](frontend-design.md) · [Backend design](backend-design.md)
 
-**Product draft:** FILE-01, FILE-02
-
-## User needs
+## Requirements
 
 | ID | Expected behavior |
 | --- | --- |
-| FILE-01 | The operator provides S3 storage for the entire instance. Users do not supply a bucket, configure storage credentials or unlock a personal key vault. Server-local disk is not a file storage option or a fallback. |
-| FILE-02 | Sharing storage never grants access to another user's files. File access depends on the notebook, the file's rules and the caller's permissions. |
+| FILE-01 | The operator provides a single Cloudflare R2 (S3-compatible) bucket for the entire instance, including user media and shared pronunciation audio. Users do not supply buckets, configure storage credentials, or unlock a personal key vault. Server-local disk is not a file storage option or a fallback. |
+| FILE-02 | Sharing storage never grants access to another user's files. File access follows the owning notebook's read rules (owner, public, shared, or access code) and rejects trashed notebooks and missing permissions. |
+| FILE-03 | Every user has a per-user storage quota (default 1 GiB) and maximum single-file upload size (default 20 MiB) stored in the database so individual accounts can be upgraded later. Uploads exceeding either limit, the instance-wide hard cap, or the proxy request limit are rejected without persisting the file. Users can view their current usage, total quota, and single-file limit on their profile page. |
+| FILE-04 | Uploads and reads are protected against runaway billing through authenticated/ticketed uploads, per-user and per-IP rate limits, instance-wide hard limits, and proper HTTP caching so unchanged files are not repeatedly fetched from object storage. |
+| FILE-05 | Failed uploads attempt immediate cleanup of any written object. Deleting a file removes both its metadata and object. Files unreferenced from note text remain under the user's quota until manually deleted or deleted with their notebook; no real-time block reference counting or scheduled orphan scan is required yet. |
 
 ## Acceptance scenarios
 
-- Upload a permitted file without configuring personal storage.
-- Publish a notebook. This does not expose the entire bucket or unrelated private files.
-- If S3 is unavailable, the upload does not report success and the server does not persist the file on local disk.
-- Notebook write permission does not allow a user or MCP client to change the instance's storage settings.
+- Upload a permitted image or audio file without configuring personal storage; the returned reference uses `/api/media/{id}`.
+- Publish a notebook; unrelated private files remain inaccessible. Access to `/api/media/{id}` fails with `404` when unauthorized, revoked, or after a notebook moves to trash.
+- Upload fails when R2 is unavailable; the API returns an error and writes nothing to server-local disk.
+- Upload fails when the file exceeds the user's single-file limit, remaining quota, or the instance-wide cap.
+- Open the profile page and see used storage, total quota, and single-file upload limit.
+- Re-opening an authorized media file returns `304 Not Modified` from browser cache revalidation without re-reading R2; switching accounts or revoking access immediately returns `404`.
+- Notebook write permission does not allow a user or MCP client to change instance storage settings.
+- Pronunciation audio resolves from R2 and is served with immutable caching; its dictionary JSON payload remains stored in PostgreSQL.

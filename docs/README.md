@@ -13,6 +13,10 @@ Read **Requirements** for user behavior and acceptance scenarios. **Frontend** d
 | Personal access tokens | [Requirements](features/personal-access-tokens/requirements.md) | [Frontend](features/personal-access-tokens/frontend-design.md) | [Backend](features/personal-access-tokens/backend-design.md) |
 | Notebooks and read-only sharing | [Requirements](features/notebooks/requirements.md) | [Frontend](features/notebooks/frontend-design.md) | [Backend](features/notebooks/backend-design.md) |
 | Pages and hierarchy | [Requirements](features/pages/requirements.md) | [Frontend](features/pages/frontend-design.md) | [Backend](features/pages/backend-design.md) |
+| Blocks | [Requirements](features/blocks/requirements.md) | [Frontend](features/blocks/frontend-design.md) | [Backend](features/blocks/backend-design.md) |
+| Search | [Requirements](features/search/requirements.md) | [Frontend](features/search/frontend-design.md) | [Backend](features/search/backend-design.md) |
+| Pronunciations | [Requirements](features/pronunciations/requirements.md) | [Frontend](features/pronunciations/frontend-design.md) | [Backend](features/pronunciations/backend-design.md) |
+| AI Chat | [Requirements](features/ai-chat/requirements.md) | [Frontend](features/ai-chat/frontend-design.md) | [Backend](features/ai-chat/backend-design.md) |
 | File storage | [Requirements](features/storage/requirements.md) | [Frontend](features/storage/frontend-design.md) | [Backend](features/storage/backend-design.md) |
 | MCP file uploads | [Requirements](features/mcp-uploads/requirements.md) | [Frontend](features/mcp-uploads/frontend-design.md) | [Backend](features/mcp-uploads/backend-design.md) |
 

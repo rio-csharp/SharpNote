@@ -1,0 +1,24 @@
+# AI Chat — Backend design
+
+See [requirements](requirements.md) and [architecture](../../architecture.md).
+
+## Contracts and invariants
+
+| Decision | Contract |
+| --- | --- |
+| AI-T01 | Keep the immutable system prompt fixed, append permission-mode and active-page changes via `ContextPreamble` on user messages, and keep `AllTools` sorted ordinally by name and sent in full across every turn. |
+| AI-T02 | In `AiSessionCompactor.CompactAsync`, send the same `Tools = tools.AllTools` as normal chat turns with `ToolMode = ChatToolMode.None` so compaction reuses the cached prompt prefix without invoking tools. |
+| AI-T03 | Persist `assistantRow` and each completed `tool` message as execution proceeds (not solely after the full batch completes), ensuring cancellations or mid-batch errors never drop history for side effects that already ran. |
+| AI-T04 | Return a clean continuation notice/event when `MaxToolIterations` is reached instead of throwing an unhandled error after persisting the final tool results. |
+| AI-T05 | Expose `PUT /api/ai/sessions/{sessionId}/title` to rename a session (owner only, trimmed non-empty title) and `DELETE /api/ai/sessions/{sessionId}` to permanently delete a session (owner only; clear or handle `CompactedFromSessionId` foreign key references safely without deleting continuation sessions). |
+| AI-T06 | Keep `SharpNoteToolRegistry.ToolInstructions` strictly synchronized with the active tool catalog and block/storage contracts (no references to removed tools such as `sign_media_urls`; reflect required `notebookId` on `create_media_upload_ticket` and omitted empty `marks`). |
+| AI-T07 | Retain `RateLimiterExtensions.AiPolicy`, `MaxToolIterations = 8`, `CompactThresholdTokens = 64_000`, and `MaxToolResultLength = 64_000`. |
+
+## REST surface
+
+- `GET /api/notebooks/{notebookId}/ai/sessions`
+- `GET /api/ai/sessions/{sessionId}`
+- `PUT /api/ai/sessions/{sessionId}/title` (`{ title }`)
+- `DELETE /api/ai/sessions/{sessionId}` (`204`)
+- `POST /api/notebooks/{notebookId}/ai/sessions/{sessionId}/compact`
+- `POST /api/ai/chat/stream` (SSE)

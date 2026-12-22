@@ -15,12 +15,12 @@
 
 ## Acceptance scenarios
 
-- With supported formats, Pi uploads one Markdown file and several images using the same ticket. Each file has its own reference. No file overwrites another.
+- With supported image, audio, or subtitle formats, Pi uploads several files to the specified notebook using the same unexpired ticket. Each file has its own reference. No file overwrites another.
 - One upload fails. The next file can still use the same unexpired ticket.
 - Upload just before expiry, then start another request after expiry. The second request requires a new ticket.
-- Reject ticket requests from a read-only client and uploads outside the approved target.
+- Reject ticket requests from a read-only client, requests without a target notebook, and uploads outside the approved target.
 - Apply the [storage failure rules](../storage/requirements.md) to each file independently.
 
-## Open questions
+## Supported formats
 
-Which formats will be supported? Who parses uploaded files and turns them into notes? A successful upload means the file is stored, not that a page has been created.
+Upload tickets accept only image, audio, and subtitle files (matching `MediaFileRules`). Markdown and text note content are imported directly through `import_page_markdown` rather than uploaded as files through R2. A successful upload stores a media file and returns `/api/media/{id}`; it does not create a page.
