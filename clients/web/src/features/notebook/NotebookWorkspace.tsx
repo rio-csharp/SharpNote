@@ -26,12 +26,7 @@ import {
 import { notebookApi, type NotebookRead } from '@core/notebooks/notebook-api';
 import { NotebookFormModal } from '@core/notebooks/NotebookFormModal';
 import { NotebookPanel, type PanelMode } from '@core/notebooks/NotebookPanel';
-import {
-  pageApi,
-  type MovePageRequest,
-  type PageKind,
-  type PageTreeNode,
-} from '@core/pages/page-api';
+import { pageApi, type PageTreeNode } from '@core/pages/page-api';
 import { SearchModal } from '@core/search/SearchModal';
 import type { SearchNoteHit } from '@core/search/search-api';
 import { ConfirmModal } from '@core/ui/ConfirmModal';
@@ -41,18 +36,19 @@ import { AccessCodeGate } from './AccessCodeGate';
 import type { OutlineItem } from './editor/block-adapter';
 import type { EditorHeaderState } from './editor/EditorHeaderActions';
 import type { PageEditorHandle } from './editor/PageEditor';
-import { PageFormModal, type PageModalState } from './PageFormModal';
+import { PageMoveDialog } from './PageMoveDialog';
+import { PageSlugDialog } from './PageSlugDialog';
 import { PageTrashModal } from './PageTrashModal';
 import {
   collectParentIds,
+  countDescendants,
   filterPageTree,
-  findFirstDocument,
-  findNodeBySlug,
-  findPathById,
-  flattenDocuments,
+  findNodeById,
 } from './page-tree-utils';
 import { PanelResizer } from './PanelResizer';
 import { RightPanel } from './RightPanel';
+import { usePageMutations } from './use-page-mutations';
+import { usePageNavigation } from './use-page-navigation';
 import { WorkspaceHeader } from './WorkspaceHeader';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
 
@@ -61,35 +57,14 @@ const LazyPageEditor = lazy(() =>
 );
 
 const WIDTH_STORAGE_KEY = 'sharpnote.pageWidth';
-const LAST_PAGE_STORAGE_PREFIX = 'sharpnote.lastPage:';
-
-function lastPageKey(userName: string, notebookSlug: string): string {
-  return `${LAST_PAGE_STORAGE_PREFIX}${encodeURIComponent(userName)}/${encodeURIComponent(notebookSlug)}`;
-}
-
-function readLastPageSlug(userName: string, notebookSlug: string): string | null {
-  try {
-    return localStorage.getItem(lastPageKey(userName, notebookSlug));
-  } catch {
-    return null;
-  }
-}
-
-function rememberLastPageSlug(userName: string, notebookSlug: string, slug: string): void {
-  try {
-    localStorage.setItem(lastPageKey(userName, notebookSlug), slug);
-  } catch {
-    // Ignore storage errors in restricted contexts.
-  }
-}
-
-function clearLastPageSlug(userName: string, notebookSlug: string): void {
-  try {
-    localStorage.removeItem(lastPageKey(userName, notebookSlug));
-  } catch {
-    // Ignore storage errors in restricted contexts.
-  }
-}
+const SIDEBAR_WIDTH_STORAGE_KEY = 'sharpnote.sidebarWidth';
+const RIGHT_PANEL_WIDTH_STORAGE_KEY = 'sharpnote.rightPanelWidth';
+const DEFAULT_SIDEBAR_WIDTH = 256;
+const DEFAULT_RIGHT_PANEL_WIDTH = 288;
+const MIN_SIDEBAR_WIDTH = 200;
+const MAX_SIDEBAR_WIDTH = 480;
+const MIN_RIGHT_PANEL_WIDTH = 240;
+const MAX_RIGHT_PANEL_WIDTH = 560;
 
 function readStoredFullWidth(): boolean {
   try {
@@ -106,15 +81,6 @@ function rememberFullWidth(fullWidth: boolean): void {
     // Ignore storage errors in restricted contexts.
   }
 }
-
-const SIDEBAR_WIDTH_STORAGE_KEY = 'sharpnote.sidebarWidth';
-const RIGHT_PANEL_WIDTH_STORAGE_KEY = 'sharpnote.rightPanelWidth';
-const DEFAULT_SIDEBAR_WIDTH = 256;
-const DEFAULT_RIGHT_PANEL_WIDTH = 288;
-const MIN_SIDEBAR_WIDTH = 200;
-const MAX_SIDEBAR_WIDTH = 480;
-const MIN_RIGHT_PANEL_WIDTH = 240;
-const MAX_RIGHT_PANEL_WIDTH = 560;
 
 function readStoredWidth(key: string, fallback: number, min: number, max: number): number {
   try {
@@ -181,6 +147,7 @@ function NotebookWorkspaceContent({
   const pendingCandidateRef = useRef<string | null>(null);
   const accessCodeRef = useRef<string | null>(initialStoredCode);
   const processedHashRef = useRef<string | null>(null);
+
   const [confirmPublishNotebook, setConfirmPublishNotebook] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [autoExpandedForPageId, setAutoExpandedForPageId] = useState<string | null>(null);
@@ -207,17 +174,26 @@ function NotebookWorkspaceContent({
   );
   const [pageRefreshing, setPageRefreshing] = useState(false);
   const [search, setSearch] = useState('');
-  const [showArchived, setShowArchived] = useState(false);
 
   const [notebookMenuOpen, setNotebookMenuOpen] = useState(false);
   const [notebookPanelMode, setNotebookPanelMode] = useState<PanelMode | null>(null);
   const [notebookEditOpen, setNotebookEditOpen] = useState(false);
   const [confirmTrashNotebook, setConfirmTrashNotebook] = useState(false);
 
-  const [modalState, setModalState] = useState<PageModalState | null>(null);
+  const [inlineCreateParentId, setInlineCreateParentId] = useState<string | null | undefined>(
+    undefined,
+  );
+  const [inlineRenameId, setInlineRenameId] = useState<string | null>(null);
+  const [slugDialogNode, setSlugDialogNode] = useState<PageTreeNode | null>(null);
+  const [moveDialogPageId, setMoveDialogPageId] = useState<string | null>(null);
   const [trashOpen, setTrashOpen] = useState(false);
-  const [trashConfirmNode, setTrashConfirmNode] = useState<PageTreeNode | null>(null);
+  const [trashConfirmState, setTrashConfirmState] = useState<{
+    id: string;
+    title: string;
+    descendantCount: number;
+  } | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
+
   const [outlineState, setOutlineState] = useState<{
     pageId: string | null;
     items: OutlineItem[];
@@ -339,8 +315,13 @@ function NotebookWorkspaceContent({
   const canWrite = isOwner;
   const canManage = isOwner;
 
+  const treeQueryKey = useMemo(
+    () => ['pages', notebookId, 'tree', userId, codeEpoch] as const,
+    [notebookId, userId, codeEpoch],
+  );
+
   const treeQuery = useQuery({
-    queryKey: ['pages', notebookId, 'tree', userId, codeEpoch],
+    queryKey: treeQueryKey,
     queryFn: async ({ signal }) => {
       try {
         return await pageApi.tree(notebookId!, accessCodeRef.current, signal);
@@ -369,30 +350,22 @@ function NotebookWorkspaceContent({
 
   const tree = useMemo(() => treeQuery.data ?? [], [treeQuery.data]);
   const isSearching = search.trim().length > 0;
+  const visibleTree = useMemo(() => filterPageTree(tree, search), [tree, search]);
 
-  const visibleTree = useMemo(
-    () => filterPageTree(tree, { search, showArchived }),
-    [tree, search, showArchived],
-  );
-
-  const activeTreeNode = useMemo(
-    () => (pageSlug ? findNodeBySlug(tree, pageSlug) : null),
-    [tree, pageSlug],
-  );
-
-  const [renamingPage, setRenamingPage] = useState<{
-    id: string;
-    from: string;
-    to: string;
-  } | null>(null);
-  if (
-    renamingPage &&
-    ((pageSlug !== renamingPage.from && pageSlug !== renamingPage.to) ||
-      (pageSlug === renamingPage.to && activeTreeNode?.id === renamingPage.id))
-  ) {
-    setRenamingPage(null);
-  }
-  const pageId = activeTreeNode?.id ?? renamingPage?.id ?? null;
+  const {
+    activeTreeNode,
+    pageId,
+    prevPage: resolvedPrevPage,
+    nextPage: resolvedNextPage,
+    breadcrumbs: resolvedBreadcrumbs,
+    setRenamingPage,
+  } = usePageNavigation({
+    tree,
+    treeSuccess: treeQuery.isSuccess,
+    treeFetching: treeQuery.isFetching,
+    pageSlug,
+    baseUrl,
+  });
 
   const pageQuery = useQuery({
     queryKey: ['pages', notebookId, 'by-id', pageId, userId, codeEpoch],
@@ -419,59 +392,6 @@ function NotebookWorkspaceContent({
 
   const activePage = pageQuery.data ?? null;
 
-  useEffect(() => {
-    if (activeTreeNode?.kind === 'document' && pageSlug === activeTreeNode.slug) {
-      rememberLastPageSlug(userName, notebookSlug, activeTreeNode.slug);
-    }
-  }, [activeTreeNode, pageSlug, userName, notebookSlug]);
-
-  useEffect(() => {
-    if (pageSlug !== null || !treeQuery.isSuccess || treeQuery.isFetching) {
-      return;
-    }
-    const storedSlug = readLastPageSlug(userName, notebookSlug);
-    const storedNode = storedSlug ? findNodeBySlug(tree, storedSlug) : null;
-    const target =
-      storedNode?.kind === 'document' && (showArchived || !storedNode.isArchived)
-        ? storedNode
-        : findFirstDocument(tree, { includeArchived: showArchived });
-    if (target) {
-      void navigate(`${baseUrl}/${encodeURIComponent(target.slug)}`, { replace: true });
-    }
-  }, [
-    pageSlug,
-    treeQuery.isSuccess,
-    treeQuery.isFetching,
-    tree,
-    showArchived,
-    userName,
-    notebookSlug,
-    baseUrl,
-    navigate,
-  ]);
-
-  const orderedDocuments = useMemo(
-    () =>
-      flattenDocuments(tree, {
-        includeArchived: showArchived || (activePage?.isArchived ?? false),
-      }),
-    [tree, showArchived, activePage?.isArchived],
-  );
-
-  const { prevPage, nextPage } = useMemo(() => {
-    if (activePage?.kind !== 'document') {
-      return { prevPage: null, nextPage: null };
-    }
-    const index = orderedDocuments.findIndex((doc) => doc.id === activePage.id);
-    if (index === -1) {
-      return { prevPage: null, nextPage: null };
-    }
-    return {
-      prevPage: index > 0 ? orderedDocuments[index - 1] : null,
-      nextPage: index < orderedDocuments.length - 1 ? orderedDocuments[index + 1] : null,
-    };
-  }, [activePage, orderedDocuments]);
-
   const handleOutlineChange = useCallback(
     (items: OutlineItem[]) => {
       setOutlineState({ pageId: activePage?.id ?? null, items });
@@ -484,11 +404,6 @@ function NotebookWorkspaceContent({
       void navigate(location.pathname + location.search, { replace: true, state: null });
     }
   }, [locationRevealBlockId, location.pathname, location.search, navigate]);
-
-  const breadcrumbs = useMemo(
-    () => (activePage ? findPathById(tree, activePage.id) : []),
-    [tree, activePage],
-  );
 
   useEffect(() => {
     if (!notebook) {
@@ -513,11 +428,11 @@ function NotebookWorkspaceContent({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  if (activePage && breadcrumbs.length > 1 && autoExpandedForPageId !== activePage.id) {
+  if (activePage && resolvedBreadcrumbs.length > 1 && autoExpandedForPageId !== activePage.id) {
     setAutoExpandedForPageId(activePage.id);
     setExpandedIds((current) => {
       const next = new Set(current);
-      for (const crumb of breadcrumbs.slice(0, -1)) {
+      for (const crumb of resolvedBreadcrumbs.slice(0, -1)) {
         next.add(crumb.id);
       }
       return next;
@@ -534,19 +449,40 @@ function NotebookWorkspaceContent({
   function invalidatePages(): void {
     if (notebookId) {
       void queryClient.invalidateQueries({ queryKey: ['pages', notebookId] });
-      void queryClient.invalidateQueries({ queryKey: ['notes-search'] });
+      void queryClient.invalidateQueries({ queryKey: ['notes-search', notebookId] });
     }
   }
 
   function invalidateNotebooks(): void {
     void queryClient.invalidateQueries({ queryKey: ['notebooks'] });
-    void queryClient.invalidateQueries({ queryKey: ['notes-search'] });
+    void queryClient.invalidateQueries({ queryKey: ['notes-search', null] });
   }
 
   function invalidateNotebook(): void {
     void queryClient.invalidateQueries({ queryKey: notebookQueryKey });
     invalidateNotebooks();
   }
+
+  const expandParent = useCallback((parentId: string) => {
+    setExpandedIds((current) => new Set(current).add(parentId));
+  }, []);
+
+  const pageMutations = usePageMutations({
+    notebookId,
+    treeQueryKey,
+    baseUrl,
+    pageSlug,
+    activePage,
+    tree,
+    editorDirty,
+    onPendingNavHref: setPendingNavHref,
+    onExpandParent: expandParent,
+    onCloseSlugDialog: () => setSlugDialogNode(null),
+    onCloseMoveDialog: () => setMoveDialogPageId(null),
+    onCloseTrashConfirm: () => setTrashConfirmState(null),
+    onRenamingPage: setRenamingPage,
+    onActionError: setActionError,
+  });
 
   async function handleRefreshPage(): Promise<void> {
     if (!activePage || !notebookId) return;
@@ -606,135 +542,8 @@ function NotebookWorkspaceContent({
     },
   });
 
-  const createMutation = useMutation({
-    mutationFn: (payload: {
-      title: string;
-      kind: PageKind;
-      parentId: string | null;
-      slug: string | null;
-    }) =>
-      pageApi.create(notebookId!, {
-        title: payload.title,
-        kind: payload.kind,
-        parentId: payload.parentId,
-        slug: payload.slug,
-      }),
-    onSuccess: (created) => {
-      setExpandedIds((current) => {
-        const next = new Set(current);
-        if (created.parentId) {
-          next.add(created.parentId);
-        }
-        if (created.kind === 'folder') {
-          next.add(created.id);
-        }
-        return next;
-      });
-      setModalState(null);
-      setActionError(null);
-      invalidatePages();
-      if (created.kind !== 'folder') {
-        const target = `${baseUrl}/${encodeURIComponent(created.slug)}`;
-        if (editorDirty) {
-          setPendingNavHref(target);
-        } else {
-          void navigate(target);
-        }
-      }
-    },
-  });
-
-  const editMutation = useMutation({
-    mutationFn: (payload: { pageId: string; title: string; isArchived: boolean }) =>
-      pageApi.update(payload.pageId, {
-        title: payload.title,
-        isArchived: payload.isArchived,
-      }),
-    onSuccess: () => {
-      setModalState(null);
-      setActionError(null);
-      invalidatePages();
-    },
-    onError: (error) => {
-      if (!modalState) {
-        setActionError(error);
-      }
-    },
-  });
-
-  const slugMutation = useMutation({
-    mutationFn: (payload: { pageId: string; slug: string }) =>
-      pageApi.changeSlug(payload.pageId, payload.slug),
-    onSuccess: (updated) => {
-      const wasActive = activePage?.id === updated.id;
-      setModalState(null);
-      setActionError(null);
-      invalidatePages();
-      if (wasActive && pageSlug) {
-        rememberLastPageSlug(userName, notebookSlug, updated.slug);
-        setRenamingPage({ id: updated.id, from: pageSlug, to: updated.slug });
-        void navigate(`${baseUrl}/${encodeURIComponent(updated.slug)}`, { replace: true });
-      }
-    },
-  });
-
-  const moveMutation = useMutation({
-    mutationFn: (payload: { pageId: string; move: MovePageRequest }) =>
-      pageApi.move(payload.pageId, payload.move),
-    onMutate: () => setActionError(null),
-    onSuccess: (moved) => {
-      if (moved.parentId) {
-        setExpandedIds((current) => new Set(current).add(moved.parentId!));
-      }
-      invalidatePages();
-    },
-    onError: (error) => setActionError(error),
-  });
-
-  const trashMutation = useMutation({
-    mutationFn: (pageId: string) => pageApi.trash(pageId),
-    onMutate: () => setActionError(null),
-    onSuccess: (_data, trashedId) => {
-      const shouldLeavePage =
-        activePage !== null &&
-        (activePage.id === trashedId || breadcrumbs.some((crumb) => crumb.id === trashedId));
-      setTrashConfirmNode(null);
-      invalidatePages();
-      if (shouldLeavePage) {
-        clearLastPageSlug(userName, notebookSlug);
-        void navigate(baseUrl, { replace: true });
-      }
-    },
-    onError: (error) => {
-      setTrashConfirmNode(null);
-      setActionError(error);
-    },
-  });
-
-  const mutationPending =
-    createMutation.isPending ||
-    editMutation.isPending ||
-    slugMutation.isPending ||
-    moveMutation.isPending ||
-    trashMutation.isPending ||
-    visibilityMutation.isPending ||
-    trashNotebookMutation.isPending;
-
-  const modalError =
-    modalState?.mode === 'create'
-      ? createMutation.error
-      : modalState?.mode === 'edit'
-        ? editMutation.error
-        : modalState?.mode === 'slug'
-          ? slugMutation.error
-          : null;
-
-  function openModal(next: PageModalState): void {
-    createMutation.reset();
-    editMutation.reset();
-    slugMutation.reset();
-    setModalState(next);
-  }
+  const inlinePending = pageMutations.createMutation.isPending || pageMutations.renameMutation.isPending;
+  const mutationPending = visibilityMutation.isPending || trashNotebookMutation.isPending;
 
   function openNotebookEdit(): void {
     if (!notebook) {
@@ -790,6 +599,30 @@ function NotebookWorkspaceContent({
     }
     setCodeEpoch((n) => n + 1);
   }
+
+  function handleCopyCanonicalLink(node: PageTreeNode): void {
+    const url = `${window.location.origin}${baseUrl}/${encodeURIComponent(node.slug)}`;
+    void navigator.clipboard?.writeText(url).catch(() => {
+      // Ignore clipboard failures in restricted environments.
+    });
+  }
+
+  function handleTrashRequest(node: PageTreeNode): void {
+    // Always resolve in the complete active tree, never the filtered view.
+    const fullNode = findNodeById(tree, node.id) ?? node;
+    const descendantCount = countDescendants(fullNode);
+    if (descendantCount === 0) {
+      pageMutations.trashMutation.mutate(fullNode.id);
+      return;
+    }
+    setTrashConfirmState({
+      id: fullNode.id,
+      title: fullNode.title,
+      descendantCount,
+    });
+  }
+
+  const moveDialogNode = moveDialogPageId ? findNodeById(tree, moveDialogPageId) : null;
 
   const notebookNotFound =
     notebookQuery.isError &&
@@ -878,27 +711,52 @@ function NotebookWorkspaceContent({
       isOwner={isOwner}
       search={search}
       isSearching={isSearching}
-      showArchived={showArchived}
       notebookMenuOpen={notebookMenuOpen}
-      mutationPending={mutationPending}
+      mutationPending={mutationPending || inlinePending}
+      movePending={pageMutations.movePending}
       treePending={treeQuery.isPending}
       treeError={treeQuery.isError ? treeQuery.error : null}
       tree={tree}
       visibleTree={visibleTree}
       activePageId={activePage?.id ?? activeTreeNode?.id ?? null}
       expandedIds={effectiveExpandedIds}
+      inlineCreateParentId={inlineCreateParentId}
+      inlineRenameId={inlineRenameId}
       onCloseMobileSidebar={() => setMobileSidebarOpen(false)}
       onToggleNotebookMenu={() => setNotebookMenuOpen((open) => !open)}
       onCloseNotebookMenu={() => setNotebookMenuOpen(false)}
-      onCreateRoot={(kind) =>
-        openModal({
-          mode: 'create',
-          parentId: null,
-          parentTitle: null,
-          initialKind: kind,
-        })
-      }
-      onToggleShowArchived={() => setShowArchived((current) => !current)}
+      onStartCreateRoot={() => {
+        if (inlinePending) return;
+        setInlineRenameId(null);
+        setInlineCreateParentId(null);
+      }}
+      onStartCreateChild={(node) => {
+        if (inlinePending) return;
+        setInlineRenameId(null);
+        setExpandedIds((current) => new Set(current).add(node.id));
+        setInlineCreateParentId(node.id);
+      }}
+      onCommitInlineCreate={(parentId, title, onError) => {
+        pageMutations.createMutation.mutate(
+          { title, parentId },
+          { onSuccess: () => setInlineCreateParentId(undefined), onError },
+        );
+      }}
+      onCancelInlineCreate={() => setInlineCreateParentId(undefined)}
+      onStartRename={(id) => {
+        if (inlinePending) return;
+        setInlineCreateParentId(undefined);
+        setInlineRenameId(id);
+      }}
+      onCommitRename={(id, title, onError) => {
+        pageMutations.renameMutation.mutate(
+          { pageId: id, value: title },
+          { onSuccess: () => setInlineRenameId(null), onError },
+        );
+      }}
+      onCancelRename={() => setInlineRenameId(null)}
+      onCommitIcon={(id, icon) => pageMutations.iconMutation.mutate({ pageId: id, value: icon })}
+      onOpenMove={(node) => setMoveDialogPageId(node.id)}
       onOpenTrash={() => setTrashOpen(true)}
       onOpenNotebookEdit={openNotebookEdit}
       onOpenNotebookPanel={(mode) => setNotebookPanelMode(mode)}
@@ -915,46 +773,17 @@ function NotebookWorkspaceContent({
       onRefreshTree={() => void treeQuery.refetch()}
       treeRefreshing={treeQuery.isFetching}
       onToggleExpand={toggleExpand}
-      onCreateChild={(node) =>
-        openModal({
-          mode: 'create',
-          parentId: node.id,
-          parentTitle: node.title,
-          initialKind: 'document',
-        })
-      }
-      onEditPage={(node) =>
-        openModal({
-          mode: 'edit',
-          pageId: node.id,
-          title: node.title,
-          isArchived: node.isArchived,
-        })
-      }
-      onChangeSlug={(node) =>
-        openModal({
-          mode: 'slug',
-          pageId: node.id,
-          title: node.title,
-          slug: node.slug,
-        })
-      }
-      onToggleArchive={(node) =>
-        editMutation.mutate({
-          pageId: node.id,
-          title: node.title,
-          isArchived: !node.isArchived,
-        })
-      }
-      onTrashPage={(node) => setTrashConfirmNode(node)}
-      onMovePage={(pageId, move) => moveMutation.mutate({ pageId, move })}
+      onChangeSlug={(node) => {
+        pageMutations.slugMutation.reset();
+        setSlugDialogNode(node);
+      }}
+      onCopyLink={handleCopyCanonicalLink}
+      onTrashPage={handleTrashRequest}
+      onMovePage={(id, move) => pageMutations.movePage(id, move)}
     />
   );
 
-  const visibleOutline =
-    activePage?.kind === 'document' && outlineState.pageId === activePage.id
-      ? outlineState.items
-      : [];
+  const visibleOutline = outlineState.pageId === activePage?.id ? outlineState.items : [];
 
   function handleSelectOutline(item: OutlineItem): void {
     editorRef.current?.revealBlock(item.id);
@@ -995,6 +824,47 @@ function NotebookWorkspaceContent({
     event.stopPropagation();
     setPendingNavHref(href);
   }
+
+  const activeChildren = activeTreeNode?.children ?? [];
+  const childDirectory =
+    activeChildren.length > 0 ? (
+      <div className="flex flex-col gap-3 rounded-2xl border border-line-strong/30 bg-card/45 p-5">
+        <p className="text-xs font-medium tracking-wide text-muted uppercase">
+          {t('pages.childrenDirectoryTitle')}
+        </p>
+        <ul className="flex flex-col gap-1">
+          {activeChildren.map((child) => (
+            <li key={child.id}>
+              <Link
+                to={`${baseUrl}/${encodeURIComponent(child.slug)}`}
+                className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-ink transition-colors hover:bg-ink/6 hover:text-primary"
+              >
+                {child.icon ? (
+                  <span className="shrink-0 text-base leading-none" aria-hidden="true">
+                    {child.icon}
+                  </span>
+                ) : (
+                  <svg
+                    className="h-4 w-4 shrink-0 text-muted"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.8}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
+                    <path d="M14 3v5h5" />
+                  </svg>
+                )}
+                <span className="min-w-0 flex-1 truncate">{child.title}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ) : null;
 
   return (
     <div
@@ -1062,7 +932,7 @@ function NotebookWorkspaceContent({
           notebook={notebook}
           baseUrl={baseUrl}
           activePage={activePage}
-          breadcrumbs={breadcrumbs}
+          breadcrumbs={resolvedBreadcrumbs}
           leftOpen={leftOpen}
           rightOpen={rightOpen}
           mobileRightOpen={mobileRightOpen}
@@ -1079,55 +949,49 @@ function NotebookWorkspaceContent({
         />
 
         <div className="relative flex min-h-0 flex-1 flex-col">
-          {!fullWidth &&
-            activePage?.kind === 'document' &&
-            !editorHeaderState?.isEditing &&
-            prevPage && (
-              <Link
-                to={`${baseUrl}/${encodeURIComponent(prevPage.slug)}`}
-                aria-label={`${t('pages.prevPage')}: ${prevPage.title}`}
-                title={`${t('pages.prevPage')}: ${prevPage.title}`}
-                className="absolute top-1/2 left-3 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong/35 bg-elevated/85 text-muted shadow-sm backdrop-blur-sm transition-colors hover:bg-elevated hover:text-ink md:inline-flex"
+          {!fullWidth && activePage && !editorHeaderState?.isEditing && resolvedPrevPage && (
+            <Link
+              to={`${baseUrl}/${encodeURIComponent(resolvedPrevPage.slug)}`}
+              aria-label={`${t('pages.prevPage')}: ${resolvedPrevPage.title}`}
+              title={`${t('pages.prevPage')}: ${resolvedPrevPage.title}`}
+              className="absolute top-1/2 left-3 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong/35 bg-elevated/85 text-muted shadow-sm backdrop-blur-sm transition-colors hover:bg-elevated hover:text-ink md:inline-flex"
+            >
+              <svg
+                className="h-5 w-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
               >
-                <svg
-                  className="h-5 w-5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.8}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m15 18-6-6 6-6" />
-                </svg>
-              </Link>
-            )}
+                <path d="m15 18-6-6 6-6" />
+              </svg>
+            </Link>
+          )}
 
-          {!fullWidth &&
-            activePage?.kind === 'document' &&
-            !editorHeaderState?.isEditing &&
-            nextPage && (
-              <Link
-                to={`${baseUrl}/${encodeURIComponent(nextPage.slug)}`}
-                aria-label={`${t('pages.nextPage')}: ${nextPage.title}`}
-                title={`${t('pages.nextPage')}: ${nextPage.title}`}
-                className="absolute top-1/2 right-3 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong/35 bg-elevated/85 text-muted shadow-sm backdrop-blur-sm transition-colors hover:bg-elevated hover:text-ink md:inline-flex"
+          {!fullWidth && activePage && !editorHeaderState?.isEditing && resolvedNextPage && (
+            <Link
+              to={`${baseUrl}/${encodeURIComponent(resolvedNextPage.slug)}`}
+              aria-label={`${t('pages.nextPage')}: ${resolvedNextPage.title}`}
+              title={`${t('pages.nextPage')}: ${resolvedNextPage.title}`}
+              className="absolute top-1/2 right-3 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong/35 bg-elevated/85 text-muted shadow-sm backdrop-blur-sm transition-colors hover:bg-elevated hover:text-ink md:inline-flex"
+            >
+              <svg
+                className="h-5 w-5"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.8}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
               >
-                <svg
-                  className="h-5 w-5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.8}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="m9 18 6-6-6-6" />
-                </svg>
-              </Link>
-            )}
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </Link>
+          )}
 
           <section
             id="workspace-main"
@@ -1178,101 +1042,94 @@ function NotebookWorkspaceContent({
               <div
                 className={`mx-auto flex w-full flex-1 flex-col ${fullWidth ? '' : 'md:max-w-3xl'}`}
               >
-                {activePage.kind === 'document' && (
-                  <Suspense
-                    fallback={
-                      <div className="flex flex-1 items-center justify-center py-12">
-                        <p className="text-sm text-muted" role="status">
-                          {t('notebooks.loading')}
-                        </p>
-                      </div>
-                    }
+                <Suspense
+                  fallback={
+                    <div className="flex flex-1 items-center justify-center py-12">
+                      <p className="text-sm text-muted" role="status">
+                        {t('notebooks.loading')}
+                      </p>
+                    </div>
+                  }
+                >
+                  <LazyPageEditor
+                    key={activePage.id}
+                    ref={editorRef}
+                    page={activePage}
+                    accessCode={accessCode}
+                    codeEpoch={codeEpoch}
+                    canWrite={canWrite}
+                    emptyContentFallback={childDirectory}
+                    onHeaderStateChange={setEditorHeaderState}
+                    initialRevealBlockId={locationRevealBlockId}
+                    onRevealHandled={handleRevealHandled}
+                    onPageUpdated={invalidatePages}
+                    onOutlineChange={handleOutlineChange}
+                    onDirtyChange={setEditorDirty}
+                  />
+                </Suspense>
+
+                {!editorHeaderState?.isEditing && Boolean(resolvedPrevPage ?? resolvedNextPage) && (
+                  <nav
+                    aria-label={`${t('pages.prevPage')} / ${t('pages.nextPage')}`}
+                    className={`mt-auto grid grid-cols-2 gap-3 border-t border-ink/8 pt-5 pb-8 ${fullWidth ? '' : 'md:hidden'}`}
                   >
-                    <LazyPageEditor
-                      key={activePage.id}
-                      ref={editorRef}
-                      page={activePage}
-                      accessCode={accessCode}
-                      codeEpoch={codeEpoch}
-                      canWrite={canWrite}
-                      onHeaderStateChange={setEditorHeaderState}
-                      initialRevealBlockId={locationRevealBlockId}
-                      onRevealHandled={handleRevealHandled}
-                      onPageUpdated={invalidatePages}
-                      onOutlineChange={handleOutlineChange}
-                      onDirtyChange={setEditorDirty}
-                    />
-                  </Suspense>
+                    {resolvedPrevPage ? (
+                      <Link
+                        to={`${baseUrl}/${encodeURIComponent(resolvedPrevPage.slug)}`}
+                        className="group flex min-w-0 items-center gap-2.5 rounded-xl border border-line-strong/30 bg-card/60 px-3.5 py-2.5 text-left transition-colors hover:bg-card"
+                      >
+                        <svg
+                          className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:-translate-x-0.5 group-hover:text-ink"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={1.8}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="m15 18-6-6 6-6" />
+                        </svg>
+                        <span className="flex min-w-0 flex-col">
+                          <span className="text-[0.6875rem] text-muted">{t('pages.prevPage')}</span>
+                          <span className="truncate text-sm font-medium text-ink">
+                            {resolvedPrevPage.title}
+                          </span>
+                        </span>
+                      </Link>
+                    ) : (
+                      <div />
+                    )}
+
+                    {resolvedNextPage ? (
+                      <Link
+                        to={`${baseUrl}/${encodeURIComponent(resolvedNextPage.slug)}`}
+                        className="group flex min-w-0 items-center justify-end gap-2.5 rounded-xl border border-line-strong/30 bg-card/60 px-3.5 py-2.5 text-right transition-colors hover:bg-card"
+                      >
+                        <span className="flex min-w-0 flex-col">
+                          <span className="text-[0.6875rem] text-muted">{t('pages.nextPage')}</span>
+                          <span className="truncate text-sm font-medium text-ink">
+                            {resolvedNextPage.title}
+                          </span>
+                        </span>
+                        <svg
+                          className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={1.8}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="m9 18 6-6-6-6" />
+                        </svg>
+                      </Link>
+                    ) : (
+                      <div />
+                    )}
+                  </nav>
                 )}
-
-                {activePage.kind === 'document' &&
-                  !editorHeaderState?.isEditing &&
-                  Boolean(prevPage ?? nextPage) && (
-                    <nav
-                      aria-label={`${t('pages.prevPage')} / ${t('pages.nextPage')}`}
-                      className={`mt-auto grid grid-cols-2 gap-3 border-t border-ink/8 pt-5 pb-8 ${fullWidth ? '' : 'md:hidden'}`}
-                    >
-                      {prevPage ? (
-                        <Link
-                          to={`${baseUrl}/${encodeURIComponent(prevPage.slug)}`}
-                          className="group flex min-w-0 items-center gap-2.5 rounded-xl border border-line-strong/30 bg-card/60 px-3.5 py-2.5 text-left transition-colors hover:bg-card"
-                        >
-                          <svg
-                            className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:-translate-x-0.5 group-hover:text-ink"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth={1.8}
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path d="m15 18-6-6 6-6" />
-                          </svg>
-                          <span className="flex min-w-0 flex-col">
-                            <span className="text-[0.6875rem] text-muted">
-                              {t('pages.prevPage')}
-                            </span>
-                            <span className="truncate text-sm font-medium text-ink">
-                              {prevPage.title}
-                            </span>
-                          </span>
-                        </Link>
-                      ) : (
-                        <div />
-                      )}
-
-                      {nextPage ? (
-                        <Link
-                          to={`${baseUrl}/${encodeURIComponent(nextPage.slug)}`}
-                          className="group flex min-w-0 items-center justify-end gap-2.5 rounded-xl border border-line-strong/30 bg-card/60 px-3.5 py-2.5 text-right transition-colors hover:bg-card"
-                        >
-                          <span className="flex min-w-0 flex-col">
-                            <span className="text-[0.6875rem] text-muted">
-                              {t('pages.nextPage')}
-                            </span>
-                            <span className="truncate text-sm font-medium text-ink">
-                              {nextPage.title}
-                            </span>
-                          </span>
-                          <svg
-                            className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth={1.8}
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            aria-hidden="true"
-                          >
-                            <path d="m9 18 6-6-6-6" />
-                          </svg>
-                        </Link>
-                      ) : (
-                        <div />
-                      )}
-                    </nav>
-                  )}
               </div>
             )}
           </section>
@@ -1383,16 +1240,27 @@ function NotebookWorkspaceContent({
         />
       )}
 
-      {modalState && (
-        <PageFormModal
-          key={`${modalState.mode}-${modalState.mode === 'create' ? (modalState.parentId ?? 'root') : modalState.pageId}`}
-          state={modalState}
-          pending={createMutation.isPending || editMutation.isPending || slugMutation.isPending}
-          error={modalError}
-          onCreate={(payload) => createMutation.mutate(payload)}
-          onEdit={(payload) => editMutation.mutate(payload)}
-          onChangeSlug={(payload) => slugMutation.mutate(payload)}
-          onClose={() => setModalState(null)}
+      {slugDialogNode && (
+        <PageSlugDialog
+          key={slugDialogNode.id}
+          pageId={slugDialogNode.id}
+          title={slugDialogNode.title}
+          initialSlug={slugDialogNode.slug}
+          pending={pageMutations.slugMutation.isPending}
+          error={pageMutations.slugMutation.error}
+          onSubmit={(payload) => pageMutations.slugMutation.mutate(payload)}
+          onClose={() => setSlugDialogNode(null)}
+        />
+      )}
+
+      {moveDialogNode && (
+        <PageMoveDialog
+          key={moveDialogNode.id}
+          page={moveDialogNode}
+          tree={tree}
+          pending={pageMutations.movePending}
+          onMove={(id, payload) => pageMutations.movePage(id, payload)}
+          onClose={() => setMoveDialogPageId(null)}
         />
       )}
 
@@ -1424,7 +1292,9 @@ function NotebookWorkspaceContent({
           onClose={() => setNotebookPanelMode(null)}
           onChanged={invalidateNotebook}
           onRenamed={(nextSlug) => {
-            queryClient.removeQueries({ queryKey: ['notebook-by-url', userId, isAuthenticated, userName, notebookSlug] });
+            queryClient.removeQueries({
+              queryKey: ['notebook-by-url', userId, isAuthenticated, userName, notebookSlug],
+            });
             const nextBase = `/n/${encodeURIComponent(userName)}/${encodeURIComponent(nextSlug)}`;
             const target = pageSlug ? `${nextBase}/${encodeURIComponent(pageSlug)}` : nextBase;
             void navigate(target, { replace: true });
@@ -1462,17 +1332,21 @@ function NotebookWorkspaceContent({
         />
       )}
 
-      {trashConfirmNode && (
+      {trashConfirmState && (
         <ConfirmModal
           title={t('pages.trash')}
-          subtitle={trashConfirmNode.title}
-          body={<p className="text-sm text-ink">{t('pages.confirmTrash')}</p>}
+          subtitle={trashConfirmState.title}
+          body={
+            <p className="text-sm text-ink">
+              {t('pages.confirmTrashBranch', { count: trashConfirmState.descendantCount })}
+            </p>
+          }
           cancelLabel={t('notebooks.cancel')}
           confirmLabel={t('notebooks.confirm')}
           confirmTone="danger"
-          pending={trashMutation.isPending}
-          onCancel={() => setTrashConfirmNode(null)}
-          onConfirm={() => trashMutation.mutate(trashConfirmNode.id)}
+          pending={pageMutations.trashMutation.isPending}
+          onCancel={() => setTrashConfirmState(null)}
+          onConfirm={() => pageMutations.trashMutation.mutate(trashConfirmState.id)}
         />
       )}
 
@@ -1481,7 +1355,13 @@ function NotebookWorkspaceContent({
           notebookId={notebook.id}
           notebookTitle={notebook.title}
           onClose={() => setTrashOpen(false)}
-          onChanged={invalidatePages}
+          onRestored={() => {
+            if (notebookId) {
+              void queryClient.invalidateQueries({ queryKey: ['pages', notebookId, 'tree'] });
+              void queryClient.invalidateQueries({ queryKey: ['notes-search', notebookId] });
+            }
+            invalidateNotebooks();
+          }}
         />
       )}
     </div>

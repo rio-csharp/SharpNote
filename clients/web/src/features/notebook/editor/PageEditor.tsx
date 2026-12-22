@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
+  type ReactNode,
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -58,6 +59,7 @@ export interface PageEditorProps {
   accessCode: string | null;
   codeEpoch?: number;
   canWrite: boolean;
+  emptyContentFallback?: ReactNode;
   headerActionsSlot?: HTMLElement | null;
   onHeaderStateChange?: (state: EditorHeaderState | null) => void;
   initialRevealBlockId?: string | null;
@@ -77,6 +79,7 @@ export function PageEditor({
   accessCode,
   codeEpoch = 0,
   canWrite,
+  emptyContentFallback = null,
   headerActionsSlot = null,
   onHeaderStateChange,
   initialRevealBlockId = null,
@@ -95,7 +98,7 @@ export function PageEditor({
   const blocksQuery = useQuery({
     queryKey: blocksQueryKey,
     queryFn: ({ signal }) => blockApi.list(page.id, accessCode, signal),
-    refetchOnMount: user && canWrite && !page.isArchived ? 'always' : true,
+    refetchOnMount: user && canWrite ? 'always' : true,
     retry: false,
   });
 
@@ -124,7 +127,7 @@ export function PageEditor({
 
   return (
     <PageEditorCanvas
-      key={JSON.stringify([user?.id, page.id, page.isArchived, canWrite])}
+      key={JSON.stringify([user?.id, page.id, canWrite])}
       userId={user?.id}
       blocksVerified={blocksQuery.isSuccess && blocksQuery.fetchStatus === 'idle'}
       ref={ref}
@@ -133,6 +136,7 @@ export function PageEditor({
       blocksQueryKey={blocksQueryKey}
       accessCode={accessCode}
       canWrite={canWrite}
+      emptyContentFallback={emptyContentFallback}
       headerActionsSlot={headerActionsSlot}
       onHeaderStateChange={onHeaderStateChange}
       initialRevealBlockId={initialRevealBlockId}
@@ -166,6 +170,7 @@ interface PageEditorCanvasProps {
   blocksQueryKey: readonly unknown[];
   accessCode: string | null;
   canWrite: boolean;
+  emptyContentFallback: ReactNode;
   headerActionsSlot: HTMLElement | null;
   onHeaderStateChange?: (state: EditorHeaderState | null) => void;
   initialRevealBlockId: string | null;
@@ -185,6 +190,7 @@ function PageEditorCanvas({
   blocksQueryKey,
   accessCode,
   canWrite,
+  emptyContentFallback,
   headerActionsSlot,
   onHeaderStateChange,
   initialRevealBlockId,
@@ -237,7 +243,7 @@ function PageEditorCanvas({
   const [exporting, setExporting] = useState(false);
   const [wordPopover, setWordPopover] = useState<WordPopoverTarget | null>(null);
 
-  const effectiveEditing = isEditing && !page.isArchived;
+  const effectiveEditing = isEditing;
 
   useEffect(() => {
     isEditingRef.current = effectiveEditing;
@@ -253,7 +259,7 @@ function PageEditorCanvas({
   }, [page.id]);
 
   const [syncFailed, setSyncFailed] = useState(false);
-  const canEdit = canWrite && !page.isArchived && draft === null && !syncFailed;
+  const canEdit = canWrite && draft === null && !syncFailed;
   const draftConflict = draft && draft.baseline !== draftBaseline(blocks);
 
   const extensions = useMemo(
@@ -504,7 +510,7 @@ function PageEditorCanvas({
   function startEditing(restore = false): void {
     if (!editor || editor.isDestroyed) return;
     if (restore) {
-      if (!draft || !blocksVerified || draftConflict || !canWrite || page.isArchived) return;
+      if (!draft || !blocksVerified || draftConflict || !canWrite) return;
       try {
         const doc = editor.schema.nodeFromJSON(JSON.parse(draft.content));
         doc.check();
@@ -732,11 +738,6 @@ function PageEditorCanvas({
         createPortal(actionControls, headerActionsSlot)
       ) : (
         <div className="flex items-center justify-end gap-2">
-          {page.isArchived && (
-            <span className="rounded-full bg-ink/8 px-2.5 py-0.5 text-xs font-medium text-muted">
-              {t('editor.archivedReadOnly')}
-            </span>
-          )}
           {actionControls}
         </div>
       )}
@@ -759,10 +760,7 @@ function PageEditorCanvas({
           className="flex flex-wrap items-center gap-3 rounded-xl bg-card px-4 py-3 text-sm"
           role="status"
         >
-          {page.isArchived ? (
-            t('editor.draft.archived')
-          ) : (
-            <>
+          <>
               <span>
                 {t(
                   invalidDraft
@@ -792,8 +790,7 @@ function PageEditorCanvas({
               <button type="button" onClick={() => setConfirmDiscardOpen(true)}>
                 {t('editor.draft.discard')}
               </button>
-            </>
-          )}
+          </>
         </div>
       )}
 
@@ -837,12 +834,13 @@ function PageEditorCanvas({
         </div>
       )}
 
-      {showEmptyReadState && (
-        <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-line-strong/40 bg-card/45 px-6 py-14 text-center">
-          <p className="text-sm font-medium text-ink">{t('editor.emptyDocument')}</p>
-          {canEdit && <p className="text-xs text-muted">{t('editor.emptyDocumentHint')}</p>}
-        </div>
-      )}
+      {showEmptyReadState &&
+        (emptyContentFallback ?? (
+          <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-line-strong/40 bg-card/45 px-6 py-14 text-center">
+            <p className="text-sm font-medium text-ink">{t('editor.emptyDocument')}</p>
+            {canEdit && <p className="text-xs text-muted">{t('editor.emptyDocumentHint')}</p>}
+          </div>
+        ))}
 
       <EditorNotebookContext.Provider value={editorNotebookContextValue}>
         <div

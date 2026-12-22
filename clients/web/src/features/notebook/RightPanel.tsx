@@ -49,7 +49,7 @@ export function RightPanel({
   }
 
   const baseUrl = `/n/${encodeURIComponent(userName)}/${encodeURIComponent(notebookSlug)}`;
-  const folderChildren = activePage?.kind === 'folder' ? (activeTreeNode?.children ?? []) : [];
+  const childLinks = outline.length === 0 ? (activeTreeNode?.children ?? []) : [];
 
   const activeIndex = TAB_IDS.indexOf(tab);
   const tabId = (id: RightPanelTab) => `${instanceId}-tab-${id}`;
@@ -152,16 +152,16 @@ export function RightPanel({
       >
         {activePage === null ? (
           <p className="text-xs leading-relaxed text-muted">{t('pages.outlineOverviewHint')}</p>
-        ) : folderChildren.length > 0 ? (
+        ) : childLinks.length > 0 ? (
           <ul className="flex flex-col gap-1">
-            {folderChildren.map((child) => (
+            {childLinks.map((child) => (
               <li key={child.id}>
                 <Link
                   to={`${baseUrl}/${encodeURIComponent(child.slug)}`}
                   onClick={onClose}
                   className="block truncate rounded-lg px-2 py-1.5 text-xs text-muted transition-colors hover:bg-ink/5 hover:text-ink"
                 >
-                  {child.title}
+                  {child.icon ? `${child.icon} ${child.title}` : child.title}
                 </Link>
               </li>
             ))}

@@ -119,8 +119,16 @@ export type ChangeNotebookVisibilityRequest = {
     visibility: string;
 };
 
+export type ChangePageIconRequest = {
+    icon: null | string;
+};
+
 export type ChangePageSlugRequest = {
     slug: string;
+};
+
+export type ChangePageTitleRequest = {
+    title: string;
 };
 
 export type CompleteUploadRequest = {
@@ -143,7 +151,7 @@ export type CreateNotebookRequest = {
 export type CreatePageRequest = {
     title: string;
     parentId?: null | string;
-    kind?: null | string;
+    icon?: null | string;
     slug?: null | string;
     afterPageId?: null | string;
 };
@@ -200,8 +208,8 @@ export type MediaQuotaResponse = {
 };
 
 export type MovePageRequest = {
-    parentId?: null | string;
-    afterPageId?: null | string;
+    parentId: null | string;
+    afterPageId: null | string;
 };
 
 export type NotebookAccessCodeResponse = {
@@ -303,11 +311,9 @@ export type PageResponse = {
     id: string;
     notebookId: string;
     parentId: null | string;
-    kind: string;
     title: string;
+    icon: null | string;
     slug: string;
-    sortKey: string;
-    isArchived: boolean;
     createdAtUtc: string;
     updatedAtUtc: string;
 };
@@ -315,11 +321,9 @@ export type PageResponse = {
 export type PageTreeNodeResponse = {
     id: string;
     parentId: null | string;
-    kind: string;
     title: string;
+    icon: null | string;
     slug: string;
-    sortKey: string;
-    isArchived: boolean;
     children: Array<PageTreeNodeResponse>;
 };
 
@@ -391,8 +395,6 @@ export type SearchNoteHitResponse = {
     pageId: string;
     pageSlug: string;
     pageTitle: string;
-    pageKind: string;
-    isArchived: boolean;
     blockId: null | string;
     blockType: null | string;
     snippet: string;
@@ -425,10 +427,10 @@ export type SignMediaUrlsResponse = {
 export type TrashedPageResponse = {
     id: string;
     notebookId: string;
-    parentId: null | string;
-    kind: string;
     title: string;
+    icon: null | string;
     slug: string;
+    descendantCount: number;
     trashedAtUtc: string;
 };
 
@@ -436,11 +438,6 @@ export type UpdateNotebookRequest = {
     title: string;
     description?: null | string;
     icon?: null | string;
-};
-
-export type UpdatePageRequest = {
-    title: string;
-    isArchived?: null | boolean;
 };
 
 export type UpdateUserStorageConfigRequest = {
@@ -2514,7 +2511,9 @@ export type DeleteApiPagesByIdData = {
     path: {
         id: string;
     };
-    query?: never;
+    query?: {
+        expectedTrashedAtUtc?: string;
+    };
     url: '/api/pages/{id}';
 };
 
@@ -2602,16 +2601,16 @@ export type GetApiPagesByIdResponses = {
 
 export type GetApiPagesByIdResponse = GetApiPagesByIdResponses[keyof GetApiPagesByIdResponses];
 
-export type PutApiPagesByIdData = {
-    body: UpdatePageRequest;
+export type PutApiPagesByIdTitleData = {
+    body: ChangePageTitleRequest;
     path: {
         id: string;
     };
     query?: never;
-    url: '/api/pages/{id}';
+    url: '/api/pages/{id}/title';
 };
 
-export type PutApiPagesByIdErrors = {
+export type PutApiPagesByIdTitleErrors = {
     /**
      * Bad Request
      */
@@ -2638,16 +2637,63 @@ export type PutApiPagesByIdErrors = {
     500: ProblemDetails;
 };
 
-export type PutApiPagesByIdError = PutApiPagesByIdErrors[keyof PutApiPagesByIdErrors];
+export type PutApiPagesByIdTitleError = PutApiPagesByIdTitleErrors[keyof PutApiPagesByIdTitleErrors];
 
-export type PutApiPagesByIdResponses = {
+export type PutApiPagesByIdTitleResponses = {
     /**
      * OK
      */
     200: PageResponse;
 };
 
-export type PutApiPagesByIdResponse = PutApiPagesByIdResponses[keyof PutApiPagesByIdResponses];
+export type PutApiPagesByIdTitleResponse = PutApiPagesByIdTitleResponses[keyof PutApiPagesByIdTitleResponses];
+
+export type PutApiPagesByIdIconData = {
+    body: ChangePageIconRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/pages/{id}/icon';
+};
+
+export type PutApiPagesByIdIconErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PutApiPagesByIdIconError = PutApiPagesByIdIconErrors[keyof PutApiPagesByIdIconErrors];
+
+export type PutApiPagesByIdIconResponses = {
+    /**
+     * OK
+     */
+    200: PageResponse;
+};
+
+export type PutApiPagesByIdIconResponse = PutApiPagesByIdIconResponses[keyof PutApiPagesByIdIconResponses];
 
 export type PutApiPagesByIdSlugData = {
     body: ChangePageSlugRequest;
@@ -3179,7 +3225,6 @@ export type GetApiSearchData = {
     query?: {
         q?: string;
         notebookId?: string;
-        includeArchived?: boolean;
         limit?: number;
     };
     url: '/api/search';

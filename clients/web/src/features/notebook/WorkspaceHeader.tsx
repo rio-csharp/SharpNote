@@ -131,14 +131,14 @@ export function WorkspaceHeader({
       </div>
 
       <div className="flex max-w-full min-w-0 items-center justify-center gap-2 overflow-hidden">
+        {activePage?.icon && (
+          <span className="shrink-0 text-sm leading-none" aria-hidden="true">
+            {activePage.icon}
+          </span>
+        )}
         <h1 className="min-w-0 truncate text-sm font-medium text-ink" title={pageTitle}>
           {pageTitle}
         </h1>
-        {activePage?.isArchived && (
-          <span className="hidden shrink-0 rounded-full bg-ink/8 px-2 py-0.5 text-[0.6875rem] font-medium text-muted sm:inline-flex">
-            {t('editor.archivedReadOnly')}
-          </span>
-        )}
       </div>
 
       <div className="flex shrink-0 items-center justify-end gap-1">

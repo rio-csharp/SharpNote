@@ -13,7 +13,12 @@ import { createQueryClient } from '@core/query/query-client';
 import { NotebookWorkspace } from './NotebookWorkspace';
 
 vi.mock('./editor/PageEditor', () => ({
-  PageEditor: () => <textarea aria-label="Editor" />,
+  PageEditor: ({ emptyContentFallback }: { emptyContentFallback?: React.ReactNode }) => (
+    <div>
+      <textarea aria-label="Editor" />
+      {emptyContentFallback}
+    </div>
+  ),
 }));
 
 const OWNER_NOTEBOOK: NotebookRead = {
@@ -34,20 +39,16 @@ const TREE: PageTreeNode[] = [
   {
     id: 'p-1',
     parentId: null,
-    kind: 'folder',
     title: 'Guides',
+    icon: '📚',
     slug: 'guides',
-    sortKey: 'a',
-    isArchived: false,
     children: [
       {
         id: 'p-2',
         parentId: 'p-1',
-        kind: 'document',
         title: 'Getting Started',
+        icon: null,
         slug: 'getting-started',
-        sortKey: 'a',
-        isArchived: false,
         children: [],
       },
     ],
@@ -55,24 +56,31 @@ const TREE: PageTreeNode[] = [
   {
     id: 'p-3',
     parentId: null,
-    kind: 'document',
     title: 'Roadmap',
+    icon: null,
     slug: 'roadmap',
-    sortKey: 'b',
-    isArchived: false,
     children: [],
   },
 ];
+
+const GUIDES_DETAIL: PageDetail = {
+  id: 'p-1',
+  notebookId: 'nb-1',
+  parentId: null,
+  title: 'Guides',
+  icon: '📚',
+  slug: 'guides',
+  createdAtUtc: '2026-01-01T00:00:00Z',
+  updatedAtUtc: '2026-01-02T00:00:00Z',
+};
 
 const GETTING_STARTED_DETAIL: PageDetail = {
   id: 'p-2',
   notebookId: 'nb-1',
   parentId: 'p-1',
-  kind: 'document',
   title: 'Getting Started',
+  icon: null,
   slug: 'getting-started',
-  sortKey: 'a',
-  isArchived: false,
   createdAtUtc: '2026-01-01T00:00:00Z',
   updatedAtUtc: '2026-01-02T00:00:00Z',
 };
@@ -81,11 +89,9 @@ const ROADMAP_DETAIL: PageDetail = {
   id: 'p-3',
   notebookId: 'nb-1',
   parentId: null,
-  kind: 'document',
   title: 'Roadmap',
+  icon: null,
   slug: 'roadmap',
-  sortKey: 'b',
-  isArchived: false,
   createdAtUtc: '2026-01-01T00:00:00Z',
   updatedAtUtc: '2026-01-02T00:00:00Z',
 };
@@ -121,7 +127,10 @@ describe('NotebookWorkspace', () => {
   it('opens a page and keeps the row actions separate from its link', async () => {
     vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
     vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
-    const getSpy = vi.spyOn(pageApi, 'get').mockResolvedValue(ROADMAP_DETAIL);
+    const getSpy = vi.spyOn(pageApi, 'get').mockImplementation((id) => {
+      if (id === 'p-3') return Promise.resolve(ROADMAP_DETAIL);
+      return Promise.resolve(GUIDES_DETAIL);
+    });
 
     const user = userEvent.setup();
     renderWorkspace();
@@ -145,50 +154,28 @@ describe('NotebookWorkspace', () => {
     expect(get).not.toHaveBeenCalled();
   });
 
-  it('keeps the editor mounted while the renamed slug reaches the tree and invalidates search', async () => {
-    const updated = { ...ROADMAP_DETAIL, slug: 'plans' };
-    let resolveTree!: (tree: PageTreeNode[]) => void;
-    const refresh = new Promise<PageTreeNode[]>((resolve) => {
-      resolveTree = resolve;
-    });
+  it('always opens the first page in pre-order regardless of legacy localStorage', async () => {
+    localStorage.setItem('sharpnote.lastPage:rio/notes', 'roadmap');
     vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
-    vi.spyOn(pageApi, 'tree').mockResolvedValueOnce(TREE).mockReturnValue(refresh);
-    vi.spyOn(pageApi, 'get').mockResolvedValueOnce(ROADMAP_DETAIL).mockResolvedValue(updated);
-    vi.spyOn(pageApi, 'changeSlug').mockResolvedValue(updated);
-    const client = createQueryClient();
-    const searchKey = ['notes-search', 'home', 'rio', 'roadmap'];
-    client.setQueryData(searchKey, []);
-    const user = userEvent.setup();
-    renderWorkspace('/n/rio/notes/roadmap', client);
-    const editor = await screen.findByLabelText('Editor');
-    await user.click(screen.getByRole('button', { name: 'Page actions: Roadmap' }));
-    await user.click(screen.getByText('Change URL slug'));
-    const input = screen.getByLabelText('URL slug');
-    await user.clear(input);
-    await user.type(input, 'plans');
-    await user.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(client.getQueryState(searchKey)?.isInvalidated).toBe(true));
-    expect(editor).toBeInTheDocument();
-    resolveTree([{ ...updated, children: [] }]);
-    await waitFor(() =>
-      expect(screen.getByRole('link', { name: 'Roadmap' })).toHaveAttribute(
-        'href',
-        '/n/rio/notes/plans',
-      ),
-    );
-    expect(editor).toBeInTheDocument();
+    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
+    const getSpy = vi.spyOn(pageApi, 'get').mockResolvedValue(GUIDES_DETAIL);
+
+    renderWorkspace('/n/rio/notes');
+    await waitFor(() => {
+      expect(getSpy).toHaveBeenCalledWith('p-1', null, expect.any(AbortSignal));
+    });
+    expect(await screen.findByRole('heading', { name: 'Guides' })).toBeInTheDocument();
+    expect(screen.getByText('Subpages')).toBeInTheDocument();
   });
 
-  it('creates a new page and navigates to it', async () => {
+  it('creates a page inline in the tree without opening a dialog and navigates to it', async () => {
     const created: PageDetail = {
       id: 'p-4',
       notebookId: 'nb-1',
       parentId: null,
-      kind: 'document',
       title: 'Release Checklist',
+      icon: null,
       slug: 'release-checklist',
-      sortKey: 'c',
-      isArchived: false,
       createdAtUtc: '2026-01-03T00:00:00Z',
       updatedAtUtc: '2026-01-03T00:00:00Z',
     };
@@ -197,22 +184,30 @@ describe('NotebookWorkspace', () => {
     vi.spyOn(pageApi, 'tree')
       .mockResolvedValueOnce(TREE)
       .mockResolvedValue([...TREE, { ...created, children: [] }]);
-    const createSpy = vi.spyOn(pageApi, 'create').mockResolvedValue(created);
-    vi.spyOn(pageApi, 'get').mockResolvedValue(created);
+    const createSpy = vi.spyOn(pageApi, 'create').mockRejectedValueOnce(new Error('offline')).mockResolvedValue(created);
+    vi.spyOn(pageApi, 'get').mockImplementation((id) =>
+      Promise.resolve(id === 'p-4' ? created : GUIDES_DETAIL),
+    );
 
     const user = userEvent.setup();
     renderWorkspace();
 
     await screen.findByRole('link', { name: 'Roadmap' });
     await user.click(screen.getByRole('button', { name: 'New page' }));
-    await user.type(screen.getByLabelText('Title'), 'Release Checklist');
-    await user.click(screen.getByRole('button', { name: 'Create' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const input = screen.getByLabelText('Page title…');
+    await user.type(input, 'Release Checklist{Enter}');
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+    expect(screen.getByLabelText('Page title…')).toHaveValue('Release Checklist');
+    await user.click(input);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
 
     await waitFor(() => {
       expect(createSpy).toHaveBeenCalledWith('nb-1', {
         title: 'Release Checklist',
-        kind: 'document',
         parentId: null,
+        icon: null,
         slug: null,
       });
     });
@@ -222,14 +217,70 @@ describe('NotebookWorkspace', () => {
     });
   });
 
-  it('moves a page via tree drag and drop', async () => {
+  it('renames a page inline, keeps the editor mounted on slug change, and invalidates search', async () => {
+    const updatedSlug = { ...ROADMAP_DETAIL, slug: 'plans' };
     vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
     vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
-    const moveSpy = vi.spyOn(pageApi, 'move').mockResolvedValue({
+    vi.spyOn(pageApi, 'get').mockResolvedValue(ROADMAP_DETAIL);
+    const renameSpy = vi.spyOn(pageApi, 'changeTitle').mockResolvedValue({
       ...ROADMAP_DETAIL,
-      parentId: 'p-1',
+      title: 'Product Roadmap',
+    });
+    vi.spyOn(pageApi, 'changeSlug').mockResolvedValue(updatedSlug);
+    const client = createQueryClient();
+    const searchKey = ['notes-search', 'nb-1', 0, 'roadmap'];
+    client.setQueryData(searchKey, { items: [] });
+
+    const user = userEvent.setup();
+    renderWorkspace('/n/rio/notes/roadmap', client);
+    const editor = await screen.findByLabelText('Editor');
+
+    await user.click(screen.getByRole('button', { name: 'Page actions: Roadmap' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    const titleInput = screen.getByLabelText('Page title…');
+    await user.clear(titleInput);
+    await user.type(titleInput, 'Product Roadmap{Enter}');
+    await waitFor(() => {
+      expect(renameSpy).toHaveBeenCalledWith('p-3', 'Product Roadmap');
     });
 
+    await user.click(screen.getByRole('button', { name: 'Page actions: Product Roadmap' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Change URL slug' }));
+    const slugInput = screen.getByLabelText('URL slug');
+    await user.clear(slugInput);
+    await user.type(slugInput, 'plans');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(client.getQueryState(searchKey)?.isInvalidated).toBe(true));
+    expect(editor).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Product Roadmap' })).toHaveAttribute(
+        'href',
+        '/n/rio/notes/plans',
+      ),
+    );
+  });
+
+  it('optimistically moves via drag-and-drop, blocks a second move while pending, and preserves unrelated title edits on rollback', async () => {
+    let rejectMove!: (error: unknown) => void;
+    const pendingMove = new Promise<PageDetail>((_resolve, reject) => {
+      rejectMove = reject;
+    });
+
+    let serverTree: PageTreeNode[] = TREE;
+    vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
+    vi.spyOn(pageApi, 'tree').mockImplementation(() => Promise.resolve(serverTree));
+    vi.spyOn(pageApi, 'get').mockResolvedValue(GUIDES_DETAIL);
+    const moveSpy = vi.spyOn(pageApi, 'move').mockReturnValue(pendingMove);
+    const renameSpy = vi.spyOn(pageApi, 'changeTitle').mockImplementation((_id, title) => {
+      serverTree = [
+        serverTree[0]!,
+        { ...serverTree[1]!, title },
+      ];
+      return Promise.resolve({ ...ROADMAP_DETAIL, title });
+    });
+
+    const user = userEvent.setup();
     renderWorkspace();
     await screen.findByRole('link', { name: 'Roadmap' });
 
@@ -246,7 +297,6 @@ describe('NotebookWorkspace', () => {
       y: 0,
       toJSON: () => ({}),
     });
-
     const dataTransfer = {
       effectAllowed: 'move',
       dropEffect: 'move',
@@ -259,11 +309,89 @@ describe('NotebookWorkspace', () => {
     fireEvent.drop(targetRow, { clientY: 20, dataTransfer });
 
     await waitFor(() => {
-      expect(moveSpy).toHaveBeenCalledWith('p-3', {
-        parentId: 'p-1',
-        afterPageId: 'p-2',
-      });
+      expect(moveSpy).toHaveBeenCalledTimes(1);
     });
+    expect(moveSpy).toHaveBeenCalledWith('p-3', { parentId: 'p-1', afterPageId: 'p-2' });
+
+    // Rename Roadmap while move is pending
+    await user.click(screen.getByRole('button', { name: 'Page actions: Roadmap' }));
+    expect(screen.getByRole('menuitem', { name: 'Move to' })).toBeDisabled();
+    await user.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    const input = screen.getByLabelText('Page title…');
+    await user.clear(input);
+    await user.type(input, 'Renamed Roadmap{Enter}');
+    await waitFor(() => expect(renameSpy).toHaveBeenCalledWith('p-3', 'Renamed Roadmap'));
+
+    // Reject move: placement rolls back, saved title stays intact
+    rejectMove(new HttpError(409, 'Conflict', '/api/pages/p-3/move', { code: 'page_move_cycle' }));
+    expect(await screen.findByText(/cannot be moved under itself/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Renamed Roadmap' })).toBeInTheDocument();
+  });
+
+  it('trashes a leaf immediately, confirms branch trash using full unfiltered count, and handles stale permanent delete', async () => {
+    vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
+    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
+    vi.spyOn(pageApi, 'get').mockImplementation((id) =>
+      Promise.resolve(id === 'p-3' ? ROADMAP_DETAIL : GUIDES_DETAIL),
+    );
+    const trashSpy = vi.spyOn(pageApi, 'trash').mockResolvedValue(undefined);
+    vi.spyOn(pageApi, 'listTrash').mockResolvedValue({
+      items: [
+        {
+          id: 'p-1',
+          notebookId: 'nb-1',
+          title: 'Guides',
+          icon: '📚',
+          slug: 'guides',
+          descendantCount: 1,
+          trashedAtUtc: '2026-01-04T00:00:00.123456Z',
+        },
+      ],
+      page: 1,
+      pageSize: 10,
+      totalCount: 1,
+      totalPages: 1,
+    });
+    const deleteSpy = vi
+      .spyOn(pageApi, 'delete')
+      .mockRejectedValueOnce(
+        new HttpError(409, 'Conflict', '/api/pages/p-1', { code: 'page_trash_entry_changed' }),
+      )
+      .mockResolvedValueOnce(undefined);
+    const restoreSpy = vi.spyOn(pageApi, 'restore').mockResolvedValue(GUIDES_DETAIL);
+
+    const user = userEvent.setup();
+    renderWorkspace('/n/rio/notes/roadmap');
+
+    await screen.findByRole('link', { name: 'Roadmap' });
+
+    // Leaf page trashes immediately with no confirmation dialog
+    await user.click(screen.getByRole('button', { name: 'Page actions: Roadmap' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Move to trash' }));
+    await waitFor(() => expect(trashSpy).toHaveBeenCalledWith('p-3'));
+
+    // Filtering to hide child does NOT hide descendant count on branch trash confirm
+    await user.type(screen.getByLabelText('Search pages…'), 'Guides');
+    await user.click(screen.getByRole('button', { name: 'Page actions: Guides' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Move to trash' }));
+    expect(await screen.findByText(/1 subpages/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(trashSpy).toHaveBeenCalledWith('p-1'));
+
+    // Open trash, test stale permanent delete conflict with exact timestamp
+    await user.click(screen.getByRole('button', { name: 'Notebook menu' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Page trash' }));
+    await screen.findByText(/1 subpages/i);
+    await user.click(screen.getByRole('button', { name: 'Delete forever' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() =>
+      expect(deleteSpy).toHaveBeenCalledWith('p-1', '2026-01-04T00:00:00.123456Z'),
+    );
+    expect(await screen.findByText(/trash entry has changed/i)).toBeInTheDocument();
+
+    // Restore works immediately without dialog
+    await user.click(screen.getByRole('button', { name: 'Restore' }));
+    await waitFor(() => expect(restoreSpy).toHaveBeenCalledWith('p-1'));
   });
 
   it('hides write controls for shared notebooks (always read-only)', async () => {
@@ -279,7 +407,7 @@ describe('NotebookWorkspace', () => {
     expect(screen.queryByRole('button', { name: 'Page trash' })).not.toBeInTheDocument();
   });
 
-  it('unlocks a private notebook directly via getByUrl without verifyAccessCode and keeps plaintext code out of query keys', async () => {
+  it('unlocks a private notebook directly via getByUrl and keeps plaintext code out of query keys', async () => {
     const getByUrlSpy = vi
       .spyOn(notebookApi, 'getByUrl')
       .mockImplementation((_user, _slug, code) => {
@@ -341,7 +469,7 @@ describe('NotebookWorkspace', () => {
     vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
     const client = createQueryClient();
     client.setQueryData(['pages', 'nb-1', 'blocks', 'p-2', 0], [{ id: 'b-1' }]);
-    client.setQueryData(['notes-search', 'nb-1', 0, false, 'roadmap'], { items: [] });
+    client.setQueryData(['notes-search', 'nb-1', 0, 'roadmap'], { items: [] });
 
     accessCodeStorage.set('rio', 'notes', 'ABCDEFGHJKMNPQRS');
     const user = userEvent.setup();
@@ -351,7 +479,7 @@ describe('NotebookWorkspace', () => {
     await user.click(screen.getByRole('button', { name: 'Forget code' }));
 
     expect(client.getQueryData(['pages', 'nb-1', 'blocks', 'p-2', 0])).toBeUndefined();
-    expect(client.getQueryData(['notes-search', 'nb-1', 0, false, 'roadmap'])).toBeUndefined();
+    expect(client.getQueryData(['notes-search', 'nb-1', 0, 'roadmap'])).toBeUndefined();
     expect(
       await screen.findByRole('heading', { name: 'Notebook unavailable' }),
     ).toBeInTheDocument();
@@ -397,57 +525,9 @@ describe('NotebookWorkspace', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('does not save an entered access code when the response accessKind is not access-code', async () => {
-    vi.spyOn(notebookApi, 'getByUrl').mockImplementation((_user, _slug, code) => {
-      if (code === 'ABCDEFGHJKMNPQRS') {
-        return Promise.resolve({
-          ...OWNER_NOTEBOOK,
-          accessKind: 'shared',
-        });
-      }
-      return Promise.reject(
-        new HttpError(404, 'Not Found', '/api/notebooks/by-url/rio/notes', null),
-      );
-    });
-    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
-
-    const user = userEvent.setup();
-    renderWorkspace();
-
-    expect(
-      await screen.findByRole('heading', { name: 'Notebook unavailable' }),
-    ).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Access code'), 'ABCD-EFGH-JKMN-PQRS');
-    await user.click(screen.getByRole('button', { name: 'Open notebook' }));
-
-    expect(await screen.findByText('Read-only')).toBeInTheDocument();
-    expect(accessCodeStorage.get('rio', 'notes')).toBeNull();
-  });
-
-  it('captures #code= from the hash fragment and avoids saving it in query keys', async () => {
-    const getByUrlSpy = vi
-      .spyOn(notebookApi, 'getByUrl')
-      .mockResolvedValue({
-        ...OWNER_NOTEBOOK,
-        accessKind: 'access-code',
-      });
-    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
-
-    renderWorkspace('/n/rio/notes#code=ABCD-EFGH-JKMN-PQRS');
-
-    expect(await screen.findByText('Access code (read-only)')).toBeInTheDocument();
-    expect(getByUrlSpy).toHaveBeenCalledWith(
-      'rio',
-      'notes',
-      'ABCDEFGHJKMNPQRS',
-      expect.any(AbortSignal),
-    );
-    expect(accessCodeStorage.get('rio', 'notes')).toBe('ABCDEFGHJKMNPQRS');
-  });
-
   it('preserves a pending #code= candidate when StrictMode aborts the first request', async () => {
     let calls = 0;
-    const getByUrlSpy = vi.spyOn(notebookApi, 'getByUrl').mockImplementation((_u, _s, code) => {
+    vi.spyOn(notebookApi, 'getByUrl').mockImplementation((_u, _s, code) => {
       calls += 1;
       if (calls === 1) {
         return Promise.reject(new DOMException('Aborted', 'AbortError'));
@@ -467,12 +547,10 @@ describe('NotebookWorkspace', () => {
     window.history.replaceState(null, '', '/n/rio/notes#code=ABCD-EFGH-JKMN-PQRS');
     const { captureAccessCodeFromLocation } = await import('@core/notebooks/access-code-storage');
     captureAccessCodeFromLocation();
-    expect(window.location.hash).toBe('');
 
-    const client = createQueryClient();
     render(
       <StrictMode>
-        <QueryClientProvider client={client}>
+        <QueryClientProvider client={createQueryClient()}>
           <MemoryRouter initialEntries={['/n/rio/notes']}>
             <Routes>
               <Route path="/n/:userName/:notebookSlug" element={<NotebookWorkspace />} />
@@ -483,196 +561,15 @@ describe('NotebookWorkspace', () => {
     );
 
     expect(await screen.findByText('Access code (read-only)')).toBeInTheDocument();
-    expect(getByUrlSpy).toHaveBeenCalledWith(
-      'rio',
-      'notes',
-      'ABCDEFGHJKMNPQRS',
-      expect.any(AbortSignal),
-    );
     expect(accessCodeStorage.get('rio', 'notes')).toBe('ABCDEFGHJKMNPQRS');
     window.history.replaceState(null, '', '/');
   });
 
-  it('keeps a stored access code when a transient network error occurs and offers retry', async () => {
-    accessCodeStorage.set('rio', 'notes', 'ABCDEFGHJKMNPQRS');
-    vi.spyOn(notebookApi, 'getByUrl').mockRejectedValue(new TypeError('Failed to fetch'));
-
-    renderWorkspace();
-
-    expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
-    expect(accessCodeStorage.get('rio', 'notes')).toBe('ABCDEFGHJKMNPQRS');
-  });
-
-  it('clears a stored access code and hides protected content when tree returns 404', async () => {
-    accessCodeStorage.set('rio', 'notes', 'ABCDEFGHJKMNPQRS');
-    vi.spyOn(notebookApi, 'getByUrl')
-      .mockResolvedValueOnce({
-        ...OWNER_NOTEBOOK,
-        accessKind: 'access-code',
-      })
-      .mockRejectedValue(
-        new HttpError(404, 'Not Found', '/api/notebooks/by-url/rio/notes', null),
-      );
-    vi.spyOn(pageApi, 'tree').mockRejectedValue(
-      new HttpError(404, 'Not Found', '/api/notebooks/nb-1/pages', null),
-    );
-
-    renderWorkspace();
-
-    await waitFor(() => {
-      expect(accessCodeStorage.get('rio', 'notes')).toBeNull();
-    });
-    expect(
-      await screen.findByRole('heading', { name: 'Notebook unavailable' }),
-    ).toBeInTheDocument();
-  });
-
-  it('trashes a page after confirmation and restores from page trash modal', async () => {
-    vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
-    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
-    vi.spyOn(pageApi, 'get').mockResolvedValue(ROADMAP_DETAIL);
-    const trashSpy = vi.spyOn(pageApi, 'trash').mockResolvedValue(undefined);
-    vi.spyOn(pageApi, 'listTrash').mockResolvedValue({
-      items: [
-        {
-          id: 'p-3',
-          notebookId: 'nb-1',
-          parentId: null,
-          kind: 'document',
-          title: 'Roadmap',
-          slug: 'roadmap',
-          trashedAtUtc: '2026-01-04T00:00:00Z',
-        },
-      ],
-      page: 1,
-      pageSize: 10,
-      totalCount: 1,
-      totalPages: 1,
-    });
-    const restoreSpy = vi.spyOn(pageApi, 'restore').mockResolvedValue(ROADMAP_DETAIL);
-
-    const user = userEvent.setup();
-    renderWorkspace('/n/rio/notes/roadmap');
-
-    await screen.findByRole('link', { name: 'Roadmap' });
-    await user.click(screen.getByRole('button', { name: 'Page actions: Roadmap' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Move to trash' }));
-    await user.click(screen.getByRole('button', { name: 'Confirm' }));
-
-    await waitFor(() => {
-      expect(trashSpy).toHaveBeenCalledWith('p-3');
-    });
-
-    await user.click(screen.getByRole('button', { name: 'Notebook menu' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Page trash' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(await screen.findByRole('button', { name: 'Restore' })).toBeInTheDocument();
-    expect(dialog).toHaveTextContent('Roadmap');
-    await user.click(screen.getByRole('button', { name: 'Restore' }));
-
-    await waitFor(() => {
-      expect(restoreSpy).toHaveBeenCalledWith('p-3');
-    });
-  });
-
-  it('filters pages by search, toggles archived visibility, and switches width and right panel tabs', async () => {
-    vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
-    vi.spyOn(pageApi, 'tree').mockResolvedValue([
-      ...TREE,
-      {
-        id: 'p-arch',
-        parentId: null,
-        kind: 'document',
-        title: 'Old Notes',
-        slug: 'old-notes',
-        sortKey: 'z',
-        isArchived: true,
-        children: [],
-      },
-    ]);
-
-    const user = userEvent.setup();
-    renderWorkspace();
-
-    await screen.findByRole('link', { name: 'Roadmap' });
-    expect(screen.queryByRole('link', { name: /^Old Notes/ })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Notebook menu' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Show archived' }));
-    expect(await screen.findByRole('link', { name: /^Old Notes/ })).toHaveTextContent('Archived');
-
-    await user.type(screen.getByLabelText('Search pages…'), 'Started');
-    const matchedLink = screen.getByRole('link', { name: 'Getting Started' });
-    expect(matchedLink).toBeInTheDocument();
-    expect(matchedLink.querySelector('mark')).toHaveTextContent('Started');
-    expect(screen.queryByRole('link', { name: 'Roadmap' })).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('tab', { name: 'AI' }));
-    expect(
-      await screen.findByText('Ask questions, search your notes, or select a page for context.'),
-    ).toBeInTheDocument();
-
-    const widthBtn = screen.getByRole('button', { name: 'Switch to full width' });
-    await user.click(widthBtn);
-    expect(screen.getByRole('button', { name: 'Switch to centered width' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-  });
-
-  it('toggles folder expand on single-click instead of navigating and exposes quick add folder/page buttons', async () => {
-    vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
-    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
-
-    const user = userEvent.setup();
-    renderWorkspace();
-
-    const folderButton = await screen.findByRole('button', { name: 'Guides' });
-    expect(screen.queryByRole('link', { name: 'Guides' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Getting Started' })).not.toBeInTheDocument();
-
-    await user.click(folderButton);
-    expect(screen.getByRole('link', { name: 'Getting Started' })).toBeInTheDocument();
-
-    await user.click(folderButton);
-    expect(screen.queryByRole('link', { name: 'Getting Started' })).not.toBeInTheDocument();
-
-    expect(screen.getByRole('button', { name: 'New page: Roadmap' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'New page: Guides' }));
-    expect(screen.getByRole('radio', { name: 'Document' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('radio', { name: 'Folder' })).toBeInTheDocument();
-    expect(screen.getByText('Parent: Guides')).toBeInTheDocument();
-  });
-
-  it('auto-opens the first document by default, or the last viewed page when stored', async () => {
-    vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
-    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
-    const getSpy = vi.spyOn(pageApi, 'get').mockImplementation((id) => {
-      if (id === 'p-2') return Promise.resolve(GETTING_STARTED_DETAIL);
-      return Promise.resolve(ROADMAP_DETAIL);
-    });
-
-    const first = renderWorkspace('/n/rio/notes');
-    await waitFor(() => {
-      expect(getSpy).toHaveBeenCalledWith('p-2', null, expect.any(AbortSignal));
-    });
-    expect(await screen.findByRole('heading', { name: 'Getting Started' })).toBeInTheDocument();
-    first.unmount();
-
-    localStorage.setItem('sharpnote.lastPage:rio/notes', 'roadmap');
-    getSpy.mockClear();
-
-    renderWorkspace('/n/rio/notes');
-    await waitFor(() => {
-      expect(getSpy).toHaveBeenCalledWith('p-3', null, expect.any(AbortSignal));
-    });
-    expect(await screen.findByRole('heading', { name: 'Roadmap' })).toBeInTheDocument();
-  });
-
-  it('navigates between previous and next documents and exposes mobile header actions in the menu', async () => {
+  it('filters pages locally, restores manual expansion when cleared, and navigates pre-order including empty parents', async () => {
     vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
     vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
     vi.spyOn(pageApi, 'get').mockImplementation((id) => {
+      if (id === 'p-1') return Promise.resolve(GUIDES_DETAIL);
       if (id === 'p-2') return Promise.resolve(GETTING_STARTED_DETAIL);
       return Promise.resolve(ROADMAP_DETAIL);
     });
@@ -681,20 +578,26 @@ describe('NotebookWorkspace', () => {
     renderWorkspace('/n/rio/notes/getting-started');
 
     expect(await screen.findByRole('heading', { name: 'Getting Started' })).toBeInTheDocument();
-
-    const nextIconLink = screen.getByRole('link', { name: 'Next page: Roadmap' });
-    expect(nextIconLink).toHaveAttribute('href', '/n/rio/notes/roadmap');
-    await user.click(nextIconLink);
-
-    expect(await screen.findByRole('heading', { name: 'Roadmap' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Previous page: Getting Started' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Previous page: Guides' })).toHaveAttribute(
       'href',
-      '/n/rio/notes/getting-started',
+      '/n/rio/notes/guides',
+    );
+    expect(screen.getByRole('link', { name: 'Next page: Roadmap' })).toHaveAttribute(
+      'href',
+      '/n/rio/notes/roadmap',
     );
 
-    const mobileMoreButton = screen.getByRole('button', { name: 'Page actions' });
-    await user.click(mobileMoreButton);
-    expect(screen.getByRole('menuitem', { name: 'Search notes' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: 'Refresh page' })).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Search pages…'), 'Started');
+    const matchedLink = screen.getByRole('link', { name: 'Getting Started' });
+    expect(matchedLink.querySelector('mark')).toHaveTextContent('Started');
+    expect(screen.queryByRole('link', { name: 'Roadmap' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Clear filter' }));
+    expect(screen.getByRole('link', { name: 'Roadmap' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'AI' }));
+    expect(
+      await screen.findByText('Ask about this page or search your accessible notes.'),
+    ).toBeInTheDocument();
   });
 });

@@ -4,7 +4,7 @@ import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 import type { NotebookRead } from '@core/notebooks/notebook-api';
 import type { PanelMode } from '@core/notebooks/NotebookPanel';
-import type { MovePageRequest, PageKind, PageTreeNode } from '@core/pages/page-api';
+import type { MovePageRequest, PageTreeNode } from '@core/pages/page-api';
 import { HeaderControls } from '@core/ui/HeaderControls';
 import { handleMenuKeyDown } from '@core/ui/roving-focus';
 import { PageTree } from './PageTree';
@@ -19,20 +19,29 @@ export interface WorkspaceSidebarProps {
   isOwner: boolean;
   search: string;
   isSearching: boolean;
-  showArchived: boolean;
   notebookMenuOpen: boolean;
   mutationPending: boolean;
+  movePending: boolean;
   treePending: boolean;
   treeError: unknown;
   tree: readonly PageTreeNode[];
   visibleTree: readonly PageTreeNode[];
   activePageId: string | null;
   expandedIds: ReadonlySet<string>;
+  inlineCreateParentId: string | null | undefined;
+  inlineRenameId: string | null;
   onCloseMobileSidebar: () => void;
   onToggleNotebookMenu: () => void;
   onCloseNotebookMenu: () => void;
-  onCreateRoot: (kind: PageKind) => void;
-  onToggleShowArchived: () => void;
+  onStartCreateRoot: () => void;
+  onStartCreateChild: (node: PageTreeNode) => void;
+  onCommitInlineCreate: (parentId: string | null, title: string, onError: () => void) => void;
+  onCancelInlineCreate: () => void;
+  onStartRename: (id: string) => void;
+  onCommitRename: (id: string, title: string, onError: () => void) => void;
+  onCancelRename: () => void;
+  onCommitIcon: (id: string, icon: string | null) => void;
+  onOpenMove: (node: PageTreeNode) => void;
   onOpenTrash: () => void;
   onOpenNotebookEdit: () => void;
   onOpenNotebookPanel: (mode: PanelMode) => void;
@@ -43,10 +52,8 @@ export interface WorkspaceSidebarProps {
   onRefreshTree: () => void;
   treeRefreshing: boolean;
   onToggleExpand: (id: string) => void;
-  onCreateChild: (node: PageTreeNode) => void;
-  onEditPage: (node: PageTreeNode) => void;
   onChangeSlug: (node: PageTreeNode) => void;
-  onToggleArchive: (node: PageTreeNode) => void;
+  onCopyLink: (node: PageTreeNode) => void;
   onTrashPage: (node: PageTreeNode) => void;
   onMovePage: (pageId: string, move: MovePageRequest) => void;
 }
@@ -61,20 +68,29 @@ export function WorkspaceSidebar({
   isOwner,
   search,
   isSearching,
-  showArchived,
   notebookMenuOpen,
   mutationPending,
+  movePending,
   treePending,
   treeError,
   tree,
   visibleTree,
   activePageId,
   expandedIds,
+  inlineCreateParentId,
+  inlineRenameId,
   onCloseMobileSidebar,
   onToggleNotebookMenu,
   onCloseNotebookMenu,
-  onCreateRoot,
-  onToggleShowArchived,
+  onStartCreateRoot,
+  onStartCreateChild,
+  onCommitInlineCreate,
+  onCancelInlineCreate,
+  onStartRename,
+  onCommitRename,
+  onCancelRename,
+  onCommitIcon,
+  onOpenMove,
   onOpenTrash,
   onOpenNotebookEdit,
   onOpenNotebookPanel,
@@ -85,15 +101,14 @@ export function WorkspaceSidebar({
   onRefreshTree,
   treeRefreshing,
   onToggleExpand,
-  onCreateChild,
-  onEditPage,
   onChangeSlug,
-  onToggleArchive,
+  onCopyLink,
   onTrashPage,
   onMovePage,
 }: WorkspaceSidebarProps) {
   const t = useTranslator();
   const notebookMenuListRef = useRef<HTMLDivElement>(null);
+  const showTree = visibleTree.length > 0 || inlineCreateParentId === null;
 
   return (
     <div className="flex h-full flex-col">
@@ -186,7 +201,7 @@ export function WorkspaceSidebar({
                     role="menuitem"
                     onClick={() => {
                       onCloseNotebookMenu();
-                      onCreateRoot('document');
+                      onStartCreateRoot();
                     }}
                   >
                     {t('pages.newPage')}
@@ -197,42 +212,11 @@ export function WorkspaceSidebar({
                     role="menuitem"
                     onClick={() => {
                       onCloseNotebookMenu();
-                      onCreateRoot('folder');
+                      onOpenTrash();
                     }}
                   >
-                    {t('pages.newFolder')}
+                    {t('pages.trashList')}
                   </button>
-                </>
-              )}
-
-              <button
-                className="btn btn--text w-full justify-start"
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  onCloseNotebookMenu();
-                  onToggleShowArchived();
-                }}
-              >
-                {showArchived ? t('pages.hideArchived') : t('pages.showArchived')}
-              </button>
-
-              {canWrite && (
-                <button
-                  className="btn btn--text w-full justify-start"
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    onCloseNotebookMenu();
-                    onOpenTrash();
-                  }}
-                >
-                  {t('pages.trashList')}
-                </button>
-              )}
-
-              {canWrite && (
-                <>
                   <div className="my-1 border-t border-ink/8" role="separator" />
                   <button
                     className="btn btn--text w-full justify-start"
@@ -341,46 +325,46 @@ export function WorkspaceSidebar({
         <div className="flex items-center gap-1.5">
           <search className="flex min-w-0 flex-1">
             <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-line-strong/40 bg-ink/3 px-2.5 py-1.5 text-xs transition-colors focus-within:border-primary focus-within:bg-card">
-            <svg
-              className="h-3.5 w-3.5 shrink-0 text-muted"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => onSearchChange(event.target.value)}
-              placeholder={t('pages.searchPlaceholder')}
-              aria-label={t('pages.searchPlaceholder')}
-              className="min-w-0 flex-1 appearance-none bg-transparent text-xs text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:appearance-none"
-            />
-            {search && (
-              <button
-                type="button"
-                className="shrink-0 cursor-pointer rounded-full p-0.5 text-muted hover:text-ink"
-                aria-label={t('home.searchClear')}
-                onClick={() => onSearchChange('')}
+              <svg
+                className="h-3.5 w-3.5 shrink-0 text-muted"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                aria-hidden="true"
               >
-                <svg
-                  className="h-3 w-3"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2.2}
-                  strokeLinecap="round"
-                  aria-hidden="true"
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => onSearchChange(event.target.value)}
+                placeholder={t('pages.searchPlaceholder')}
+                aria-label={t('pages.searchPlaceholder')}
+                className="min-w-0 flex-1 appearance-none bg-transparent text-xs text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:appearance-none"
+              />
+              {search && (
+                <button
+                  type="button"
+                  className="shrink-0 cursor-pointer rounded-full p-0.5 text-muted hover:text-ink"
+                  aria-label={t('home.searchClear')}
+                  onClick={() => onSearchChange('')}
                 >
-                  <path d="M18 6 6 18M6 6l12 12" />
-                </svg>
-              </button>
-            )}
+                  <svg
+                    className="h-3 w-3"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              )}
             </label>
           </search>
 
@@ -391,7 +375,7 @@ export function WorkspaceSidebar({
               aria-label={t('pages.newPage')}
               title={t('pages.newPage')}
               disabled={mutationPending}
-              onClick={() => onCreateRoot('document')}
+              onClick={onStartCreateRoot}
             >
               <svg
                 className="h-4 w-4"
@@ -444,35 +428,43 @@ export function WorkspaceSidebar({
               {t('notebooks.retry')}
             </button>
           </div>
-        ) : tree.length === 0 ? (
-          <div className="px-2 py-6 text-center">
-            <p className="text-sm text-muted">{t('pages.emptyTree')}</p>
-            {canWrite && <p className="mt-1 text-xs text-muted">{t('pages.emptyTreeHint')}</p>}
-          </div>
-        ) : visibleTree.length === 0 ? (
-          <p className="px-2 py-6 text-center text-xs text-muted">
-            {isSearching ? t('pages.searchEmpty') : t('pages.emptyTree')}
-          </p>
-        ) : (
+        ) : showTree ? (
           <PageTree
             nodes={visibleTree}
+            fullTree={tree}
             userName={userName}
             notebookSlug={notebookSlug}
             activePageId={activePageId}
             expandedIds={expandedIds}
             canWrite={canWrite}
             allowDrag={!isSearching}
+            movePending={movePending}
             highlightQuery={search}
             busy={mutationPending}
+            inlineCreateParentId={inlineCreateParentId}
+            inlineRenameId={inlineRenameId}
             onToggleExpand={onToggleExpand}
             onSelectPage={onCloseMobileSidebar}
-            onCreateChild={onCreateChild}
-            onEdit={onEditPage}
+            onStartCreateChild={onStartCreateChild}
+            onCommitInlineCreate={onCommitInlineCreate}
+            onCancelInlineCreate={onCancelInlineCreate}
+            onStartRename={onStartRename}
+            onCommitRename={onCommitRename}
+            onCancelRename={onCancelRename}
+            onCommitIcon={onCommitIcon}
+            onOpenMove={onOpenMove}
             onChangeSlug={onChangeSlug}
-            onToggleArchive={onToggleArchive}
+            onCopyLink={onCopyLink}
             onTrash={onTrashPage}
             onMove={onMovePage}
           />
+        ) : tree.length === 0 ? (
+          <div className="px-2 py-6 text-center">
+            <p className="text-sm text-muted">{t('pages.emptyTree')}</p>
+            {canWrite && <p className="mt-1 text-xs text-muted">{t('pages.emptyTreeHint')}</p>}
+          </div>
+        ) : (
+          <p className="px-2 py-6 text-center text-xs text-muted">{t('pages.searchEmpty')}</p>
         )}
       </div>
 

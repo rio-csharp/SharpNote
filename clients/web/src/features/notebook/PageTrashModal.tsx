@@ -1,31 +1,42 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { describeProblem } from '@core/http/api-problem';
+import { describeProblem, readProblemCode } from '@core/http/api-problem';
+import { HttpError } from '@core/http/http-error';
 import { useI18nStore, useTranslator } from '@core/i18n/translator';
-import { pageApi } from '@core/pages/page-api';
+import { pageApi, type TrashedPage } from '@core/pages/page-api';
 import { Modal } from '@core/ui/Modal';
 
 const TRASH_PAGE_SIZE = 10;
+
+function isTransientNetworkFailure(error: unknown): boolean {
+  return error instanceof HttpError && error.status === 0;
+}
 
 export interface PageTrashModalProps {
   notebookId: string;
   notebookTitle: string;
   onClose: () => void;
-  onChanged: () => void;
+  onRestored: () => void;
+}
+
+interface PendingPermanentDelete {
+  id: string;
+  trashedAtUtc: string;
+  descendantCount: number;
 }
 
 export function PageTrashModal({
   notebookId,
   notebookTitle,
   onClose,
-  onChanged,
+  onRestored,
 }: PageTrashModalProps) {
   const t = useTranslator();
   const locale = useI18nStore((state) => state.locale);
   const queryClient = useQueryClient();
 
   const [page, setPage] = useState(1);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<PendingPermanentDelete | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
 
   const trashKey = ['pages', notebookId, 'trash', page] as const;
@@ -39,26 +50,37 @@ export function PageTrashModal({
     mutationFn: (id: string) => pageApi.restore(id),
     onMutate: () => {
       setActionError(null);
-      setConfirmDeleteId(null);
+      setConfirmDelete(null);
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['pages', notebookId, 'trash'] });
-      onChanged();
+      onRestored();
     },
     onError: (error) => setActionError(error),
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => pageApi.delete(id),
+    mutationFn: (target: PendingPermanentDelete) =>
+      pageApi.delete(target.id, target.trashedAtUtc),
+    retry: false,
     onMutate: () => {
       setActionError(null);
-      setConfirmDeleteId(null);
     },
     onSuccess: () => {
+      setConfirmDelete(null);
       void queryClient.invalidateQueries({ queryKey: ['pages', notebookId, 'trash'] });
-      onChanged();
     },
-    onError: (error) => setActionError(error),
+    onError: (error) => {
+      setActionError(error);
+      if (readProblemCode(error) === 'page_trash_entry_changed') {
+        setConfirmDelete(null);
+        void queryClient.invalidateQueries({ queryKey: ['pages', notebookId, 'trash'] });
+        return;
+      }
+      if (!isTransientNetworkFailure(error)) {
+        setConfirmDelete(null);
+      }
+    },
   });
 
   const busy = restoreMutation.isPending || deleteMutation.isPending;
@@ -73,6 +95,16 @@ export function PageTrashModal({
       year: 'numeric',
       month: 'short',
       day: 'numeric',
+    });
+  }
+
+  function openConfirmDelete(item: TrashedPage): void {
+    // Capture the original timestamp and descendantCount so background refetches never retarget the prompt.
+    setActionError(null);
+    setConfirmDelete({
+      id: item.id,
+      trashedAtUtc: item.trashedAtUtc,
+      descendantCount: item.descendantCount,
     });
   }
 
@@ -91,61 +123,77 @@ export function PageTrashModal({
           <p className="py-6 text-center text-sm text-muted">{t('pages.trashEmpty')}</p>
         ) : (
           <ul className="flex max-h-80 flex-col gap-1.5 overflow-y-auto">
-            {items.map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-col gap-2 rounded-xl bg-ink/4 px-3 py-2.5"
-              >
-                <div className="flex items-center gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-ink">{item.title}</p>
-                    <p className="truncate text-xs text-muted">
-                      {item.kind === 'folder' ? t('pages.kindFolder') : t('pages.kindDocument')} ·{' '}
-                      {t('pages.trashedAt', { date: formatDate(item.trashedAtUtc) })}
-                    </p>
-                  </div>
-                  <button
-                    className="btn btn--tonal"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => restoreMutation.mutate(item.id)}
-                  >
-                    {t('pages.restore')}
-                  </button>
-                  <button
-                    className="btn btn--text text-error"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setConfirmDeleteId(item.id)}
-                  >
-                    {t('pages.delete')}
-                  </button>
-                </div>
-
-                {confirmDeleteId === item.id && (
-                  <div className="flex flex-wrap items-center gap-1.5 border-t border-line-strong/30 pt-2">
-                    <span className="flex-1 text-xs text-error" role="alert">
-                      {t('pages.confirmDelete')}
-                    </span>
+            {items.map((item) => {
+              const pendingForItem = confirmDelete?.id === item.id ? confirmDelete : null;
+              return (
+                <li
+                  key={item.id}
+                  className="flex flex-col gap-2 rounded-xl bg-ink/4 px-3 py-2.5"
+                >
+                  <div className="flex items-center gap-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-1.5 truncate text-sm font-medium text-ink">
+                        {item.icon && (
+                          <span className="shrink-0 text-sm leading-none" aria-hidden="true">
+                            {item.icon}
+                          </span>
+                        )}
+                        <span className="truncate">{item.title}</span>
+                      </p>
+                      <p className="truncate text-xs text-muted">
+                        {item.descendantCount > 0
+                          ? `${t('pages.descendantCount', { count: item.descendantCount })} · `
+                          : ''}
+                        {t('pages.trashedAt', { date: formatDate(item.trashedAtUtc) })}
+                      </p>
+                    </div>
                     <button
-                      className="btn btn--filled"
+                      className="btn btn--tonal"
                       type="button"
                       disabled={busy}
-                      onClick={() => deleteMutation.mutate(item.id)}
+                      onClick={() => restoreMutation.mutate(item.id)}
                     >
-                      {t('notebooks.confirm')}
+                      {t('pages.restore')}
                     </button>
                     <button
-                      className="btn btn--text"
+                      className="btn btn--text text-error"
                       type="button"
-                      onClick={() => setConfirmDeleteId(null)}
+                      disabled={busy}
+                      onClick={() => openConfirmDelete(item)}
                     >
-                      {t('notebooks.cancel')}
+                      {t('pages.delete')}
                     </button>
                   </div>
-                )}
-              </li>
-            ))}
+
+                  {pendingForItem && (
+                    <div className="flex flex-wrap items-center gap-1.5 border-t border-line-strong/30 pt-2">
+                      <span className="flex-1 text-xs text-error" role="alert">
+                        {pendingForItem.descendantCount > 0
+                          ? t('pages.confirmDeleteBranch', {
+                              count: pendingForItem.descendantCount,
+                            })
+                          : t('pages.confirmDeleteSingle')}
+                      </span>
+                      <button
+                        className="btn btn--filled"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => deleteMutation.mutate(pendingForItem)}
+                      >
+                        {t('notebooks.confirm')}
+                      </button>
+                      <button
+                        className="btn btn--text"
+                        type="button"
+                        onClick={() => setConfirmDelete(null)}
+                      >
+                        {t('notebooks.cancel')}
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
 

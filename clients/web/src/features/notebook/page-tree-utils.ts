@@ -4,12 +4,15 @@ export const MAX_PAGE_DEPTH = 10;
 
 export type DropPosition = 'before' | 'inside' | 'after';
 
-export function findNodeById(nodes: readonly PageTreeNode[], id: string): PageTreeNode | null {
+function findNode(
+  nodes: readonly PageTreeNode[],
+  predicate: (node: PageTreeNode) => boolean,
+): PageTreeNode | null {
   for (const node of nodes) {
-    if (node.id === id) {
+    if (predicate(node)) {
       return node;
     }
-    const found = findNodeById(node.children, id);
+    const found = findNode(node.children, predicate);
     if (found) {
       return found;
     }
@@ -17,17 +20,12 @@ export function findNodeById(nodes: readonly PageTreeNode[], id: string): PageTr
   return null;
 }
 
+export function findNodeById(nodes: readonly PageTreeNode[], id: string): PageTreeNode | null {
+  return findNode(nodes, (node) => node.id === id);
+}
+
 export function findNodeBySlug(nodes: readonly PageTreeNode[], slug: string): PageTreeNode | null {
-  for (const node of nodes) {
-    if (node.slug === slug) {
-      return node;
-    }
-    const found = findNodeBySlug(node.children, slug);
-    if (found) {
-      return found;
-    }
-  }
-  return null;
+  return findNode(nodes, (node) => node.slug === slug);
 }
 
 export function findPathById(nodes: readonly PageTreeNode[], id: string): PageTreeNode[] {
@@ -55,6 +53,14 @@ export function isDescendant(
   return findNodeById(ancestor.children, candidateId) !== null;
 }
 
+export function countDescendants(node: PageTreeNode): number {
+  let count = 0;
+  for (const child of node.children) {
+    count += 1 + countDescendants(child);
+  }
+  return count;
+}
+
 export function getSubtreeHeight(node: PageTreeNode): number {
   if (node.children.length === 0) {
     return 1;
@@ -73,73 +79,274 @@ export function getNodeDepth(nodes: readonly PageTreeNode[], id: string): number
   return findPathById(nodes, id).length;
 }
 
-function getSiblings(nodes: readonly PageTreeNode[], parentId: string | null): readonly PageTreeNode[] {
+function getSiblings(
+  nodes: readonly PageTreeNode[],
+  parentId: string | null,
+): readonly PageTreeNode[] {
   if (parentId === null) {
     return nodes;
   }
   return findNodeById(nodes, parentId)?.children ?? [];
 }
 
-export function computeMovePayload(
+export function getCurrentPlacement(
   nodes: readonly PageTreeNode[],
-  draggedId: string,
+  pageId: string,
+): MovePageRequest | null {
+  const node = findNodeById(nodes, pageId);
+  if (!node) {
+    return null;
+  }
+  const siblings = getSiblings(nodes, node.parentId);
+  const index = siblings.findIndex((sibling) => sibling.id === pageId);
+  return {
+    parentId: node.parentId,
+    afterPageId: index > 0 ? (siblings[index - 1]?.id ?? null) : null,
+  };
+}
+
+export interface MoveTreeEntry {
+  node: PageTreeNode;
+  parentId: string | null;
+  siblings: readonly PageTreeNode[];
+  index: number;
+  depth: number;
+  order: number;
+  subtreeEnd: number;
+}
+
+export interface MoveTreeFacts {
+  tree: readonly PageTreeNode[];
+  source: MoveTreeEntry;
+  sourceHeight: number;
+  sourceIsLastChild: boolean;
+  rootAppendAfterId: string | null;
+  rootAppendPossible: boolean;
+  byId: ReadonlyMap<string, MoveTreeEntry>;
+}
+
+export function createMoveFacts(
+  nodes: readonly PageTreeNode[],
+  sourceId: string,
+  precomputedHeight?: number,
+): MoveTreeFacts | null {
+  const byId = new Map<string, MoveTreeEntry>();
+  let order = 0;
+
+  function walk(list: readonly PageTreeNode[], parentId: string | null, depth: number): void {
+    for (let index = 0; index < list.length; index += 1) {
+      const node = list[index]!;
+      const entry: MoveTreeEntry = {
+        node,
+        parentId,
+        siblings: list,
+        index,
+        depth,
+        order,
+        subtreeEnd: order,
+      };
+      order += 1;
+      byId.set(node.id, entry);
+      if (node.children.length > 0) {
+        walk(node.children, node.id, depth + 1);
+      }
+      entry.subtreeEnd = order - 1;
+    }
+  }
+
+  walk(nodes, null, 1);
+  const source = byId.get(sourceId);
+  if (!source) {
+    return null;
+  }
+  const sourceHeight = precomputedHeight ?? getSubtreeHeight(source.node);
+  const sourceIsLastChild = source.index === source.siblings.length - 1;
+  const sourceIsRoot = source.parentId === null;
+  const rootAppendPossible = !(sourceIsRoot && sourceIsLastChild);
+  const rootAppendAfterId =
+    sourceIsRoot && sourceIsLastChild
+      ? (nodes[nodes.length - 2]?.id ?? null)
+      : (nodes[nodes.length - 1]?.id ?? null);
+
+  return {
+    tree: nodes,
+    source,
+    sourceHeight,
+    sourceIsLastChild,
+    rootAppendAfterId,
+    rootAppendPossible,
+    byId,
+  };
+}
+
+export interface MoveDestination {
+  id: string;
+  title: string;
+  slug: string;
+  icon: string | null;
+  depth: number;
+  disabled: boolean;
+}
+
+export interface MoveDestinationPlan {
+  destinations: MoveDestination[];
+  canAppendToRoot: boolean;
+}
+
+export function getMoveDestinations(
+  nodes: readonly PageTreeNode[],
+  sourceId: string,
+  sourceHeight?: number,
+): MoveDestinationPlan {
+  let subtreeHeight = sourceHeight;
+  if (subtreeHeight === undefined) {
+    const source = findNodeById(nodes, sourceId);
+    if (!source) {
+      return { destinations: [], canAppendToRoot: false };
+    }
+    subtreeHeight = getSubtreeHeight(source);
+  }
+  const height = subtreeHeight;
+
+  const destinations: MoveDestination[] = [];
+  const sourceState: {
+    found: boolean;
+    parentId: string | null;
+    parentDestination: MoveDestination | null;
+    isLastChild: boolean;
+  } = {
+    found: false,
+    parentId: null,
+    parentDestination: null,
+    isLastChild: false,
+  };
+
+  function walk(
+    list: readonly PageTreeNode[],
+    depth: number,
+    parentId: string | null,
+    parentDestination: MoveDestination | null,
+  ): void {
+    for (let index = 0; index < list.length; index += 1) {
+      const node = list[index]!;
+      if (node.id === sourceId) {
+        sourceState.found = true;
+        sourceState.parentId = parentId;
+        sourceState.parentDestination = parentDestination;
+        sourceState.isLastChild = index === list.length - 1;
+        continue;
+      }
+      if (depth + 1 + height > MAX_PAGE_DEPTH) {
+        continue;
+      }
+      const destination: MoveDestination = {
+        id: node.id,
+        title: node.title,
+        slug: node.slug,
+        icon: node.icon,
+        depth,
+        disabled: false,
+      };
+      destinations.push(destination);
+      if (node.children.length > 0) {
+        walk(node.children, depth + 1, node.id, destination);
+      }
+    }
+  }
+
+  walk(nodes, 0, null, null);
+  if (!sourceState.found) {
+    return { destinations: [], canAppendToRoot: false };
+  }
+
+  if (sourceState.isLastChild && sourceState.parentDestination) {
+    sourceState.parentDestination.disabled = true;
+  }
+
+  return {
+    destinations,
+    canAppendToRoot: !(sourceState.parentId === null && sourceState.isLastChild),
+  };
+}
+
+export function canMoveInto(
+  nodes: readonly PageTreeNode[],
+  sourceId: string,
+  targetParentId: string | null,
+  sourceHeight?: number,
+): boolean {
+  const facts = createMoveFacts(nodes, sourceId, sourceHeight);
+  if (!facts) {
+    return false;
+  }
+  if (targetParentId === sourceId) {
+    return false;
+  }
+  if (targetParentId === null) {
+    return facts.sourceHeight <= MAX_PAGE_DEPTH;
+  }
+  const target = facts.byId.get(targetParentId);
+  if (!target) {
+    return false;
+  }
+  if (target.order > facts.source.order && target.order <= facts.source.subtreeEnd) {
+    return false;
+  }
+  return target.depth + facts.sourceHeight <= MAX_PAGE_DEPTH;
+}
+
+export function computeMovePayloadFromFacts(
+  facts: MoveTreeFacts,
   targetId: string,
   position: DropPosition,
 ): MovePageRequest | null {
-  if (draggedId === targetId) {
+  const { source } = facts;
+  if (source.node.id === targetId) {
     return null;
   }
-
-  const dragged = findNodeById(nodes, draggedId);
-  const target = findNodeById(nodes, targetId);
-  if (!dragged || !target) {
+  const target = facts.byId.get(targetId);
+  if (!target) {
     return null;
   }
-
-  if (isDescendant(nodes, draggedId, targetId)) {
+  if (target.order > source.order && target.order <= source.subtreeEnd) {
     return null;
   }
-
-  const draggedHeight = getSubtreeHeight(dragged);
 
   if (position === 'inside') {
-    const targetDepth = getNodeDepth(nodes, targetId);
-    if (targetDepth + draggedHeight > MAX_PAGE_DEPTH) {
+    if (target.depth + facts.sourceHeight > MAX_PAGE_DEPTH) {
       return null;
     }
-
-    const children = target.children.filter((child) => child.id !== draggedId);
-    const lastChild = children[children.length - 1];
-    const afterPageId = lastChild ? lastChild.id : null;
-
-    if (dragged.parentId === targetId && target.children[target.children.length - 1]?.id === draggedId) {
+    const lastChild = target.node.children[target.node.children.length - 1];
+    if (lastChild?.id === source.node.id) {
       return null;
     }
-
-    return { parentId: targetId, afterPageId };
+    return { parentId: targetId, afterPageId: lastChild?.id ?? null };
   }
 
   const newParentId = target.parentId;
-  const parentDepth = newParentId === null ? 0 : getNodeDepth(nodes, newParentId);
-  if (parentDepth + draggedHeight > MAX_PAGE_DEPTH) {
+  const parentDepth = newParentId === null ? 0 : (facts.byId.get(newParentId)?.depth ?? 0);
+  if (parentDepth + facts.sourceHeight > MAX_PAGE_DEPTH) {
     return null;
   }
 
-  const siblings = getSiblings(nodes, newParentId);
-  const remaining = siblings.filter((sibling) => sibling.id !== draggedId);
-  const targetIndex = remaining.findIndex((sibling) => sibling.id === targetId);
-  if (targetIndex === -1) {
-    return null;
+  const siblings = target.siblings;
+  let afterPageId: string | null;
+  if (position === 'after') {
+    afterPageId = targetId;
+  } else if (source.parentId === newParentId) {
+    if (target.index === 0) {
+      afterPageId = null;
+    } else if (target.index - 1 === source.index) {
+      afterPageId = siblings[target.index - 2]?.id ?? null;
+    } else {
+      afterPageId = siblings[target.index - 1]?.id ?? null;
+    }
+  } else {
+    afterPageId = siblings[target.index - 1]?.id ?? null;
   }
 
-  const afterPageId =
-    position === 'before'
-      ? (remaining[targetIndex - 1]?.id ?? null)
-      : (remaining[targetIndex]?.id ?? null);
-
-  if (dragged.parentId === newParentId) {
-    const currentIndex = siblings.findIndex((sibling) => sibling.id === draggedId);
-    const currentAfterId = currentIndex > 0 ? (siblings[currentIndex - 1]?.id ?? null) : null;
+  if (source.parentId === newParentId) {
+    const currentAfterId = source.index > 0 ? (siblings[source.index - 1]?.id ?? null) : null;
     if (currentAfterId === afterPageId) {
       return null;
     }
@@ -148,43 +355,183 @@ export function computeMovePayload(
   return { parentId: newParentId, afterPageId };
 }
 
+export function computeMovePayload(
+  nodes: readonly PageTreeNode[],
+  draggedId: string,
+  targetId: string,
+  position: DropPosition,
+  precomputedDraggedHeight?: number,
+): MovePageRequest | null {
+  const facts = createMoveFacts(nodes, draggedId, precomputedDraggedHeight);
+  if (!facts) {
+    return null;
+  }
+  return computeMovePayloadFromFacts(facts, targetId, position);
+}
+
+export function computeDropToRootPayloadFromFacts(facts: MoveTreeFacts): MovePageRequest | null {
+  if (!facts.rootAppendPossible) {
+    return null;
+  }
+  return { parentId: null, afterPageId: facts.rootAppendAfterId };
+}
+
 export function computeDropToRootPayload(
   nodes: readonly PageTreeNode[],
   draggedId: string,
 ): MovePageRequest | null {
-  const dragged = findNodeById(nodes, draggedId);
-  if (!dragged) {
+  const facts = createMoveFacts(nodes, draggedId);
+  if (!facts) {
     return null;
   }
-
-  const remaining = nodes.filter((node) => node.id !== draggedId);
-  const afterPageId = remaining[remaining.length - 1]?.id ?? null;
-
-  if (dragged.parentId === null && nodes[nodes.length - 1]?.id === draggedId) {
-    return null;
-  }
-
-  return { parentId: null, afterPageId };
+  return computeDropToRootPayloadFromFacts(facts);
 }
 
-export function filterPageTree(
+export function computeMoveToParentPayload(
   nodes: readonly PageTreeNode[],
-  options: { search: string; showArchived: boolean },
+  sourceId: string,
+  targetParentId: string | null,
+): MovePageRequest | null {
+  const facts = createMoveFacts(nodes, sourceId);
+  if (!facts) {
+    return null;
+  }
+  if (targetParentId === sourceId) {
+    return null;
+  }
+
+  let parentDepth = 0;
+  let siblings: readonly PageTreeNode[] = nodes;
+  if (targetParentId !== null) {
+    const targetParent = facts.byId.get(targetParentId);
+    if (!targetParent) {
+      return null;
+    }
+    if (targetParent.order > facts.source.order && targetParent.order <= facts.source.subtreeEnd) {
+      return null;
+    }
+    parentDepth = targetParent.depth;
+    siblings = targetParent.node.children;
+  }
+  if (parentDepth + facts.sourceHeight > MAX_PAGE_DEPTH) {
+    return null;
+  }
+
+  let afterPageId: string | null = null;
+  for (let index = siblings.length - 1; index >= 0; index -= 1) {
+    const sibling = siblings[index]!;
+    if (sibling.id !== sourceId) {
+      afterPageId = sibling.id;
+      break;
+    }
+  }
+
+  const currentAfterId =
+    facts.source.index > 0 ? (facts.source.siblings[facts.source.index - 1]?.id ?? null) : null;
+  if (facts.source.parentId === targetParentId && currentAfterId === afterPageId) {
+    return null;
+  }
+  return { parentId: targetParentId, afterPageId };
+}
+
+export function patchTreeNode(
+  nodes: readonly PageTreeNode[],
+  pageId: string,
+  updater: (node: PageTreeNode) => PageTreeNode,
 ): PageTreeNode[] {
-  const query = options.search.trim().toLowerCase();
+  let changed = false;
+  const next = nodes.map((node) => {
+    if (node.id === pageId) {
+      changed = true;
+      return updater(node);
+    }
+    if (node.children.length > 0) {
+      const updatedChildren = patchTreeNode(node.children, pageId, updater);
+      if (updatedChildren !== node.children) {
+        changed = true;
+        return { ...node, children: updatedChildren };
+      }
+    }
+    return node;
+  });
+  return changed ? next : (nodes as PageTreeNode[]);
+}
+
+export function moveTreeNodeOptimistically(
+  nodes: readonly PageTreeNode[],
+  pageId: string,
+  placement: MovePageRequest,
+): PageTreeNode[] {
+  let extracted: PageTreeNode | null = null;
+
+  function remove(list: readonly PageTreeNode[]): PageTreeNode[] {
+    const result: PageTreeNode[] = [];
+    for (const node of list) {
+      if (node.id === pageId) {
+        extracted = { ...node, parentId: placement.parentId };
+        continue;
+      }
+      if (node.children.length > 0) {
+        result.push({ ...node, children: remove(node.children) });
+      } else {
+        result.push(node);
+      }
+    }
+    return result;
+  }
+
+  const withoutSource = remove(nodes);
+  if (!extracted) {
+    return nodes as PageTreeNode[];
+  }
+  const movedNode: PageTreeNode = extracted;
+
+  function insertIntoList(list: readonly PageTreeNode[]): PageTreeNode[] {
+    const next = [...list];
+    if (placement.afterPageId === null) {
+      next.unshift(movedNode);
+      return next;
+    }
+    const index = next.findIndex((item) => item.id === placement.afterPageId);
+    if (index === -1) {
+      next.push(movedNode);
+    } else {
+      next.splice(index + 1, 0, movedNode);
+    }
+    return next;
+  }
+
+  if (placement.parentId === null) {
+    return insertIntoList(withoutSource);
+  }
+
+  function insertUnderParent(list: readonly PageTreeNode[]): PageTreeNode[] {
+    return list.map((node) => {
+      if (node.id === placement.parentId) {
+        return { ...node, children: insertIntoList(node.children) };
+      }
+      if (node.children.length > 0) {
+        return { ...node, children: insertUnderParent(node.children) };
+      }
+      return node;
+    });
+  }
+
+  return insertUnderParent(withoutSource);
+}
+
+export function filterPageTree(nodes: readonly PageTreeNode[], search: string): PageTreeNode[] {
+  const query = search.trim().toLowerCase();
+  if (!query) {
+    return nodes as PageTreeNode[];
+  }
 
   function walk(list: readonly PageTreeNode[]): PageTreeNode[] {
     const result: PageTreeNode[] = [];
     for (const node of list) {
-      if (!options.showArchived && node.isArchived) {
-        continue;
-      }
-
       const filteredChildren = walk(node.children);
       const matchesSelf =
-        query.length === 0 ||
-        node.title.toLowerCase().includes(query) ||
-        node.slug.toLowerCase().includes(query);
+        node.title.toLowerCase().includes(query) || node.slug.toLowerCase().includes(query);
 
       if (matchesSelf || filteredChildren.length > 0) {
         result.push({
@@ -213,20 +560,11 @@ export function collectParentIds(nodes: readonly PageTreeNode[]): Set<string> {
   return ids;
 }
 
-export function flattenDocuments(
-  nodes: readonly PageTreeNode[],
-  options: { includeArchived?: boolean } = {},
-): PageTreeNode[] {
-  const includeArchived = options.includeArchived ?? false;
+export function flattenPages(nodes: readonly PageTreeNode[]): PageTreeNode[] {
   const result: PageTreeNode[] = [];
   function walk(list: readonly PageTreeNode[]): void {
     for (const node of list) {
-      if (!includeArchived && node.isArchived) {
-        continue;
-      }
-      if (node.kind === 'document') {
-        result.push(node);
-      }
+      result.push(node);
       if (node.children.length > 0) {
         walk(node.children);
       }
@@ -236,22 +574,37 @@ export function flattenDocuments(
   return result;
 }
 
-export function findFirstDocument(
+export function findFirstPage(nodes: readonly PageTreeNode[]): PageTreeNode | null {
+  return nodes[0] ?? null;
+}
+
+export function findFallbackAfterTrash(
   nodes: readonly PageTreeNode[],
-  options: { includeArchived?: boolean } = {},
+  trashedId: string,
 ): PageTreeNode | null {
-  const includeArchived = options.includeArchived ?? false;
-  for (const node of nodes) {
-    if (!includeArchived && node.isArchived) {
-      continue;
-    }
-    if (node.kind === 'document') {
-      return node;
-    }
-    const found = findFirstDocument(node.children, options);
-    if (found) {
-      return found;
+  const ordered = flattenPages(nodes);
+  const trashedNode = findNodeById(nodes, trashedId);
+  if (!trashedNode) {
+    return ordered[0] ?? null;
+  }
+
+  const removedIds = new Set<string>(flattenPages([trashedNode]).map((item) => item.id));
+  const startIndex = ordered.findIndex((item) => item.id === trashedId);
+  if (startIndex === -1) {
+    return ordered.find((item) => !removedIds.has(item.id)) ?? null;
+  }
+
+  for (let i = startIndex + 1; i < ordered.length; i += 1) {
+    if (!removedIds.has(ordered[i]!.id)) {
+      return ordered[i]!;
     }
   }
+
+  for (let i = startIndex - 1; i >= 0; i -= 1) {
+    if (!removedIds.has(ordered[i]!.id)) {
+      return ordered[i]!;
+    }
+  }
+
   return null;
 }

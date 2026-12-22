@@ -15,11 +15,9 @@ function makePage(overrides?: Partial<PageDetail>): PageDetail {
     id: 'page-1',
     notebookId: 'nb-1',
     parentId: null,
-    kind: 'document',
     title: 'Getting Started',
+    icon: null,
     slug: 'getting-started',
-    sortKey: 'a0',
-    isArchived: false,
     createdAtUtc: '2026-01-01T00:00:00Z',
     updatedAtUtc: '2026-01-01T00:00:00Z',
     ...overrides,
@@ -136,7 +134,7 @@ describe('PageEditor', () => {
     });
   });
 
-  it('autosaves by account and page, keeps archived drafts read-only, restores and clears on save', async () => {
+  it('autosaves by account and page, restores and clears on save', async () => {
     const user = userEvent.setup();
     vi.spyOn(auth, 'useAuth').mockReturnValue({
       user: {
@@ -169,11 +167,6 @@ describe('PageEditor', () => {
     expect(draft).toMatchObject({ userId: 'u1', pageId: 'page-1' });
     first.unmount();
     get.mockResolvedValue(draft);
-    const archived = renderEditor({ page: makePage({ isArchived: true }) });
-    expect(await screen.findByText(/local draft is kept/)).toBeInTheDocument();
-    expect(screen.queryByText('Restore draft')).toBeNull();
-    expect(remove).not.toHaveBeenCalled();
-    archived.unmount();
     renderEditor();
     await user.click(await screen.findByText('Restore draft'));
     expect(screen.getByLabelText('Language')).toHaveValue('typescript');
@@ -216,13 +209,24 @@ describe('PageEditor', () => {
     expect(screen.getByText('Hello SharpNote')).toBeInTheDocument();
   });
 
-  it('locks archived pages in read-only mode', async () => {
-    vi.spyOn(blockApi, 'list').mockResolvedValue(makeBlocks());
+  it('renders custom emptyContentFallback when provided and page has no blocks', async () => {
+    vi.spyOn(blockApi, 'list').mockResolvedValue([]);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <PageEditor
+          page={makePage()}
+          accessCode={null}
+          canWrite={true}
+          emptyContentFallback={<div>Child directory</div>}
+          onPageUpdated={vi.fn()}
+          onOutlineChange={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
 
-    renderEditor({ page: makePage({ isArchived: true }), canWrite: true });
-
-    expect(await screen.findByText('Archived (read-only)')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Child directory')).toBeInTheDocument();
+    expect(screen.queryByText('This page is empty.')).not.toBeInTheDocument();
   });
 
   it('enters edit mode, saves, and returns to read mode', async () => {

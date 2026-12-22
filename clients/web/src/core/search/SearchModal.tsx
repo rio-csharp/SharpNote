@@ -36,7 +36,6 @@ export function SearchModal({
   const ignoreCloseRef = useRef(false);
 
   const [scope, setScope] = useState<SearchScope>(currentNotebook ? 'current' : 'all');
-  const [includeArchived, setIncludeArchived] = useState(false);
   const [input, setInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -141,7 +140,6 @@ export function SearchModal({
       'notes-search',
       targetNotebookId,
       effectiveScope === 'current' ? codeEpoch : 0,
-      includeArchived,
       debouncedQuery,
     ],
     queryFn: ({ signal }) =>
@@ -149,7 +147,6 @@ export function SearchModal({
         query: debouncedQuery,
         notebookId: targetNotebookId,
         code: targetAccessCode,
-        includeArchived,
         signal,
       }),
     enabled: debouncedQuery.length > 0 && (targetNotebookId !== null || canSearchAll),
@@ -329,26 +326,6 @@ export function SearchModal({
                 {currentNotebook ? currentNotebook.title : t('search.scopeAll')}
               </span>
             )}
-
-            <button
-              type="button"
-              role="switch"
-              aria-checked={includeArchived}
-              onClick={() => setIncludeArchived((current) => !current)}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
-                includeArchived
-                  ? 'bg-primary/14 text-primary'
-                  : 'text-muted hover:bg-ink/5 hover:text-ink'
-              }`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full transition-colors ${
-                  includeArchived ? 'bg-primary' : 'bg-muted/50'
-                }`}
-                aria-hidden="true"
-              />
-              {t('search.includeArchived')}
-            </button>
           </div>
 
           <div className="max-h-[min(56vh,26rem)] min-h-40 overflow-y-auto p-2">
@@ -416,11 +393,6 @@ export function SearchModal({
                           <span className="truncate text-sm font-medium text-ink">
                             <HighlightedText text={hit.pageTitle} query={debouncedQuery} />
                           </span>
-                          {hit.isArchived && (
-                            <span className="shrink-0 rounded-full bg-ink/8 px-1.5 py-0.5 text-[0.625rem] font-medium text-muted">
-                              {t('pages.archived')}
-                            </span>
-                          )}
                           {effectiveScope === 'all' && (
                             <span className="ml-auto shrink-0 truncate rounded-md bg-ink/5 px-1.5 py-0.5 text-[0.6875rem] text-muted">
                               {hit.notebookTitle}

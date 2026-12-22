@@ -32,23 +32,6 @@ export function HighlightedText({ text, query }: { text: string; query: string }
 }
 
 export function SearchHitIcon({ hit }: { hit: SearchNoteHit }) {
-  if (hit.pageKind === 'folder') {
-    return (
-      <svg
-        className="h-4 w-4 shrink-0 text-muted"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={1.7}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
-      </svg>
-    );
-  }
-
   if (hit.blockId) {
     return (
       <svg

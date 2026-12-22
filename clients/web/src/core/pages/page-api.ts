@@ -1,44 +1,37 @@
 import type {
-  CreatePageRequest as ApiCreatePageRequest,
-  MovePageRequest as ApiMovePageRequest,
+  ChangePageIconRequest,
+  ChangePageSlugRequest,
+  ChangePageTitleRequest,
+  CreatePageRequest,
+  MovePageRequest,
   PagedResponseOfTrashedPageResponse,
   PageResponse,
   PageTreeNodeResponse,
   TrashedPageResponse,
-  UpdatePageRequest as ApiUpdatePageRequest,
 } from '../api';
 import { httpClient } from '../http/http-client';
 import { notebookCodeHeaders } from '../notebooks/notebook-api';
 
-export type PageKind = 'document' | 'folder';
+export type PageDetail = PageResponse;
 
-export type PageDetail = Omit<PageResponse, 'kind'> & {
-  kind: PageKind;
-};
-
-export type PageTreeNode = Omit<PageTreeNodeResponse, 'kind' | 'children'> & {
-  kind: PageKind;
+export type PageTreeNode = Omit<PageTreeNodeResponse, 'children'> & {
   children: PageTreeNode[];
 };
 
-export type TrashedPage = Omit<TrashedPageResponse, 'kind'> & {
-  kind: PageKind;
-};
+export type TrashedPage = TrashedPageResponse;
 
-export type TrashedPageList = Omit<
-  PagedResponseOfTrashedPageResponse,
-  'items' | 'totalPages'
-> & {
+export type TrashedPageList = Omit<PagedResponseOfTrashedPageResponse, 'items' | 'totalPages'> & {
   items: TrashedPage[];
   totalPages: number;
 };
 
-export type CreatePageRequest = Omit<ApiCreatePageRequest, 'kind'> & {
-  kind?: PageKind;
+export type {
+  ChangePageIconRequest,
+  ChangePageSlugRequest,
+  ChangePageTitleRequest,
+  CreatePageRequest,
+  MovePageRequest,
 };
-
-export type UpdatePageRequest = ApiUpdatePageRequest;
-export type MovePageRequest = ApiMovePageRequest;
 
 export const pageApi = {
   tree(notebookId: string, code?: string | null, signal?: AbortSignal): Promise<PageTreeNode[]> {
@@ -61,12 +54,16 @@ export const pageApi = {
     return httpClient.post<PageDetail>(`/api/notebooks/${notebookId}/pages`, body);
   },
 
-  update(id: string, body: UpdatePageRequest): Promise<PageDetail> {
-    return httpClient.put<PageDetail>(`/api/pages/${id}`, body);
+  changeTitle(id: string, title: string): Promise<PageDetail> {
+    return httpClient.put<PageDetail>(`/api/pages/${id}/title`, { title } satisfies ChangePageTitleRequest);
+  },
+
+  changeIcon(id: string, icon: string | null): Promise<PageDetail> {
+    return httpClient.put<PageDetail>(`/api/pages/${id}/icon`, { icon } satisfies ChangePageIconRequest);
   },
 
   changeSlug(id: string, slug: string): Promise<PageDetail> {
-    return httpClient.put<PageDetail>(`/api/pages/${id}/slug`, { slug });
+    return httpClient.put<PageDetail>(`/api/pages/${id}/slug`, { slug } satisfies ChangePageSlugRequest);
   },
 
   move(id: string, body: MovePageRequest): Promise<PageDetail> {
@@ -93,7 +90,9 @@ export const pageApi = {
     return httpClient.post<PageDetail>(`/api/pages/${id}/restore`);
   },
 
-  delete(id: string): Promise<void> {
-    return httpClient.delete<void>(`/api/pages/${id}`);
+  delete(id: string, expectedTrashedAtUtc: string): Promise<void> {
+    return httpClient.delete<void>(`/api/pages/${id}`, {
+      params: { expectedTrashedAtUtc },
+    });
   },
 };

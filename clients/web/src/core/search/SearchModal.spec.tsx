@@ -14,8 +14,6 @@ const HIT: SearchNoteHit = {
   pageId: 'page-1',
   pageSlug: 'architecture',
   pageTitle: 'System Architecture',
-  pageKind: 'document',
-  isArchived: false,
   blockId: 'block-42',
   blockType: 'paragraph',
   snippet: 'SharpNote supports full-text search across blocks.',
@@ -57,7 +55,6 @@ describe('SearchModal', () => {
         expect.objectContaining({
           query: 'full-text',
           notebookId: 'nb-1',
-          includeArchived: false,
         }),
       );
     });
