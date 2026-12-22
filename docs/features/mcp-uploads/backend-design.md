@@ -4,7 +4,7 @@
 
 **Proposed design:** FILE-03, FILE-04
 
-**Review scope:** only authentication and storage boundaries have been discussed. File layouts, data fields and transfer details below are proposals for a later feature review.
+**Review scope:** Keep temporary MCP upload tickets. They authorize uploads only, not media reads. Ticket protection is independent of notebook access-code encryption. File layouts, fields and transfer details below are proposals for a later feature review.
 
 ## Files and dependencies
 

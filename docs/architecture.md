@@ -50,7 +50,7 @@ OAuth and PAT credentials work only on endpoints that explicitly accept them. Ac
 | Media: GET /api/media/quota | Yes | Read | Read |
 | Media: POST /api/media, DELETE /api/media/{id} | Yes | Write | Write |
 
-The listed scopes are minimums. Manage includes Write and Read, not access to first-party management APIs. Public resources, browser consent, token exchange, upload tickets and signed media URLs have separate access rules.
+The listed scopes are minimums. Manage includes Write and Read, not access to first-party management APIs. Public resources, browser consent, token exchange and upload tickets have separate access rules. Upload tickets do not grant media read access. Media reads follow the [storage access rules](features/storage/backend-design.md); SharpNote does not sign media read URLs.
 
 ## Reading the designs
 

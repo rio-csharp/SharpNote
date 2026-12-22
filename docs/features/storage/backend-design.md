@@ -4,7 +4,9 @@
 
 **Proposed design:** FILE-01, FILE-02
 
-**Review scope:** only authentication and storage boundaries have been discussed. File layouts, data fields and transfer details below are proposals for a later feature review.
+**Review scope:** Authentication, storage ownership and the media signing boundary are settled. File layouts, fields and the media delivery mechanism remain proposals for a later feature review.
+
+**Media delivery:** SharpNote does not issue signed media read URLs or require a `MediaUrlSigning` key. Enforce notebook and file access rules for media reads. The delivery mechanism is a separate decision from [MCP upload tickets](../mcp-uploads/backend-design.md).
 
 ## Files and dependencies
 
