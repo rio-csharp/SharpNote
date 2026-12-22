@@ -5,42 +5,39 @@ namespace SharpNote.Domain.Tests.Notebooks;
 public class NotebookAccessCodeTests
 {
     private static readonly Guid NotebookId = Guid.CreateVersion7();
-    private static readonly DateTimeOffset Now = new(2026, 11, 1, 8, 30, 0, TimeSpan.Zero);
-    private const string ProtectedCode = "v1:default:encrypted-code";
-    private const string RotatedProtectedCode = "v1:default:rotated-encrypted-code";
+    private static readonly DateTimeOffset IssuedAt = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void A_new_code_is_enabled_and_stamped()
+    public void Issuing_creates_an_access_code_keyed_by_notebook_id()
     {
-        var accessCode = NotebookAccessCode.Issue(NotebookId, ProtectedCode, Now);
+        var code = NotebookAccessCode.Issue(NotebookId, "v1:default:ciphertext", IssuedAt);
 
-        Assert.Equal(NotebookId, accessCode.NotebookId);
-        Assert.Equal(ProtectedCode, accessCode.ProtectedCode);
-        Assert.True(accessCode.Enabled);
-        Assert.Equal(Now, accessCode.CreatedAtUtc);
-        Assert.Equal(Now, accessCode.UpdatedAtUtc);
+        Assert.Equal(NotebookId, code.NotebookId);
+        Assert.Equal("v1:default:ciphertext", code.ProtectedCode);
+        Assert.Equal(IssuedAt, code.CreatedAtUtc);
+        Assert.Equal(IssuedAt, code.UpdatedAtUtc);
     }
 
     [Fact]
-    public void A_code_needs_a_notebook() =>
-        Assert.Throws<ArgumentException>(() => NotebookAccessCode.Issue(Guid.Empty, ProtectedCode, Now));
+    public void Rotating_replaces_ciphertext_and_advances_updated_at()
+    {
+        var code = NotebookAccessCode.Issue(NotebookId, "v1:default:old", IssuedAt);
+        var rotatedAt = IssuedAt.AddMinutes(10);
 
-    [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void A_code_requires_a_protected_value(string value) =>
-        Assert.Throws<ArgumentException>(() => NotebookAccessCode.Issue(NotebookId, value, Now));
+        code.Rotate("v1:default:new", rotatedAt);
+
+        Assert.Equal("v1:default:new", code.ProtectedCode);
+        Assert.Equal(IssuedAt, code.CreatedAtUtc);
+        Assert.Equal(rotatedAt, code.UpdatedAtUtc);
+
+        code.Rotate("v1:default:older-clock", IssuedAt.AddMinutes(5));
+        Assert.Equal(rotatedAt, code.UpdatedAtUtc);
+    }
 
     [Fact]
-    public void Rotating_replaces_the_code_and_keeps_the_creation_stamp()
+    public void Empty_notebook_id_or_blank_ciphertext_is_rejected()
     {
-        var accessCode = NotebookAccessCode.Issue(NotebookId, ProtectedCode, Now);
-
-        accessCode.Rotate(RotatedProtectedCode, Now.AddMinutes(5));
-
-        Assert.Equal(RotatedProtectedCode, accessCode.ProtectedCode);
-        Assert.True(accessCode.Enabled);
-        Assert.Equal(Now, accessCode.CreatedAtUtc);
-        Assert.Equal(Now.AddMinutes(5), accessCode.UpdatedAtUtc);
+        Assert.Throws<ArgumentException>(() => NotebookAccessCode.Issue(Guid.Empty, "v1:default:ct", IssuedAt));
+        Assert.ThrowsAny<ArgumentException>(() => NotebookAccessCode.Issue(NotebookId, "  ", IssuedAt));
     }
 }

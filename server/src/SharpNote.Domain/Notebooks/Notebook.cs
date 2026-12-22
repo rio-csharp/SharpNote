@@ -10,22 +10,16 @@ public sealed class Notebook : Entity
     private Notebook()
         : base(Guid.Empty) { }
 
-    private Notebook(
-        Guid id,
-        Guid ownerId,
-        string slug,
-        string title,
-        string? description,
-        NotebookVisibility visibility,
-        DateTimeOffset createdAtUtc
-    )
+    private Notebook(Guid id, Guid ownerId, string slug, string title, string? description, string? icon, DateTimeOffset createdAtUtc)
         : base(id)
     {
         OwnerId = ownerId;
         Slug = slug;
         Title = title;
         Description = description;
-        Visibility = visibility;
+        Icon = icon;
+        Visibility = NotebookVisibility.Private;
+        IsPinned = false;
         CreatedAtUtc = createdAtUtc;
         UpdatedAtUtc = createdAtUtc;
     }
@@ -38,7 +32,11 @@ public sealed class Notebook : Entity
 
     public string? Description { get; private set; }
 
+    public string? Icon { get; private set; }
+
     public NotebookVisibility Visibility { get; private set; }
+
+    public bool IsPinned { get; private set; }
 
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
@@ -50,25 +48,13 @@ public sealed class Notebook : Entity
 
     public bool IsPubliclyReadable => !IsTrashed && Visibility == NotebookVisibility.Public;
 
-    public bool SupportsAccessCode => Visibility == NotebookVisibility.Private;
+    public bool SupportsAccessCode => !IsTrashed && Visibility == NotebookVisibility.Private;
 
-    public static Notebook Create(
-        Guid ownerId,
-        string title,
-        string? description,
-        string slug,
-        DateTimeOffset createdAtUtc,
-        NotebookVisibility visibility = NotebookVisibility.Private
-    )
+    public static Notebook Create(Guid ownerId, string title, string? description, string? icon, string slug, DateTimeOffset createdAtUtc)
     {
         if (ownerId == Guid.Empty)
         {
             throw new ArgumentException("The owner of a notebook is required.", nameof(ownerId));
-        }
-
-        if (!Enum.IsDefined(visibility))
-        {
-            throw new ArgumentOutOfRangeException(nameof(visibility));
         }
 
         return new Notebook(
@@ -77,25 +63,27 @@ public sealed class Notebook : Entity
             ValidateSlug(slug),
             ValidateTitle(title),
             NormalizeDescription(description),
-            visibility,
+            ValidateIcon(icon),
             createdAtUtc
         );
     }
 
-    public void UpdateMetadata(string title, string? description, DateTimeOffset updatedAtUtc)
+    public void UpdateMetadata(string title, string? description, string? icon, DateTimeOffset updatedAtUtc)
     {
         EnsureNotTrashed();
 
         var validatedTitle = ValidateTitle(title);
         var normalizedDescription = NormalizeDescription(description);
-        if (validatedTitle == Title && normalizedDescription == Description)
+        var validatedIcon = ValidateIcon(icon);
+        if (validatedTitle == Title && normalizedDescription == Description && validatedIcon == Icon)
         {
             return;
         }
 
         Title = validatedTitle;
         Description = normalizedDescription;
-        UpdatedAtUtc = updatedAtUtc;
+        Icon = validatedIcon;
+        AdvanceUpdatedAt(updatedAtUtc);
     }
 
     public void ChangeSlug(string slug, DateTimeOffset updatedAtUtc)
@@ -109,7 +97,7 @@ public sealed class Notebook : Entity
         }
 
         Slug = validatedSlug;
-        UpdatedAtUtc = updatedAtUtc;
+        AdvanceUpdatedAt(updatedAtUtc);
     }
 
     public void ChangeVisibility(NotebookVisibility visibility, DateTimeOffset updatedAtUtc)
@@ -127,7 +115,13 @@ public sealed class Notebook : Entity
         }
 
         Visibility = visibility;
-        UpdatedAtUtc = updatedAtUtc;
+        AdvanceUpdatedAt(updatedAtUtc);
+    }
+
+    public void SetPinned(bool isPinned)
+    {
+        EnsureNotTrashed();
+        IsPinned = isPinned;
     }
 
     public void MoveToTrash(DateTimeOffset trashedAtUtc)
@@ -138,11 +132,11 @@ public sealed class Notebook : Entity
         }
 
         Visibility = NotebookVisibility.Private;
+        IsPinned = false;
         TrashedAtUtc = trashedAtUtc;
-        UpdatedAtUtc = trashedAtUtc;
     }
 
-    public void Restore(DateTimeOffset restoredAtUtc)
+    public void Restore()
     {
         if (!IsTrashed)
         {
@@ -150,7 +144,14 @@ public sealed class Notebook : Entity
         }
 
         TrashedAtUtc = null;
-        UpdatedAtUtc = restoredAtUtc;
+    }
+
+    private void AdvanceUpdatedAt(DateTimeOffset updatedAtUtc)
+    {
+        if (updatedAtUtc > UpdatedAtUtc)
+        {
+            UpdatedAtUtc = updatedAtUtc;
+        }
     }
 
     private void EnsureNotTrashed()
@@ -188,6 +189,17 @@ public sealed class Notebook : Entity
         }
 
         return normalizedDescription;
+    }
+
+    private static string? ValidateIcon(string? icon)
+    {
+        var normalized = NotebookIcon.Normalize(icon);
+        if (normalized is not null && !NotebookIcon.IsValid(normalized))
+        {
+            throw new ArgumentException("A notebook icon must be a single emoji.", nameof(icon));
+        }
+
+        return normalized;
     }
 
     private static string ValidateSlug(string slug)

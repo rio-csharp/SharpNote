@@ -13,10 +13,11 @@ public class NotebookAccessCodeFormatTests
         Assert.Equal(expected, NotebookAccessCodeFormat.Normalize(value));
 
     [Theory]
-    [InlineData("ABCD-EFGH-IJKL-MNOP", "ABCDEFGH1JK1MN0P")]
-    [InlineData("1111-1111-1111-1111", "1111111111111111")]
-    public void Normalize_maps_the_ambiguous_letters(string value, string expected) =>
-        Assert.Equal(expected, NotebookAccessCodeFormat.Normalize(value));
+    [InlineData("ABCD-EFGH-IJKL-MNOP")]
+    [InlineData("ABCD-EFGH-JKMN-PQRU")]
+    [InlineData("ABCD-EFGH-JKMN-PQRO")]
+    public void Characters_outside_crockford_base32_are_rejected(string value) =>
+        Assert.False(NotebookAccessCodeFormat.IsWellFormed(NotebookAccessCodeFormat.Normalize(value)));
 
     [Fact]
     public void Normalize_tolerates_a_missing_value()

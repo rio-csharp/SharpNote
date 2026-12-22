@@ -10,7 +10,6 @@ public static class NotebookAccessCodeFormat
     public const char Separator = '-';
     public const int FormattedLength = Length + (Length / GroupLength) - 1;
 
-    // Crockford's base32 alphabet leaves out I, L, O and U, so a code survives being read aloud and typed back.
     public const string Alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
     private static readonly SearchValues<char> AlphabetValues = SearchValues.Create(Alphabet);
@@ -24,22 +23,14 @@ public static class NotebookAccessCodeFormat
 
         var builder = new StringBuilder(Length);
 
-        foreach (var character in value.Trim().ToUpperInvariant())
+        foreach (var character in value)
         {
-            switch (character)
+            if (character is Separator or ' ' or '\t')
             {
-                case Separator or ' ' or '\t':
-                    continue;
-                case 'I' or 'L':
-                    builder.Append('1');
-                    break;
-                case 'O':
-                    builder.Append('0');
-                    break;
-                default:
-                    builder.Append(character);
-                    break;
+                continue;
             }
+
+            builder.Append(character is >= 'a' and <= 'z' ? (char)(character - ('a' - 'A')) : character);
         }
 
         return builder.ToString();

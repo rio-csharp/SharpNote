@@ -7,9 +7,9 @@ public sealed record AccessCode
 {
     private const string Masked = "****-****-****-****";
 
-    private readonly string _value;
+    private readonly string _canonical;
 
-    private AccessCode(string value) => _value = value;
+    private AccessCode(string canonical) => _canonical = canonical;
 
     public static AccessCode Parse(string? value) =>
         TryParse(value, out var accessCode)
@@ -29,18 +29,21 @@ public sealed record AccessCode
             return false;
         }
 
-        accessCode = new AccessCode(NotebookAccessCodeFormat.Format(normalized));
+        accessCode = new AccessCode(normalized);
         return true;
     }
 
-    public string Reveal() => _value;
+    public string Reveal() => NotebookAccessCodeFormat.Format(_canonical);
+
+    public string RevealCanonical() => _canonical;
 
     public bool Matches(string? presented) => TryParse(presented, out var candidate) && Equals(candidate);
 
     public bool Equals(AccessCode? other) =>
-        other is not null && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(_value), Encoding.UTF8.GetBytes(other._value));
+        other is not null
+        && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(_canonical), Encoding.UTF8.GetBytes(other._canonical));
 
-    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(_value);
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(_canonical);
 
     public override string ToString() => Masked;
 }
