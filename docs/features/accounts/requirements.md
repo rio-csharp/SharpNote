@@ -27,6 +27,8 @@ A sign-in is not a physical device. Two independent browsers on one computer can
 
 Signing in, switching accounts or signing out in one tab updates the other tabs that share the same SharpNote browser storage. Renewing access in one tab should not interrupt another tab using the same account. A normal reload or browser restart should restore a valid saved sign-in.
 
+Web sign-in and registration require a browser with Web Locks and permission to read and write local storage. If either becomes unavailable, explain how to restore access and offer **Retry**. Public notebooks remain readable without signing in. Do not treat lost storage access as a confirmed sign-out.
+
 A temporary network error is not a sign-out. Offer a retry. If the browser cannot safely coordinate access or the saved sign-in is inconsistent and cannot be trusted, SharpNote may ask the user to sign in again rather than guess which account or credential to use.
 
 ## Acceptance scenarios

@@ -50,7 +50,7 @@ Expose raw and authenticated request paths from the HTTP layer. Wire the callbac
 
 | Location | Fields | Lifetime |
 | --- | --- | --- |
-| Zustand UI snapshot | `status` (initializing, authenticated, anonymous), `user` or null, separate retryable error | Current tab |
+| Zustand UI snapshot | `status` (initializing, authenticated, anonymous, unavailable), `user` or null, separate retryable error | Current tab |
 | Session manager | Server-issued `sessionId`, `accessToken`, `accessTokenExpiresAtUtc`, pending refresh promise | Memory in one tab |
 | `localStorage` key `sharpnote.session` | `sessionId`, `refreshToken`, `refreshTokenExpiresAtUtc` | Shared across reloads and tabs |
 
@@ -76,13 +76,14 @@ Use a single exclusive Web Lock named `sharpnote.session` for all changes to the
 
 ### Sign in, register or switch accounts
 
-The form calls the manager. Under the shared write rule, call `auth-api.ts` using the [backend contract](backend-design.md#http-contracts). On success, persist only the three renewal fields, keep the access token in memory and publish the new user. Return to the intended internal page. Public routes do not require a login redirect.
+Before sending a login or registration request, acquire the session lock and verify that local storage is readable and writable. If either capability is unavailable, do not submit the form. Under the shared write rule, call `auth-api.ts` using the [backend contract](backend-design.md#http-contracts). On success, persist only the three renewal fields, keep the access token in memory and publish the new user. Return to the intended internal page. Public routes do not require a login redirect.
 
 ### Restore and renew on demand
 
 ```text
-Startup → read saved record
-  ├─ missing → anonymous
+Startup → check Web Locks and local storage
+  ├─ unavailable → public browsing only, offer retry
+  ├─ missing record → anonymous
   ├─ expired or malformed → conditional cleanup → sign in again
   └─ usable → initializing → coordinated refresh
        ├─ success → replace saved token → authenticated
@@ -104,9 +105,9 @@ Under the same lock, read the matching credential and call `POST /api/auth/logou
 
 | Case | Expected behavior |
 | --- | --- |
-| Web Locks unavailable or storage inaccessible | Do not race uncoordinated writes. If safe shared operation is unavailable, allow a new sign-in with reduced persistence rather than attempting conflict repair. |
+| Web Locks unavailable or storage inaccessible | Enter `unavailable`, drop in-memory credentials and ignore pending results. Do not infer logout or delete a record because it cannot be read. Block login, registration and protected routes; keep public pages accessible anonymously. Explain the browser requirements. Retry checks both capabilities and restores the current shared record. Never keep a memory-only refresh token. |
 | Conflicting or unusable credentials, including a rotation that cannot be saved | Stop using the affected state. Require a new sign-in if there is no reliable current record. Do not erase a newer session. |
 | Offline or transient server failure | Preserve the saved record and report a retryable error. Do not infer revocation from a timeout. |
 | A late response arrives after logout or account replacement | Ignore it. Do not restore the previous user or retry their request under the new account. |
 
-**Open decisions:** early renewal threshold, fallback when safe shared storage is unavailable, and retry behavior after a failed logout.
+Renew up to 30 seconds early. If logout fails, report the failure and offer retry. If a newly issued session cannot be saved, do not publish it; request revocation of the discarded refresh token.
