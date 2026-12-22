@@ -11,12 +11,12 @@ frontend:
     pullPolicy: Never
 
 ingress:
-  appHost: test.csharp.host
-  apiHost: test-api.csharp.host
+  appHost: localhost
+  apiHost: ""
 
 config:
   aspnetcoreEnvironment: Production
-  allowedHosts: "test.csharp.host;test-api.csharp.host"
+  allowedHosts: "localhost;127.0.0.1"
   connectionString: "Host=host.docker.internal;Port=5432;Database=sharpnote;Username=sharpnote;Password=sharpnote_dev_password"
   jwt:
     signingKey: "sbW1e1xJK//bbG/PP0Idy9wxA4A7PLB327ae7PiPy0M="
@@ -25,11 +25,11 @@ config:
   auth:
     registrationEnabled: true
   oauth:
-    publicBaseUrl: "http://test.csharp.host"
-    webBaseUrl: "http://test.csharp.host"
+    publicBaseUrl: "http://localhost:8080"
+    webBaseUrl: "http://localhost:8080"
   cors:
     allowedOrigins:
-      - "http://test.csharp.host"
+      - "http://localhost:8080"
   forwardedHeaders:
     knownNetworks:
       - "10.0.0.0/8"
