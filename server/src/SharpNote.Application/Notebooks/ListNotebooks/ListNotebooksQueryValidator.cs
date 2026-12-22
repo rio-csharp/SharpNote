@@ -7,6 +7,6 @@ public sealed class ListNotebooksQueryValidator : AbstractValidator<ListNotebook
     public ListNotebooksQueryValidator()
     {
         RuleFor(query => query.Scope).IsInEnum();
-        this.ApplyNotebookListRules(q => q.Page, q => q.PageSize, q => q.Search, q => q.Sort);
+        this.ApplyNotebookListRules(q => q.Page, q => q.PageSize, q => q.Search);
     }
 }

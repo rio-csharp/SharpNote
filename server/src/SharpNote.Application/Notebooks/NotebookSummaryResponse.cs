@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using SharpNote.Application.Notebooks.Abstractions;
 
 namespace SharpNote.Application.Notebooks;
@@ -8,10 +9,12 @@ public sealed record NotebookSummaryResponse(
     string OwnerDisplayName,
     string Slug,
     string Title,
-    string Visibility,
-    DateTimeOffset UpdatedAtUtc,
     string? Description,
-    string? Role
+    string? Icon,
+    string Visibility,
+    DateTimeOffset LastActivityAtUtc,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? IsPinned = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DateTimeOffset? TrashedAtUtc = null
 )
 {
     public static NotebookSummaryResponse From(NotebookSummaryData notebook) =>
@@ -21,9 +24,11 @@ public sealed record NotebookSummaryResponse(
             notebook.OwnerDisplayName,
             notebook.Slug,
             notebook.Title,
-            NotebookVisibilityNames.ToName(notebook.Visibility),
-            notebook.UpdatedAtUtc,
             notebook.Description,
-            notebook.Role is { } role ? NotebookRoleNames.ToName(role) : null
+            notebook.Icon,
+            NotebookVisibilityNames.ToName(notebook.Visibility),
+            notebook.LastActivityAtUtc,
+            notebook.IsPinned,
+            notebook.TrashedAtUtc
         );
 }

@@ -1,4 +1,5 @@
 using SharpNote.Application.Common;
+using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.DeleteNotebook;
@@ -20,6 +21,7 @@ public class DeleteNotebookCommandHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Empty(_scenario.Notebooks.Notebooks);
         Assert.Equal(1, _scenario.UnitOfWork.SaveChangesCount);
+        Assert.True(Assert.Single(_scenario.UnitOfWork.Transactions).Committed);
     }
 
     [Fact]
@@ -58,7 +60,7 @@ public class DeleteNotebookCommandHandlerTests
     }
 
     [Fact]
-    public async Task A_concurrent_delete_still_succeeds()
+    public async Task A_concurrency_conflict_is_reported_as_conflict_instead_of_success()
     {
         var notebook = _scenario.AddNotebook();
         notebook.MoveToTrash(DateTimeOffset.UnixEpoch);
@@ -66,7 +68,8 @@ public class DeleteNotebookCommandHandlerTests
 
         var result = await Handle(notebook.Id);
 
-        Assert.True(result.IsSuccess);
+        Assert.Equal(CommonErrors.ConcurrencyConflict, result.Error);
+        Assert.False(Assert.Single(_scenario.UnitOfWork.Transactions).Committed);
     }
 
     private Task<Result> Handle(Guid notebookId) =>

@@ -21,14 +21,14 @@ public sealed class CreateNotebookCommandValidator : AbstractValidator<CreateNot
             )
             .WithMessage($"Description must be at most {Notebook.MaxDescriptionLength} characters.");
 
-        RuleFor(command => command.Slug)
-            .NotEmpty()
-            .Must(slug => NotebookSlug.IsValid(NotebookInput.NormalizeSlug(slug)))
-            .WithMessage("The URL slug may only contain letters, digits and single dashes.");
+        RuleFor(command => command.Icon)
+            .Must(NotebookIcon.IsValid)
+            .WithErrorCode(NotebookErrors.InvalidIcon.Code)
+            .WithMessage(NotebookErrors.InvalidIcon.Message);
 
-        RuleFor(command => command.Visibility)
-            .Must(visibility => visibility is null || NotebookVisibilityNames.TryParse(visibility, out _))
-            .WithErrorCode(NotebookErrors.InvalidVisibility.Code)
-            .WithMessage(NotebookErrors.InvalidVisibility.Message);
+        RuleFor(command => command.Slug)
+            .NoNulCharacters()
+            .Must(slug => string.IsNullOrWhiteSpace(slug) || NotebookSlug.IsValid(NotebookInput.NormalizeSlug(slug)))
+            .WithMessage("The URL slug may only contain letters, digits and single dashes.");
     }
 }

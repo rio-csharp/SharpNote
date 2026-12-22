@@ -369,24 +369,12 @@ public sealed class AiChatServiceTests
         private static Result<NotebookGrant> Ok(Guid notebookId)
         {
             var user = User.Create("rio", "rio@example.com", "Rio", "hash", DateTimeOffset.UtcNow);
-            var notebook = Notebook.Create(user.Id, "Test", null, "test", DateTimeOffset.UtcNow);
-            return Result.Success(new NotebookGrant(user, notebook, user.UserName, user.DisplayName, NotebookRole.Manage));
+            var notebook = Notebook.Create(user.Id, "Test", null, null, "test", DateTimeOffset.UtcNow);
+            return Result.Success(new NotebookGrant(user, notebook, user.UserName, user.DisplayName, IsOwner: true));
         }
 
         public Task<Result<NotebookGrant>> RequireReadAsync(Guid notebookId, CancellationToken cancellationToken) =>
             Task.FromResult(Ok(notebookId));
-
-        public Task<Result<NotebookGrant>> RequireWriteAsync(
-            Guid notebookId,
-            CancellationToken cancellationToken,
-            bool lockForUpdate = false
-        ) => Task.FromResult(Ok(notebookId));
-
-        public Task<Result<NotebookGrant>> RequireManageAsync(
-            Guid notebookId,
-            CancellationToken cancellationToken,
-            bool lockForUpdate = false
-        ) => Task.FromResult(Ok(notebookId));
 
         public Task<Result<NotebookGrant>> RequireOwnerAsync(
             Guid notebookId,

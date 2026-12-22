@@ -2,17 +2,13 @@ using SharpNote.Application.Auth;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
+using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.Abstractions;
-using SharpNote.Application.Notebooks.Shared;
 
 namespace SharpNote.Application.Notebooks.RevokeNotebookShare;
 
-/// <remarks>
-/// Revoking is idempotent, and a recipient nobody shared with is answered like a share that was never there,
-/// so the endpoint cannot be used to probe which accounts exist.
-/// </remarks>
 public sealed class RevokeNotebookShareCommandHandler(
     INotebookAccessResolver accessResolver,
     IUserRepository users,
@@ -23,7 +19,7 @@ public sealed class RevokeNotebookShareCommandHandler(
     public async Task<Result> Handle(RevokeNotebookShareCommand command, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var access = await accessResolver.RequireManageAsync(command.NotebookId, cancellationToken, lockForUpdate: true);
+        var access = await accessResolver.RequireOwnerAsync(command.NotebookId, cancellationToken, lockForUpdate: true);
         if (!access.IsSuccess)
         {
             return access.Error;
@@ -35,15 +31,18 @@ public sealed class RevokeNotebookShareCommandHandler(
             return NotebookErrors.InTrash;
         }
 
-        var identifier = AuthInput.NormalizeIdentifier(command.Recipient);
-        var share = await shares.FindByIdentifierAsync(notebook.Id, identifier, cancellationToken);
-        if (share is null && await RecipientAccounts.FindAsync(users, identifier, cancellationToken) is { } recipient)
+        var userName = AuthInput.NormalizeIdentifier(command.Recipient);
+        var recipient = await users.FindByUserNameAsync(userName, cancellationToken);
+        if (recipient is null)
         {
-            share = await shares.FindAsync(notebook.Id, recipient.Id, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return Result.Success();
         }
 
+        var share = await shares.FindAsync(notebook.Id, recipient.Id, cancellationToken);
         if (share is null)
         {
+            await transaction.CommitAsync(cancellationToken);
             return Result.Success();
         }
 
@@ -52,13 +51,13 @@ public sealed class RevokeNotebookShareCommandHandler(
         try
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (ConcurrencyConflictException)
         {
-            return Result.Success();
+            return CommonErrors.ConcurrencyConflict;
         }
 
-        await transaction.CommitAsync(cancellationToken);
         return Result.Success();
     }
 }

@@ -12,7 +12,7 @@ public sealed class ListNotebookSharesQueryHandler(INotebookAccessResolver acces
         CancellationToken cancellationToken
     )
     {
-        var access = await accessResolver.RequireManageAsync(query.NotebookId, cancellationToken);
+        var access = await accessResolver.RequireOwnerAsync(query.NotebookId, cancellationToken);
         if (!access.IsSuccess)
         {
             return access.Error;
@@ -27,14 +27,7 @@ public sealed class ListNotebookSharesQueryHandler(INotebookAccessResolver acces
         var data = await shareReadStore.ListForNotebookAsync(notebook.Id, cancellationToken);
 
         return Result.Success<IReadOnlyList<NotebookShareResponse>>(
-            data.Select(share => new NotebookShareResponse(
-                    share.NotebookId,
-                    share.Recipient,
-                    NotebookRoleNames.ToName(share.Role),
-                    share.GrantedAtUtc,
-                    share.IsPending
-                ))
-                .ToList()
+            data.Select(share => new NotebookShareResponse(share.NotebookId, share.Recipient, share.GrantedAtUtc)).ToList()
         );
     }
 }

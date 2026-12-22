@@ -24,10 +24,7 @@ internal sealed class FakeNotebookRepository : INotebookRepository, INotebookRea
     public void OwnedBy(Guid ownerId, string userName, string? displayName = null) =>
         _owners[ownerId] = (userName, displayName ?? userName);
 
-    /// <summary>
-    /// How a non-owner reaches a notebook; the scenario wires it to its share fake.
-    /// </summary>
-    public Func<Guid, Guid, NotebookRole?> ShareRoleOf { get; set; } = (_, _) => null;
+    public Func<Guid, Guid, bool> IsSharedWith { get; set; } = (_, _) => false;
 
     public void Commit()
     {
@@ -54,13 +51,17 @@ internal sealed class FakeNotebookRepository : INotebookRepository, INotebookRea
         if (notebook.OwnerId == userId)
         {
             var owner = OwnerOf(notebook.OwnerId);
-            return Task.FromResult<NotebookAccess?>(new NotebookAccess(notebook, owner.UserName, owner.DisplayName, ShareRole: null));
+            return Task.FromResult<NotebookAccess?>(
+                new NotebookAccess(notebook, owner.UserName, owner.DisplayName, IsSharedRecipient: false)
+            );
         }
 
-        if (ShareRoleOf(notebookId, userId) is { } role)
+        if (IsSharedWith(notebookId, userId))
         {
             var owner = OwnerOf(notebook.OwnerId);
-            return Task.FromResult<NotebookAccess?>(new NotebookAccess(notebook, owner.UserName, owner.DisplayName, role));
+            return Task.FromResult<NotebookAccess?>(
+                new NotebookAccess(notebook, owner.UserName, owner.DisplayName, IsSharedRecipient: true)
+            );
         }
 
         return Task.FromResult<NotebookAccess?>(null);
@@ -72,6 +73,13 @@ internal sealed class FakeNotebookRepository : INotebookRepository, INotebookRea
     public Task<Notebook?> FindBySlugAsync(Guid ownerId, string slug, CancellationToken cancellationToken) =>
         Task.FromResult(Notebooks.FirstOrDefault(notebook => notebook.OwnerId == ownerId && notebook.Slug == slug));
 
+    public Task<Notebook?> FindByTitleAsync(Guid ownerId, string title, CancellationToken cancellationToken) =>
+        Task.FromResult(
+            Notebooks.FirstOrDefault(notebook =>
+                notebook.OwnerId == ownerId && string.Equals(notebook.Title, title.Trim(), StringComparison.OrdinalIgnoreCase)
+            )
+        );
+
     public Task<bool> SlugExistsAsync(Guid ownerId, string slug, CancellationToken cancellationToken) =>
         Task.FromResult(Notebooks.Any(notebook => notebook.OwnerId == ownerId && notebook.Slug == slug));
 
@@ -79,27 +87,39 @@ internal sealed class FakeNotebookRepository : INotebookRepository, INotebookRea
         Guid ownerId,
         NotebookListScope scope,
         string? search,
-        NotebookSort? sort,
         int skip,
         int take,
         CancellationToken cancellationToken
-    ) =>
-        Task.FromResult<IReadOnlyList<NotebookSummaryData>>(
-            ApplySort(Owned(ownerId, scope, search), sort, scope).Skip(skip).Take(take).Select(ToSummary).ToList()
-        );
+    )
+    {
+        var ordered =
+            scope == NotebookListScope.Trash
+                ? Owned(ownerId, scope, search).OrderByDescending(n => n.TrashedAtUtc).ThenByDescending(n => n.Id)
+                : Owned(ownerId, scope, search)
+                    .OrderByDescending(n => n.IsPinned)
+                    .ThenByDescending(n => n.UpdatedAtUtc)
+                    .ThenByDescending(n => n.Id);
+
+        return Task.FromResult<IReadOnlyList<NotebookSummaryData>>(ordered.Skip(skip).Take(take).Select(n => ToSummary(n, scope)).ToList());
+    }
 
     public Task<int> CountOwnedAsync(Guid ownerId, NotebookListScope scope, string? search, CancellationToken cancellationToken) =>
         Task.FromResult(Owned(ownerId, scope, search).Count());
 
     public Task<IReadOnlyList<NotebookSummaryData>> ListPublicAsync(
         string? search,
-        NotebookSort? sort,
         int skip,
         int take,
         CancellationToken cancellationToken
     ) =>
         Task.FromResult<IReadOnlyList<NotebookSummaryData>>(
-            ApplySort(PubliclyReadable(search), sort).Skip(skip).Take(take).Select(ToSummary).ToList()
+            PubliclyReadable(search)
+                .OrderByDescending(n => n.UpdatedAtUtc)
+                .ThenByDescending(n => n.Id)
+                .Skip(skip)
+                .Take(take)
+                .Select(n => ToSummary(n, null))
+                .ToList()
         );
 
     public Task<int> CountPublicAsync(string? search, CancellationToken cancellationToken) =>
@@ -120,23 +140,7 @@ internal sealed class FakeNotebookRepository : INotebookRepository, INotebookRea
         || notebook.Title.Contains(search, StringComparison.OrdinalIgnoreCase)
         || (notebook.Description?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false);
 
-    private static IEnumerable<Notebook> ApplySort(IEnumerable<Notebook> notebooks, NotebookSort? sort, NotebookListScope? scope = null) =>
-        sort switch
-        {
-            NotebookSort.CreatedDesc => notebooks
-                .OrderByDescending(notebook => notebook.CreatedAtUtc)
-                .ThenByDescending(notebook => notebook.Id),
-            NotebookSort.TitleAsc => notebooks.OrderBy(notebook => notebook.Title, StringComparer.Ordinal).ThenBy(notebook => notebook.Id),
-            NotebookSort.UpdatedDesc => notebooks
-                .OrderByDescending(notebook => notebook.UpdatedAtUtc)
-                .ThenByDescending(notebook => notebook.Id),
-            _ when scope == NotebookListScope.Trash => notebooks
-                .OrderByDescending(notebook => notebook.TrashedAtUtc)
-                .ThenByDescending(notebook => notebook.Id),
-            _ => notebooks.OrderByDescending(notebook => notebook.UpdatedAtUtc).ThenByDescending(notebook => notebook.Id),
-        };
-
-    private NotebookSummaryData ToSummary(Notebook notebook)
+    private NotebookSummaryData ToSummary(Notebook notebook, NotebookListScope? scope)
     {
         var owner = OwnerOf(notebook.OwnerId);
         return new(
@@ -145,9 +149,12 @@ internal sealed class FakeNotebookRepository : INotebookRepository, INotebookRea
             owner.DisplayName,
             notebook.Slug,
             notebook.Title,
+            notebook.Description,
+            notebook.Icon,
             notebook.Visibility,
             notebook.UpdatedAtUtc,
-            notebook.Description
+            scope == NotebookListScope.Active ? notebook.IsPinned : null,
+            scope == NotebookListScope.Trash ? notebook.TrashedAtUtc : null
         );
     }
 

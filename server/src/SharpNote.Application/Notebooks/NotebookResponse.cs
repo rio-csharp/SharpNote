@@ -9,6 +9,7 @@ public sealed record NotebookResponse(
     string Slug,
     string Title,
     string? Description,
+    string? Icon,
     string Visibility,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc
@@ -22,6 +23,7 @@ public sealed record NotebookResponse(
             notebook.Slug,
             notebook.Title,
             notebook.Description,
+            notebook.Icon,
             NotebookVisibilityNames.ToName(notebook.Visibility),
             notebook.CreatedAtUtc,
             notebook.UpdatedAtUtc

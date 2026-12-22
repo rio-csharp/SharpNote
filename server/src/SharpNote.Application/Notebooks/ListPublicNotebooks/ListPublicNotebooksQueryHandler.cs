@@ -12,16 +12,10 @@ public sealed class ListPublicNotebooksQueryHandler(INotebookReadStore notebookR
         CancellationToken cancellationToken
     )
     {
-        if (!NotebookSortNames.TryParseOptional(query.Sort, out var sort))
-        {
-            return NotebookErrors.InvalidSort;
-        }
-
         var search = NotebookInput.NormalizeSearch(query.Search);
         var skip = Paging.Skip(query.Page, query.PageSize);
         var totalCount = await notebookReadStore.CountPublicAsync(search, cancellationToken);
-        var items =
-            skip >= totalCount ? [] : await notebookReadStore.ListPublicAsync(search, sort, skip, query.PageSize, cancellationToken);
+        var items = skip >= totalCount ? [] : await notebookReadStore.ListPublicAsync(search, skip, query.PageSize, cancellationToken);
 
         return Result.Success(
             PagedResponse<NotebookSummaryResponse>.From(items, query.Page, query.PageSize, totalCount, NotebookSummaryResponse.From)

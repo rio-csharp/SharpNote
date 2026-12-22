@@ -3,5 +3,5 @@ using SharpNote.Application.Common.Messaging;
 
 namespace SharpNote.Application.Notebooks.CreateNotebook;
 
-public sealed record CreateNotebookCommand(string Title, string? Description, string Slug, string? Visibility = null)
+public sealed record CreateNotebookCommand(string Title, string? Description = null, string? Icon = null, string? Slug = null)
     : ICommand<Result<NotebookResponse>>;

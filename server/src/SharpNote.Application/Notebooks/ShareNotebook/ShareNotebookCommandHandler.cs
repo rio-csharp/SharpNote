@@ -6,7 +6,6 @@ using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.Abstractions;
-using SharpNote.Application.Notebooks.Shared;
 using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.ShareNotebook;
@@ -21,13 +20,8 @@ public sealed class ShareNotebookCommandHandler(
 {
     public async Task<Result<NotebookShareResponse>> Handle(ShareNotebookCommand command, CancellationToken cancellationToken)
     {
-        if (!NotebookRoleNames.TryParse(command.Role, out var role))
-        {
-            return NotebookErrors.InvalidRole;
-        }
-
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var access = await accessResolver.RequireManageAsync(command.NotebookId, cancellationToken, lockForUpdate: true);
+        var access = await accessResolver.RequireOwnerAsync(command.NotebookId, cancellationToken, lockForUpdate: true);
         if (!access.IsSuccess)
         {
             return access.Error;
@@ -39,35 +33,26 @@ public sealed class ShareNotebookCommandHandler(
             return NotebookErrors.InTrash;
         }
 
-        var identifier = AuthInput.NormalizeIdentifier(command.Recipient);
-        var recipient = await RecipientAccounts.FindAsync(users, identifier, cancellationToken);
-        if (recipient is not null && recipient.Id == notebook.OwnerId)
+        var userName = AuthInput.NormalizeIdentifier(command.Recipient);
+        var recipient = await users.FindByUserNameAsync(userName, cancellationToken);
+        if (recipient is null)
+        {
+            return NotebookErrors.RecipientNotFound;
+        }
+
+        if (recipient.Id == notebook.OwnerId)
         {
             return NotebookErrors.ShareOwner;
         }
 
-        var existing = await FindExistingAsync(notebook.Id, identifier, recipient?.Id, cancellationToken);
-        var result = existing is null
-            ? await CreateShareAsync(notebook.Id, identifier, recipient?.Id, role, cancellationToken)
-            : await ApplyRoleAsync(existing, role, cancellationToken);
-
-        if (result.IsSuccess)
+        var existing = await shares.FindAsync(notebook.Id, recipient.Id, cancellationToken);
+        if (existing is not null)
         {
             await transaction.CommitAsync(cancellationToken);
+            return Result.Success(new NotebookShareResponse(notebook.Id, recipient.UserName, existing.GrantedAtUtc));
         }
 
-        return result;
-    }
-
-    private async Task<Result<NotebookShareResponse>> CreateShareAsync(
-        Guid notebookId,
-        string identifier,
-        Guid? recipientId,
-        NotebookRole role,
-        CancellationToken cancellationToken
-    )
-    {
-        var share = NotebookShare.Create(notebookId, identifier, recipientId: null, role, timeProvider.GetUtcNow());
+        var share = NotebookShare.Create(notebook.Id, recipient.Id, timeProvider.GetUtcNow());
         shares.Add(share);
 
         try
@@ -77,47 +62,17 @@ public sealed class ShareNotebookCommandHandler(
         catch (UniqueConstraintViolationException)
         {
             unitOfWork.DiscardChanges();
-
-            return await FindExistingAsync(notebookId, identifier, recipientId, cancellationToken) is { } concurrent
-                ? await ApplyRoleAsync(concurrent, role, cancellationToken)
-                : CommonErrors.ConcurrencyConflict;
-        }
-
-        return Result.Success(Respond(share));
-    }
-
-    private async Task<NotebookShare?> FindExistingAsync(
-        Guid notebookId,
-        string identifier,
-        Guid? recipientId,
-        CancellationToken cancellationToken
-    ) =>
-        await shares.FindByIdentifierAsync(notebookId, identifier, cancellationToken)
-        ?? (recipientId is { } id ? await shares.FindAsync(notebookId, id, cancellationToken) : null);
-
-    private async Task<Result<NotebookShareResponse>> ApplyRoleAsync(
-        NotebookShare share,
-        NotebookRole role,
-        CancellationToken cancellationToken
-    )
-    {
-        if (share.Role != role)
-        {
-            share.ChangeRole(role);
-
-            try
-            {
-                await unitOfWork.SaveChangesAsync(cancellationToken);
-            }
-            catch (ConcurrencyConflictException)
+            var concurrent = await shares.FindAsync(notebook.Id, recipient.Id, cancellationToken);
+            if (concurrent is null)
             {
                 return CommonErrors.ConcurrencyConflict;
             }
+
+            await transaction.CommitAsync(cancellationToken);
+            return Result.Success(new NotebookShareResponse(notebook.Id, recipient.UserName, concurrent.GrantedAtUtc));
         }
 
-        return Result.Success(Respond(share));
+        await transaction.CommitAsync(cancellationToken);
+        return Result.Success(new NotebookShareResponse(notebook.Id, recipient.UserName, share.GrantedAtUtc));
     }
-
-    private static NotebookShareResponse Respond(NotebookShare share) =>
-        new(share.NotebookId, share.RecipientIdentifier, NotebookRoleNames.ToName(share.Role), share.GrantedAtUtc, share.IsPending);
 }

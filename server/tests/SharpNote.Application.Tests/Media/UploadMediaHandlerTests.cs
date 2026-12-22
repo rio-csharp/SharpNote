@@ -6,8 +6,10 @@ using SharpNote.Application.Media.Abstractions;
 using SharpNote.Application.Media.UploadMedia;
 using SharpNote.Application.Media.UploadTicket;
 using SharpNote.Application.OAuth.Abstractions;
+using SharpNote.Application.Tests.Fakes;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Media;
+using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Tests.Media;
 
@@ -28,6 +30,7 @@ public sealed class UploadMediaHandlerTests
         var handler = new UploadMediaHandler(
             new FakeCurrentUserService(user),
             new FakeUserRepository(user),
+            new FakeNotebookRepository(),
             repo,
             storage,
             new FakeUnitOfWork(),
@@ -62,6 +65,7 @@ public sealed class UploadMediaHandlerTests
         var handler = new UploadMediaHandler(
             new FakeCurrentUserService(user),
             new FakeUserRepository(user),
+            new FakeNotebookRepository(),
             repo,
             storage,
             new FakeUnitOfWork(),
@@ -96,6 +100,7 @@ public sealed class UploadMediaHandlerTests
         var handler = new UploadMediaHandler(
             new FakeCurrentUserService(user),
             new FakeUserRepository(user),
+            new FakeNotebookRepository(),
             repo,
             storage,
             new FakeUnitOfWork(),
@@ -161,6 +166,7 @@ public sealed class UploadMediaHandlerTests
         var handler = new UploadMediaHandler(
             new FakeCurrentUserService(user),
             new FakeUserRepository(user),
+            new FakeNotebookRepository(),
             repo,
             storage,
             new FakeUnitOfWork(),
@@ -190,7 +196,10 @@ public sealed class UploadMediaHandlerTests
     public async Task CreateMediaUploadTicketHandler_builds_signed_upload_url_and_allowed_extensions()
     {
         var user = User.Create("alice", "alice@example.com", "Alice", "hash", DateTimeOffset.UtcNow);
-        var notebookId = Guid.CreateVersion7();
+        var notebook = Notebook.Create(user.Id, "Notes", null, null, "notes", DateTimeOffset.UtcNow);
+        var notebooks = new FakeNotebookRepository();
+        notebooks.Seed(notebook);
+        var notebookId = notebook.Id;
         var options = new MediaOptions
         {
             RootPath = "/tmp",
@@ -199,6 +208,7 @@ public sealed class UploadMediaHandlerTests
         };
         var handler = new CreateMediaUploadTicketHandler(
             new FakeCurrentUserService(user),
+            notebooks,
             new FakeTicketService(),
             new FakeOAuthSettings(),
             options

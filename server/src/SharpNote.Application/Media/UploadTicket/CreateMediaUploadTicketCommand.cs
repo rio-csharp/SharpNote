@@ -2,6 +2,8 @@ using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Media.Abstractions;
+using SharpNote.Application.Notebooks;
+using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.OAuth.Abstractions;
 using SharpNote.Domain.Media;
 
@@ -26,6 +28,7 @@ public sealed record CreateMediaUploadTicketCommand(MediaKind? Kind = null, Guid
 
 public sealed class CreateMediaUploadTicketHandler(
     ICurrentUserService currentUserService,
+    INotebookReadStore notebooks,
     IMediaUploadTicketService ticketService,
     IOAuthSettings oauthSettings,
     MediaOptions mediaOptions
@@ -39,6 +42,20 @@ public sealed class CreateMediaUploadTicketHandler(
         if (userResult.Error is { } userError)
         {
             return userError;
+        }
+
+        if (request.NotebookId is { } notebookId)
+        {
+            var notebook = await notebooks.FindByIdAsync(notebookId, cancellationToken);
+            if (notebook is null || notebook.OwnerId != userResult.Value!.Id)
+            {
+                return NotebookErrors.NotFound;
+            }
+
+            if (notebook.IsTrashed)
+            {
+                return NotebookErrors.InTrash;
+            }
         }
 
         var issued = ticketService.CreateTicket(userResult.Value!.Id, request.Kind, request.NotebookId, TicketLifetime);

@@ -11,7 +11,6 @@ public class EnumNameMappingTests
     public void Undefined_enum_values_throw_ArgumentOutOfRangeException()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => NotebookAccessNames.ToName((NotebookAccessKind)999));
-        Assert.Throws<ArgumentOutOfRangeException>(() => NotebookRoleNames.ToName((NotebookRole)999));
         Assert.Throws<ArgumentOutOfRangeException>(() => NotebookVisibilityNames.ToName((NotebookVisibility)999));
         Assert.Throws<ArgumentOutOfRangeException>(() => PageKindNames.ToName((PageKind)999));
     }

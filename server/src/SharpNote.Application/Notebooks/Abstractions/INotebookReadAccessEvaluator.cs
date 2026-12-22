@@ -3,13 +3,7 @@ using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.Abstractions;
 
-public readonly record struct NotebookReadAccess(NotebookAccessKind Kind, NotebookRole? Role);
-
-/// <remarks>
-/// Evaluates read access for both authenticated and anonymous callers across all read rules
-/// (owner, shared, public, access code). For authenticated role-based authorization, use <see cref="INotebookAccessResolver"/>.
-/// </remarks>
 public interface INotebookReadAccessEvaluator
 {
-    Task<NotebookReadAccess?> EvaluateAsync(User? user, Notebook notebook, string? code, CancellationToken cancellationToken);
+    Task<NotebookAccessKind?> EvaluateAsync(User? user, Notebook notebook, string? code, CancellationToken cancellationToken);
 }

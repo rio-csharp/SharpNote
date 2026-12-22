@@ -2,9 +2,6 @@ using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.Abstractions;
 
-/// <remarks>
-/// Read-only, untracked notebook queries and catalog projections.
-/// </remarks>
 public interface INotebookReadStore
 {
     Task<Notebook?> FindByIdAsync(Guid notebookId, CancellationToken cancellationToken);
@@ -15,7 +12,6 @@ public interface INotebookReadStore
         Guid ownerId,
         NotebookListScope scope,
         string? search,
-        NotebookSort? sort,
         int skip,
         int take,
         CancellationToken cancellationToken
@@ -23,13 +19,7 @@ public interface INotebookReadStore
 
     Task<int> CountOwnedAsync(Guid ownerId, NotebookListScope scope, string? search, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<NotebookSummaryData>> ListPublicAsync(
-        string? search,
-        NotebookSort? sort,
-        int skip,
-        int take,
-        CancellationToken cancellationToken
-    );
+    Task<IReadOnlyList<NotebookSummaryData>> ListPublicAsync(string? search, int skip, int take, CancellationToken cancellationToken);
 
     Task<int> CountPublicAsync(string? search, CancellationToken cancellationToken);
 }
@@ -40,8 +30,10 @@ public sealed record NotebookSummaryData(
     string OwnerDisplayName,
     string Slug,
     string Title,
+    string? Description,
+    string? Icon,
     NotebookVisibility Visibility,
-    DateTimeOffset UpdatedAtUtc,
-    string? Description = null,
-    NotebookRole? Role = null
+    DateTimeOffset LastActivityAtUtc,
+    bool? IsPinned = null,
+    DateTimeOffset? TrashedAtUtc = null
 );

@@ -1,3 +1,3 @@
 namespace SharpNote.Application.Notebooks.CreateNotebook;
 
-public sealed record CreateNotebookRequest(string Title, string? Description, string Slug, string? Visibility = null);
+public sealed record CreateNotebookRequest(string Title, string? Description = null, string? Icon = null, string? Slug = null);

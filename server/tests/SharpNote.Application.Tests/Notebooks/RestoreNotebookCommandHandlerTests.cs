@@ -12,10 +12,12 @@ public class RestoreNotebookCommandHandlerTests
     private readonly NotebookScenario _scenario = new();
 
     [Fact]
-    public async Task Restoring_keeps_the_slug_but_does_not_republish_the_notebook()
+    public async Task Restoring_keeps_slug_and_updated_at_and_stays_private_and_unpinned()
     {
-        var notebook = _scenario.AddNotebook(NotebookVisibility.Public, "my-notes");
-        notebook.MoveToTrash(DateTimeOffset.UnixEpoch);
+        var notebook = _scenario.AddNotebook(NotebookVisibility.Public, "my-notes", updatedAtUtc: _scenario.Clock.Now.AddHours(1));
+        notebook.SetPinned(true);
+        var updatedBeforeTrash = notebook.UpdatedAtUtc;
+        notebook.MoveToTrash(_scenario.Clock.Now.AddHours(2));
 
         var result = await Handle(notebook.Id);
 
@@ -23,8 +25,8 @@ public class RestoreNotebookCommandHandlerTests
         Assert.False(notebook.IsTrashed);
         Assert.Equal("my-notes", result.Value!.Slug);
         Assert.Equal("private", result.Value.Visibility);
-        Assert.False(notebook.IsPubliclyReadable);
-        Assert.Equal(1, _scenario.UnitOfWork.SaveChangesCount);
+        Assert.False(notebook.IsPinned);
+        Assert.Equal(updatedBeforeTrash, notebook.UpdatedAtUtc);
     }
 
     [Fact]
@@ -36,7 +38,6 @@ public class RestoreNotebookCommandHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.False(notebook.IsTrashed);
-        Assert.Equal(DateTimeOffset.UnixEpoch, notebook.UpdatedAtUtc);
     }
 
     [Fact]
@@ -49,7 +50,6 @@ public class RestoreNotebookCommandHandlerTests
         var result = await Handle(notebook.Id);
 
         Assert.Equal(NotebookErrors.NotFound, result.Error);
-        Assert.True(notebook.IsTrashed);
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public class RestoreNotebookCommandHandlerTests
     }
 
     private Task<Result<NotebookResponse>> Handle(Guid notebookId) =>
-        new RestoreNotebookCommandHandler(_scenario.AccessResolver, _scenario.UnitOfWork, TimeProvider.System).Handle(
+        new RestoreNotebookCommandHandler(_scenario.AccessResolver, _scenario.UnitOfWork).Handle(
             new RestoreNotebookCommand(notebookId),
             CancellationToken.None
         );

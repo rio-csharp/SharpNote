@@ -33,14 +33,9 @@ internal sealed class MediaAccessEvaluator(
         IDictionary<Guid, Notebook?>? notebookCache = null
     )
     {
-        if (user is not null && asset.OwnerUserId == user.Id)
-        {
-            return true;
-        }
-
         if (asset.NotebookId is not { } notebookId)
         {
-            return false;
+            return user is not null && asset.OwnerUserId == user.Id;
         }
 
         Notebook? notebook;

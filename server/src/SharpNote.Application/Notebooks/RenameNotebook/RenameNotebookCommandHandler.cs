@@ -16,7 +16,7 @@ public sealed class RenameNotebookCommandHandler(
 {
     public async Task<Result<NotebookResponse>> Handle(RenameNotebookCommand command, CancellationToken cancellationToken)
     {
-        var access = await accessResolver.RequireManageAsync(command.NotebookId, cancellationToken);
+        var access = await accessResolver.RequireOwnerAsync(command.NotebookId, cancellationToken);
         if (!access.IsSuccess)
         {
             return access.Error;
@@ -34,9 +34,9 @@ public sealed class RenameNotebookCommandHandler(
             return Result.Success(NotebookResponse.From(notebook, access.Value.OwnerUserName, access.Value.OwnerDisplayName));
         }
 
-        if (await notebooks.SlugExistsAsync(notebook.OwnerId, slug, cancellationToken))
+        if (await notebooks.FindBySlugAsync(notebook.OwnerId, slug, cancellationToken) is { } conflict && conflict.Id != notebook.Id)
         {
-            return NotebookErrors.SlugTaken;
+            return conflict.IsTrashed ? NotebookErrors.SlugTakenInTrash : NotebookErrors.SlugTaken;
         }
 
         notebook.ChangeSlug(slug, timeProvider.GetUtcNow());
@@ -47,7 +47,9 @@ public sealed class RenameNotebookCommandHandler(
         }
         catch (UniqueConstraintViolationException)
         {
-            return NotebookErrors.SlugTaken;
+            unitOfWork.DiscardChanges();
+            var existing = await notebooks.FindBySlugAsync(notebook.OwnerId, slug, cancellationToken);
+            return existing?.IsTrashed == true ? NotebookErrors.SlugTakenInTrash : NotebookErrors.SlugTaken;
         }
         catch (ConcurrencyConflictException)
         {

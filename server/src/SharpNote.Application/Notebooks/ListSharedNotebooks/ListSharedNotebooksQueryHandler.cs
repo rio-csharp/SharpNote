@@ -13,11 +13,6 @@ public sealed class ListSharedNotebooksQueryHandler(ICurrentUserService currentU
         CancellationToken cancellationToken
     )
     {
-        if (!NotebookSortNames.TryParseOptional(query.Sort, out var sort))
-        {
-            return NotebookErrors.InvalidSort;
-        }
-
         var recipient = await currentUser.RequireAsync(cancellationToken);
         if (!recipient.IsSuccess)
         {
@@ -30,7 +25,7 @@ public sealed class ListSharedNotebooksQueryHandler(ICurrentUserService currentU
         var items =
             skip >= totalCount
                 ? []
-                : await shareReadStore.ListSharedWithAsync(recipient.Value.Id, search, sort, skip, query.PageSize, cancellationToken);
+                : await shareReadStore.ListSharedWithAsync(recipient.Value.Id, search, skip, query.PageSize, cancellationToken);
 
         return Result.Success(
             PagedResponse<NotebookSummaryResponse>.From(items, query.Page, query.PageSize, totalCount, NotebookSummaryResponse.From)

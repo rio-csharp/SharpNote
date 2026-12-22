@@ -10,8 +10,7 @@ internal static class NotebookListQueryRules
         this AbstractValidator<T> validator,
         Expression<Func<T, int>> page,
         Expression<Func<T, int>> pageSize,
-        Expression<Func<T, string?>> search,
-        Expression<Func<T, string?>> sort
+        Expression<Func<T, string?>> search
     )
     {
         validator.RuleFor(page).GreaterThanOrEqualTo(1).LessThanOrEqualTo(Paging.MaxPage);
@@ -25,11 +24,5 @@ internal static class NotebookListQueryRules
             .Must(value => NotebookInput.NormalizeSearch(value) is not { } normalized || normalized.Length <= NotebookInput.MaxSearchLength)
             .WithMessage($"Search must be at most {NotebookInput.MaxSearchLength} characters.")
             .When(query => compiledSearch(query) is not null);
-
-        validator
-            .RuleFor(sort)
-            .Must(value => value is null || NotebookSortNames.TryParse(value, out _))
-            .WithErrorCode(NotebookErrors.InvalidSort.Code)
-            .WithMessage(NotebookErrors.InvalidSort.Message);
     }
 }

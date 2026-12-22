@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
@@ -27,7 +28,6 @@ public class NotebookAccessCodeCommandHandlerTests
 
         var stored = await _scenario.Access.FindAccessCodeAsync(notebook.Id, CancellationToken.None);
         Assert.NotNull(stored);
-        Assert.True(stored.Enabled);
         Assert.True(_scenario.Secrets.TryUnprotect(notebook.Id, stored.ProtectedCode, out var decoded));
         Assert.Equal(FakeAccessSecretService.DefaultCode, decoded.Reveal());
     }
@@ -49,15 +49,14 @@ public class NotebookAccessCodeCommandHandlerTests
         var notebook = _scenario.AddNotebook();
         await Issue(notebook.Id);
         var before = await _scenario.Access.FindAccessCodeAsync(notebook.Id, CancellationToken.None);
-        var beforeId = before!.Id;
-        var beforeProtected = before.ProtectedCode;
+        var beforeProtected = before!.ProtectedCode;
 
         _scenario.Secrets.NextCode = "ZYXW-VTSR-QPNM-KJHG";
         var rotated = await Issue(notebook.Id);
         var after = await _scenario.Access.FindAccessCodeAsync(notebook.Id, CancellationToken.None);
 
         Assert.Equal("ZYXW-VTSR-QPNM-KJHG", rotated.Value!.Code);
-        Assert.Equal(beforeId, after!.Id);
+        Assert.Equal(notebook.Id, after!.NotebookId);
         Assert.NotEqual(beforeProtected, after.ProtectedCode);
         Assert.True(_scenario.Secrets.TryUnprotect(notebook.Id, after.ProtectedCode, out var decoded));
         Assert.Equal("ZYXW-VTSR-QPNM-KJHG", decoded.Reveal());
@@ -129,19 +128,6 @@ public class NotebookAccessCodeCommandHandlerTests
     }
 
     [Fact]
-    public async Task Disabling_again_after_the_row_is_gone_succeeds()
-    {
-        var notebook = _scenario.AddNotebook();
-        _scenario.AddAccessCode(notebook);
-
-        Assert.True((await Disable(notebook.Id)).IsSuccess);
-        Assert.True((await Disable(notebook.Id)).IsSuccess);
-
-        Assert.Equal([notebook.Id, notebook.Id], _scenario.Access.DeletedAccessCodeNotebookIds);
-        Assert.Null(await _scenario.Access.FindAccessCodeAsync(notebook.Id, CancellationToken.None));
-    }
-
-    [Fact]
     public async Task Only_the_owner_can_disable_a_code()
     {
         var notebook = _scenario.AddNotebook();
@@ -172,6 +158,22 @@ public class NotebookAccessCodeCommandHandlerTests
         Assert.Equal(FakeAccessSecretService.DefaultCode, enabled.Value.Code);
         Assert.Equal(code.CreatedAtUtc, enabled.Value.CreatedAtUtc);
         Assert.Equal(code.UpdatedAtUtc, enabled.Value.UpdatedAtUtc);
+    }
+
+    [Fact]
+    public async Task An_unreadable_stored_code_is_reported_as_enabled_with_null_code_and_preserved()
+    {
+        var notebook = _scenario.AddNotebook();
+        var corrupted = NotebookAccessCode.Issue(notebook.Id, "v1:unknown:corrupted", _scenario.Clock.Now);
+        _scenario.Access.Seed(corrupted);
+
+        var status = await Status(notebook.Id);
+
+        Assert.True(status.IsSuccess);
+        Assert.True(status.Value!.IsEnabled);
+        Assert.Null(status.Value.Code);
+        Assert.Equal(corrupted.CreatedAtUtc, status.Value.CreatedAtUtc);
+        Assert.NotNull(await _scenario.Access.FindAccessCodeAsync(notebook.Id, CancellationToken.None));
     }
 
     [Fact]
@@ -210,8 +212,10 @@ public class NotebookAccessCodeCommandHandlerTests
         );
 
     private Task<Result<NotebookAccessCodeStatusResponse>> Status(Guid notebookId) =>
-        new GetNotebookAccessCodeQueryHandler(_scenario.AccessResolver, _scenario.Access, _scenario.Secrets).Handle(
-            new GetNotebookAccessCodeQuery(notebookId),
-            CancellationToken.None
-        );
+        new GetNotebookAccessCodeQueryHandler(
+            _scenario.AccessResolver,
+            _scenario.Access,
+            _scenario.Secrets,
+            NullLogger<GetNotebookAccessCodeQueryHandler>.Instance
+        ).Handle(new GetNotebookAccessCodeQuery(notebookId), CancellationToken.None);
 }

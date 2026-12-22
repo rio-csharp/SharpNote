@@ -20,6 +20,22 @@ public class GetNotebookQueryHandlerTests
         Assert.Equal("my-notes", result.Value!.Slug);
         Assert.Equal("About notes", result.Value.Description);
         Assert.Equal("private", result.Value.Visibility);
+        Assert.Equal("owner", result.Value.AccessKind);
+        Assert.Equal("tom", result.Value.OwnerUserName);
+    }
+
+    [Fact]
+    public async Task A_shared_recipient_reads_with_shared_access_kind()
+    {
+        var notebook = _scenario.AddNotebook("shared-notes", "Shared Notes");
+        var sam = _scenario.AddUser("sam");
+        _scenario.AddShare(notebook, sam);
+        _scenario.CurrentUser.UserId = sam.Id;
+
+        var result = await Handle(notebook.Id);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("shared", result.Value!.AccessKind);
         Assert.Equal("tom", result.Value.OwnerUserName);
     }
 
@@ -55,6 +71,6 @@ public class GetNotebookQueryHandlerTests
         Assert.Equal(AuthErrors.InvalidToken, result.Error);
     }
 
-    private Task<Result<NotebookResponse>> Handle(Guid notebookId) =>
+    private Task<Result<NotebookReadResponse>> Handle(Guid notebookId) =>
         new GetNotebookQueryHandler(_scenario.AccessResolver).Handle(new GetNotebookQuery(notebookId), CancellationToken.None);
 }

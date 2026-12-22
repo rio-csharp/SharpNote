@@ -7,33 +7,30 @@ namespace SharpNote.Application.Notebooks.Shared;
 internal sealed class NotebookReadAccessEvaluator(INotebookShareReadStore shares, INotebookAccessCodeVerifier codes)
     : INotebookReadAccessEvaluator
 {
-    public async Task<NotebookReadAccess?> EvaluateAsync(User? user, Notebook notebook, string? code, CancellationToken cancellationToken)
+    public async Task<NotebookAccessKind?> EvaluateAsync(User? user, Notebook notebook, string? code, CancellationToken cancellationToken)
     {
         if (notebook.IsTrashed)
         {
             return null;
         }
 
-        if (user is not null)
+        if (user is not null && user.Id == notebook.OwnerId)
         {
-            if (user.Id == notebook.OwnerId)
-            {
-                return new NotebookReadAccess(NotebookAccessKind.Owner, NotebookRole.Manage);
-            }
-
-            if (await shares.FindRoleAsync(notebook.Id, user.Id, cancellationToken) is { } role)
-            {
-                return new NotebookReadAccess(NotebookAccessKind.Shared, role);
-            }
+            return NotebookAccessKind.Owner;
         }
 
         if (notebook.IsPubliclyReadable)
         {
-            return new NotebookReadAccess(NotebookAccessKind.Public, null);
+            return NotebookAccessKind.Public;
+        }
+
+        if (user is not null && await shares.ExistsAsync(notebook.Id, user.Id, cancellationToken))
+        {
+            return NotebookAccessKind.Shared;
         }
 
         return notebook.SupportsAccessCode && await codes.VerifyAsync(notebook.Id, code, cancellationToken)
-            ? new NotebookReadAccess(NotebookAccessKind.AccessCode, null)
+            ? NotebookAccessKind.AccessCode
             : null;
     }
 }

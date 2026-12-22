@@ -6,37 +6,24 @@ using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.Shared;
 
-public sealed record NotebookGrant(User Actor, Notebook Notebook, string OwnerUserName, string OwnerDisplayName, NotebookRole Role);
+public sealed record NotebookGrant(User Actor, Notebook Notebook, string OwnerUserName, string OwnerDisplayName, bool IsOwner);
 
 internal sealed class NotebookAccessResolver(ICurrentUserService currentUser, INotebookRepository notebooks) : INotebookAccessResolver
 {
     public Task<Result<NotebookGrant>> RequireReadAsync(Guid notebookId, CancellationToken cancellationToken) =>
-        RequireAsync(notebookId, NotebookRole.Read, cancellationToken);
-
-    public Task<Result<NotebookGrant>> RequireWriteAsync(
-        Guid notebookId,
-        CancellationToken cancellationToken,
-        bool lockForUpdate = false
-    ) => RequireAsync(notebookId, NotebookRole.Write, cancellationToken, lockForUpdate: lockForUpdate);
-
-    public Task<Result<NotebookGrant>> RequireManageAsync(
-        Guid notebookId,
-        CancellationToken cancellationToken,
-        bool lockForUpdate = false
-    ) => RequireAsync(notebookId, NotebookRole.Manage, cancellationToken, lockForUpdate: lockForUpdate);
+        RequireAsync(notebookId, ownerOnly: false, lockForUpdate: false, cancellationToken);
 
     public Task<Result<NotebookGrant>> RequireOwnerAsync(
         Guid notebookId,
         CancellationToken cancellationToken,
         bool lockForUpdate = false
-    ) => RequireAsync(notebookId, NotebookRole.Manage, cancellationToken, lockForUpdate: lockForUpdate, ownerOnly: true);
+    ) => RequireAsync(notebookId, ownerOnly: true, lockForUpdate: lockForUpdate, cancellationToken);
 
     private async Task<Result<NotebookGrant>> RequireAsync(
         Guid notebookId,
-        NotebookRole requiredRole,
-        CancellationToken cancellationToken,
-        bool lockForUpdate = false,
-        bool ownerOnly = false
+        bool ownerOnly,
+        bool lockForUpdate,
+        CancellationToken cancellationToken
     )
     {
         var actor = await currentUser.RequireAsync(cancellationToken);
@@ -52,14 +39,16 @@ internal sealed class NotebookAccessResolver(ICurrentUserService currentUser, IN
         }
 
         var isOwner = access.Notebook.OwnerId == actor.Value.Id;
-        var effectiveRole = isOwner ? NotebookRole.Manage : access.ShareRole;
-        if (effectiveRole is null || !effectiveRole.Value.Grants(requiredRole) || (ownerOnly && !isOwner))
+        if (ownerOnly && !isOwner)
         {
             return NotebookErrors.NotFound;
         }
 
-        return Result.Success(
-            new NotebookGrant(actor.Value, access.Notebook, access.OwnerUserName, access.OwnerDisplayName, effectiveRole.Value)
-        );
+        if (!isOwner && !access.IsSharedRecipient)
+        {
+            return NotebookErrors.NotFound;
+        }
+
+        return Result.Success(new NotebookGrant(actor.Value, access.Notebook, access.OwnerUserName, access.OwnerDisplayName, isOwner));
     }
 }

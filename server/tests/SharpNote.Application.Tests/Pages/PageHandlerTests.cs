@@ -153,11 +153,15 @@ public class PageHandlerTests
         Assert.True(restoredRoot.IsSuccess);
         Assert.False(pages.Pages.Single(p => p.Id == child.Id).IsTrashed);
 
-        // Trash again and permanently delete as an Editor (Write role).
-        var editor = s.AddUser("alice");
-        s.Shares.Seed(NotebookShare.Create(notebook.Id, editor.Email, editor.Id, NotebookRole.Write, s.Clock.GetUtcNow()));
-        s.CurrentUser.UserId = editor.Id;
+        // Shared read-only recipients cannot trash or permanently delete pages.
+        var reader = s.AddUser("alice");
+        s.Shares.Seed(NotebookShare.Create(notebook.Id, reader.Id, s.Clock.GetUtcNow()));
+        s.CurrentUser.UserId = reader.Id;
+        Assert.False((await trash.Handle(new TrashPageCommand(root.Id), default)).IsSuccess);
+        Assert.False((await delete.Handle(new DeletePageCommand(root.Id), default)).IsSuccess);
 
+        // Owner can trash and permanently delete the page subtree.
+        s.CurrentUser.UserId = s.Owner.Id;
         Assert.True((await trash.Handle(new TrashPageCommand(root.Id), default)).IsSuccess);
         Assert.True((await delete.Handle(new DeletePageCommand(root.Id), default)).IsSuccess);
         Assert.DoesNotContain(pages.Pages, p => p.Id == root.Id || p.Id == child.Id);

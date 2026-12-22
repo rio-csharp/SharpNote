@@ -22,5 +22,10 @@ public sealed class UpdateNotebookCommandValidator : AbstractValidator<UpdateNot
                 NotebookInput.NormalizeDescription(description) is not { } normalized || normalized.Length <= Notebook.MaxDescriptionLength
             )
             .WithMessage($"Description must be at most {Notebook.MaxDescriptionLength} characters.");
+
+        RuleFor(command => command.Icon)
+            .Must(NotebookIcon.IsValid)
+            .WithErrorCode(NotebookErrors.InvalidIcon.Code)
+            .WithMessage(NotebookErrors.InvalidIcon.Message);
     }
 }

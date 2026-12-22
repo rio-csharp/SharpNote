@@ -11,7 +11,6 @@ using SharpNote.Application.Notebooks.RenameNotebook;
 using SharpNote.Application.Notebooks.RevokeNotebookShare;
 using SharpNote.Application.Notebooks.ShareNotebook;
 using SharpNote.Application.Notebooks.UpdateNotebook;
-using SharpNote.Application.Notebooks.VerifyNotebookAccessCode;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;
 
@@ -26,30 +25,29 @@ public class NotebookValidatorsTests
     private readonly ListNotebooksQueryValidator _list = new();
     private readonly ListPublicNotebooksQueryValidator _publicList = new();
     private readonly ListSharedNotebooksQueryValidator _sharedList = new();
-    private readonly VerifyNotebookAccessCodeCommandValidator _verifyCode = new();
     private readonly GetNotebookByUrlQueryValidator _byUrl = new();
     private readonly GetPublicNotebookQueryValidator _publicByUrl = new();
     private readonly ShareNotebookCommandValidator _share = new();
     private readonly RevokeNotebookShareCommandValidator _revoke = new();
 
     [Fact]
-    public void A_create_command_needs_a_title() => Assert.False(_create.Validate(new CreateNotebookCommand("  ", null, "notes")).IsValid);
+    public void A_create_command_needs_a_title() => Assert.False(_create.Validate(new CreateNotebookCommand("  ")).IsValid);
 
     [Fact]
-    public void A_create_command_rejects_an_overlong_title_and_description()
+    public void A_create_command_allows_title_only_and_rejects_overlong_fields()
     {
-        var title = new CreateNotebookCommand(new string('a', Notebook.MaxTitleLength + 1), null, "notes");
-        var description = new CreateNotebookCommand("Notes", new string('a', Notebook.MaxDescriptionLength + 1), "notes");
-
-        Assert.False(_create.Validate(title).IsValid);
-        Assert.False(_create.Validate(description).IsValid);
+        Assert.True(_create.Validate(new CreateNotebookCommand("English")).IsValid);
+        Assert.False(_create.Validate(new CreateNotebookCommand(new string('a', Notebook.MaxTitleLength + 1))).IsValid);
+        Assert.False(_create.Validate(new CreateNotebookCommand("Notes", new string('a', Notebook.MaxDescriptionLength + 1))).IsValid);
+        Assert.False(_create.Validate(new CreateNotebookCommand("Notes", null, "not-an-emoji")).IsValid);
+        Assert.True(_create.Validate(new CreateNotebookCommand("Notes", null, "📘")).IsValid);
     }
 
     [Fact]
-    public void Notebook_commands_accept_a_missing_description()
+    public void Notebook_commands_accept_a_missing_description_and_icon()
     {
-        Assert.True(_create.Validate(new CreateNotebookCommand("Notes", null, "notes")).IsValid);
-        Assert.True(_update.Validate(new UpdateNotebookCommand(Guid.NewGuid(), "Notes", null)).IsValid);
+        Assert.True(_create.Validate(new CreateNotebookCommand("Notes", null, null, null)).IsValid);
+        Assert.True(_update.Validate(new UpdateNotebookCommand(Guid.NewGuid(), "Notes", null, null)).IsValid);
     }
 
     [Theory]
@@ -57,7 +55,7 @@ public class NotebookValidatorsTests
     [InlineData("Notes", "Bad\0description", "Description")]
     public void Notebook_commands_reject_nul_in_title_or_description(string title, string? description, string property)
     {
-        var create = _create.Validate(new CreateNotebookCommand(title, description, "notes"));
+        var create = _create.Validate(new CreateNotebookCommand(title, description, null, "notes"));
         var update = _update.Validate(new UpdateNotebookCommand(Guid.NewGuid(), title, description));
 
         Assert.Equal(property, Assert.Single(create.Errors).PropertyName);
@@ -65,16 +63,12 @@ public class NotebookValidatorsTests
     }
 
     [Fact]
-    public void A_create_command_validates_optional_visibility()
+    public void An_update_command_needs_a_title_and_valid_icon()
     {
-        Assert.True(_create.Validate(new CreateNotebookCommand("Notes", null, "notes", "public")).IsValid);
-        Assert.False(_create.Validate(new CreateNotebookCommand("Notes", null, "notes", "secret")).IsValid);
-        Assert.False(_create.Validate(new CreateNotebookCommand("Notes", null, "notes", "")).IsValid);
-    }
-
-    [Fact]
-    public void An_update_command_needs_a_title() =>
         Assert.False(_update.Validate(new UpdateNotebookCommand(Guid.CreateVersion7(), "", null)).IsValid);
+        Assert.False(_update.Validate(new UpdateNotebookCommand(Guid.CreateVersion7(), "Notes", null, "ab")).IsValid);
+        Assert.True(_update.Validate(new UpdateNotebookCommand(Guid.CreateVersion7(), "Notes", null, "👩‍💻")).IsValid);
+    }
 
     [Theory]
     [InlineData("my-notes")]
@@ -143,55 +137,28 @@ public class NotebookValidatorsTests
     }
 
     [Fact]
-    public void Verifying_an_access_code_needs_the_code()
+    public void A_share_command_accepts_only_valid_usernames()
     {
-        Assert.False(_verifyCode.Validate(new VerifyNotebookAccessCodeCommand("tom", "notes", "  ")).IsValid);
-        Assert.False(
-            _verifyCode
-                .Validate(
-                    new VerifyNotebookAccessCodeCommand(
-                        "tom",
-                        "notes",
-                        new string('A', VerifyNotebookAccessCodeCommandValidator.MaxCodeLength + 1)
-                    )
-                )
-                .IsValid
-        );
-        Assert.True(_verifyCode.Validate(new VerifyNotebookAccessCodeCommand("tom", "notes", "ABCD-EFGH-JKMN-PQRS")).IsValid);
-    }
-
-    [Fact]
-    public void A_share_command_validates_recipient_and_role()
-    {
-        Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "  ", NotebookRoleNames.Read)).IsValid);
-        Assert.False(_share.Validate(new ShareNotebookCommand(Guid.Empty, "sam", NotebookRoleNames.Read)).IsValid);
-        Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "sam", "admin")).IsValid);
-        Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "bad recipient", NotebookRoleNames.Read)).IsValid);
-        Assert.False(
-            _share
-                .Validate(
-                    new ShareNotebookCommand(
-                        Guid.CreateVersion7(),
-                        new string('a', NotebookShare.MaxRecipientIdentifierLength + 1),
-                        NotebookRoleNames.Read
-                    )
-                )
-                .IsValid
-        );
-        Assert.True(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "sam", NotebookRoleNames.Read)).IsValid);
-        Assert.True(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "sam@example.com", NotebookRoleNames.Read)).IsValid);
+        Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "  ")).IsValid);
+        Assert.False(_share.Validate(new ShareNotebookCommand(Guid.Empty, "sam")).IsValid);
+        Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "bad recipient")).IsValid);
+        Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "sam@example.com")).IsValid);
+        Assert.False(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), new string('a', User.MaxUserNameLength + 1))).IsValid);
+        Assert.True(_share.Validate(new ShareNotebookCommand(Guid.CreateVersion7(), "sam")).IsValid);
     }
 
     [Fact]
     public void Sharing_commands_reject_nul_in_recipient()
     {
-        const string recipient = "sam\0@example.com";
+        const string recipient = "sam\0user";
         var notebookId = Guid.NewGuid();
 
-        var share = _share.Validate(new ShareNotebookCommand(notebookId, recipient, NotebookRoleNames.Read));
+        var share = _share.Validate(new ShareNotebookCommand(notebookId, recipient));
         var revoke = _revoke.Validate(new RevokeNotebookShareCommand(notebookId, recipient));
 
-        Assert.Equal("Recipient", Assert.Single(share.Errors).PropertyName);
+        Assert.Contains(share.Errors, e =>
+            e.PropertyName == "Recipient" && e.ErrorMessage.Contains("NUL", StringComparison.OrdinalIgnoreCase)
+        );
         Assert.Equal("Recipient", Assert.Single(revoke.Errors).PropertyName);
     }
 
@@ -202,11 +169,9 @@ public class NotebookValidatorsTests
     {
         var byUrl = _byUrl.Validate(new GetNotebookByUrlQuery(userName, slug, null));
         var publicByUrl = _publicByUrl.Validate(new GetPublicNotebookQuery(userName, slug));
-        var verifyCode = _verifyCode.Validate(new VerifyNotebookAccessCodeCommand(userName, slug, "ABCD-EFGH-JKMN-PQRS"));
 
         Assert.Equal(property, Assert.Single(byUrl.Errors).PropertyName);
         Assert.Equal(property, Assert.Single(publicByUrl.Errors).PropertyName);
-        Assert.Equal(property, Assert.Single(verifyCode.Errors).PropertyName);
     }
 
     [Fact]
@@ -214,11 +179,7 @@ public class NotebookValidatorsTests
     {
         Assert.False(_publicByUrl.Validate(new GetPublicNotebookQuery(new string('a', User.MaxUserNameLength + 1), "notes")).IsValid);
         Assert.False(
-            _byUrl
-                .Validate(
-                    new GetNotebookByUrlQuery("tom", "notes", new string('A', VerifyNotebookAccessCodeCommandValidator.MaxCodeLength + 1))
-                )
-                .IsValid
+            _byUrl.Validate(new GetNotebookByUrlQuery("tom", "notes", new string('A', NotebookInput.MaxAccessCodeLength + 1))).IsValid
         );
         Assert.True(_byUrl.Validate(new GetNotebookByUrlQuery("tom", "notes", "ABCD-EFGH-JKMN-PQRS")).IsValid);
     }
@@ -228,6 +189,5 @@ public class NotebookValidatorsTests
     {
         Assert.False(_revoke.Validate(new RevokeNotebookShareCommand(Guid.CreateVersion7(), "  ")).IsValid);
         Assert.True(_revoke.Validate(new RevokeNotebookShareCommand(Guid.CreateVersion7(), "sam")).IsValid);
-        Assert.True(_revoke.Validate(new RevokeNotebookShareCommand(Guid.CreateVersion7(), "sam@example.com")).IsValid);
     }
 }

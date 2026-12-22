@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Auth.Shared;
 using SharpNote.Application.Notebooks.Abstractions;
@@ -14,11 +15,8 @@ internal sealed class NotebookScenario
     {
         Owner = AddUser("tom");
         CurrentUser.UserId = Owner.Id;
-        Notebooks.ShareRoleOf = (notebookId, userId) => Shares.FindAsync(notebookId, userId, CancellationToken.None).Result?.Role;
-        Shares.NotebookWithOwner = notebookId =>
-            Notebooks.Notebooks.FirstOrDefault(candidate => candidate.Id == notebookId) is { } notebook
-                ? (notebook, Users.Users.Single(user => user.Id == notebook.OwnerId))
-                : null;
+        Notebooks.IsSharedWith = (notebookId, userId) => Shares.FindAsync(notebookId, userId, CancellationToken.None).Result is not null;
+        Shares.UserNameOf = userId => Users.Users.FirstOrDefault(u => u.Id == userId)?.UserName ?? userId.ToString("N");
         UnitOfWork.OnSave = () =>
         {
             Notebooks.Commit();
@@ -46,7 +44,8 @@ internal sealed class NotebookScenario
 
     public INotebookAccessResolver AccessResolver => new NotebookAccessResolver(CurrentUserService, Notebooks);
 
-    public INotebookAccessCodeVerifier AccessCodeVerifier => new NotebookAccessCodeVerifier(Access, Secrets);
+    public INotebookAccessCodeVerifier AccessCodeVerifier =>
+        new NotebookAccessCodeVerifier(Access, Secrets, NullLogger<NotebookAccessCodeVerifier>.Instance);
 
     public INotebookReadAccessEvaluator ReadAccessEvaluator => new NotebookReadAccessEvaluator(Shares, AccessCodeVerifier);
 
@@ -61,9 +60,15 @@ internal sealed class NotebookScenario
         return user;
     }
 
-    public Notebook AddNotebook(string slug = "notes", string title = "Notes", Guid? ownerId = null, string? description = null)
+    public Notebook AddNotebook(
+        string slug = "notes",
+        string title = "Notes",
+        Guid? ownerId = null,
+        string? description = null,
+        string? icon = null
+    )
     {
-        var notebook = Notebook.Create(ownerId ?? Owner.Id, title, description, slug, DateTimeOffset.UnixEpoch);
+        var notebook = Notebook.Create(ownerId ?? Owner.Id, title, description, icon, slug, DateTimeOffset.UnixEpoch);
         Notebooks.Seed(notebook);
 
         return notebook;
@@ -72,8 +77,6 @@ internal sealed class NotebookScenario
     public Notebook AddNotebook(string slug, string title, DateTimeOffset updatedAtUtc)
     {
         var notebook = AddNotebook(slug, title);
-
-        // A no-op metadata update leaves the timestamp untouched, so stamp the notebook through real visibility changes.
         notebook.ChangeVisibility(NotebookVisibility.Public, updatedAtUtc);
         notebook.ChangeVisibility(NotebookVisibility.Private, updatedAtUtc);
 
@@ -93,16 +96,11 @@ internal sealed class NotebookScenario
         return notebook;
     }
 
-    public NotebookShare AddShare(
-        Notebook notebook,
-        User recipient,
-        NotebookRole role = NotebookRole.Read,
-        DateTimeOffset? grantedAtUtc = null
-    )
+    public NotebookShare AddShare(Notebook notebook, User recipient, DateTimeOffset? grantedAtUtc = null)
     {
-        var share = NotebookShare.Create(notebook.Id, recipient.UserName, recipient.Id, role, grantedAtUtc ?? Clock.Now);
+        var share = NotebookShare.Create(notebook.Id, recipient.Id, grantedAtUtc ?? Clock.Now);
         Shares.Seed(share);
-        Shares.SeedIncoming(recipient.Id, SummaryOf(notebook, share.Role), share.GrantedAtUtc);
+        Shares.SeedIncoming(recipient.Id, SummaryOf(notebook), share.GrantedAtUtc);
 
         return share;
     }
@@ -124,7 +122,7 @@ internal sealed class NotebookScenario
         return accessCode;
     }
 
-    public NotebookSummaryData SummaryOf(Notebook notebook, NotebookRole? role = null)
+    public NotebookSummaryData SummaryOf(Notebook notebook)
     {
         var owner = Users.Users.Single(user => user.Id == notebook.OwnerId);
         return new(
@@ -133,10 +131,10 @@ internal sealed class NotebookScenario
             owner.DisplayName,
             notebook.Slug,
             notebook.Title,
-            notebook.Visibility,
-            notebook.UpdatedAtUtc,
             notebook.Description,
-            role
+            notebook.Icon,
+            notebook.Visibility,
+            notebook.UpdatedAtUtc
         );
     }
 }

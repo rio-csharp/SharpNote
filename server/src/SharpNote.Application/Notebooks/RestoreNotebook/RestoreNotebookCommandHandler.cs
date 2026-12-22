@@ -5,7 +5,7 @@ using SharpNote.Application.Notebooks.Abstractions;
 
 namespace SharpNote.Application.Notebooks.RestoreNotebook;
 
-public sealed class RestoreNotebookCommandHandler(INotebookAccessResolver accessResolver, IUnitOfWork unitOfWork, TimeProvider timeProvider)
+public sealed class RestoreNotebookCommandHandler(INotebookAccessResolver accessResolver, IUnitOfWork unitOfWork)
     : ICommandHandler<RestoreNotebookCommand, Result<NotebookResponse>>
 {
     public async Task<Result<NotebookResponse>> Handle(RestoreNotebookCommand command, CancellationToken cancellationToken)
@@ -17,8 +17,7 @@ public sealed class RestoreNotebookCommandHandler(INotebookAccessResolver access
         }
 
         var notebook = access.Value!.Notebook;
-
-        notebook.Restore(timeProvider.GetUtcNow());
+        notebook.Restore();
 
         var saveResult = await unitOfWork.TrySaveAsync(cancellationToken);
         if (!saveResult.IsSuccess)

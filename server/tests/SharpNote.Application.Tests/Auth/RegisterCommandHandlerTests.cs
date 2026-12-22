@@ -5,7 +5,6 @@ using SharpNote.Application.Common;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Tests.Fakes;
 using SharpNote.Domain.Identity;
-using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Tests.Auth;
 
@@ -117,17 +116,12 @@ public class RegisterCommandHandlerTests
     }
 
     [Fact]
-    public async Task Registration_leaves_username_and_email_invitations_pending()
+    public async Task Registration_does_not_create_or_claim_shares()
     {
-        var notebookId = Guid.CreateVersion7();
-        _shares.Seed(NotebookShare.Create(notebookId, "tom", null, NotebookRole.Read, DateTimeOffset.UnixEpoch));
-        _shares.Seed(NotebookShare.Create(notebookId, "tom@example.com", null, NotebookRole.Write, DateTimeOffset.UnixEpoch));
-
         var result = await Handle("tom@example.com", "tom", "Passw0rd!", "Tom");
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(2, _shares.Shares.Count);
-        Assert.All(_shares.Shares, share => Assert.True(share.IsPending));
+        Assert.Empty(_shares.Shares);
     }
 
     [Fact]

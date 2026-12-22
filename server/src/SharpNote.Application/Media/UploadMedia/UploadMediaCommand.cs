@@ -5,6 +5,8 @@ using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Media.Abstractions;
 using SharpNote.Application.Media.Shared;
+using SharpNote.Application.Notebooks;
+using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Domain.Media;
 
 namespace SharpNote.Application.Media.UploadMedia;
@@ -22,6 +24,7 @@ public sealed record UploadMediaCommand(
 public sealed class UploadMediaHandler(
     ICurrentUserService currentUserService,
     IUserRepository users,
+    INotebookReadStore notebooks,
     IMediaAssetRepository mediaAssets,
     IMediaStorage mediaStorage,
     IUnitOfWork unitOfWork,
@@ -51,6 +54,20 @@ public sealed class UploadMediaHandler(
             }
 
             ownerUserId = userResult.Value!.Id;
+        }
+
+        if (request.NotebookId is { } notebookId)
+        {
+            var notebook = await notebooks.FindByIdAsync(notebookId, cancellationToken);
+            if (notebook is null || notebook.OwnerId != ownerUserId)
+            {
+                return NotebookErrors.NotFound;
+            }
+
+            if (notebook.IsTrashed)
+            {
+                return NotebookErrors.InTrash;
+            }
         }
 
         if (request.Length <= 0)

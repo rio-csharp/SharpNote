@@ -23,7 +23,7 @@ public sealed class IssueNotebookAccessCodeCommandHandler(
     )
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var notebookAccess = await accessResolver.RequireManageAsync(command.NotebookId, cancellationToken, lockForUpdate: true);
+        var notebookAccess = await accessResolver.RequireOwnerAsync(command.NotebookId, cancellationToken, lockForUpdate: true);
         if (!notebookAccess.IsSuccess)
         {
             return notebookAccess.Error;

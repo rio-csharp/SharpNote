@@ -45,7 +45,7 @@ internal sealed class PageAccessResolver(
         bool lockForUpdate = false
     )
     {
-        var grant = await notebookAccess.RequireWriteAsync(notebookId, cancellationToken, lockForUpdate: lockForUpdate);
+        var grant = await notebookAccess.RequireOwnerAsync(notebookId, cancellationToken, lockForUpdate: lockForUpdate);
         if (!grant.IsSuccess)
         {
             return grant;

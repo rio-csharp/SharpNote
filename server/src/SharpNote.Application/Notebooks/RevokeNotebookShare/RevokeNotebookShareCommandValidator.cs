@@ -1,6 +1,6 @@
 using FluentValidation;
 using SharpNote.Application.Common;
-using SharpNote.Domain.Notebooks;
+using SharpNote.Domain.Identity;
 
 namespace SharpNote.Application.Notebooks.RevokeNotebookShare;
 
@@ -10,6 +10,6 @@ public sealed class RevokeNotebookShareCommandValidator : AbstractValidator<Revo
     {
         RuleFor(command => command.NotebookId).NotEmpty();
 
-        RuleFor(command => command.Recipient).NotEmpty().MaximumLength(NotebookShare.MaxRecipientIdentifierLength).NoNulCharacters();
+        RuleFor(command => command.Recipient).NotEmpty().MaximumLength(User.MaxUserNameLength).NoNulCharacters();
     }
 }

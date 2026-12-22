@@ -1,4 +1,3 @@
-using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks;
@@ -10,14 +9,19 @@ public sealed record NotebookReadResponse(
     string Slug,
     string Title,
     string? Description,
+    string? Icon,
     string Visibility,
-    string Access,
-    string? Role,
+    string AccessKind,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc
 )
 {
-    public static NotebookReadResponse From(Notebook notebook, string ownerUserName, string ownerDisplayName, NotebookReadAccess access) =>
+    public static NotebookReadResponse From(
+        Notebook notebook,
+        string ownerUserName,
+        string ownerDisplayName,
+        NotebookAccessKind accessKind
+    ) =>
         new(
             notebook.Id,
             ownerUserName,
@@ -25,9 +29,9 @@ public sealed record NotebookReadResponse(
             notebook.Slug,
             notebook.Title,
             notebook.Description,
+            notebook.Icon,
             NotebookVisibilityNames.ToName(notebook.Visibility),
-            NotebookAccessNames.ToName(access.Kind),
-            access.Role is { } role ? NotebookRoleNames.ToName(role) : null,
+            NotebookAccessNames.ToName(accessKind),
             notebook.CreatedAtUtc,
             notebook.UpdatedAtUtc
         );

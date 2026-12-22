@@ -10,11 +10,6 @@ public sealed class ListNotebooksQueryHandler(ICurrentUserService currentUser, I
 {
     public async Task<Result<PagedResponse<NotebookSummaryResponse>>> Handle(ListNotebooksQuery query, CancellationToken cancellationToken)
     {
-        if (!NotebookSortNames.TryParseOptional(query.Sort, out var sort))
-        {
-            return NotebookErrors.InvalidSort;
-        }
-
         var owner = await currentUser.RequireAsync(cancellationToken);
         if (!owner.IsSuccess)
         {
@@ -27,15 +22,7 @@ public sealed class ListNotebooksQueryHandler(ICurrentUserService currentUser, I
         var items =
             skip >= totalCount
                 ? []
-                : await notebookReadStore.ListOwnedAsync(
-                    owner.Value.Id,
-                    query.Scope,
-                    search,
-                    sort,
-                    skip,
-                    query.PageSize,
-                    cancellationToken
-                );
+                : await notebookReadStore.ListOwnedAsync(owner.Value.Id, query.Scope, search, skip, query.PageSize, cancellationToken);
 
         return Result.Success(
             PagedResponse<NotebookSummaryResponse>.From(items, query.Page, query.PageSize, totalCount, NotebookSummaryResponse.From)
