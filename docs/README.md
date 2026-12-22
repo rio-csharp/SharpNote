@@ -12,6 +12,7 @@ Read **Requirements** for user behavior and acceptance scenarios. **Frontend** d
 | OAuth app access | [Requirements](features/oauth/requirements.md) | [Frontend](features/oauth/frontend-design.md) | [Backend](features/oauth/backend-design.md) |
 | Personal access tokens | [Requirements](features/personal-access-tokens/requirements.md) | [Frontend](features/personal-access-tokens/frontend-design.md) | [Backend](features/personal-access-tokens/backend-design.md) |
 | Notebooks and read-only sharing | [Requirements](features/notebooks/requirements.md) | [Frontend](features/notebooks/frontend-design.md) | [Backend](features/notebooks/backend-design.md) |
+| Pages and hierarchy | [Requirements](features/pages/requirements.md) | [Frontend](features/pages/frontend-design.md) | [Backend](features/pages/backend-design.md) |
 | File storage | [Requirements](features/storage/requirements.md) | [Frontend](features/storage/frontend-design.md) | [Backend](features/storage/backend-design.md) |
 | MCP file uploads | [Requirements](features/mcp-uploads/requirements.md) | [Frontend](features/mcp-uploads/frontend-design.md) | [Backend](features/mcp-uploads/backend-design.md) |
 
