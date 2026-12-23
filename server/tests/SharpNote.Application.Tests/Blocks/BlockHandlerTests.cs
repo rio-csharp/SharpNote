@@ -219,7 +219,8 @@ public class BlockHandlerTests
         var childId = seeded.Value.Results[2].BlockId;
 
         var list = (await listHandler.Handle(new ListPageBlocksQuery(doc.Id), default)).Value!;
-        Assert.Equal([prependedId, firstId, childId], list.Select(b => b.Id).ToArray());
+        Assert.Equal([prependedId, firstId], list.Where(b => b.ParentBlockId is null).Select(b => b.Id).ToArray());
+        Assert.Equal([childId], list.Where(b => b.ParentBlockId == firstId).Select(b => b.Id).ToArray());
 
         var mismatch = await batchHandler.Handle(
             new ApplyBlockOpsCommand(
