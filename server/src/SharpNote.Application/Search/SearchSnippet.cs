@@ -17,13 +17,14 @@ internal static class SearchSnippet
             return normalized;
         }
 
-        var matchIndex = normalized.IndexOf(query, StringComparison.OrdinalIgnoreCase);
+        var normalizedQuery = CollapseWhitespace(query);
+        var matchIndex = normalizedQuery.Length == 0 ? -1 : normalized.IndexOf(normalizedQuery, StringComparison.OrdinalIgnoreCase);
         if (matchIndex < 0)
         {
             return normalized[..(maxLength - 1)].TrimEnd() + "…";
         }
 
-        var leadContext = Math.Max(20, (maxLength - query.Length) / 3);
+        var leadContext = Math.Max(20, (maxLength - normalizedQuery.Length) / 3);
         var start = Math.Max(0, matchIndex - leadContext);
         var end = Math.Min(normalized.Length, start + maxLength);
         if (end - start < maxLength && start > 0)
