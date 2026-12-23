@@ -67,6 +67,11 @@ public sealed class ApplyBlockOpsCommandHandler(
             results.Add(response);
         }
 
+        if (blocksById.Count > Block.MaxBlocksPerPage)
+        {
+            return BlockErrors.MaxBlocksExceeded;
+        }
+
         if (hasChanges)
         {
             page.MarkContentChanged(now);
@@ -91,11 +96,6 @@ public sealed class ApplyBlockOpsCommandHandler(
         Dictionary<string, Guid> tempIdMap
     )
     {
-        if (blocksById.Count >= Block.MaxBlocksPerPage)
-        {
-            return BlockErrors.MaxBlocksExceeded;
-        }
-
         string? tempId = null;
         if (!string.IsNullOrWhiteSpace(op.TempId))
         {
