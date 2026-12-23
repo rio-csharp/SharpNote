@@ -53,6 +53,9 @@ export function PageTrashModal({
       setConfirmDelete(null);
     },
     onSuccess: () => {
+      if (items.length <= 1 && page > 1) {
+        setPage((current) => Math.max(1, current - 1));
+      }
       void queryClient.invalidateQueries({ queryKey: ['pages', notebookId, 'trash'] });
       onRestored();
     },
@@ -68,6 +71,9 @@ export function PageTrashModal({
     },
     onSuccess: () => {
       setConfirmDelete(null);
+      if (items.length <= 1 && page > 1) {
+        setPage((current) => Math.max(1, current - 1));
+      }
       void queryClient.invalidateQueries({ queryKey: ['pages', notebookId, 'trash'] });
     },
     onError: (error) => {

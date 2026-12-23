@@ -309,6 +309,7 @@ export function AiChatPanel({
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState<AiRunStatus>({ kind: 'idle' });
   const [loadingSessions, setLoadingSessions] = useState(true);
+  const [switchingSession, setSwitchingSession] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [renameDraft, setRenameDraft] = useState('');
@@ -319,6 +320,8 @@ export function AiChatPanel({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const compacting = status.kind === 'compacting';
   const abortRef = useRef<AbortController | null>(null);
+  const sessionLoadAbortRef = useRef<AbortController | null>(null);
+  const sessionLoadSeqRef = useRef(0);
   const mountedRef = useRef(true);
   const listRef = useRef<HTMLDivElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -376,6 +379,8 @@ export function AiChatPanel({
     return () => {
       mountedRef.current = false;
       abortRef.current?.abort();
+      sessionLoadAbortRef.current?.abort();
+      sessionLoadSeqRef.current += 1;
       if (deltaFrameRef.current !== null) {
         window.cancelAnimationFrame(deltaFrameRef.current);
         deltaFrameRef.current = null;
@@ -394,20 +399,48 @@ export function AiChatPanel({
     [notebookId],
   );
 
-  const loadSessionDetail = useCallback(async (sessionId: string, signal?: AbortSignal) => {
-    const detail = await aiApi.getSession(sessionId, signal);
-    if (!mountedRef.current) return;
-    setActiveSessionId(detail.id);
-    setActiveCompacted(detail.isCompacted);
-    setMessages(
-      detail.messages.map((m) => ({
-        id: m.id,
-        role: m.role === 'assistant' ? 'assistant' : 'user',
-        kind: m.kind === 'compaction' ? 'compaction' : 'message',
-        content: m.content,
-      })),
-    );
-    setError(null);
+  const cancelSessionLoad = useCallback(() => {
+    sessionLoadSeqRef.current += 1;
+    sessionLoadAbortRef.current?.abort();
+    sessionLoadAbortRef.current = null;
+    if (mountedRef.current) {
+      setSwitchingSession(false);
+    }
+  }, []);
+
+  const loadSessionDetail = useCallback(async (sessionId: string, externalSignal?: AbortSignal) => {
+    const seq = ++sessionLoadSeqRef.current;
+    sessionLoadAbortRef.current?.abort();
+    const controller = new AbortController();
+    sessionLoadAbortRef.current = controller;
+    const onExternalAbort = () => controller.abort();
+    externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
+    if (mountedRef.current) {
+      setSwitchingSession(true);
+    }
+    try {
+      const detail = await aiApi.getSession(sessionId, controller.signal);
+      if (!mountedRef.current || seq !== sessionLoadSeqRef.current) return;
+      setActiveSessionId(detail.id);
+      setActiveCompacted(detail.isCompacted);
+      setMessages(
+        detail.messages.map((m) => ({
+          id: m.id,
+          role: m.role === 'assistant' ? 'assistant' : 'user',
+          kind: m.kind === 'compaction' ? 'compaction' : 'message',
+          content: m.content,
+        })),
+      );
+      setError(null);
+    } finally {
+      externalSignal?.removeEventListener('abort', onExternalAbort);
+      if (seq === sessionLoadSeqRef.current) {
+        sessionLoadAbortRef.current = null;
+        if (mountedRef.current) {
+          setSwitchingSession(false);
+        }
+      }
+    }
   }, []);
 
   useEffect(() => {
@@ -456,6 +489,7 @@ export function AiChatPanel({
 
   function startNewSession(): void {
     if (running || compacting) return;
+    cancelSessionLoad();
     setActiveSessionId(null);
     setActiveCompacted(false);
     setMessages([]);
@@ -563,7 +597,7 @@ export function AiChatPanel({
   }
 
   async function handleCompact(): Promise<void> {
-    if (!activeSessionId || activeCompacted || running || compacting || messages.length === 0) {
+    if (!activeSessionId || activeCompacted || running || compacting || switchingSession || messages.length === 0) {
       return;
     }
     setStatus({ kind: 'compacting' });
@@ -596,7 +630,8 @@ export function AiChatPanel({
 
   async function sendMessage(): Promise<void> {
     const content = input.trim();
-    if (!content || running || loadingSessions || compacting || activeCompacted) return;
+    if (!content || running || loadingSessions || switchingSession || compacting || activeCompacted) return;
+    cancelSessionLoad();
 
     const userMsg: DisplayMessage = {
       id: `local-user-${Date.now()}`,
@@ -619,6 +654,7 @@ export function AiChatPanel({
     setStatus({ kind: 'thinking' });
     const controller = new AbortController();
     abortRef.current = controller;
+    let receivedTerminalEvent = false;
 
     try {
       for await (const item of streamAiChat({
@@ -670,12 +706,14 @@ export function AiChatPanel({
             }
             break;
           case 'run.failed':
+            receivedTerminalEvent = true;
             flushPendingDelta();
             setStatus({ kind: 'idle' });
             setError(item.data.message || t('pages.aiError'));
             dropTrailingEmptyAssistant();
             break;
           case 'run.completed':
+            receivedTerminalEvent = true;
             flushPendingDelta();
             setStatus({ kind: 'idle' });
             if (item.data?.limitReached) {
@@ -693,6 +731,10 @@ export function AiChatPanel({
             void refreshSessions().catch(() => undefined);
             break;
         }
+      }
+      if (mountedRef.current && !receivedTerminalEvent) {
+        flushPendingDelta();
+        setError(t('pages.aiIncomplete'));
       }
     } catch (reason) {
       if (!mountedRef.current) return;

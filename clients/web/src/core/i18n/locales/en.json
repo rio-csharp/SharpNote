@@ -545,5 +545,14 @@
   "profile.maxFileSize": "Max file size: {size}",
   "profile.loadingQuota": "Loading storage usage…",
   "profile.quotaError": "Could not load storage usage. Please try again later.",
-  "pages.aiLimitReached": "Reached the maximum number of tool steps for this turn. Send another message to continue."
+  "pages.aiLimitReached": "Reached the maximum number of tool steps for this turn. Send another message to continue.",
+  "pages.aiIncomplete": "The response ended before completion. Refresh the conversation to check the saved reply.",
+  "notebooks.iconPick": "Choose emoji icon",
+  "emoji.pickerLabel": "Emoji picker",
+  "emoji.notes": "Books & notes",
+  "emoji.study": "Study & language",
+  "emoji.ideas": "Ideas & goals",
+  "emoji.tech": "Code & tech",
+  "emoji.nature": "Nature & life",
+  "emoji.symbols": "Symbols"
 }

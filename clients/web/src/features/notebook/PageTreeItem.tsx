@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 
 import { Link } from 'react-router';
 import { useTranslator } from '@core/i18n/translator';
 import type { PageTreeNode } from '@core/pages/page-api';
+import { EmojiPicker } from '@core/ui/EmojiPicker';
 import { handleMenuKeyDown } from '@core/ui/roving-focus';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import type { DropPosition } from './page-tree-utils';
@@ -521,39 +522,46 @@ function InlineIconForm({
         event.preventDefault();
         submit();
       }}
-      className="mt-1 flex items-center gap-1.5 rounded-xl border border-line-strong/40 bg-elevated p-1.5 shadow-md"
+      className="mt-1 flex flex-col gap-1.5 rounded-xl border border-line-strong/40 bg-elevated p-1.5 shadow-md"
     >
-      <input
-        type="text"
-        value={iconDraft}
-        placeholder={t('pages.iconPlaceholder')}
-        aria-label={t('pages.iconPlaceholder')}
-        autoFocus
-        onChange={(event) => setIconDraft(event.target.value)}
-        onCompositionStart={() => {
-          composingRef.current = true;
-        }}
-        onCompositionEnd={() => {
-          composingRef.current = false;
-        }}
-        onKeyDown={handleKeyDown}
-        className="min-w-0 flex-1 rounded-lg border border-line-strong/30 bg-card px-2 py-1 text-sm outline-none focus:border-primary"
-      />
-      <button type="submit" className="btn btn--filled h-7 px-2 text-xs">
-        {t('pages.iconSave')}
-      </button>
-      {initialIcon && (
-        <button
-          type="button"
-          className="btn btn--text h-7 px-2 text-xs text-muted"
-          onClick={() => onSave(null)}
-        >
-          {t('pages.iconClear')}
+      <div className="flex items-center gap-1.5">
+        <input
+          type="text"
+          value={iconDraft}
+          placeholder={t('pages.iconPlaceholder')}
+          aria-label={t('pages.iconPlaceholder')}
+          autoFocus
+          onChange={(event) => setIconDraft(event.target.value)}
+          onCompositionStart={() => {
+            composingRef.current = true;
+          }}
+          onCompositionEnd={() => {
+            composingRef.current = false;
+          }}
+          onKeyDown={handleKeyDown}
+          className="min-w-0 flex-1 rounded-lg border border-line-strong/30 bg-card px-2 py-1 text-sm outline-none focus:border-primary"
+        />
+        <button type="submit" className="btn btn--filled h-7 px-2 text-xs">
+          {t('pages.iconSave')}
         </button>
-      )}
-      <button type="button" className="btn btn--text h-7 px-2 text-xs" onClick={onCancel}>
-        {t('notebooks.cancel')}
-      </button>
+        {initialIcon && (
+          <button
+            type="button"
+            className="btn btn--text h-7 px-2 text-xs text-muted"
+            onClick={() => onSave(null)}
+          >
+            {t('pages.iconClear')}
+          </button>
+        )}
+        <button type="button" className="btn btn--text h-7 px-2 text-xs" onClick={onCancel}>
+          {t('notebooks.cancel')}
+        </button>
+      </div>
+      <EmojiPicker
+        compact
+        selected={iconDraft}
+        onSelect={(emoji) => onSave(emoji)}
+      />
     </form>
   );
 }

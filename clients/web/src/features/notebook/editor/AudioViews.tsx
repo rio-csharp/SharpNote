@@ -76,6 +76,8 @@ export function InlineAudioButtonView({ node, editor, updateAttributes }: NodeVi
     }
   }
 
+  useEditorSaveFlush(editable && editing, save);
+
   return (
     <NodeViewWrapper as="span" className="sn-inline-audio relative inline-flex items-center align-baseline" contentEditable={false}>
       <button

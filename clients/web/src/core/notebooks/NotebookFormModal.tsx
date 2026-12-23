@@ -5,6 +5,7 @@ import {
   readProblemDetail,
 } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
+import { EmojiPicker } from '@core/ui/EmojiPicker';
 import { Modal } from '@core/ui/Modal';
 
 export const MAX_TITLE = 120;
@@ -46,6 +47,7 @@ export function NotebookFormModal({
   const [title, setTitle] = useState(initialTitle);
   const [description, setDescription] = useState(initialDescription);
   const [icon, setIcon] = useState(initialIcon);
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [slug, setSlug] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
@@ -158,9 +160,17 @@ export function NotebookFormModal({
             )}
           </div>
           <div className="flex items-center gap-2">
-            <span
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-line-strong/40 bg-ink/4 text-lg"
-              aria-hidden="true"
+            <button
+              type="button"
+              aria-label={t('notebooks.iconPick')}
+              title={t('notebooks.iconPick')}
+              aria-expanded={emojiPickerOpen}
+              onClick={() => setEmojiPickerOpen((prev) => !prev)}
+              className={`flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border text-lg transition-colors ${
+                emojiPickerOpen
+                  ? 'border-primary bg-primary/10 ring-2 ring-primary/20'
+                  : 'border-line-strong/40 bg-ink/4 hover:border-primary/50 hover:bg-ink/8'
+              }`}
             >
               {icon.trim() || (
                 <svg
@@ -171,12 +181,13 @@ export function NotebookFormModal({
                   strokeWidth={1.8}
                   strokeLinecap="round"
                   strokeLinejoin="round"
+                  aria-hidden="true"
                 >
                   <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z" />
                   <path d="M4 21.5A2.5 2.5 0 0 1 6.5 19H20v2H6.5" />
                 </svg>
               )}
-            </span>
+            </button>
             <input
               id="nb-icon"
               className="text-input flex-1"
@@ -196,6 +207,19 @@ export function NotebookFormModal({
               </button>
             )}
           </div>
+          {emojiPickerOpen && (
+            <EmojiPicker
+              selected={icon}
+              onSelect={(emoji) => {
+                setIcon(emoji);
+                setEmojiPickerOpen(false);
+              }}
+              onClear={() => {
+                setIcon('');
+                setEmojiPickerOpen(false);
+              }}
+            />
+          )}
         </div>
 
         <div className="flex flex-col gap-1.5">

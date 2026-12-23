@@ -545,5 +545,14 @@
   "profile.maxFileSize": "单文件上限：{size}",
   "profile.loadingQuota": "正在加载存储用量…",
   "profile.quotaError": "无法加载存储用量，请稍后重试。",
-  "pages.aiLimitReached": "已达到单轮工具调用上限，发送新消息即可继续。"
+  "pages.aiLimitReached": "已达到单轮工具调用上限，发送新消息即可继续。",
+  "pages.aiIncomplete": "回复在完成前中断，请刷新会话查看已保存的内容。",
+  "notebooks.iconPick": "选择 Emoji 图标",
+  "emoji.pickerLabel": "Emoji 选择器",
+  "emoji.notes": "书籍与笔记",
+  "emoji.study": "学习与语言",
+  "emoji.ideas": "灵感与目标",
+  "emoji.tech": "代码与技术",
+  "emoji.nature": "自然与生活",
+  "emoji.symbols": "符号"
 }
