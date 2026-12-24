@@ -34,7 +34,7 @@ public static class NativeDocument
         - callout: {"variant":"note|tip|important|warning|caution","spans":[...]}
         - numbered-list: {"spans":[...],"start"?:number}
         - todo: {"checked":boolean,"spans":[...]}
-        - code: {"code":"...","language":"...","caption"?:"..."}
+        - code: {"code":"...","language":"...","caption"?:"..."} (use "mermaid" to render Mermaid diagrams)
         - divider: {}
         - table: {"alignments":["none|left|center|right"],"header"?:[...],"rows":[[...]]}
         - image: {"url":"...","alt"?:"...","caption"?:"..."}

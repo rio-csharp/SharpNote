@@ -34,7 +34,7 @@ public sealed class SharpNoteMcpPrompts
         var extra = string.IsNullOrWhiteSpace(notes) ? string.Empty : $"\n\nSource notes:\n{notes}";
         return new(
             ChatRole.User,
-            $"Create a new page titled \"{topic}\" in notebook `{notebookId}` using `create_page`, then write a clean, well-structured Markdown document into it using `import_page_markdown` (mode='replace').{extra}"
+            $"Create a new page titled \"{topic}\" in notebook `{notebookId}` using `create_page`, then write a clean, well-structured Markdown document into it using `import_page_markdown` (mode='replace'). Use ```mermaid fenced code blocks for flowcharts or diagrams when helpful.{extra}"
         );
     }
 

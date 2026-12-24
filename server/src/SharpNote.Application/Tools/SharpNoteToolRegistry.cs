@@ -34,6 +34,7 @@ public sealed class SharpNoteToolRegistry : IAiToolProvider
         SharpNote Markdown dialect:
         - Standard Markdown: headings, bold **x**, italic *x*, strike ~~x~~, links [text](url), images, pipe tables, blockquotes, bulleted/numbered/task lists, and fenced code blocks.
         - Subscript ~x~, superscript ^x^, inline math $x$, block math $$...$$ or ```math.
+        - Mermaid diagrams: ```mermaid fenced code blocks (stored as standard `code` blocks with `language: "mermaid"`, rendered as diagrams in the page editor and AI chat, and supporting optional `title="Caption"`).
         - Callouts: > [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], or [!CAUTION] followed by quoted content.
         - Toggles: <details><summary>Title</summary>...</details>.
         - Footnotes: reference [^id] and definition [^id]: text.
