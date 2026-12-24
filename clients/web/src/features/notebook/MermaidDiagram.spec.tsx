@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetThemeStoreForTest, useThemeStore } from '@core/theme/theme-store';
+import { clearMermaidSvgCacheForTest } from './mermaid-cache';
 import { isMermaidLanguage } from './mermaid-language';
 import { MermaidDiagram } from './MermaidDiagram';
 
@@ -19,6 +20,7 @@ describe('MermaidDiagram', () => {
     document.documentElement.style.colorScheme = '';
     delete document.documentElement.dataset['theme'];
     resetThemeStoreForTest();
+    clearMermaidSvgCacheForTest();
     mermaidMock.initialize.mockReset();
     mermaidMock.render.mockReset();
   });

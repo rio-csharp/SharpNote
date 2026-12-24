@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiMarkdown } from './AiMarkdown';
+import { clearMermaidSvgCacheForTest } from './mermaid-cache';
 
 const mermaidMock = vi.hoisted(() => ({
   initialize: vi.fn(),
@@ -14,6 +15,7 @@ vi.mock('mermaid', () => ({
 
 describe('AiMarkdown', () => {
   beforeEach(() => {
+    clearMermaidSvgCacheForTest();
     mermaidMock.initialize.mockReset();
     mermaidMock.render.mockReset();
     mermaidMock.render.mockResolvedValue({
@@ -83,6 +85,11 @@ describe('AiMarkdown', () => {
     await user.click(screen.getByRole('button', { name: 'Diagram' }));
     expect(screen.getByTestId('mermaid-svg')).toBeInTheDocument();
     expect(mermaidMock.render).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Expand' }));
+    expect(screen.getByRole('dialog', { name: 'Build flow' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('defers mermaid rendering while streaming and renders once complete', async () => {

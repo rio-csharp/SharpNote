@@ -1,8 +1,9 @@
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearMermaidSvgCacheForTest } from '../mermaid-cache';
 import { CodeBlockExtension } from './custom-nodes';
 
 const mermaidMock = vi.hoisted(() => ({
@@ -43,6 +44,7 @@ function TestCodeEditor({
 
 describe('CodeBlockNodeView Mermaid support', () => {
   beforeEach(() => {
+    clearMermaidSvgCacheForTest();
     mermaidMock.initialize.mockReset();
     mermaidMock.render.mockReset();
     mermaidMock.render.mockResolvedValue({
@@ -84,5 +86,45 @@ describe('CodeBlockNodeView Mermaid support', () => {
 
     await user.selectOptions(select, 'mermaid');
     expect(await screen.findByTestId('editor-mermaid-svg')).toBeInTheDocument();
+  });
+
+  it('opens the mermaid lightbox with zoom controls, keyboard/wheel zoom, and cached SVG', async () => {
+    const user = userEvent.setup();
+    render(<TestCodeEditor editable={false} language="mermaid" code={'flowchart LR\n  A --> B'} />);
+
+    await screen.findByTestId('editor-mermaid-svg');
+    expect(mermaidMock.render).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Expand' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    expect(mermaidMock.render).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('100%');
+
+    await user.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('125%');
+
+    fireEvent.keyDown(dialog, { key: '+', ctrlKey: true });
+    expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('125%');
+
+    fireEvent.keyDown(dialog, { key: '-' });
+    expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('100%');
+
+    fireEvent.keyDown(dialog, { key: '=' });
+    expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('125%');
+
+    fireEvent.keyDown(dialog, { key: '0' });
+    expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('100%');
+
+    const stage = dialog.querySelector('.touch-none')!;
+    fireEvent.wheel(stage, { deltaY: -100 });
+    expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('115%');
+
+    await user.click(screen.getByRole('button', { name: 'Reset zoom' }));
+    expect(screen.getByRole('button', { name: 'Reset zoom' })).toHaveTextContent('100%');
+
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

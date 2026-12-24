@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslator } from '@core/i18n/translator';
 import { isMermaidLanguage } from '../mermaid-language';
 import { MermaidDiagram } from '../MermaidDiagram';
+import { MermaidLightbox } from '../MermaidLightbox';
 
 const CODE_LANGUAGES: readonly string[] = [
   'text',
@@ -41,6 +42,8 @@ export function CodeBlockNodeView({ node, editor, updateAttributes }: NodeViewPr
   });
   const [copied, setCopied] = useState(false);
   const [showSource, setShowSource] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const hasMermaidCode = isMermaid && node.textContent.trim().length > 0;
 
   async function handleCopy(): Promise<void> {
     try {
@@ -81,6 +84,15 @@ export function CodeBlockNodeView({ node, editor, updateAttributes }: NodeViewPr
         )}
 
         <div className="flex items-center gap-1">
+          {hasMermaidCode && (
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(true)}
+              className="cursor-pointer rounded-md px-2 py-0.5 text-xs text-muted transition-colors hover:bg-ink/6 hover:text-ink"
+            >
+              {t('editor.mermaidExpand')}
+            </button>
+          )}
           {isMermaid && !editable && (
             <button
               type="button"
@@ -133,6 +145,13 @@ export function CodeBlockNodeView({ node, editor, updateAttributes }: NodeViewPr
             <span>{caption}</span>
           )}
         </div>
+      )}
+      {lightboxOpen && hasMermaidCode && (
+        <MermaidLightbox
+          code={node.textContent}
+          title={caption || undefined}
+          onClose={() => setLightboxOpen(false)}
+        />
       )}
     </NodeViewWrapper>
   );

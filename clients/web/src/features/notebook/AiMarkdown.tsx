@@ -7,6 +7,7 @@ import remarkMath from 'remark-math';
 import { useTranslator } from '@core/i18n/translator';
 import { isMermaidLanguage } from './mermaid-language';
 import { MermaidDiagram } from './MermaidDiagram';
+import { MermaidLightbox } from './MermaidLightbox';
 
 const CALLOUT_STYLES: Record<string, { container: string; label: string }> = {
   NOTE: { container: 'border-l-info', label: 'text-info' },
@@ -78,6 +79,8 @@ function AiMermaidBlock({ code, title }: { code: string; title?: string }) {
   const t = useTranslator();
   const streaming = useContext(AiMarkdownStreamingContext);
   const [showSource, setShowSource] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const hasCode = code.trim().length > 0;
 
   return (
     <div className="overflow-hidden rounded-xl border border-ink/10 bg-ink/5">
@@ -87,13 +90,24 @@ function AiMermaidBlock({ code, title }: { code: string; title?: string }) {
           {title && <span className="truncate">{title}</span>}
         </div>
         {!streaming && (
-          <button
-            type="button"
-            onClick={() => setShowSource((prev) => !prev)}
-            className="cursor-pointer rounded px-1.5 py-0.5 text-[10px] text-muted transition-colors hover:bg-ink/8 hover:text-ink"
-          >
-            {showSource ? t('editor.mermaidViewDiagram') : t('editor.mermaidViewCode')}
-          </button>
+          <div className="flex shrink-0 items-center gap-1">
+            {hasCode && (
+              <button
+                type="button"
+                onClick={() => setLightboxOpen(true)}
+                className="cursor-pointer rounded px-1.5 py-0.5 text-[10px] text-muted transition-colors hover:bg-ink/8 hover:text-ink"
+              >
+                {t('editor.mermaidExpand')}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowSource((prev) => !prev)}
+              className="cursor-pointer rounded px-1.5 py-0.5 text-[10px] text-muted transition-colors hover:bg-ink/8 hover:text-ink"
+            >
+              {showSource ? t('editor.mermaidViewDiagram') : t('editor.mermaidViewCode')}
+            </button>
+          </div>
         )}
       </div>
       {streaming ? (
@@ -111,6 +125,9 @@ function AiMermaidBlock({ code, title }: { code: string; title?: string }) {
             <MermaidDiagram code={code} />
           </div>
         </>
+      )}
+      {lightboxOpen && hasCode && (
+        <MermaidLightbox code={code} title={title} onClose={() => setLightboxOpen(false)} />
       )}
     </div>
   );
