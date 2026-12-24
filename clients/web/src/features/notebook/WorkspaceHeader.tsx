@@ -5,7 +5,11 @@ import type { NotebookRead } from '@core/notebooks/notebook-api';
 import type { PageDetail, PageTreeNode } from '@core/pages/page-api';
 import { handleMenuKeyDown } from '@core/ui/roving-focus';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
-import { EditorHeaderActions, type EditorHeaderState } from './editor/EditorHeaderActions';
+import {
+  EditorFontSizeButton,
+  EditorHeaderActions,
+  type EditorHeaderState,
+} from './editor/EditorHeaderActions';
 
 export interface WorkspaceHeaderProps {
   notebook: NotebookRead;
@@ -262,6 +266,7 @@ export function WorkspaceHeader({
         </div>
 
         <div className="flex items-center gap-1 md:hidden">
+          {editorHeaderState && <EditorFontSizeButton />}
           {editorHeaderState?.isEditing ? (
             <>
               <button

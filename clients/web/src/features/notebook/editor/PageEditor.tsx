@@ -16,6 +16,7 @@ import { createPortal } from 'react-dom';
 import { blockApi, type BlockResponse, type MarkdownImportMode } from '@core/blocks/block-api';
 import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
+import { useEditorFontSizeStore } from '@core/editor/editor-font-size-store';
 import { HttpError } from '@core/http/http-error';
 import { translate, useTranslator } from '@core/i18n/translator';
 import { useAudioPlayerStore } from '@core/media/audio-player-store';
@@ -202,6 +203,7 @@ function PageEditorCanvas({
   onRefetchBlocks,
 }: PageEditorCanvasProps) {
   const t = useTranslator();
+  const fontSize = useEditorFontSizeStore((s) => s.fontSize);
   const drafts = usePageDraft(userId, page.id);
   const { draft } = drafts;
   const [invalidDraft, setInvalidDraft] = useState(false);
@@ -865,6 +867,7 @@ function PageEditorCanvas({
         <div
           ref={editorContainerRef}
           onClick={handleReadClick}
+          data-font-size={fontSize}
           className={`sn-editor relative ${effectiveEditing ? 'pl-11' : 'sn-editor--readonly'} ${showEmptyReadState ? 'hidden' : ''}`}
         >
           {editor && effectiveEditing && !saveMutation.isPending && (

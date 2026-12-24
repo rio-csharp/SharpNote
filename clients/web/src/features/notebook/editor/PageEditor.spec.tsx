@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { blockApi, type BlockResponse } from '@core/blocks/block-api';
+import { resetEditorFontSizeStoreForTest } from '@core/editor/editor-font-size-store';
 import { HttpError } from '@core/http/http-error';
 import { resetI18nStoreForTest, useI18nStore } from '@core/i18n/translator';
 import type { PageDetail } from '@core/pages/page-api';
@@ -68,6 +69,7 @@ describe('PageEditor', () => {
     vi.restoreAllMocks();
     localStorage.clear();
     resetI18nStoreForTest();
+    resetEditorFontSizeStoreForTest();
   });
 
   it('imports a native file in append mode by default and displays the returned blocks', async () => {
@@ -395,5 +397,19 @@ describe('PageEditor', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('[^fn1]');
     expect(dialog).toHaveTextContent('Supporting source note');
+  });
+
+  it('applies the selected document font size to the editor container', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(blockApi, 'list').mockResolvedValue(makeBlocks());
+    const { container } = renderEditor({ canWrite: false });
+
+    await screen.findByText('Hello SharpNote');
+    const editorEl = container.querySelector('.sn-editor');
+    expect(editorEl).toHaveAttribute('data-font-size', 'md');
+
+    await user.click(screen.getByRole('button', { name: 'Font size' }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Extra large' }));
+    expect(editorEl).toHaveAttribute('data-font-size', 'xl');
   });
 });
