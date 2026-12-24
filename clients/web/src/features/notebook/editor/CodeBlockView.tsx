@@ -1,9 +1,12 @@
 import { NodeViewContent, NodeViewWrapper, useEditorState, type NodeViewProps } from '@tiptap/react';
 import { useState } from 'react';
 import { useTranslator } from '@core/i18n/translator';
+import { isMermaidLanguage } from '../mermaid-language';
+import { MermaidDiagram } from '../MermaidDiagram';
 
 const CODE_LANGUAGES: readonly string[] = [
   'text',
+  'mermaid',
   'typescript',
   'javascript',
   'csharp',
@@ -31,11 +34,13 @@ export function CodeBlockNodeView({ node, editor, updateAttributes }: NodeViewPr
   const rawCaption: unknown = node.attrs['caption'];
   const language = typeof rawLanguage === 'string' ? rawLanguage : 'text';
   const caption = typeof rawCaption === 'string' ? rawCaption : '';
+  const isMermaid = isMermaidLanguage(language);
   const editable = useEditorState({
     editor,
     selector: (ctx) => Boolean(ctx.editor.options.editable),
   });
   const [copied, setCopied] = useState(false);
+  const [showSource, setShowSource] = useState(false);
 
   async function handleCopy(): Promise<void> {
     try {
@@ -75,18 +80,40 @@ export function CodeBlockNodeView({ node, editor, updateAttributes }: NodeViewPr
           </span>
         )}
 
-        <button
-          type="button"
-          onClick={() => void handleCopy()}
-          className="cursor-pointer rounded-md px-2 py-0.5 text-xs text-muted transition-colors hover:bg-ink/6 hover:text-ink"
-        >
-          {copied ? t('notebooks.copied') : t('editor.codeCopy')}
-        </button>
+        <div className="flex items-center gap-1">
+          {isMermaid && !editable && (
+            <button
+              type="button"
+              onClick={() => setShowSource((prev) => !prev)}
+              className="cursor-pointer rounded-md px-2 py-0.5 text-xs text-muted transition-colors hover:bg-ink/6 hover:text-ink"
+            >
+              {showSource ? t('editor.mermaidViewDiagram') : t('editor.mermaidViewCode')}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void handleCopy()}
+            className="cursor-pointer rounded-md px-2 py-0.5 text-xs text-muted transition-colors hover:bg-ink/6 hover:text-ink"
+          >
+            {copied ? t('notebooks.copied') : t('editor.codeCopy')}
+          </button>
+        </div>
       </div>
 
-      <pre className="sn-code-block__pre">
+      <pre
+        className={`sn-code-block__pre ${isMermaid && !editable && !showSource ? 'hidden' : ''}`}
+      >
         <NodeViewContent as="div" className="sn-code-block__code" />
       </pre>
+
+      {isMermaid && (
+        <div
+          className={`${editable ? 'border-t border-ink/8 bg-surface-soft/35' : ''} ${!editable && showSource ? 'hidden' : ''}`}
+          contentEditable={false}
+        >
+          <MermaidDiagram code={node.textContent} debounceMs={editable ? 450 : 0} />
+        </div>
+      )}
 
       {(editable || caption) && (
         <div

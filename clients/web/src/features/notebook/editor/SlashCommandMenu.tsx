@@ -106,6 +106,16 @@ const SLASH_ITEMS: readonly SlashCommandItem[] = [
     run: (editor) => editor.chain().focus().toggleCodeBlock().run(),
   },
   {
+    id: 'mermaid',
+    labelKey: 'editor.blockMermaid',
+    keywords: 'mermaid diagram flowchart sequence chart 图表 流程图 时序图',
+    badge: '◇',
+    run: (editor) =>
+      editor.isActive('codeBlock')
+        ? editor.chain().focus().updateAttributes('codeBlock', { language: 'mermaid' }).run()
+        : editor.chain().focus().toggleCodeBlock({ language: 'mermaid' }).run(),
+  },
+  {
     id: 'table',
     labelKey: 'editor.blockTable',
     keywords: 'table grid 表格',

@@ -248,7 +248,7 @@ const AiMessageList = memo(function AiMessageList({
             key={message.id}
             className="rounded-xl bg-ink/5 p-2.5 text-xs leading-relaxed text-ink"
           >
-            <AiMarkdown content={message.content} />
+            <AiMarkdown content={message.content} streaming={isLast && status.kind !== 'idle'} />
           </div>
         );
       })}

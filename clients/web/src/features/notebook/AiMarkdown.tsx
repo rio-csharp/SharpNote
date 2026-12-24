@@ -1,9 +1,12 @@
 import 'katex/dist/katex.min.css';
-import { memo, type ComponentPropsWithoutRef } from 'react';
+import { createContext, memo, useContext, useState, type ComponentPropsWithoutRef } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
+import { useTranslator } from '@core/i18n/translator';
+import { isMermaidLanguage } from './mermaid-language';
+import { MermaidDiagram } from './MermaidDiagram';
 
 const CALLOUT_STYLES: Record<string, { container: string; label: string }> = {
   NOTE: { container: 'border-l-info', label: 'text-info' },
@@ -68,6 +71,50 @@ type CodeProps = ComponentPropsWithoutRef<'code'> & {
     };
   };
 };
+
+const AiMarkdownStreamingContext = createContext(false);
+
+function AiMermaidBlock({ code, title }: { code: string; title?: string }) {
+  const t = useTranslator();
+  const streaming = useContext(AiMarkdownStreamingContext);
+  const [showSource, setShowSource] = useState(false);
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-ink/10 bg-ink/5">
+      <div className="flex items-center justify-between gap-2 border-b border-ink/10 px-2.5 py-1 text-[10px] text-muted">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="font-mono">mermaid</span>
+          {title && <span className="truncate">{title}</span>}
+        </div>
+        {!streaming && (
+          <button
+            type="button"
+            onClick={() => setShowSource((prev) => !prev)}
+            className="cursor-pointer rounded px-1.5 py-0.5 text-[10px] text-muted transition-colors hover:bg-ink/8 hover:text-ink"
+          >
+            {showSource ? t('editor.mermaidViewDiagram') : t('editor.mermaidViewCode')}
+          </button>
+        )}
+      </div>
+      {streaming ? (
+        <pre className="overflow-x-auto p-2.5 font-mono text-[11px] leading-relaxed">
+          <code>{code}</code>
+        </pre>
+      ) : (
+        <>
+          <pre
+            className={`overflow-x-auto p-2.5 font-mono text-[11px] leading-relaxed ${showSource ? '' : 'hidden'}`}
+          >
+            <code>{code}</code>
+          </pre>
+          <div className={showSource ? 'hidden' : undefined}>
+            <MermaidDiagram code={code} />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
 
 const MARKDOWN_COMPONENTS: Components = {
   h1: ({ children }) => <h1 className="text-base font-semibold text-ink">{children}</h1>,
@@ -153,6 +200,12 @@ const MARKDOWN_COMPONENTS: Components = {
     }
 
     const language = match?.[1] ?? '';
+    const codeText = text.replace(/\n$/, '');
+
+    if (isMermaidLanguage(language)) {
+      return <AiMermaidBlock code={codeText} title={titleMatch?.[1]} />;
+    }
+
     return (
       <div className="overflow-hidden rounded-xl border border-ink/10 bg-ink/5">
         {(language || titleMatch) && (
@@ -162,7 +215,7 @@ const MARKDOWN_COMPONENTS: Components = {
           </div>
         )}
         <pre className="overflow-x-auto p-2.5 font-mono text-[11px] leading-relaxed">
-          <code>{text.replace(/\n$/, '')}</code>
+          <code>{codeText}</code>
         </pre>
       </div>
     );
@@ -187,17 +240,25 @@ const MARKDOWN_COMPONENTS: Components = {
 const REMARK_PLUGINS = [remarkGfm, remarkMath, remarkCallouts];
 const REHYPE_PLUGINS = [rehypeKatex];
 
-export const AiMarkdown = memo(function AiMarkdown({ content }: { content: string }) {
+export const AiMarkdown = memo(function AiMarkdown({
+  content,
+  streaming = false,
+}: {
+  content: string;
+  streaming?: boolean;
+}) {
   if (!content.trim()) return null;
   return (
-    <div className="flex flex-col gap-2 text-xs leading-relaxed break-words text-ink">
-      <ReactMarkdown
-        remarkPlugins={REMARK_PLUGINS}
-        rehypePlugins={REHYPE_PLUGINS}
-        components={MARKDOWN_COMPONENTS}
-      >
-        {content}
-      </ReactMarkdown>
-    </div>
+    <AiMarkdownStreamingContext.Provider value={streaming}>
+      <div className="flex flex-col gap-2 text-xs leading-relaxed break-words text-ink">
+        <ReactMarkdown
+          remarkPlugins={REMARK_PLUGINS}
+          rehypePlugins={REHYPE_PLUGINS}
+          components={MARKDOWN_COMPONENTS}
+        >
+          {content}
+        </ReactMarkdown>
+      </div>
+    </AiMarkdownStreamingContext.Provider>
   );
 });

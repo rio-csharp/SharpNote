@@ -1,8 +1,26 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AiMarkdown } from './AiMarkdown';
 
+const mermaidMock = vi.hoisted(() => ({
+  initialize: vi.fn(),
+  render: vi.fn(),
+}));
+
+vi.mock('mermaid', () => ({
+  default: mermaidMock,
+}));
+
 describe('AiMarkdown', () => {
+  beforeEach(() => {
+    mermaidMock.initialize.mockReset();
+    mermaidMock.render.mockReset();
+    mermaidMock.render.mockResolvedValue({
+      svg: '<svg data-testid="mermaid-svg"><text>Flow</text></svg>',
+    });
+  });
+
   it('renders headings, emphasis, code, callouts, tables and math', () => {
     render(
       <AiMarkdown
@@ -39,5 +57,44 @@ describe('AiMarkdown', () => {
     expect(screen.getByRole('cell', { name: 'Alice' })).toBeInTheDocument();
     expect(screen.getByText('const n = 42;')).toBeInTheDocument();
     expect(screen.getByText('sample.ts')).toBeInTheDocument();
+  });
+
+  it('renders mermaid code fences as diagrams and toggles source view', async () => {
+    const user = userEvent.setup();
+    render(
+      <AiMarkdown
+        content={['```mermaid title="Build flow"', 'flowchart LR', '  A --> B', '```'].join('\n')}
+      />,
+    );
+
+    expect(screen.getByText('mermaid')).toBeInTheDocument();
+    expect(screen.getByText('Build flow')).toBeInTheDocument();
+    expect(await screen.findByTestId('mermaid-svg')).toBeInTheDocument();
+    expect(mermaidMock.initialize).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startOnLoad: false,
+        securityLevel: 'strict',
+        suppressErrorRendering: true,
+      }),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Source' }));
+    expect(screen.getByText(/A --> B/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Diagram' }));
+    expect(screen.getByTestId('mermaid-svg')).toBeInTheDocument();
+    expect(mermaidMock.render).toHaveBeenCalledTimes(1);
+  });
+
+  it('defers mermaid rendering while streaming and renders once complete', async () => {
+    const content = ['```mermaid', 'flowchart LR', '  A --> B', '```'].join('\n');
+    const { rerender } = render(<AiMarkdown content={content} streaming />);
+
+    expect(screen.getByText(/A --> B/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Source' })).not.toBeInTheDocument();
+    expect(mermaidMock.render).not.toHaveBeenCalled();
+
+    rerender(<AiMarkdown content={content} streaming={false} />);
+    expect(await screen.findByTestId('mermaid-svg')).toBeInTheDocument();
+    expect(mermaidMock.render).toHaveBeenCalledTimes(1);
   });
 });

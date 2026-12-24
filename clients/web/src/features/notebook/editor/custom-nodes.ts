@@ -13,6 +13,7 @@ import { ImageBlockView } from './ImageBlockView';
 import { MathBlockView } from './MathViews';
 
 const lowlight = createLowlight(common);
+lowlight.register('mermaid', () => ({ contains: [] }));
 
 export const CalloutNode = Node.create({
   name: 'callout',
