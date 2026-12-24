@@ -52,6 +52,9 @@ describe('MermaidDiagram', () => {
         suppressErrorRendering: true,
       }),
     );
+    const initConfig = mermaidMock.initialize.mock.calls[0]?.[0] as { fontFamily?: string };
+    expect(initConfig.fontFamily).toBeTruthy();
+    expect(initConfig.fontFamily).not.toMatch(/^inherit$/i);
   });
 
   it('shows an error alert when mermaid fails to render', async () => {

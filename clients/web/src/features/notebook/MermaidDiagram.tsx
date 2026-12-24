@@ -17,6 +17,17 @@ function loadMermaid(): Promise<Mermaid> {
   return mermaidPromise;
 }
 
+function resolveMermaidFontFamily(): string {
+  if (typeof window === 'undefined' || !document.body) {
+    return 'sans-serif';
+  }
+  const computed = window.getComputedStyle(document.body).fontFamily.trim();
+  if (!computed || computed === 'inherit' || computed === 'initial' || computed === 'unset') {
+    return 'sans-serif';
+  }
+  return computed;
+}
+
 function enqueueMermaidRender(code: string, isDark: boolean, baseId: string): Promise<string> {
   const safeBase = baseId.replace(/[^a-zA-Z0-9_-]/g, '');
   const id = `sn-mermaid-${safeBase}-${++renderCounter}`;
@@ -28,7 +39,7 @@ function enqueueMermaidRender(code: string, isDark: boolean, baseId: string): Pr
       securityLevel: 'strict',
       suppressErrorRendering: true,
       theme: isDark ? 'dark' : 'default',
-      fontFamily: 'inherit',
+      fontFamily: resolveMermaidFontFamily(),
     });
 
     try {
