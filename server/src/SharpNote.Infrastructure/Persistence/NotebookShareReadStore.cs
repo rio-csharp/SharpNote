@@ -23,36 +23,43 @@ internal sealed class NotebookShareReadStore(SharpNoteDbContext dbContext) : INo
         int skip,
         int take,
         CancellationToken cancellationToken
-    ) =>
-        await (
+    )
+    {
+        var pagedShares = (
             from share in dbContext.NotebookShares
             join notebook in dbContext.Notebooks.WhereMatchesSearch(search) on share.NotebookId equals notebook.Id
-            join owner in dbContext.Users on notebook.OwnerId equals owner.Id
             where share.RecipientId == recipientId && notebook.TrashedAtUtc == null
-            let latestPageAtUtc = dbContext
-                .Pages.Where(page => page.NotebookId == notebook.Id && page.TrashedAtUtc == null)
-                .Max(page => (DateTimeOffset?)page.UpdatedAtUtc)
-            let lastActivityAtUtc = latestPageAtUtc != null && latestPageAtUtc.Value > notebook.UpdatedAtUtc
-                ? latestPageAtUtc.Value
-                : notebook.UpdatedAtUtc
             orderby share.GrantedAtUtc descending, notebook.Id descending
+            select new { share.NotebookId, share.GrantedAtUtc }
+        )
+            .Skip(skip)
+            .Take(take);
+
+        var pagedNotebooks =
+            from share in pagedShares
+            join notebook in dbContext.Notebooks on share.NotebookId equals notebook.Id
+            select notebook;
+
+        return await (
+            from share in pagedShares
+            join item in pagedNotebooks.WithLastActivity(dbContext) on share.NotebookId equals item.Notebook.Id
+            join owner in dbContext.Users on item.Notebook.OwnerId equals owner.Id
+            orderby share.GrantedAtUtc descending, item.Notebook.Id descending
             select new NotebookSummaryData(
-                notebook.Id,
+                item.Notebook.Id,
                 owner.UserName,
                 owner.DisplayName,
-                notebook.Slug,
-                notebook.Title,
-                notebook.Description,
-                notebook.Icon,
-                notebook.Visibility,
-                lastActivityAtUtc,
+                item.Notebook.Slug,
+                item.Notebook.Title,
+                item.Notebook.Description,
+                item.Notebook.Icon,
+                item.Notebook.Visibility,
+                item.LastActivityAtUtc,
                 null,
                 null
             )
-        )
-            .Skip(skip)
-            .Take(take)
-            .ToListAsync(cancellationToken);
+        ).ToListAsync(cancellationToken);
+    }
 
     public Task<int> CountSharedWithAsync(Guid recipientId, string? search, CancellationToken cancellationToken) =>
         (

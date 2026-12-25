@@ -26,72 +26,54 @@ internal sealed class NotebookReadStore(SharpNoteDbContext dbContext) : INoteboo
     {
         var owned = Owned(ownerId, scope, search);
 
-        var projected =
-            from notebook in owned
-            join owner in dbContext.Users on notebook.OwnerId equals owner.Id
-            let latestPageAtUtc = dbContext
-                .Pages.Where(page => page.NotebookId == notebook.Id && page.TrashedAtUtc == null)
-                .Max(page => (DateTimeOffset?)page.UpdatedAtUtc)
-            let lastActivityAtUtc = latestPageAtUtc != null && latestPageAtUtc.Value > notebook.UpdatedAtUtc
-                ? latestPageAtUtc.Value
-                : notebook.UpdatedAtUtc
-            select new
-            {
-                notebook.Id,
-                owner.UserName,
-                owner.DisplayName,
-                notebook.Slug,
-                notebook.Title,
-                notebook.Description,
-                notebook.Icon,
-                notebook.Visibility,
-                notebook.IsPinned,
-                notebook.TrashedAtUtc,
-                LastActivityAtUtc = lastActivityAtUtc,
-            };
-
         if (scope == NotebookListScope.Trash)
         {
-            return await projected
-                .OrderByDescending(x => x.TrashedAtUtc)
-                .ThenByDescending(x => x.Id)
+            var trashedPage = owned
+                .OrderByDescending(notebook => notebook.TrashedAtUtc)
+                .ThenByDescending(notebook => notebook.Id)
                 .Skip(skip)
-                .Take(take)
-                .Select(x => new NotebookSummaryData(
-                    x.Id,
-                    x.UserName,
-                    x.DisplayName,
-                    x.Slug,
-                    x.Title,
-                    x.Description,
-                    x.Icon,
-                    x.Visibility,
-                    x.LastActivityAtUtc,
+                .Take(take);
+
+            return await (
+                from item in trashedPage.WithLastActivity(dbContext)
+                join owner in dbContext.Users on item.Notebook.OwnerId equals owner.Id
+                orderby item.Notebook.TrashedAtUtc descending, item.Notebook.Id descending
+                select new NotebookSummaryData(
+                    item.Notebook.Id,
+                    owner.UserName,
+                    owner.DisplayName,
+                    item.Notebook.Slug,
+                    item.Notebook.Title,
+                    item.Notebook.Description,
+                    item.Notebook.Icon,
+                    item.Notebook.Visibility,
+                    item.LastActivityAtUtc,
                     null,
-                    x.TrashedAtUtc
-                ))
-                .ToListAsync(cancellationToken);
+                    item.Notebook.TrashedAtUtc
+                )
+            ).ToListAsync(cancellationToken);
         }
 
-        return await projected
-            .OrderByDescending(x => x.IsPinned)
-            .ThenByDescending(x => x.LastActivityAtUtc)
-            .ThenByDescending(x => x.Id)
+        return await (
+            from item in owned.WithLastActivity(dbContext)
+            join owner in dbContext.Users on item.Notebook.OwnerId equals owner.Id
+            orderby item.Notebook.IsPinned descending, item.LastActivityAtUtc descending, item.Notebook.Id descending
+            select new NotebookSummaryData(
+                item.Notebook.Id,
+                owner.UserName,
+                owner.DisplayName,
+                item.Notebook.Slug,
+                item.Notebook.Title,
+                item.Notebook.Description,
+                item.Notebook.Icon,
+                item.Notebook.Visibility,
+                item.LastActivityAtUtc,
+                item.Notebook.IsPinned,
+                null
+            )
+        )
             .Skip(skip)
             .Take(take)
-            .Select(x => new NotebookSummaryData(
-                x.Id,
-                x.UserName,
-                x.DisplayName,
-                x.Slug,
-                x.Title,
-                x.Description,
-                x.Icon,
-                x.Visibility,
-                x.LastActivityAtUtc,
-                x.IsPinned,
-                null
-            ))
             .ToListAsync(cancellationToken);
     }
 
@@ -105,25 +87,19 @@ internal sealed class NotebookReadStore(SharpNoteDbContext dbContext) : INoteboo
         CancellationToken cancellationToken
     ) =>
         await (
-            from notebook in Public(search)
-            join owner in dbContext.Users on notebook.OwnerId equals owner.Id
-            let latestPageAtUtc = dbContext
-                .Pages.Where(page => page.NotebookId == notebook.Id && page.TrashedAtUtc == null)
-                .Max(page => (DateTimeOffset?)page.UpdatedAtUtc)
-            let lastActivityAtUtc = latestPageAtUtc != null && latestPageAtUtc.Value > notebook.UpdatedAtUtc
-                ? latestPageAtUtc.Value
-                : notebook.UpdatedAtUtc
-            orderby lastActivityAtUtc descending, notebook.Id descending
+            from item in Public(search).WithLastActivity(dbContext)
+            join owner in dbContext.Users on item.Notebook.OwnerId equals owner.Id
+            orderby item.LastActivityAtUtc descending, item.Notebook.Id descending
             select new NotebookSummaryData(
-                notebook.Id,
+                item.Notebook.Id,
                 owner.UserName,
                 owner.DisplayName,
-                notebook.Slug,
-                notebook.Title,
-                notebook.Description,
-                notebook.Icon,
-                notebook.Visibility,
-                lastActivityAtUtc,
+                item.Notebook.Slug,
+                item.Notebook.Title,
+                item.Notebook.Description,
+                item.Notebook.Icon,
+                item.Notebook.Visibility,
+                item.LastActivityAtUtc,
                 null,
                 null
             )
