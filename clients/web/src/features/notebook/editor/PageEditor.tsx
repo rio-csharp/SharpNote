@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { EditorContent, useEditor } from '@tiptap/react';
 import 'katex/dist/katex.min.css';
 import {
@@ -8,12 +8,11 @@ import {
   useMemo,
   useRef,
   useState,
-  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { blockApi, type BlockResponse, type MarkdownImportMode } from '@core/blocks/block-api';
+import { blockApi, type BlockResponse } from '@core/blocks/block-api';
 import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
 import { useEditorFontSizeStore } from '@core/editor/editor-font-size-store';
@@ -34,8 +33,8 @@ import { diffBlocksToOps, hasBlockChanges } from './block-diff';
 import { BlockDragHandle } from './BlockDragHandle';
 import { createEditorExtensions } from './create-extensions';
 import './editor-styles.css';
-import { FootnotePopover, type FootnotePopoverTarget } from './FootnotePopover';
-import { WordPronunciationPopover, type WordPopoverTarget } from './WordPronunciationPopover';
+import { FootnotePopover } from './FootnotePopover';
+import { WordPronunciationPopover } from './WordPronunciationPopover';
 import {
   EditorHeaderActions,
   type EditorHeaderState,
@@ -43,8 +42,11 @@ import {
 } from './EditorHeaderActions';
 import { FormattingBubbleMenu } from './FormattingBubbleMenu';
 import { expandAllFoldedHeadings } from './heading-fold-extension';
+import { PageEditorBanners } from './PageEditorBanners';
 import { PageImportModal } from './PageImportModal';
 import { draftBaseline, usePageDraft } from './use-page-draft';
+import { usePageEditorIo } from './use-page-editor-io';
+import { useReadModeInteractions } from './use-read-mode-interactions';
 import { SlashCommandMenu } from './SlashCommandMenu';
 
 const MAX_OPS_PER_BATCH = 500;
@@ -207,7 +209,6 @@ function PageEditorCanvas({
   const drafts = usePageDraft(userId, page.id);
   const { draft } = drafts;
   const [invalidDraft, setInvalidDraft] = useState(false);
-  const queryClient = useQueryClient();
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const baselineRef = useRef<BlockResponse[]>(blocks);
   const lastSyncedBlocksRef = useRef<BlockResponse[] | null>(blocks);
@@ -239,13 +240,26 @@ function PageEditorCanvas({
   const [isEditing, setIsEditing] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
   const [saveValidationMessage, setSaveValidationMessage] = useState<string | null>(null);
-  const [exportError, setExportError] = useState<string | null>(null);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [importFormat, setImportFormat] = useState<PageFileFormat | null>(null);
-  const [exporting, setExporting] = useState(false);
-  const [wordPopover, setWordPopover] = useState<WordPopoverTarget | null>(null);
-  const [footnotePopover, setFootnotePopover] = useState<FootnotePopoverTarget | null>(null);
+  const [syncFailed, setSyncFailed] = useState(false);
+
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const io = usePageEditorIo({
+    pageId: page.id,
+    pageSlug: page.slug,
+    accessCode,
+    blocksQueryKey,
+    onCloseMenu: closeMenu,
+    onPageUpdated,
+  });
+
+  const { wordPopover, setWordPopover, footnotePopover, setFootnotePopover, handleReadClick } =
+    useReadModeInteractions({
+      isEditing,
+      accessCode,
+      containerRef: editorContainerRef,
+    });
 
   const effectiveEditing = isEditing;
 
@@ -262,9 +276,8 @@ function PageEditorCanvas({
     };
   }, [page.id]);
 
-  const [syncFailed, setSyncFailed] = useState(false);
   const canEdit = canWrite && draft === null && !syncFailed;
-  const draftConflict = draft && draft.baseline !== draftBaseline(blocks);
+  const draftConflict = Boolean(draft && draft.baseline !== draftBaseline(blocks));
 
   const extensions = useMemo(
     () =>
@@ -390,7 +403,7 @@ function PageEditorCanvas({
     onOutlineChangeRef.current(extractOutlineFromDoc(doc));
   }, [editor, blocks, effectiveEditing]);
 
-  useDismissibleMenu(menuOpen, () => setMenuOpen(false), '[data-page-editor-menu]');
+  useDismissibleMenu(menuOpen, closeMenu, '[data-page-editor-menu]');
 
   const hasUnsavedChanges = useCallback((): boolean => {
     if (!isEditing || !editor || editor.isDestroyed) return false;
@@ -452,18 +465,6 @@ function PageEditorCanvas({
       } else {
         setSaveError(error);
       }
-    },
-  });
-
-  const importMutation = useMutation({
-    mutationFn: ({ text, mode }: { text: string; mode: MarkdownImportMode }) =>
-      importFormat === 'native'
-        ? blockApi.importNative(page.id, { document: text, mode })
-        : blockApi.importMarkdown(page.id, { markdown: text, mode }),
-    onSuccess: (importedBlocks) => {
-      queryClient.setQueryData(blocksQueryKey, importedBlocks);
-      setImportFormat(null);
-      onPageUpdated();
     },
   });
 
@@ -593,127 +594,25 @@ function PageEditorCanvas({
     setIsEditing(false);
   }
 
-  async function handleExport(format: PageFileFormat): Promise<void> {
-    setMenuOpen(false);
-    setExportError(null);
-    setExporting(true);
-    try {
-      const native = format === 'native';
-      const content = native
-        ? await blockApi.exportNative(page.id, accessCode)
-        : await blockApi.exportMarkdown(page.id, accessCode);
-      const blob = new Blob([content], {
-        type: native ? 'application/json' : 'text/markdown;charset=utf-8',
-      });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `${page.slug || 'page'}.${native ? 'sharpnote' : 'md'}`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      URL.revokeObjectURL(url);
-    } catch {
-      setExportError(t('editor.exportFailed'));
-    } finally {
-      setExporting(false);
-    }
-  }
-
-  function handleReadClick(event: ReactMouseEvent<HTMLDivElement>): void {
-    if (isEditing) return;
-    if (!(event.target instanceof Element)) return;
-
-    const audioMark = event.target.closest('span[data-audio-href]');
-    if (audioMark) {
-      const href = audioMark.getAttribute('data-audio-href')?.trim();
-      if (href) {
-        useAudioPlayerStore.getState().toggleInline(`audio-mark:${href}`, href, accessCode);
-        return;
-      }
-    }
-
-    const pronunciation = event.target.closest('span[data-pronunciation]');
-    if (pronunciation) {
-      const word = pronunciation.textContent?.trim();
-      if (word) {
-        const lower = word.toLowerCase();
-        useAudioPlayerStore
-          .getState()
-          .toggleInline(`pronunciation:${lower}`, `/api/pronunciations/${encodeURIComponent(lower)}/audio`);
-
-        const container = editorContainerRef.current;
-        if (container) {
-          const containerRect = container.getBoundingClientRect();
-          const spanRect = pronunciation.getBoundingClientRect();
-          const popoverWidth = Math.min(320, Math.max(240, containerRect.width - 16));
-          const left = Math.max(
-            0,
-            Math.min(spanRect.left - containerRect.left, Math.max(0, containerRect.width - popoverWidth)),
-          );
-          setWordPopover({
-            word,
-            top: spanRect.bottom - containerRect.top + 6,
-            left,
-          });
-        }
-        return;
-      }
-    }
-
-    const fnRef = event.target.closest('sup[data-footnote-ref]');
-    if (!fnRef) return;
-    const id = fnRef.getAttribute('data-footnote-ref');
-    if (!id) return;
-    const container = editorContainerRef.current;
-    const target = container?.querySelector(`[data-footnote-id="${CSS.escape(id)}"]`);
-    if (container && target) {
-      const text = (target.querySelector('.sn-footnote__body')?.textContent ?? target.textContent ?? '').trim();
-      const containerRect = container.getBoundingClientRect();
-      const refRect = fnRef.getBoundingClientRect();
-      const popoverWidth = Math.min(320, Math.max(240, containerRect.width - 16));
-      const left = Math.max(
-        0,
-        Math.min(refRect.left - containerRect.left, Math.max(0, containerRect.width - popoverWidth)),
-      );
-      setWordPopover(null);
-      setFootnotePopover({
-        id,
-        text: text || t('editor.footnoteEmpty'),
-        top: refRect.bottom - containerRect.top + 6,
-        left,
-      });
-    } else if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  }
-
   const audioErrorKey = useAudioPlayerStore((s) => s.errorKey);
   const clearAudioError = useAudioPlayerStore((s) => s.clearError);
-
   const showEmptyReadState = !effectiveEditing && !syncFailed && blocks.length === 0;
   const conflictFailure = isConflictError(saveError);
-
-  const openImport = (format: PageFileFormat) => {
-    setMenuOpen(false);
-    importMutation.reset();
-    setImportFormat(format);
-  };
 
   const headerActionsRef = useRef({
     onStartEditing: () => startEditing(),
     onCancel: handleCancelClick,
     onSave: triggerSave,
-    onOpenImport: openImport,
-    onExport: (format: PageFileFormat) => void handleExport(format),
+    onOpenImport: io.openImport,
+    onExport: (format: PageFileFormat) => void io.handleExport(format),
   });
   useEffect(() => {
     headerActionsRef.current = {
       onStartEditing: () => startEditing(),
       onCancel: handleCancelClick,
       onSave: triggerSave,
-      onOpenImport: openImport,
-      onExport: (format: PageFileFormat) => void handleExport(format),
+      onOpenImport: io.openImport,
+      onExport: (format: PageFileFormat) => void io.handleExport(format),
     };
   });
 
@@ -723,14 +622,14 @@ function PageEditorCanvas({
       isEditing: effectiveEditing,
       canEdit,
       saving: saveMutation.isPending,
-      exporting,
+      exporting: io.exporting,
       onStartEditing: () => headerActionsRef.current.onStartEditing(),
       onCancel: () => headerActionsRef.current.onCancel(),
       onSave: () => headerActionsRef.current.onSave(),
       onOpenImport: (format) => headerActionsRef.current.onOpenImport(format),
       onExport: (format) => headerActionsRef.current.onExport(format),
     });
-  }, [onHeaderStateChange, effectiveEditing, canEdit, saveMutation.isPending, exporting]);
+  }, [onHeaderStateChange, effectiveEditing, canEdit, saveMutation.isPending, io.exporting]);
 
   useEffect(() => {
     if (!onHeaderStateChange) return;
@@ -742,14 +641,14 @@ function PageEditorCanvas({
       isEditing={effectiveEditing}
       canEdit={canEdit}
       saving={saveMutation.isPending}
-      exporting={exporting}
+      exporting={io.exporting}
       menuOpen={menuOpen}
       onStartEditing={() => startEditing()}
       onCancel={handleCancelClick}
       onSave={triggerSave}
       onToggleMenu={() => setMenuOpen((o) => !o)}
-      onOpenImport={openImport}
-      onExport={(format) => void handleExport(format)}
+      onOpenImport={io.openImport}
+      onExport={(format) => void io.handleExport(format)}
     />
   );
 
@@ -758,110 +657,33 @@ function PageEditorCanvas({
       {onHeaderStateChange ? null : headerActionsSlot ? (
         createPortal(actionControls, headerActionsSlot)
       ) : (
-        <div className="flex items-center justify-end gap-2">
-          {actionControls}
-        </div>
+        <div className="flex items-center justify-end gap-2">{actionControls}</div>
       )}
 
-      {syncFailed && (
-        <div role="alert" className="flex items-center justify-between gap-2 text-sm">
-          {t('editor.syncFailed')}
-          <button
-            type="button"
-            className="btn btn--tonal"
-            onClick={() => void onRefetchBlocks().then((result) => setSyncFailed(!result.ok))}
-          >
-            {t('editor.reloadLatest')}
-          </button>
-        </div>
-      )}
-      {drafts.failed && <p role="alert">{t('editor.draft.storageError')}</p>}
-      {draft && !effectiveEditing && canWrite && (
-        <div
-          className="flex flex-wrap items-center gap-3 rounded-xl bg-card px-4 py-3 text-sm"
-          role="status"
-        >
-          <>
-              <span>
-                {t(
-                  invalidDraft
-                    ? 'editor.draft.invalid'
-                    : draftConflict
-                      ? 'editor.draft.conflict'
-                      : 'editor.draft.available',
-                )}
-              </span>
-              {!draftConflict && !invalidDraft && (
-                <button
-                  className="btn btn--tonal"
-                  type="button"
-                  disabled={!blocksVerified}
-                  onClick={() => startEditing(true)}
-                >
-                  {t('editor.draft.restore')}
-                </button>
-              )}
-              <a
-                className="btn btn--tonal"
-                download={`${page.slug}.draft.json`}
-                href={`data:application/json;charset=utf-8,${encodeURIComponent(draft.content)}`}
-              >
-                {t('editor.draft.download')}
-              </a>
-              <button type="button" onClick={() => setConfirmDiscardOpen(true)}>
-                {t('editor.draft.discard')}
-              </button>
-          </>
-        </div>
-      )}
-
-      {(saveError !== null || saveValidationMessage !== null) && (
-        <div
-          className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-error-soft px-3.5 py-2.5 text-sm text-on-error-soft"
-          role="alert"
-        >
-          <span>{saveValidationMessage ?? describeProblem(saveError, t).message}</span>
-          {conflictFailure && (
-            <button
-              type="button"
-              className="btn btn--tonal h-7 px-2.5 text-xs"
-              onClick={() => void handleReloadLatest()}
-            >
-              {t('editor.reloadLatest')}
-            </button>
-          )}
-        </div>
-      )}
-
-      {exportError && (
-        <p className="rounded-xl bg-error-soft px-3.5 py-2 text-sm text-on-error-soft" role="alert">
-          {exportError}
-        </p>
-      )}
-
-      {audioErrorKey && (
-        <div
-          className="flex items-center justify-between gap-2 rounded-xl bg-error-soft px-3.5 py-2 text-sm text-on-error-soft"
-          role="alert"
-        >
-          <span>{t(audioErrorKey)}</span>
-          <button
-            type="button"
-            className="btn btn--text h-6 px-2 text-xs"
-            onClick={clearAudioError}
-          >
-            {t('notebooks.close')}
-          </button>
-        </div>
-      )}
-
-      {showEmptyReadState &&
-        (emptyContentFallback ?? (
-          <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-line-strong/40 bg-card/45 px-6 py-14 text-center">
-            <p className="text-sm font-medium text-ink">{t('editor.emptyDocument')}</p>
-            {canEdit && <p className="text-xs text-muted">{t('editor.emptyDocumentHint')}</p>}
-          </div>
-        ))}
+      <PageEditorBanners
+        pageSlug={page.slug}
+        effectiveEditing={effectiveEditing}
+        canWrite={canWrite}
+        canEdit={canEdit}
+        blocksVerified={blocksVerified}
+        syncFailed={syncFailed}
+        onReloadSync={() => void onRefetchBlocks().then((result) => setSyncFailed(!result.ok))}
+        draft={draft}
+        draftFailed={drafts.failed}
+        draftConflict={draftConflict}
+        invalidDraft={invalidDraft}
+        onRestoreDraft={() => startEditing(true)}
+        onDiscardDraftClick={() => setConfirmDiscardOpen(true)}
+        saveError={saveError}
+        saveValidationMessage={saveValidationMessage}
+        conflictFailure={conflictFailure}
+        onReloadLatest={() => void handleReloadLatest()}
+        exportError={io.exportError}
+        audioErrorKey={audioErrorKey}
+        onClearAudioError={clearAudioError}
+        showEmptyReadState={showEmptyReadState}
+        emptyContentFallback={emptyContentFallback}
+      />
 
       <EditorNotebookContext.Provider value={editorNotebookContextValue}>
         <div
@@ -904,13 +726,15 @@ function PageEditorCanvas({
         />
       )}
 
-      {importFormat && canEdit && (
+      {io.importFormat && canEdit && (
         <PageImportModal
-          format={importFormat}
-          pending={importMutation.isPending}
-          error={importMutation.error}
-          onClose={() => setImportFormat(null)}
-          onSubmit={(text, mode) => importMutation.mutate({ text, mode })}
+          format={io.importFormat}
+          pending={io.importMutation.isPending}
+          error={io.importMutation.error}
+          onClose={io.closeImport}
+          onSubmit={(text, mode) =>
+            io.importMutation.mutate({ format: io.importFormat!, text, mode })
+          }
         />
       )}
     </div>
