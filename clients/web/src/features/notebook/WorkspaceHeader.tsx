@@ -6,7 +6,7 @@ import type { PageDetail, PageTreeNode } from '@core/pages/page-api';
 import { handleMenuKeyDown } from '@core/ui/roving-focus';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import {
-  EditorFontSizeButton,
+  EditorFontSizeMenuItems,
   EditorHeaderActions,
   type EditorHeaderState,
 } from './editor/EditorHeaderActions';
@@ -266,7 +266,6 @@ export function WorkspaceHeader({
         </div>
 
         <div className="flex items-center gap-1 md:hidden">
-          {editorHeaderState && <EditorFontSizeButton />}
           {editorHeaderState?.isEditing ? (
             <>
               <button
@@ -355,6 +354,16 @@ export function WorkspaceHeader({
                       </button>
                     )}
                   </div>
+
+                  {editorHeaderState && (
+                    <div
+                      role="group"
+                      aria-label={t('editor.fontSize')}
+                      className="border-b border-line-strong/35 py-1"
+                    >
+                      <EditorFontSizeMenuItems />
+                    </div>
+                  )}
 
                   {editorHeaderState &&
                     (['native', 'markdown'] as const).map((format) => (
