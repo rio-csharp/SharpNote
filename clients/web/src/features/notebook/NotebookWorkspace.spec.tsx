@@ -600,4 +600,28 @@ describe('NotebookWorkspace', () => {
       await screen.findByText('Ask about this page or search your accessible notes.'),
     ).toBeInTheDocument();
   });
+
+  it('shows error and retry when refetching a cached page fails', async () => {
+    vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
+    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
+    const getSpy = vi
+      .spyOn(pageApi, 'get')
+      .mockResolvedValueOnce(GUIDES_DETAIL)
+      .mockRejectedValueOnce(new HttpError(500, 'Server Error', '/api/pages/p-1', null))
+      .mockResolvedValueOnce(GUIDES_DETAIL);
+
+    const user = userEvent.setup();
+    renderWorkspace('/n/rio/notes/guides');
+
+    expect(await screen.findByRole('heading', { name: 'Guides' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Refresh page' }));
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    const retryButton = screen.getByRole('button', { name: 'Retry' });
+    await user.click(retryButton);
+
+    expect(await screen.findByRole('heading', { name: 'Guides' })).toBeInTheDocument();
+    expect(getSpy).toHaveBeenCalledTimes(3);
+  });
 });

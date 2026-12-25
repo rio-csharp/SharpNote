@@ -1,7 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -14,31 +12,16 @@ import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
 import { HttpError } from '@core/http/http-error';
 import { useTranslator } from '@core/i18n/translator';
-import {
-  accessCodeStorage,
-  captureAccessCodeFromLocation,
-  clearPendingAccessCode,
-  extractHashAccessCode,
-  normalizeAccessCode,
-  peekPendingAccessCode,
-  stripAccessCodeFromHash,
-} from '@core/notebooks/access-code-storage';
-import { notebookApi, type NotebookRead } from '@core/notebooks/notebook-api';
-import { NotebookFormModal } from '@core/notebooks/NotebookFormModal';
-import { NotebookPanel, type PanelMode } from '@core/notebooks/NotebookPanel';
+import { notebookApi } from '@core/notebooks/notebook-api';
+import type { PanelMode } from '@core/notebooks/NotebookPanel';
 import { pageApi, type PageTreeNode } from '@core/pages/page-api';
-import { SearchModal } from '@core/search/SearchModal';
 import type { SearchNoteHit } from '@core/search/search-api';
-import { ConfirmModal } from '@core/ui/ConfirmModal';
 import { HeaderControls } from '@core/ui/HeaderControls';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import { AccessCodeGate } from './AccessCodeGate';
 import type { OutlineItem } from './editor/block-adapter';
 import type { EditorHeaderState } from './editor/EditorHeaderActions';
 import type { PageEditorHandle } from './editor/PageEditor';
-import { PageMoveDialog } from './PageMoveDialog';
-import { PageSlugDialog } from './PageSlugDialog';
-import { PageTrashModal } from './PageTrashModal';
 import {
   collectParentIds,
   countDescendants,
@@ -47,60 +30,22 @@ import {
 } from './page-tree-utils';
 import { PanelResizer } from './PanelResizer';
 import { RightPanel } from './RightPanel';
+import { useNotebookAccess } from './use-notebook-access';
 import { usePageMutations } from './use-page-mutations';
 import { usePageNavigation } from './use-page-navigation';
+import {
+  DEFAULT_RIGHT_PANEL_WIDTH,
+  DEFAULT_SIDEBAR_WIDTH,
+  MAX_RIGHT_PANEL_WIDTH,
+  MAX_SIDEBAR_WIDTH,
+  MIN_RIGHT_PANEL_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  useWorkspaceLayout,
+} from './use-workspace-layout';
+import { WorkspaceDialogs, type TrashConfirmState } from './WorkspaceDialogs';
 import { WorkspaceHeader } from './WorkspaceHeader';
+import { WorkspacePageContent } from './WorkspacePageContent';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
-
-const LazyPageEditor = lazy(() =>
-  import('./editor/PageEditor').then((module) => ({ default: module.PageEditor })),
-);
-
-const WIDTH_STORAGE_KEY = 'sharpnote.pageWidth';
-const SIDEBAR_WIDTH_STORAGE_KEY = 'sharpnote.sidebarWidth';
-const RIGHT_PANEL_WIDTH_STORAGE_KEY = 'sharpnote.rightPanelWidth';
-const DEFAULT_SIDEBAR_WIDTH = 256;
-const DEFAULT_RIGHT_PANEL_WIDTH = 288;
-const MIN_SIDEBAR_WIDTH = 200;
-const MAX_SIDEBAR_WIDTH = 480;
-const MIN_RIGHT_PANEL_WIDTH = 240;
-const MAX_RIGHT_PANEL_WIDTH = 560;
-
-function readStoredFullWidth(): boolean {
-  try {
-    return localStorage.getItem(WIDTH_STORAGE_KEY) === 'full';
-  } catch {
-    return false;
-  }
-}
-
-function rememberFullWidth(fullWidth: boolean): void {
-  try {
-    localStorage.setItem(WIDTH_STORAGE_KEY, fullWidth ? 'full' : 'container');
-  } catch {
-    // Ignore storage errors in restricted contexts.
-  }
-}
-
-function readStoredWidth(key: string, fallback: number, min: number, max: number): number {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    const value = Number(raw);
-    if (!Number.isFinite(value)) return fallback;
-    return Math.min(max, Math.max(min, Math.round(value)));
-  } catch {
-    return fallback;
-  }
-}
-
-function rememberWidth(key: string, value: number): void {
-  try {
-    localStorage.setItem(key, String(value));
-  } catch {
-    // Ignore storage errors in restricted contexts.
-  }
-}
 
 export function NotebookWorkspace() {
   const { userName = '', notebookSlug = '', pageSlug } = useParams();
@@ -134,44 +79,25 @@ function NotebookWorkspaceContent({
   const queryClient = useQueryClient();
   const { user, isAuthenticated } = useAuth();
 
-  const [initialStoredCode] = useState<string | null>(() =>
-    accessCodeStorage.get(userName, notebookSlug),
-  );
-  const [hasInitialCandidate] = useState<boolean>(
-    () =>
-      peekPendingAccessCode(userName, notebookSlug) !== null ||
-      extractHashAccessCode(location.hash).code !== null,
-  );
-  const [accessCode, setAccessCode] = useState<string | null>(initialStoredCode);
-  const [codeEpoch, setCodeEpoch] = useState(0);
-  const pendingCandidateRef = useRef<string | null>(null);
-  const accessCodeRef = useRef<string | null>(initialStoredCode);
-  const processedHashRef = useRef<string | null>(null);
+  const userId = user?.id ?? null;
+  const baseUrl = `/n/${encodeURIComponent(userName)}/${encodeURIComponent(notebookSlug)}`;
+
+  const {
+    accessCode,
+    accessCodeRef,
+    codeEpoch,
+    notebookQueryKey,
+    notebookQuery,
+    handleUnlocked,
+    handleForgetCode,
+    clearInvalidAccessCode,
+  } = useNotebookAccess({ userName, notebookSlug, userId, isAuthenticated });
+
+  const layout = useWorkspaceLayout();
 
   const [confirmPublishNotebook, setConfirmPublishNotebook] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [autoExpandedForPageId, setAutoExpandedForPageId] = useState<string | null>(null);
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [rightOpen, setRightOpen] = useState(true);
-  const [mobileRightOpen, setMobileRightOpen] = useState(false);
-  const [fullWidth, setFullWidth] = useState(readStoredFullWidth);
-  const [sidebarWidth, setSidebarWidth] = useState(() =>
-    readStoredWidth(
-      SIDEBAR_WIDTH_STORAGE_KEY,
-      DEFAULT_SIDEBAR_WIDTH,
-      MIN_SIDEBAR_WIDTH,
-      MAX_SIDEBAR_WIDTH,
-    ),
-  );
-  const [rightPanelWidth, setRightPanelWidth] = useState(() =>
-    readStoredWidth(
-      RIGHT_PANEL_WIDTH_STORAGE_KEY,
-      DEFAULT_RIGHT_PANEL_WIDTH,
-      MIN_RIGHT_PANEL_WIDTH,
-      MAX_RIGHT_PANEL_WIDTH,
-    ),
-  );
   const [pageRefreshing, setPageRefreshing] = useState(false);
   const [search, setSearch] = useState('');
 
@@ -187,11 +113,7 @@ function NotebookWorkspaceContent({
   const [slugDialogNode, setSlugDialogNode] = useState<PageTreeNode | null>(null);
   const [moveDialogPageId, setMoveDialogPageId] = useState<string | null>(null);
   const [trashOpen, setTrashOpen] = useState(false);
-  const [trashConfirmState, setTrashConfirmState] = useState<{
-    id: string;
-    title: string;
-    descendantCount: number;
-  } | null>(null);
+  const [trashConfirmState, setTrashConfirmState] = useState<TrashConfirmState | null>(null);
   const [actionError, setActionError] = useState<unknown>(null);
 
   const [outlineState, setOutlineState] = useState<{
@@ -208,106 +130,6 @@ function NotebookWorkspaceContent({
   const editorRef = useRef<PageEditorHandle | null>(null);
   const locationRevealBlockId =
     (location.state as { revealBlockId?: string | null } | null)?.revealBlockId ?? null;
-
-  const userId = user?.id ?? null;
-  const baseUrl = `/n/${encodeURIComponent(userName)}/${encodeURIComponent(notebookSlug)}`;
-
-  const notebookQueryKey = [
-    'notebook-by-url',
-    userId,
-    isAuthenticated,
-    userName,
-    notebookSlug,
-    codeEpoch,
-  ] as const;
-
-  const notebookQuery = useQuery({
-    queryKey: notebookQueryKey,
-    queryFn: async ({ signal }) => {
-      const hashCandidate = extractHashAccessCode(location.hash).code;
-      if (hashCandidate !== null) {
-        processedHashRef.current = location.hash;
-      }
-      const rawCandidate =
-        pendingCandidateRef.current ??
-        peekPendingAccessCode(userName, notebookSlug) ??
-        hashCandidate;
-      const candidate = rawCandidate ? normalizeAccessCode(rawCandidate) : null;
-      const codeToTry = candidate ?? accessCodeRef.current;
-
-      try {
-        const result = await notebookApi.getByUrl(userName, notebookSlug, codeToTry, signal);
-        if (candidate) {
-          pendingCandidateRef.current = null;
-          clearPendingAccessCode(userName, notebookSlug);
-          if (result.accessKind === 'access-code') {
-            accessCodeStorage.set(userName, notebookSlug, candidate);
-            accessCodeRef.current = candidate;
-            setAccessCode(candidate);
-          }
-        } else if (codeToTry && result.accessKind !== 'access-code') {
-          accessCodeStorage.clear(userName, notebookSlug);
-          accessCodeRef.current = null;
-          setAccessCode(null);
-        }
-        return result;
-      } catch (error) {
-        if (signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) {
-          throw error;
-        }
-        const isExplicitRejection = error instanceof HttpError && error.status === 404;
-        if (candidate && isExplicitRejection) {
-          pendingCandidateRef.current = null;
-          clearPendingAccessCode(userName, notebookSlug);
-        }
-        if (isExplicitRejection && !candidate && accessCodeRef.current) {
-          accessCodeStorage.clear(userName, notebookSlug);
-          accessCodeRef.current = null;
-          setAccessCode(null);
-        }
-        throw error;
-      }
-    },
-    retry: false,
-    staleTime: (query) => (hasInitialCandidate && !query.state.data ? 0 : 5_000),
-  });
-
-  useEffect(() => {
-    const { code } = extractHashAccessCode(location.hash);
-    if (code === null) {
-      captureAccessCodeFromLocation();
-      return;
-    }
-
-    const normalized = normalizeAccessCode(code);
-    captureAccessCodeFromLocation();
-    const shouldRefetch = processedHashRef.current !== location.hash;
-    processedHashRef.current = location.hash;
-    const cleaned = stripAccessCodeFromHash(location.hash);
-    const preservedState: unknown = location.state;
-    void navigate(`${location.pathname}${location.search}${cleaned}`, {
-      replace: true,
-      state: preservedState,
-    });
-
-    if (normalized && shouldRefetch) {
-      pendingCandidateRef.current = normalized;
-      void queryClient.refetchQueries({
-        queryKey: ['notebook-by-url', userId, isAuthenticated, userName, notebookSlug],
-      });
-    }
-  }, [
-    location.hash,
-    location.pathname,
-    location.search,
-    location.state,
-    navigate,
-    queryClient,
-    userId,
-    isAuthenticated,
-    userName,
-    notebookSlug,
-  ]);
 
   const notebook = notebookQuery.data ?? null;
   const notebookId = notebook?.id ?? null;
@@ -332,15 +154,7 @@ function NotebookWorkspaceContent({
           notebook?.accessKind === 'access-code' &&
           accessCodeRef.current
         ) {
-          accessCodeStorage.clear(userName, notebookSlug);
-          accessCodeRef.current = null;
-          setAccessCode(null);
-          if (notebookId) {
-            queryClient.removeQueries({ queryKey: ['pages', notebookId] });
-          }
-          void queryClient.invalidateQueries({
-            queryKey: ['notebook-by-url', userId, isAuthenticated, userName, notebookSlug],
-          });
+          clearInvalidAccessCode(notebookId);
         }
         throw error;
       }
@@ -546,9 +360,7 @@ function NotebookWorkspaceContent({
   const mutationPending = visibilityMutation.isPending || trashNotebookMutation.isPending;
 
   function openNotebookEdit(): void {
-    if (!notebook) {
-      return;
-    }
+    if (!notebook) return;
     setNotebookMenuOpen(false);
     updateNotebookMutation.reset();
     setNotebookEditOpen(true);
@@ -566,49 +378,12 @@ function NotebookWorkspaceContent({
     });
   }
 
-  function toggleFullWidth(): void {
-    setFullWidth((current) => {
-      const next = !current;
-      rememberFullWidth(next);
-      return next;
-    });
-  }
-
-  function handleUnlocked(code: string | null, unlockedNotebook: NotebookRead): void {
-    if (code) {
-      accessCodeStorage.set(userName, notebookSlug, code);
-      accessCodeRef.current = code;
-      setAccessCode(code);
-    }
-    const nextEpoch = codeEpoch + 1;
-    setCodeEpoch(nextEpoch);
-    queryClient.setQueryData(
-      ['notebook-by-url', userId, isAuthenticated, userName, notebookSlug, nextEpoch],
-      unlockedNotebook,
-    );
-  }
-
-  function handleForgetCode(): void {
-    accessCodeStorage.clear(userName, notebookSlug);
-    accessCodeRef.current = null;
-    setAccessCode(null);
-    queryClient.removeQueries({ queryKey: notebookQueryKey });
-    if (notebookId) {
-      queryClient.removeQueries({ queryKey: ['pages', notebookId] });
-      queryClient.removeQueries({ queryKey: ['notes-search', notebookId] });
-    }
-    setCodeEpoch((n) => n + 1);
-  }
-
   function handleCopyCanonicalLink(node: PageTreeNode): void {
     const url = `${window.location.origin}${baseUrl}/${encodeURIComponent(node.slug)}`;
-    void navigator.clipboard?.writeText(url).catch(() => {
-      // Ignore clipboard failures in restricted environments.
-    });
+    void navigator.clipboard?.writeText(url).catch(() => undefined);
   }
 
   function handleTrashRequest(node: PageTreeNode): void {
-    // Always resolve in the complete active tree, never the filtered view.
     const fullNode = findNodeById(tree, node.id) ?? node;
     const descendantCount = countDescendants(fullNode);
     if (descendantCount === 0) {
@@ -622,8 +397,47 @@ function NotebookWorkspaceContent({
     });
   }
 
-  const moveDialogNode = moveDialogPageId ? findNodeById(tree, moveDialogPageId) : null;
+  function handleSelectOutline(item: OutlineItem): void {
+    editorRef.current?.revealBlock(item.id);
+  }
 
+  function handleSelectSearchHit(hit: SearchNoteHit): void {
+    setSearchModalOpen(false);
+    const targetUrl = `/n/${encodeURIComponent(hit.ownerUserName)}/${encodeURIComponent(hit.notebookSlug)}/${encodeURIComponent(hit.pageSlug)}`;
+    if (activePage?.id === hit.pageId && notebook?.id === hit.notebookId) {
+      if (hit.blockId) {
+        editorRef.current?.revealBlock(hit.blockId);
+      }
+      return;
+    }
+    const nextState = hit.blockId ? { revealBlockId: hit.blockId } : null;
+    if (editorDirty) {
+      setPendingNavHref(targetUrl);
+      setPendingNavState(nextState);
+      return;
+    }
+    void navigate(targetUrl, nextState ? { state: nextState } : undefined);
+  }
+
+  function handleWorkspaceClickCapture(event: ReactMouseEvent<HTMLDivElement>): void {
+    if (!editorDirty) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+      return;
+    }
+    if (!(event.target instanceof Element)) return;
+    const anchor = event.target.closest('a[href]');
+    if (!anchor || anchor.closest('.sn-editor')) return;
+    const href = anchor.getAttribute('href');
+    if (!href || href.startsWith('http://') || href.startsWith('https://') || href.startsWith('#')) {
+      return;
+    }
+    if (href === window.location.pathname + window.location.search) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setPendingNavHref(href);
+  }
+
+  const moveDialogNode = moveDialogPageId ? findNodeById(tree, moveDialogPageId) : null;
   const notebookNotFound =
     notebookQuery.isError &&
     notebookQuery.error instanceof HttpError &&
@@ -695,10 +509,10 @@ function NotebookWorkspaceContent({
     );
   }
 
-  const actionFailure = actionError ? describeProblem(actionError, t) : null;
   const pageNotFound =
     (pageId === null && treeQuery.isSuccess && !treeQuery.isFetching) ||
     (pageQuery.error instanceof HttpError && pageQuery.error.status === 404);
+  const visibleOutline = outlineState.pageId === activePage?.id ? outlineState.items : [];
 
   const sidebarContent = (
     <WorkspaceSidebar
@@ -722,7 +536,7 @@ function NotebookWorkspaceContent({
       expandedIds={effectiveExpandedIds}
       inlineCreateParentId={inlineCreateParentId}
       inlineRenameId={inlineRenameId}
-      onCloseMobileSidebar={() => setMobileSidebarOpen(false)}
+      onCloseMobileSidebar={() => layout.setMobileSidebarOpen(false)}
       onToggleNotebookMenu={() => setNotebookMenuOpen((open) => !open)}
       onCloseNotebookMenu={() => setNotebookMenuOpen(false)}
       onStartCreateRoot={() => {
@@ -769,7 +583,7 @@ function NotebookWorkspaceContent({
       }}
       onConfirmTrashNotebook={() => setConfirmTrashNotebook(true)}
       onSearchChange={setSearch}
-      onForgetCode={handleForgetCode}
+      onForgetCode={() => handleForgetCode(notebookId)}
       onRefreshTree={() => void treeQuery.refetch()}
       treeRefreshing={treeQuery.isFetching}
       onToggleExpand={toggleExpand}
@@ -783,117 +597,34 @@ function NotebookWorkspaceContent({
     />
   );
 
-  const visibleOutline = outlineState.pageId === activePage?.id ? outlineState.items : [];
-
-  function handleSelectOutline(item: OutlineItem): void {
-    editorRef.current?.revealBlock(item.id);
-  }
-
-  function handleSelectSearchHit(hit: SearchNoteHit): void {
-    setSearchModalOpen(false);
-    const targetUrl = `/n/${encodeURIComponent(hit.ownerUserName)}/${encodeURIComponent(hit.notebookSlug)}/${encodeURIComponent(hit.pageSlug)}`;
-    if (activePage?.id === hit.pageId && notebook?.id === hit.notebookId) {
-      if (hit.blockId) {
-        editorRef.current?.revealBlock(hit.blockId);
-      }
-      return;
-    }
-    const nextState = hit.blockId ? { revealBlockId: hit.blockId } : null;
-    if (editorDirty) {
-      setPendingNavHref(targetUrl);
-      setPendingNavState(nextState);
-      return;
-    }
-    void navigate(targetUrl, nextState ? { state: nextState } : undefined);
-  }
-
-  function handleWorkspaceClickCapture(event: ReactMouseEvent<HTMLDivElement>): void {
-    if (!editorDirty) return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
-      return;
-    }
-    if (!(event.target instanceof Element)) return;
-    const anchor = event.target.closest('a[href]');
-    if (!anchor || anchor.closest('.sn-editor')) return;
-    const href = anchor.getAttribute('href');
-    if (!href || href.startsWith('http://') || href.startsWith('https://') || href.startsWith('#')) {
-      return;
-    }
-    if (href === window.location.pathname + window.location.search) return;
-    event.preventDefault();
-    event.stopPropagation();
-    setPendingNavHref(href);
-  }
-
-  const activeChildren = activeTreeNode?.children ?? [];
-  const childDirectory =
-    activeChildren.length > 0 ? (
-      <div className="flex flex-col gap-3 rounded-2xl border border-line-strong/30 bg-card/45 p-5">
-        <p className="text-xs font-medium tracking-wide text-muted uppercase">
-          {t('pages.childrenDirectoryTitle')}
-        </p>
-        <ul className="flex flex-col gap-1">
-          {activeChildren.map((child) => (
-            <li key={child.id}>
-              <Link
-                to={`${baseUrl}/${encodeURIComponent(child.slug)}`}
-                className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm text-ink transition-colors hover:bg-ink/6 hover:text-primary"
-              >
-                {child.icon ? (
-                  <span className="shrink-0 text-base leading-none" aria-hidden="true">
-                    {child.icon}
-                  </span>
-                ) : (
-                  <svg
-                    className="h-4 w-4 shrink-0 text-muted"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={1.8}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
-                    <path d="M14 3v5h5" />
-                  </svg>
-                )}
-                <span className="min-w-0 flex-1 truncate">{child.title}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
-    ) : null;
-
   return (
     <div
       className="flex h-dvh w-full overflow-hidden"
       onClickCapture={handleWorkspaceClickCapture}
     >
-      {leftOpen && (
+      {layout.leftOpen && (
         <>
           <aside
             aria-label={t('pages.sidebar')}
-            style={{ width: sidebarWidth, maxWidth: '40vw' }}
+            style={{ width: layout.sidebarWidth, maxWidth: '40vw' }}
             className="hidden shrink-0 flex-col border-r border-line-strong/30 bg-card/65 backdrop-blur-md lg:flex"
           >
             {sidebarContent}
           </aside>
           <PanelResizer
             label={t('pages.resizeSidebar')}
-            value={sidebarWidth}
+            value={layout.sidebarWidth}
             min={MIN_SIDEBAR_WIDTH}
             max={MAX_SIDEBAR_WIDTH}
             defaultValue={DEFAULT_SIDEBAR_WIDTH}
-            onChange={setSidebarWidth}
-            onCommit={(next) => rememberWidth(SIDEBAR_WIDTH_STORAGE_KEY, next)}
+            onChange={layout.setSidebarWidth}
+            onCommit={layout.commitSidebarWidth}
             className="hidden lg:flex"
           />
         </>
       )}
 
-      {mobileSidebarOpen && (
+      {layout.mobileSidebarOpen && (
         <div
           role="dialog"
           aria-modal="true"
@@ -902,7 +633,7 @@ function NotebookWorkspaceContent({
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               event.preventDefault();
-              setMobileSidebarOpen(false);
+              layout.setMobileSidebarOpen(false);
             }
           }}
         >
@@ -910,7 +641,7 @@ function NotebookWorkspaceContent({
             type="button"
             aria-label={t('pages.closeSidebar')}
             className="fixed inset-0 bg-black/40 backdrop-blur-xs"
-            onClick={() => setMobileSidebarOpen(false)}
+            onClick={() => layout.setMobileSidebarOpen(false)}
           />
           <aside
             aria-label={t('pages.sidebar')}
@@ -933,225 +664,68 @@ function NotebookWorkspaceContent({
           baseUrl={baseUrl}
           activePage={activePage}
           breadcrumbs={resolvedBreadcrumbs}
-          leftOpen={leftOpen}
-          rightOpen={rightOpen}
-          mobileRightOpen={mobileRightOpen}
-          fullWidth={fullWidth}
+          leftOpen={layout.leftOpen}
+          rightOpen={layout.rightOpen}
+          mobileRightOpen={layout.mobileRightOpen}
+          fullWidth={layout.fullWidth}
           pageRefreshing={pageRefreshing}
           editorHeaderState={editorHeaderState}
           onRefreshPage={() => void handleRefreshPage()}
           onOpenSearch={() => setSearchModalOpen(true)}
-          onOpenMobileSidebar={() => setMobileSidebarOpen(true)}
-          onToggleLeftSidebar={() => setLeftOpen((open) => !open)}
-          onToggleFullWidth={toggleFullWidth}
-          onOpenMobileRightPanel={() => setMobileRightOpen(true)}
-          onToggleRightPanel={() => setRightOpen((open) => !open)}
+          onOpenMobileSidebar={() => layout.setMobileSidebarOpen(true)}
+          onToggleLeftSidebar={() => layout.setLeftOpen((open) => !open)}
+          onToggleFullWidth={layout.toggleFullWidth}
+          onOpenMobileRightPanel={() => layout.setMobileRightOpen(true)}
+          onToggleRightPanel={() => layout.setRightOpen((open) => !open)}
         />
 
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          {!fullWidth && activePage && !editorHeaderState?.isEditing && resolvedPrevPage && (
-            <Link
-              to={`${baseUrl}/${encodeURIComponent(resolvedPrevPage.slug)}`}
-              aria-label={`${t('pages.prevPage')}: ${resolvedPrevPage.title}`}
-              title={`${t('pages.prevPage')}: ${resolvedPrevPage.title}`}
-              className="absolute top-1/2 left-3 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong/35 bg-elevated/85 text-muted shadow-sm backdrop-blur-sm transition-colors hover:bg-elevated hover:text-ink md:inline-flex"
-            >
-              <svg
-                className="h-5 w-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m15 18-6-6 6-6" />
-              </svg>
-            </Link>
-          )}
-
-          {!fullWidth && activePage && !editorHeaderState?.isEditing && resolvedNextPage && (
-            <Link
-              to={`${baseUrl}/${encodeURIComponent(resolvedNextPage.slug)}`}
-              aria-label={`${t('pages.nextPage')}: ${resolvedNextPage.title}`}
-              title={`${t('pages.nextPage')}: ${resolvedNextPage.title}`}
-              className="absolute top-1/2 right-3 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong/35 bg-elevated/85 text-muted shadow-sm backdrop-blur-sm transition-colors hover:bg-elevated hover:text-ink md:inline-flex"
-            >
-              <svg
-                className="h-5 w-5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="m9 18 6-6-6-6" />
-              </svg>
-            </Link>
-          )}
-
-          <section
-            id="workspace-main"
-            className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-6 sm:px-10 sm:py-8"
-          >
-            {actionFailure && (
-              <p
-                className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft"
-                role="alert"
-              >
-                {actionFailure.message}
-              </p>
-            )}
-
-            {pageSlug === null ? (
-              <div className={`mx-auto w-full flex-1 ${fullWidth ? '' : 'md:max-w-3xl'}`} />
-            ) : pageQuery.isPending && !pageNotFound && (pageId !== null || !treeQuery.isError) ? (
-              <div className="flex flex-1 items-center justify-center py-12">
-                <p className="text-sm text-muted" role="status">
-                  {t('notebooks.loading')}
-                </p>
-              </div>
-            ) : pageNotFound ? (
-              <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-3 py-12 text-center">
-                <h1 className="text-lg font-semibold text-ink">{t('pages.notFoundTitle')}</h1>
-                <p className="text-sm text-muted">{t('pages.notFoundBody')}</p>
-                <Link className="btn btn--tonal mt-1" to={baseUrl}>
-                  {t('pages.backToOverview')}
-                </Link>
-              </div>
-            ) : pageQuery.isError || !activePage ? (
-              <div className="flex flex-col items-center gap-3 py-12 text-center">
-                <p
-                  className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft"
-                  role="alert"
-                >
-                  {describeProblem(pageId ? pageQuery.error : treeQuery.error, t).message}
-                </p>
-                <button
-                  className="btn btn--tonal"
-                  type="button"
-                  onClick={() => void (pageId ? pageQuery : treeQuery).refetch()}
-                >
-                  {t('notebooks.retry')}
-                </button>
-              </div>
-            ) : (
-              <div
-                className={`mx-auto flex w-full flex-1 flex-col ${fullWidth ? '' : 'md:max-w-3xl'}`}
-              >
-                <Suspense
-                  fallback={
-                    <div className="flex flex-1 items-center justify-center py-12">
-                      <p className="text-sm text-muted" role="status">
-                        {t('notebooks.loading')}
-                      </p>
-                    </div>
-                  }
-                >
-                  <LazyPageEditor
-                    key={activePage.id}
-                    ref={editorRef}
-                    page={activePage}
-                    accessCode={accessCode}
-                    codeEpoch={codeEpoch}
-                    canWrite={canWrite}
-                    emptyContentFallback={childDirectory}
-                    onHeaderStateChange={setEditorHeaderState}
-                    initialRevealBlockId={locationRevealBlockId}
-                    onRevealHandled={handleRevealHandled}
-                    onPageUpdated={invalidatePages}
-                    onOutlineChange={handleOutlineChange}
-                    onDirtyChange={setEditorDirty}
-                  />
-                </Suspense>
-
-                {!editorHeaderState?.isEditing && Boolean(resolvedPrevPage ?? resolvedNextPage) && (
-                  <nav
-                    aria-label={`${t('pages.prevPage')} / ${t('pages.nextPage')}`}
-                    className={`mt-auto grid grid-cols-2 gap-3 border-t border-ink/8 pt-5 pb-8 ${fullWidth ? '' : 'md:hidden'}`}
-                  >
-                    {resolvedPrevPage ? (
-                      <Link
-                        to={`${baseUrl}/${encodeURIComponent(resolvedPrevPage.slug)}`}
-                        className="group flex min-w-0 items-center gap-2.5 rounded-xl border border-line-strong/30 bg-card/60 px-3.5 py-2.5 text-left transition-colors hover:bg-card"
-                      >
-                        <svg
-                          className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:-translate-x-0.5 group-hover:text-ink"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth={1.8}
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="m15 18-6-6 6-6" />
-                        </svg>
-                        <span className="flex min-w-0 flex-col">
-                          <span className="text-[0.6875rem] text-muted">{t('pages.prevPage')}</span>
-                          <span className="truncate text-sm font-medium text-ink">
-                            {resolvedPrevPage.title}
-                          </span>
-                        </span>
-                      </Link>
-                    ) : (
-                      <div />
-                    )}
-
-                    {resolvedNextPage ? (
-                      <Link
-                        to={`${baseUrl}/${encodeURIComponent(resolvedNextPage.slug)}`}
-                        className="group flex min-w-0 items-center justify-end gap-2.5 rounded-xl border border-line-strong/30 bg-card/60 px-3.5 py-2.5 text-right transition-colors hover:bg-card"
-                      >
-                        <span className="flex min-w-0 flex-col">
-                          <span className="text-[0.6875rem] text-muted">{t('pages.nextPage')}</span>
-                          <span className="truncate text-sm font-medium text-ink">
-                            {resolvedNextPage.title}
-                          </span>
-                        </span>
-                        <svg
-                          className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth={1.8}
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="m9 18 6-6-6-6" />
-                        </svg>
-                      </Link>
-                    ) : (
-                      <div />
-                    )}
-                  </nav>
-                )}
-              </div>
-            )}
-          </section>
-        </div>
+        <WorkspacePageContent
+          baseUrl={baseUrl}
+          pageSlug={pageSlug}
+          pageId={pageId}
+          activePage={activePage}
+          activeTreeNode={activeTreeNode}
+          prevPage={resolvedPrevPage}
+          nextPage={resolvedNextPage}
+          fullWidth={layout.fullWidth}
+          canWrite={canWrite}
+          accessCode={accessCode}
+          codeEpoch={codeEpoch}
+          isEditing={Boolean(editorHeaderState?.isEditing)}
+          actionError={actionError}
+          pagePending={pageQuery.isPending}
+          pageHasError={pageQuery.isError}
+          pageNotFound={pageNotFound}
+          pageError={pageQuery.error}
+          treeError={treeQuery.error}
+          treeHasError={treeQuery.isError}
+          locationRevealBlockId={locationRevealBlockId}
+          editorRef={editorRef}
+          onRetryPage={() => void (pageId ? pageQuery : treeQuery).refetch()}
+          onHeaderStateChange={setEditorHeaderState}
+          onRevealHandled={handleRevealHandled}
+          onPageUpdated={invalidatePages}
+          onOutlineChange={handleOutlineChange}
+          onDirtyChange={setEditorDirty}
+        />
       </div>
 
-      {rightOpen && (
+      {layout.rightOpen && (
         <>
           <PanelResizer
             label={t('pages.resizeRightPanel')}
-            value={rightPanelWidth}
+            value={layout.rightPanelWidth}
             min={MIN_RIGHT_PANEL_WIDTH}
             max={MAX_RIGHT_PANEL_WIDTH}
             defaultValue={DEFAULT_RIGHT_PANEL_WIDTH}
             direction={-1}
-            onChange={setRightPanelWidth}
-            onCommit={(next) => rememberWidth(RIGHT_PANEL_WIDTH_STORAGE_KEY, next)}
+            onChange={layout.setRightPanelWidth}
+            onCommit={layout.commitRightPanelWidth}
             className="hidden md:flex"
           />
           <aside
             aria-label={t('pages.toggleRightPanel')}
-            style={{ width: rightPanelWidth, maxWidth: '40vw' }}
+            style={{ width: layout.rightPanelWidth, maxWidth: '40vw' }}
             className="hidden shrink-0 flex-col border-l border-line-strong/30 bg-card/65 backdrop-blur-md md:flex"
           >
             <RightPanel
@@ -1168,7 +742,7 @@ function NotebookWorkspaceContent({
         </>
       )}
 
-      {mobileRightOpen && (
+      {layout.mobileRightOpen && (
         <div
           role="dialog"
           aria-modal="true"
@@ -1177,7 +751,7 @@ function NotebookWorkspaceContent({
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               event.preventDefault();
-              setMobileRightOpen(false);
+              layout.setMobileRightOpen(false);
             }
           }}
         >
@@ -1185,7 +759,7 @@ function NotebookWorkspaceContent({
             type="button"
             aria-label={t('notebooks.close')}
             className="fixed inset-0 bg-black/40 backdrop-blur-xs"
-            onClick={() => setMobileRightOpen(false)}
+            onClick={() => layout.setMobileRightOpen(false)}
           />
           <aside
             aria-label={t('pages.toggleRightPanel')}
@@ -1200,172 +774,89 @@ function NotebookWorkspaceContent({
               outline={visibleOutline}
               onSelectOutline={handleSelectOutline}
               onWorkspaceMutated={handleAiWorkspaceMutated}
-              onClose={() => setMobileRightOpen(false)}
+              onClose={() => layout.setMobileRightOpen(false)}
             />
           </aside>
         </div>
       )}
 
-      {pendingNavHref && (
-        <ConfirmModal
-          title={t('editor.unsavedTitle')}
-          body={t('editor.unsavedBody')}
-          cancelLabel={t('editor.keepEditing')}
-          confirmLabel={t('editor.discard')}
-          confirmTone="danger"
-          onCancel={() => {
-            setPendingNavHref(null);
-            setPendingNavState(null);
-          }}
-          onConfirm={() => {
-            editorRef.current?.discardDraft();
-            const target = pendingNavHref;
-            const nextState = pendingNavState;
-            setPendingNavHref(null);
-            setPendingNavState(null);
-            setEditorDirty(false);
-            void navigate(target, nextState ? { state: nextState } : undefined);
-          }}
-        />
-      )}
-
-      {searchModalOpen && (
-        <SearchModal
-          currentNotebook={{ id: notebook.id, title: notebook.title }}
-          accessCode={accessCode}
-          codeEpoch={codeEpoch}
-          canSearchAll={isAuthenticated}
-          onSelectHit={handleSelectSearchHit}
-          onClose={() => setSearchModalOpen(false)}
-        />
-      )}
-
-      {slugDialogNode && (
-        <PageSlugDialog
-          key={slugDialogNode.id}
-          pageId={slugDialogNode.id}
-          title={slugDialogNode.title}
-          initialSlug={slugDialogNode.slug}
-          pending={pageMutations.slugMutation.isPending}
-          error={pageMutations.slugMutation.error}
-          onSubmit={(payload) => pageMutations.slugMutation.mutate(payload)}
-          onClose={() => setSlugDialogNode(null)}
-        />
-      )}
-
-      {moveDialogNode && (
-        <PageMoveDialog
-          key={moveDialogNode.id}
-          page={moveDialogNode}
-          tree={tree}
-          pending={pageMutations.movePending}
-          onMove={(id, payload) => pageMutations.movePage(id, payload)}
-          onClose={() => setMoveDialogPageId(null)}
-        />
-      )}
-
-      {notebookEditOpen && (
-        <NotebookFormModal
-          key={`edit-${notebook.id}`}
-          mode="edit"
-          initialTitle={notebook.title}
-          initialDescription={notebook.description ?? ''}
-          initialIcon={notebook.icon ?? ''}
-          pending={updateNotebookMutation.isPending}
-          error={updateNotebookMutation.error}
-          onSubmit={({ title, description, icon }) =>
-            updateNotebookMutation.mutate({ title, description, icon })
+      <WorkspaceDialogs
+        notebook={notebook}
+        accessCode={accessCode}
+        codeEpoch={codeEpoch}
+        isAuthenticated={isAuthenticated}
+        tree={tree}
+        pendingNavHref={pendingNavHref}
+        onCancelPendingNav={() => {
+          setPendingNavHref(null);
+          setPendingNavState(null);
+        }}
+        onConfirmPendingNav={() => {
+          editorRef.current?.discardDraft();
+          const target = pendingNavHref!;
+          const nextState = pendingNavState;
+          setPendingNavHref(null);
+          setPendingNavState(null);
+          setEditorDirty(false);
+          void navigate(target, nextState ? { state: nextState } : undefined);
+        }}
+        searchModalOpen={searchModalOpen}
+        onSelectSearchHit={handleSelectSearchHit}
+        onCloseSearchModal={() => setSearchModalOpen(false)}
+        slugDialogNode={slugDialogNode}
+        slugPending={pageMutations.slugMutation.isPending}
+        slugError={pageMutations.slugMutation.error}
+        onSubmitSlug={(payload) => pageMutations.slugMutation.mutate(payload)}
+        onCloseSlugDialog={() => setSlugDialogNode(null)}
+        moveDialogNode={moveDialogNode}
+        movePending={pageMutations.movePending}
+        onMovePage={(id, payload) => pageMutations.movePage(id, payload)}
+        onCloseMoveDialog={() => setMoveDialogPageId(null)}
+        notebookEditOpen={notebookEditOpen}
+        updateNotebookPending={updateNotebookMutation.isPending}
+        updateNotebookError={updateNotebookMutation.error}
+        onSubmitNotebookEdit={(payload) => updateNotebookMutation.mutate(payload)}
+        onReloadNotebookEdit={() => {
+          setNotebookEditOpen(false);
+          invalidateNotebook();
+        }}
+        onCloseNotebookEdit={() => setNotebookEditOpen(false)}
+        notebookPanelMode={notebookPanelMode}
+        onCloseNotebookPanel={() => setNotebookPanelMode(null)}
+        onNotebookChanged={invalidateNotebook}
+        onNotebookRenamed={(nextSlug) => {
+          queryClient.removeQueries({
+            queryKey: ['notebook-by-url', userId, isAuthenticated, userName, notebookSlug],
+          });
+          const nextBase = `/n/${encodeURIComponent(userName)}/${encodeURIComponent(nextSlug)}`;
+          const target = pageSlug ? `${nextBase}/${encodeURIComponent(pageSlug)}` : nextBase;
+          void navigate(target, { replace: true });
+        }}
+        confirmPublishNotebook={confirmPublishNotebook}
+        visibilityPending={visibilityMutation.isPending}
+        onCancelPublishNotebook={() => setConfirmPublishNotebook(false)}
+        onConfirmPublishNotebook={() => {
+          setConfirmPublishNotebook(false);
+          visibilityMutation.mutate('public');
+        }}
+        confirmTrashNotebook={confirmTrashNotebook}
+        trashNotebookPending={trashNotebookMutation.isPending}
+        onCancelTrashNotebook={() => setConfirmTrashNotebook(false)}
+        onConfirmTrashNotebook={() => trashNotebookMutation.mutate()}
+        trashConfirmState={trashConfirmState}
+        trashPagePending={pageMutations.trashMutation.isPending}
+        onCancelTrashPage={() => setTrashConfirmState(null)}
+        onConfirmTrashPage={(id) => pageMutations.trashMutation.mutate(id)}
+        trashOpen={trashOpen}
+        onCloseTrashModal={() => setTrashOpen(false)}
+        onTrashRestored={() => {
+          if (notebookId) {
+            void queryClient.invalidateQueries({ queryKey: ['pages', notebookId, 'tree'] });
+            void queryClient.invalidateQueries({ queryKey: ['notes-search', notebookId] });
           }
-          onReload={() => {
-            setNotebookEditOpen(false);
-            invalidateNotebook();
-          }}
-          onClose={() => setNotebookEditOpen(false)}
-        />
-      )}
-
-      {notebookPanelMode && (
-        <NotebookPanel
-          key={`${notebook.id}-${notebookPanelMode}`}
-          notebook={notebook}
-          mode={notebookPanelMode}
-          onClose={() => setNotebookPanelMode(null)}
-          onChanged={invalidateNotebook}
-          onRenamed={(nextSlug) => {
-            queryClient.removeQueries({
-              queryKey: ['notebook-by-url', userId, isAuthenticated, userName, notebookSlug],
-            });
-            const nextBase = `/n/${encodeURIComponent(userName)}/${encodeURIComponent(nextSlug)}`;
-            const target = pageSlug ? `${nextBase}/${encodeURIComponent(pageSlug)}` : nextBase;
-            void navigate(target, { replace: true });
-          }}
-        />
-      )}
-
-      {confirmPublishNotebook && (
-        <ConfirmModal
-          title={t('notebooks.publishTitle')}
-          subtitle={notebook.title}
-          body={<p className="text-sm text-ink">{t('notebooks.confirmPublish')}</p>}
-          cancelLabel={t('notebooks.cancel')}
-          confirmLabel={t('notebooks.publishAction')}
-          pending={visibilityMutation.isPending}
-          onCancel={() => setConfirmPublishNotebook(false)}
-          onConfirm={() => {
-            setConfirmPublishNotebook(false);
-            visibilityMutation.mutate('public');
-          }}
-        />
-      )}
-
-      {confirmTrashNotebook && (
-        <ConfirmModal
-          title={t('notebooks.trash')}
-          subtitle={notebook.title}
-          body={<p className="text-sm text-ink">{t('notebooks.confirmTrash')}</p>}
-          cancelLabel={t('notebooks.cancel')}
-          confirmLabel={t('notebooks.confirm')}
-          confirmTone="danger"
-          pending={trashNotebookMutation.isPending}
-          onCancel={() => setConfirmTrashNotebook(false)}
-          onConfirm={() => trashNotebookMutation.mutate()}
-        />
-      )}
-
-      {trashConfirmState && (
-        <ConfirmModal
-          title={t('pages.trash')}
-          subtitle={trashConfirmState.title}
-          body={
-            <p className="text-sm text-ink">
-              {trashConfirmState.descendantCount === 1
-                ? t('pages.confirmTrashBranchOne')
-                : t('pages.confirmTrashBranch', { count: trashConfirmState.descendantCount })}
-            </p>
-          }
-          cancelLabel={t('notebooks.cancel')}
-          confirmLabel={t('notebooks.confirm')}
-          confirmTone="danger"
-          pending={pageMutations.trashMutation.isPending}
-          onCancel={() => setTrashConfirmState(null)}
-          onConfirm={() => pageMutations.trashMutation.mutate(trashConfirmState.id)}
-        />
-      )}
-
-      {trashOpen && (
-        <PageTrashModal
-          notebookId={notebook.id}
-          notebookTitle={notebook.title}
-          onClose={() => setTrashOpen(false)}
-          onRestored={() => {
-            if (notebookId) {
-              void queryClient.invalidateQueries({ queryKey: ['pages', notebookId, 'tree'] });
-              void queryClient.invalidateQueries({ queryKey: ['notes-search', notebookId] });
-            }
-            invalidateNotebooks();
-          }}
-        />
-      )}
+          invalidateNotebooks();
+        }}
+      />
     </div>
   );
 }
