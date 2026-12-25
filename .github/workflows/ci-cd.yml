@@ -18,8 +18,37 @@ env:
   REGISTRY: ghcr.io
 
 jobs:
+  check-verified:
+    name: Check verified commit
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      verified: ${{ steps.check.outputs.verified }}
+    steps:
+      - name: Check prior passing run for SHA
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref_name }}" != "main" ]; then
+            echo "verified=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          match=$(gh api \
+            "repos/${{ github.repository }}/actions/workflows/ci-cd.yml/runs?head_sha=${{ github.sha }}&status=completed&per_page=20" \
+            --jq "[.workflow_runs[] | select(.id != ${{ github.run_id }} and .conclusion == \"success\" and .head_branch == \"develop\")] | length")
+          if [ "${match:-0}" -gt 0 ]; then
+            echo "verified=true" >> "$GITHUB_OUTPUT"
+            echo "Commit ${{ github.sha }} already passed CI/CD on develop; skipping redundant test jobs."
+          else
+            echo "verified=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test-server:
     name: Test server
+    needs: [check-verified]
+    if: needs.check-verified.outputs.verified != 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -55,6 +84,8 @@ jobs:
 
   test-web:
     name: Test web
+    needs: [check-verified]
+    if: needs.check-verified.outputs.verified != 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -73,6 +104,8 @@ jobs:
 
   validate-helm:
     name: Validate Helm chart
+    needs: [check-verified]
+    if: needs.check-verified.outputs.verified != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -171,8 +204,16 @@ jobs:
 
   deploy:
     name: Deploy
-    needs: [test-server, test-web, validate-helm, build-server, build-web]
-    if: github.event_name != 'pull_request'
+    needs: [check-verified, test-server, test-web, validate-helm, build-server, build-web]
+    if: >-
+      always() &&
+      github.event_name != 'pull_request' &&
+      needs.check-verified.result == 'success' &&
+      (needs.test-server.result == 'success' || needs.test-server.result == 'skipped') &&
+      (needs.test-web.result == 'success' || needs.test-web.result == 'skipped') &&
+      (needs.validate-helm.result == 'success' || needs.validate-helm.result == 'skipped') &&
+      needs.build-server.result == 'success' &&
+      needs.build-web.result == 'success'
     runs-on: ubuntu-latest
     environment:
       name: ${{ github.ref_name == 'main' && 'production' || 'test' }}
@@ -185,6 +226,8 @@ jobs:
       IMAGE_TAG: ${{ github.sha }}
       BACKEND_IMAGE_REPO: ghcr.io/${{ github.repository_owner }}/sharpnote-server
       FRONTEND_IMAGE_REPO: ghcr.io/${{ github.repository_owner }}/sharpnote-web
+      BACKEND_REPLICAS: ${{ vars.BACKEND_REPLICAS || (github.ref_name == 'main' && '2' || '1') }}
+      FRONTEND_REPLICAS: ${{ vars.FRONTEND_REPLICAS || (github.ref_name == 'main' && '2' || '1') }}
       APP_HOST: ${{ vars.APP_HOST }}
       API_HOST: ${{ vars.API_HOST }}
       ALLOWED_HOSTS: ${{ vars.ALLOWED_HOSTS }}
@@ -243,18 +286,20 @@ jobs:
 
           values = {
               "backend": {
+                  "replicas": int(os.environ.get("BACKEND_REPLICAS", "1")),
                   "image": {
                       "repository": os.environ["BACKEND_IMAGE_REPO"],
                       "tag": os.environ["IMAGE_TAG"],
                       "pullPolicy": "IfNotPresent",
-                  }
+                  },
               },
               "frontend": {
+                  "replicas": int(os.environ.get("FRONTEND_REPLICAS", "1")),
                   "image": {
                       "repository": os.environ["FRONTEND_IMAGE_REPO"],
                       "tag": os.environ["IMAGE_TAG"],
                       "pullPolicy": "IfNotPresent",
-                  }
+                  },
               },
               "ingress": {
                   "appHost": os.environ["APP_HOST"],
