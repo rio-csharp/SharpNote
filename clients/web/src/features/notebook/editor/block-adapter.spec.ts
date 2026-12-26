@@ -1092,6 +1092,39 @@ describe('diffBlocksToOps', () => {
     }
   });
 
+  it('repairs duplicate IDs before typing and after structural edits in the same transaction', () => {
+    const id = '22222222-2222-4222-8222-222222222222';
+    const paragraph = { type: 'paragraph', attrs: { blockId: id } };
+    const editor = new Editor({
+      extensions: createEditorExtensions({
+        getPlaceholder: () => '',
+        getExpandLabel: () => '',
+        getCollapseLabel: () => '',
+      }),
+      content: { type: 'doc', content: [paragraph, paragraph] },
+    });
+    const ids = () => docToFlatBlocks(editor.getJSON()).map((block) => block.id);
+    try {
+      editor.commands.insertContent('A');
+      const initial = ids();
+      expect(initial[0]).toBe(id);
+      expect(initial[1]).not.toBe(id);
+      expect(initial.every(isGuid)).toBe(true);
+
+      editor.commands.insertContent('B');
+      expect(ids()).toEqual(initial);
+      const tr = editor.state.tr.insertText('C');
+      tr.insert(tr.doc.content.size, tr.doc.child(0));
+      editor.view.dispatch(tr);
+      const after = ids();
+      expect(after.slice(0, 2)).toEqual(initial);
+      expect(new Set(after).size).toBe(3);
+      expect(after.every(isGuid)).toBe(true);
+    } finally {
+      editor.destroy();
+    }
+  });
+
   it('pasted_blocks_receive_new_uuids', () => {
     const sourceIds = [
       '22222222-2222-4222-8222-222222222222',
