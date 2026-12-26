@@ -5,6 +5,7 @@ import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 import { mediaApi } from '@core/media/media-api';
 import { useEditorActiveUpload, useEditorNotebookId } from '@core/media/use-media-url';
+import { handleToolbarKeyDown } from '@core/ui/roving-focus';
 import { PALETTE_COLORS } from './custom-marks';
 import { TableToolbar } from './TableToolbar';
 
@@ -35,6 +36,8 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
   const [inputDraft, setInputDraft] = useState('');
   const [audioUploading, setAudioUploading] = useState(false);
   const [audioUploadError, setAudioUploadError] = useState<string | null>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const subPanelInputRef = useRef<HTMLInputElement>(null);
   const audioFileInputRef = useRef<HTMLInputElement>(null);
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -43,6 +46,12 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (subPanel === 'link' || subPanel === 'fn' || subPanel === 'audio') {
+      subPanelInputRef.current?.focus();
+    }
+  }, [subPanel]);
   const notebookId = useEditorNotebookId();
   useEditorActiveUpload(audioUploading);
 
@@ -185,15 +194,31 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
 
       {pos && (
         <div
+          ref={toolbarRef}
+          role="toolbar"
+          aria-label={t('editor.formattingToolbar')}
           style={{ top: pos.top, left: pos.left }}
           onMouseDown={(e) => {
             if (!(e.target instanceof HTMLInputElement)) {
               e.preventDefault();
             }
           }}
+          onKeyDown={(e) =>
+            handleToolbarKeyDown(e, toolbarRef, () => {
+              if (subPanel !== 'none') {
+                setSubPanel('none');
+              }
+              editor.commands.focus();
+            })
+          }
           className="menu-pop absolute z-30 flex flex-col gap-1.5 rounded-2xl border border-line-strong/35 bg-elevated p-1.5 shadow-xl backdrop-blur-md"
         >
           <div className="flex flex-wrap items-center gap-0.5">
+            <div
+              role="group"
+              aria-label={t('editor.formattingTextGroup')}
+              className="flex flex-wrap items-center gap-0.5"
+            >
             <button
               type="button"
               aria-label={t('editor.markBold')}
@@ -282,6 +307,17 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
                 x<sub>2</sub>
               </span>
             </button>
+            </div>
+            <span
+              role="separator"
+              aria-orientation="vertical"
+              className="mx-0.5 h-4 w-px bg-ink/12"
+            />
+            <div
+              role="group"
+              aria-label={t('editor.formattingInsertGroup')}
+              className="flex flex-wrap items-center gap-0.5"
+            >
             <button
               type="button"
               aria-label={t('editor.markMath')}
@@ -295,6 +331,7 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
               type="button"
               aria-label={t('editor.markLink')}
               aria-pressed={editor.isActive('link') || subPanel === 'link'}
+              aria-expanded={subPanel === 'link'}
               title={t('editor.markLink')}
               className={btnClass(editor.isActive('link') || subPanel === 'link')}
               onClick={() => {
@@ -309,6 +346,7 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
               type="button"
               aria-label={t('editor.markColor')}
               aria-pressed={editor.isActive('textColor') || subPanel === 'color'}
+              aria-expanded={subPanel === 'color'}
               title={t('editor.markColor')}
               className={btnClass(editor.isActive('textColor') || subPanel === 'color')}
               onClick={() => setSubPanel((p) => (p === 'color' ? 'none' : 'color'))}
@@ -319,6 +357,7 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
               type="button"
               aria-label={t('editor.markHighlight')}
               aria-pressed={editor.isActive('textHighlight') || subPanel === 'highlight'}
+              aria-expanded={subPanel === 'highlight'}
               title={t('editor.markHighlight')}
               className={btnClass(editor.isActive('textHighlight') || subPanel === 'highlight')}
               onClick={() => setSubPanel((p) => (p === 'highlight' ? 'none' : 'highlight'))}
@@ -331,6 +370,7 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
               type="button"
               aria-label={t('editor.markFootnoteRef')}
               aria-pressed={editor.isActive('footnoteRef') || subPanel === 'fn'}
+              aria-expanded={subPanel === 'fn'}
               title={t('editor.markFootnoteRef')}
               className={btnClass(editor.isActive('footnoteRef') || subPanel === 'fn')}
               onClick={() => {
@@ -355,6 +395,7 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
               type="button"
               aria-label={t('editor.markAudio')}
               aria-pressed={editor.isActive('audioMark') || subPanel === 'audio'}
+              aria-expanded={subPanel === 'audio'}
               title={t('editor.markAudio')}
               className={btnClass(editor.isActive('audioMark') || subPanel === 'audio')}
               onClick={() => {
@@ -366,11 +407,13 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
             >
               <span aria-hidden="true">♪</span>
             </button>
+            </div>
           </div>
 
           {subPanel === 'link' && (
             <div className="flex items-center gap-1.5 border-t border-ink/8 pt-1.5">
               <input
+                ref={subPanelInputRef}
                 type="url"
                 value={inputDraft}
                 onChange={(e) => setInputDraft(e.target.value)}
@@ -393,6 +436,7 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
           {subPanel === 'fn' && (
             <div className="flex items-center gap-1.5 border-t border-ink/8 pt-1.5">
               <input
+                ref={subPanelInputRef}
                 type="text"
                 value={inputDraft}
                 onChange={(e) => setInputDraft(e.target.value)}
@@ -435,6 +479,7 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
                   {audioUploading ? t('editor.audioUploading') : t('editor.audioUpload')}
                 </button>
                 <input
+                  ref={subPanelInputRef}
                   type="url"
                   value={inputDraft}
                   onChange={(e) => setInputDraft(e.target.value)}
