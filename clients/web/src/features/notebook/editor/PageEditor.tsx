@@ -1,6 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
-import 'katex/dist/katex.min.css';
 import {
   useCallback,
   useEffect,

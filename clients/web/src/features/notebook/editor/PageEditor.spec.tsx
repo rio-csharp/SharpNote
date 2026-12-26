@@ -132,6 +132,32 @@ describe('PageEditor', () => {
     expect(save).toHaveBeenCalledOnce();
   });
 
+  it('renders inline and block formulas on demand and previews the latest edit', async () => {
+    const user = userEvent.setup();
+    const blocks = makeBlocks();
+    blocks[0]!.type = 'paragraph';
+    blocks[0]!.content = { spans: [{ text: 'x^2', marks: [{ kind: 'math' }] }] };
+    blocks[1]!.type = 'math';
+    blocks[1]!.content = { expression: 'a+b' };
+    vi.spyOn(blockApi, 'list').mockResolvedValue(blocks);
+
+    const { container } = renderEditor();
+    const source = (selector: string) =>
+      container.querySelector(`${selector} .katex annotation`)?.textContent;
+    await waitFor(() => expect(source('.sn-inline-math')).toBe('x^2'));
+    expect(source('.sn-math-block .katex-display')).toBe('a+b');
+
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const formulas = screen.getAllByRole('button', { name: 'Click to edit formula' });
+    fireEvent.click(formulas[1]!);
+    const input = screen.getByDisplayValue('a+b');
+    expect(input).toHaveFocus();
+    fireEvent.change(input, { target: { value: 'a+b=c' } });
+    expect(source('.sn-math-block')).toBe('a+b=c');
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(source('.sn-math-block')).toBe('a+b');
+  });
+
   it('defaults to read mode, renders blocks, and emits outline headings', async () => {
     vi.spyOn(blockApi, 'list').mockResolvedValue(makeBlocks());
     const onOutlineChange = vi.fn();

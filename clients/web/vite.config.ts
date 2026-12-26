@@ -29,9 +29,6 @@ export default defineConfig({
           ) {
             return 'vendor-react';
           }
-          if (normalized.includes('/node_modules/katex/')) {
-            return 'vendor-katex';
-          }
           return undefined;
         },
       },
