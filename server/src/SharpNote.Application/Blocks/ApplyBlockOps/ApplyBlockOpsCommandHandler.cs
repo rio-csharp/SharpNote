@@ -55,6 +55,7 @@ public sealed class ApplyBlockOpsCommandHandler(
 
             if (!stepResult.IsSuccess)
             {
+                unitOfWork.DiscardChanges();
                 return stepResult.Error;
             }
 
@@ -69,6 +70,7 @@ public sealed class ApplyBlockOpsCommandHandler(
 
         if (blocksById.Count > Block.MaxBlocksPerPage)
         {
+            unitOfWork.DiscardChanges();
             return BlockErrors.MaxBlocksExceeded;
         }
 
@@ -80,6 +82,7 @@ public sealed class ApplyBlockOpsCommandHandler(
         var saveResult = await unitOfWork.TrySaveAsync(cancellationToken);
         if (!saveResult.IsSuccess)
         {
+            unitOfWork.DiscardChanges();
             return saveResult.Error;
         }
 

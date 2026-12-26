@@ -1,11 +1,12 @@
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace SharpNote.Application.Ai;
 
-public sealed class AiToolInvoker(IAiToolProvider tools, ILogger<AiToolInvoker> logger)
+public sealed class AiToolInvoker(IAiToolProvider tools, IServiceScopeFactory scopeFactory, ILogger<AiToolInvoker> logger)
 {
     public const int MaxToolResultLength = 64_000;
 
@@ -34,7 +35,9 @@ public sealed class AiToolInvoker(IAiToolProvider tools, ILogger<AiToolInvoker> 
 
         try
         {
+            await using var scope = scopeFactory.CreateAsyncScope();
             var invocationArguments = arguments is null ? new AIFunctionArguments() : new AIFunctionArguments(arguments);
+            invocationArguments.Services = scope.ServiceProvider;
             var invocationResult = await function.InvokeAsync(invocationArguments, cancellationToken);
             var text = invocationResult switch
             {

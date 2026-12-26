@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using SharpNote.Application.Ai;
 using SharpNote.Application.Ai.Abstractions;
@@ -465,6 +466,41 @@ public sealed class AiChatServiceTests
         Assert.Equal(AiChatService.MaxToolCallsPerTurn, invoked);
     }
 
+    [Fact]
+    public async Task Executes_each_tool_invocation_in_an_isolated_disposed_service_scope()
+    {
+        var seenProviders = new List<IServiceProvider?>();
+        var disposedCount = 0;
+        var scopeFactory = new TrackingServiceScopeFactory(() => disposedCount++);
+
+        var probeTool = AIFunctionFactory.Create(
+            (AIFunctionArguments args) =>
+            {
+                seenProviders.Add(args.Services);
+                return "ok";
+            },
+            "probe"
+        );
+
+        var invoker = new AiToolInvoker(
+            new FakeToolProvider("Instructions", [probeTool]),
+            scopeFactory,
+            NullLogger<AiToolInvoker>.Instance
+        );
+        var toolsByName = new Dictionary<string, AIFunction> { ["probe"] = probeTool };
+
+        var first = await invoker.ExecuteAsync(toolsByName, "probe", null, AiPermissionMode.Read, CancellationToken.None);
+        var second = await invoker.ExecuteAsync(toolsByName, "probe", null, AiPermissionMode.Read, CancellationToken.None);
+
+        Assert.False(first.IsError);
+        Assert.False(second.IsError);
+        Assert.Equal(2, seenProviders.Count);
+        Assert.NotNull(seenProviders[0]);
+        Assert.NotNull(seenProviders[1]);
+        Assert.NotSame(seenProviders[0], seenProviders[1]);
+        Assert.Equal(2, disposedCount);
+    }
+
     private static AiChatService CreateService(
         IChatClient client,
         IAiToolProvider tools,
@@ -482,7 +518,7 @@ public sealed class AiChatServiceTests
             CompactThresholdTokens = compactThresholdTokens,
         };
         var unitOfWork = new CountingUnitOfWork(repository as InMemoryAiSessionRepository);
-        var toolInvoker = new AiToolInvoker(tools, NullLogger<AiToolInvoker>.Instance);
+        var toolInvoker = new AiToolInvoker(tools, new TrackingServiceScopeFactory(), NullLogger<AiToolInvoker>.Instance);
         var compactor = new AiSessionCompactor(tools, clientFactory, options, repository, unitOfWork, TimeProvider.System);
 
         return new(
@@ -632,5 +668,22 @@ public sealed class AiChatServiceTests
         public object? GetService(Type serviceType, object? serviceKey = null) => null;
 
         public void Dispose() { }
+    }
+
+    private sealed class TrackingServiceScopeFactory(Action? onDispose = null) : IServiceScopeFactory
+    {
+        public IServiceScope CreateScope() => new TrackingScope(onDispose);
+
+        private sealed class TrackingScope(Action? onDispose) : IServiceScope
+        {
+            public IServiceProvider ServiceProvider { get; } = new StubServiceProvider();
+
+            public void Dispose() => onDispose?.Invoke();
+        }
+
+        private sealed class StubServiceProvider : IServiceProvider
+        {
+            public object? GetService(Type serviceType) => null;
+        }
     }
 }
