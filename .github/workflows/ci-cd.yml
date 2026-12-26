@@ -16,6 +16,8 @@ permissions:
 
 env:
   REGISTRY: ghcr.io
+  HELM_VERSION: v4.3.3
+  HELM_TIMEOUT_SECONDS: '900'
 
 jobs:
   check-verified:
@@ -42,6 +44,11 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
+
+          if [[ "$EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/develop && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Manual deployments must use the develop or main branch."
+            exit 1
+          fi
 
           has_successful_test_deployment() {
             local sha="$1"
@@ -73,7 +80,7 @@ jobs:
             exit 1
           fi
 
-          if [ "$EVENT_NAME" = "push" ] && [ "$REF_NAME" = "main" ]; then
+          if [ "$EVENT_NAME" != "pull_request" ] && [ "$REF_NAME" = "main" ]; then
             if has_successful_test_deployment "$COMMIT_SHA"; then
               echo "verified=true" >> "$GITHUB_OUTPUT"
               echo "Commit ${COMMIT_SHA} was successfully deployed to test from develop; skipping redundant test jobs."
@@ -163,29 +170,47 @@ jobs:
           cache-dependency-path: clients/web/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
+      - run: node --test ../../deploy/media-worker/index.test.mjs
       - run: pnpm run ci
 
   validate-helm:
-    name: Validate Helm chart
+    name: Validate Helm, startup and API types
     needs: [check-verified]
     if: needs.check-verified.outputs.verified != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: azure/setup-helm@v4
-      - name: Lint and render Helm chart
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyYAML==6.0.3
+      - run: dotnet build server/src/SharpNote.Host -c Release
+      - run: python deploy/check-chart.py "$RUNNER_TEMP/openapi.json"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.30.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: clients/web/pnpm-lock.yaml
+      - name: Verify generated API types
+        working-directory: clients/web
         run: |
-          helm lint deploy/helm/sharpnote
-          helm template sharpnote deploy/helm/sharpnote \
-            --set ingress.appHost=note.example.com \
-            --set ingress.apiHost=api.note.example.com \
-            --set 'config.allowedHosts=note.example.com;api.note.example.com' \
-            --set config.connectionString="Host=db;Database=sharpnote;Username=u;Password=p" \
-            --set config.jwt.signingKey="0123456789abcdef0123456789abcdef" \
-            --set config.accessCodeEncryption.key="qxyCpllCGjdGSsXYl79eq3cDUMTIraYgJe0IkF9xGwk=" \
-            --set config.mediaUploadTicket.key="c2hhcnBub3RlLWRldi11cGxvYWQtdGlja2V0LWtleSE=" \
-            --set config.oauth.publicBaseUrl="https://api.note.example.com" \
-            --set config.oauth.webBaseUrl="https://note.example.com" > /dev/null
+          pnpm install --frozen-lockfile
+          pnpm api:types -i "$RUNNER_TEMP/openapi.json"
+          changes=$(git status --porcelain --untracked-files=all -- src/core/api)
+          if [[ -n "$changes" ]]; then
+            printf '%s\n' "$changes"
+            echo "::error::Regenerate clients/web/src/core/api with pnpm api:types and commit the result."
+            exit 1
+          fi
 
   build-server:
     name: Build server image
@@ -273,12 +298,15 @@ jobs:
     name: Deploy
     needs: [check-verified, test-server, test-web, validate-helm, build-server, build-web]
     if: >-
-      always() &&
-      github.event_name != 'pull_request' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      !cancelled() &&
       needs.check-verified.result == 'success' &&
-      (needs.test-server.result == 'success' || needs.test-server.result == 'skipped') &&
-      (needs.test-web.result == 'success' || needs.test-web.result == 'skipped') &&
-      (needs.validate-helm.result == 'success' || needs.validate-helm.result == 'skipped') &&
+      (
+        (github.ref == 'refs/heads/develop' && needs.check-verified.outputs.verified == 'false' &&
+         needs.test-server.result == 'success' && needs.test-web.result == 'success' && needs.validate-helm.result == 'success') ||
+        (github.ref == 'refs/heads/main' && needs.check-verified.outputs.verified == 'true' &&
+         needs.test-server.result == 'skipped' && needs.test-web.result == 'skipped' && needs.validate-helm.result == 'skipped')
+      ) &&
       needs.build-server.result == 'success' &&
       needs.build-web.result == 'success'
     runs-on: ubuntu-latest
@@ -311,6 +339,9 @@ jobs:
       JWT_SIGNING_KEY: ${{ secrets.JWT_SIGNING_KEY }}
       ACCESS_CODE_ENCRYPTION_KEY: ${{ secrets.ACCESS_CODE_ENCRYPTION_KEY }}
       MEDIA_UPLOAD_TICKET_KEY: ${{ secrets.MEDIA_UPLOAD_TICKET_KEY }}
+      DEPLOY_ENVIRONMENT: ${{ github.ref_name == 'main' && 'production' || 'test' }}
+      MEDIA_WORKER_ENABLED: ${{ vars.MEDIA_WORKER_ENABLED || 'false' }}
+      MEDIA_SMOKE_ID: ${{ vars.MEDIA_SMOKE_ID }}
       MEDIA_WORKER_KEY: ${{ secrets.MEDIA_WORKER_KEY }}
       MEDIA_ENDPOINT: ${{ vars.MEDIA_ENDPOINT }}
       MEDIA_BUCKET: ${{ vars.MEDIA_BUCKET }}
@@ -326,95 +357,40 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Validate deployment settings
+        run: python3 deploy/helm-values.py --check
+
       - name: Configure SSH
         uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY }}
 
       - name: Upload chart and deploy
+        shell: bash
         run: |
           mkdir -p "${RUNNER_TEMP}/ssh"
           printf '%s\n' "$SSH_KNOWN_HOSTS" > "${RUNNER_TEMP}/ssh/known_hosts"
           chmod 600 "${RUNNER_TEMP}/ssh/known_hosts"
           SSH_OPTS=(-o "UserKnownHostsFile=${RUNNER_TEMP}/ssh/known_hosts" -o StrictHostKeyChecking=yes -p "$SSH_PORT")
 
+          ssh "${SSH_OPTS[@]}" "$SSH_USER@$SSH_HOST" \
+            "test \"\$(helm version --template '{{.Version}}')\" = '$HELM_VERSION'" || {
+              echo "::error::Cannot confirm remote Helm $HELM_VERSION. Check SSH and the installed version."
+              exit 1
+            }
+          chart_dir="/tmp/sharpnote-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           tar -czf - deploy/helm/sharpnote | ssh "${SSH_OPTS[@]}" "$SSH_USER@$SSH_HOST" \
-            'rm -rf /tmp/sharpnote && mkdir -p /tmp/sharpnote && tar -xzf - -C /tmp/sharpnote'
+            "mkdir -m 700 '$chart_dir' || exit 1; trap 'rm -rf -- $chart_dir' EXIT; tar -xzf - -C '$chart_dir' && trap - EXIT"
 
-          python3 - <<'PY' | ssh "${SSH_OPTS[@]}" "$SSH_USER@$SSH_HOST" \
-            'helm upgrade --install sharpnote /tmp/sharpnote/deploy/helm/sharpnote -f - --atomic --timeout 900s'
-          import json, os
-
-          def parse_bool(name):
-              return os.environ.get(name, "false").strip().lower() == "true"
-
-          def parse_json(name, default):
-              raw = os.environ.get(name, "").strip()
-              return json.loads(raw) if raw else default
-
-          values = {
-              "backend": {
-                  "replicas": int(os.environ.get("BACKEND_REPLICAS", "1")),
-                  "image": {
-                      "repository": os.environ["BACKEND_IMAGE_REPO"],
-                      "tag": os.environ["IMAGE_TAG"],
-                      "pullPolicy": "IfNotPresent",
-                  },
-              },
-              "frontend": {
-                  "replicas": int(os.environ.get("FRONTEND_REPLICAS", "1")),
-                  "image": {
-                      "repository": os.environ["FRONTEND_IMAGE_REPO"],
-                      "tag": os.environ["IMAGE_TAG"],
-                      "pullPolicy": "IfNotPresent",
-                  },
-              },
-              "ingress": {
-                  "appHost": os.environ["APP_HOST"],
-                  "apiHost": os.environ["API_HOST"],
-              },
-              "config": {
-                  "aspnetcoreEnvironment": "Production",
-                  "allowedHosts": os.environ["ALLOWED_HOSTS"],
-                  "connectionString": os.environ["CONNECTION_STRING"],
-                  "jwt": {"signingKey": os.environ["JWT_SIGNING_KEY"]},
-                  "accessCodeEncryption": {"key": os.environ["ACCESS_CODE_ENCRYPTION_KEY"]},
-                  "mediaUploadTicket": {"key": os.environ["MEDIA_UPLOAD_TICKET_KEY"]},
-                  "mediaWorker": {"key": os.environ.get("MEDIA_WORKER_KEY", "")},
-                  "auth": {"registrationEnabled": parse_bool("REGISTRATION_ENABLED")},
-                  "oauth": {
-                      "publicBaseUrl": os.environ["OAUTH_PUBLIC_BASE_URL"],
-                      "webBaseUrl": os.environ["OAUTH_WEB_BASE_URL"],
-                  },
-                  "cors": {"allowedOrigins": parse_json("CORS_ALLOWED_ORIGINS_JSON", [])},
-                  "forwardedHeaders": {
-                      "knownNetworks": parse_json("FORWARDED_HEADERS_KNOWN_NETWORKS_JSON", []),
-                      "forwardLimit": int(os.environ.get("FORWARDED_HEADERS_FORWARD_LIMIT", "1")),
-                  },
-                  "ai": {
-                      "enabled": parse_bool("AI_ENABLED"),
-                      "baseUrl": os.environ.get("AI_BASE_URL", ""),
-                      "apiKey": os.environ.get("AI_API_KEY", ""),
-                      "model": os.environ.get("AI_MODEL", ""),
-                  },
-                  "media": {
-                      "endpoint": os.environ["MEDIA_ENDPOINT"],
-                      "bucket": os.environ["MEDIA_BUCKET"],
-                      "region": os.environ.get("MEDIA_REGION", "auto"),
-                      "accessKeyId": os.environ["MEDIA_ACCESS_KEY_ID"],
-                      "secretAccessKey": os.environ["MEDIA_SECRET_ACCESS_KEY"],
-                      "maxTotalStorageBytes": int(os.environ.get("MEDIA_MAX_TOTAL_STORAGE_BYTES", "107374182400")),
-                      "dailyUploadLimitBytes": int(os.environ.get("MEDIA_DAILY_UPLOAD_LIMIT_BYTES", "0")),
-                  },
-                  "pronunciation": {
-                      "enabled": parse_bool("PRONUNCIATION_ENABLED"),
-                      "dictionary": os.environ.get("PRONUNCIATION_DICTIONARY", "collegiate"),
-                      "apiKey": os.environ.get("PRONUNCIATION_API_KEY", ""),
-                  },
-              },
+          cleanup_chart() {
+            ssh "${SSH_OPTS[@]}" -o ConnectTimeout=10 "$SSH_USER@$SSH_HOST" "rm -rf -- '$chart_dir'" ||
+              echo "::warning::Could not confirm cleanup of $chart_dir on the deployment host."
           }
-          print(json.dumps(values))
-          PY
+          trap cleanup_chart EXIT
+          python3 deploy/helm-values.py --render | ssh "${SSH_OPTS[@]}" "$SSH_USER@$SSH_HOST" \
+            "trap 'rm -rf -- $chart_dir' EXIT; helm upgrade --install sharpnote '$chart_dir/deploy/helm/sharpnote' -f - --rollback-on-failure --timeout ${HELM_TIMEOUT_SECONDS}s"
+          trap - EXIT
 
-      - name: Health check
-        run: curl -fsS --retry 5 --retry-delay 3 "https://${APP_HOST}/health/ready"
+      - name: Verify external readiness and optional Worker media
+        timeout-minutes: 3
+        run: python3 deploy/verify-deployment.py
