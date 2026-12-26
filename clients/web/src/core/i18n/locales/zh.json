@@ -476,7 +476,7 @@
   "editor.toggleSection": "展开或折叠",
   "editor.expandSection": "展开章节",
   "editor.collapseSection": "折叠章节",
-  "editor.tooManyOps": "单次保存的变更操作超过 500 项上限，请分批修改后保存。",
+  "editor.tooManyOps": "上次保存需要 {count} 项操作，超过单次上限 {limit} 项，未提交到服务器。请先下载本地副本，或减少修改后重试。",
   "search.open": "搜索笔记 (Ctrl+K)",
   "search.title": "搜索笔记",
   "search.placeholder": "搜索页面标题与正文内容…",

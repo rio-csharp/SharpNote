@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import type { Draft } from '@core/drafts/draft-storage';
-import { describeProblem } from '@core/http/api-problem';
 import { useTranslator, type MessageKey } from '@core/i18n/translator';
 
 interface PageEditorBannersProps {
@@ -16,8 +15,8 @@ interface PageEditorBannersProps {
   invalidDraft: boolean;
   onRestoreDraft: () => void;
   onDiscardDraftClick: () => void;
-  saveError: unknown;
-  saveValidationMessage: string | null;
+  saveErrorMessage: string | null;
+  canDownloadDraft: boolean;
   conflictFailure: boolean;
   onDownloadLocalDraft: () => void;
   onReloadLatest: () => void;
@@ -41,8 +40,8 @@ export function PageEditorBanners({
   invalidDraft,
   onRestoreDraft,
   onDiscardDraftClick,
-  saveError,
-  saveValidationMessage,
+  saveErrorMessage,
+  canDownloadDraft,
   conflictFailure,
   onDownloadLocalDraft,
   onReloadLatest,
@@ -100,13 +99,13 @@ export function PageEditorBanners({
         </div>
       )}
 
-      {(saveError !== null || saveValidationMessage !== null) && (
+      {saveErrorMessage !== null && (
         <div
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-error-soft px-3.5 py-2.5 text-sm text-on-error-soft"
           role="alert"
         >
-          <span>{saveValidationMessage ?? describeProblem(saveError, t).message}</span>
-          {conflictFailure && (
+          <span>{saveErrorMessage}</span>
+          {canDownloadDraft && (
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -115,13 +114,15 @@ export function PageEditorBanners({
               >
                 {t('editor.draft.download')}
               </button>
-              <button
-                type="button"
-                className="btn btn--tonal h-7 px-2.5 text-xs"
-                onClick={onReloadLatest}
-              >
-                {t('editor.reloadLatest')}
-              </button>
+              {conflictFailure && (
+                <button
+                  type="button"
+                  className="btn btn--tonal h-7 px-2.5 text-xs"
+                  onClick={onReloadLatest}
+                >
+                  {t('editor.reloadLatest')}
+                </button>
+              )}
             </div>
           )}
         </div>

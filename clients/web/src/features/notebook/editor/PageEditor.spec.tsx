@@ -355,6 +355,48 @@ describe('PageEditor', () => {
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
 
+  it('keeps 501 operations local, downloads the latest edits and retries 500 in one batch', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(blockApi, 'list').mockResolvedValue([]);
+    const save = vi
+      .spyOn(blockApi, 'applyBatch')
+      .mockResolvedValue({ results: [], pageUpdatedAtUtc: '' });
+    const { container } = renderEditor();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const { editor } = container.querySelector<HTMLElement & { editor: Editor }>('.ProseMirror')!;
+    const content = Array.from({ length: 501 }, (_, i) => ({
+      type: 'paragraph',
+      attrs: { blockId: crypto.randomUUID() },
+      content: [{ type: 'text', text: `Line ${i + 1}` }],
+    }));
+    act(() => {
+      editor.commands.setContent({ type: 'doc', content });
+    });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/501 operations.*limit is 500/);
+    expect(save).not.toHaveBeenCalled();
+    expect(editor.isEditable).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Reload latest' })).toBeNull();
+
+    act(() => {
+      editor.view.dispatch(editor.state.tr.insertText('Newest edit: ', 1));
+    });
+    const draft = await downloadDraft(user);
+    expect(draft).toContain('Newest edit: Line 1');
+    expect(draft).toContain('Line 501');
+    expect(save).not.toHaveBeenCalled();
+
+    act(() => {
+      const { doc, tr } = editor.state;
+      tr.delete(doc.content.size - doc.lastChild!.nodeSize, doc.content.size);
+      editor.view.dispatch(tr);
+    });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(save).toHaveBeenCalledOnce());
+    expect(save.mock.calls[0]![1].ops).toHaveLength(500);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('preserves edit mode when toggling UI language', async () => {
     const user = userEvent.setup();
     vi.spyOn(blockApi, 'list').mockResolvedValue(makeBlocks());

@@ -17,7 +17,7 @@ import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
 import { useEditorFontSizeStore } from '@core/editor/editor-font-size-store';
 import { HttpError } from '@core/http/http-error';
-import { translate, useTranslator } from '@core/i18n/translator';
+import { translate, useTranslator, type TranslateFn } from '@core/i18n/translator';
 import { useAudioPlayerStore } from '@core/media/audio-player-store';
 import { EditorNotebookContext } from '@core/media/use-media-url';
 import type { PageDetail } from '@core/pages/page-api';
@@ -81,6 +81,24 @@ export interface PageEditorProps {
   onPageUpdated: () => void;
   onOutlineChange: (items: OutlineItem[]) => void;
   onDirtyChange?: (dirty: boolean) => void;
+}
+
+class BatchLimitError extends Error {
+  readonly count: number;
+
+  constructor(count: number) {
+    super(`Batch contains ${count} operations; maximum is ${MAX_OPS_PER_BATCH}.`);
+    this.count = count;
+  }
+}
+
+function describeSaveError(error: unknown, t: TranslateFn): string | null {
+  if (error === null) return null;
+  if (error instanceof BatchLimitError) {
+    return t('editor.tooManyOps', { count: error.count, limit: MAX_OPS_PER_BATCH });
+  }
+  if (error instanceof MaxBlockDepthError) return t('problem.blockMaxDepthExceeded');
+  return describeProblem(error, t).message;
 }
 
 function isConflictError(error: unknown): boolean {
@@ -293,7 +311,6 @@ function PageEditorCanvas({
   const [isEditing, setIsEditing] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
   const [reloadError, setReloadError] = useState<unknown>(null);
-  const [saveValidationMessage, setSaveValidationMessage] = useState<string | null>(null);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [confirmConflictReloadOpen, setConfirmConflictReloadOpen] = useState(false);
   const [isReloading, setIsReloading] = useState(false);
@@ -508,7 +525,7 @@ function PageEditorCanvas({
       const ops = diffBlocksToOps(baselineRef.current, flat);
 
       if (ops.length > MAX_OPS_PER_BATCH) {
-        throw new Error('TOO_MANY_OPS');
+        throw new BatchLimitError(ops.length);
       }
 
       if (ops.length > 0) {
@@ -519,7 +536,6 @@ function PageEditorCanvas({
       drafts.flush();
       setSaveError(null);
       setReloadError(null);
-      setSaveValidationMessage(null);
       if (editor && !editor.isDestroyed) {
         editor.setEditable(false, true);
       }
@@ -542,13 +558,7 @@ function PageEditorCanvas({
       if (editor && !editor.isDestroyed) {
         editor.setEditable(true, true);
       }
-      if (error instanceof Error && error.message === 'TOO_MANY_OPS') {
-        setSaveValidationMessage(t('editor.tooManyOps'));
-      } else if (error instanceof MaxBlockDepthError) {
-        setSaveValidationMessage(t('problem.blockMaxDepthExceeded'));
-      } else {
-        setSaveError(error);
-      }
+      setSaveError(error);
     },
   });
 
@@ -654,7 +664,6 @@ function PageEditorCanvas({
     onDirtyChangeRef.current?.(restore);
     setSaveError(null);
     setReloadError(null);
-    setSaveValidationMessage(null);
     setMenuOpen(false);
     setIsEditing(true);
     editor.setEditable(true, true);
@@ -680,7 +689,6 @@ function PageEditorCanvas({
     setIsEditing(false);
     setSaveError(null);
     setReloadError(null);
-    setSaveValidationMessage(null);
     if (editor && !editor.isDestroyed) {
       showReadOnlyDocument(editor, blocks, onOutlineChangeRef.current);
     }
@@ -711,7 +719,6 @@ function PageEditorCanvas({
     isReloadingRef.current = true;
     setIsReloading(true);
     setReloadError(null);
-    setSaveValidationMessage(null);
     if (editor && !editor.isDestroyed) {
       editor.setEditable(false, true);
     }
@@ -829,8 +836,8 @@ function PageEditorCanvas({
         invalidDraft={invalidDraft}
         onRestoreDraft={() => startEditing(true)}
         onDiscardDraftClick={() => setConfirmDiscardOpen(true)}
-        saveError={reloadError ?? saveError}
-        saveValidationMessage={saveValidationMessage}
+        saveErrorMessage={describeSaveError(reloadError ?? saveError, t)}
+        canDownloadDraft={conflictFailure || saveError instanceof BatchLimitError}
         conflictFailure={conflictFailure}
         onDownloadLocalDraft={handleDownloadLocalDraft}
         onReloadLatest={() => setConfirmConflictReloadOpen(true)}

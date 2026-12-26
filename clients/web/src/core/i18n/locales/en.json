@@ -476,7 +476,7 @@
   "editor.toggleSection": "Toggle section",
   "editor.expandSection": "Expand section",
   "editor.collapseSection": "Collapse section",
-  "editor.tooManyOps": "This save exceeds the 500-operation limit per batch. Split your edits into smaller saves.",
+  "editor.tooManyOps": "The last save required {count} operations. The limit is {limit}. Nothing was saved to the server. Download a local copy or reduce your changes and try again.",
   "search.open": "Search notes (Ctrl+K)",
   "search.title": "Search notes",
   "search.placeholder": "Search page titles and content…",
