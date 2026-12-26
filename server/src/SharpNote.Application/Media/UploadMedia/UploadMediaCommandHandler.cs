@@ -15,7 +15,8 @@ namespace SharpNote.Application.Media.UploadMedia;
 public sealed class UploadMediaCommandHandler(
     ICurrentUserService currentUserService,
     IUserRepository users,
-    INotebookReadStore notebooks,
+    INotebookReadStore notebookReadStore,
+    INotebookRepository notebooks,
     IMediaAssetRepository mediaAssets,
     IMediaStorage mediaStorage,
     IUnitOfWork unitOfWork,
@@ -49,7 +50,7 @@ public sealed class UploadMediaCommandHandler(
 
         if (request.NotebookId is { } notebookId)
         {
-            var notebook = await notebooks.FindByIdAsync(notebookId, cancellationToken);
+            var notebook = await notebookReadStore.FindByIdAsync(notebookId, cancellationToken);
             if (notebook is null || notebook.OwnerId != owner.Id)
             {
                 return NotebookErrors.NotFound;
@@ -155,57 +156,77 @@ public sealed class UploadMediaCommandHandler(
                 return MediaErrors.StorageUnavailable();
             }
 
+            Error? persistenceError = null;
             try
             {
                 await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-                var lockedOwner = await users.FindForUpdateAsync(owner.Id, cancellationToken);
-                if (lockedOwner is null)
+                if (request.NotebookId is { } lockedNotebookId)
                 {
-                    await CleanupObjectBestEffortAsync(storageKey);
-                    return request.OwnerUserId is not null ? MediaErrors.InvalidUploadTicket() : MediaErrors.Forbidden();
+                    var currentNotebook = await notebooks.FindForUpdateAsync(lockedNotebookId, cancellationToken);
+                    if (currentNotebook is null || currentNotebook.OwnerId != owner.Id)
+                    {
+                        persistenceError = NotebookErrors.NotFound;
+                    }
+                    else if (currentNotebook.IsTrashed)
+                    {
+                        persistenceError = NotebookErrors.InTrash;
+                    }
                 }
 
-                var lockedError = await CheckStorageLimitsAsync(lockedOwner, actualBytes, now, cancellationToken);
-                if (lockedError is not null)
+                if (persistenceError is null)
                 {
-                    await CleanupObjectBestEffortAsync(storageKey);
-                    return lockedError;
+                    await mediaAssets.AcquireInstanceQuotaLockAsync(cancellationToken);
+                    var lockedOwner = await users.FindForUpdateAsync(owner.Id, cancellationToken);
+                    if (lockedOwner is null)
+                    {
+                        persistenceError = request.OwnerUserId is not null ? MediaErrors.InvalidUploadTicket() : MediaErrors.Forbidden();
+                    }
+                    else
+                    {
+                        persistenceError = await CheckStorageLimitsAsync(lockedOwner, actualBytes, now, cancellationToken);
+                    }
+
+                    if (persistenceError is null)
+                    {
+                        var asset = MediaAsset.Create(
+                            lockedOwner!.Id,
+                            kind,
+                            storageKey,
+                            sanitizedFileName,
+                            normalizedContentType,
+                            actualBytes,
+                            sha256,
+                            now,
+                            request.NotebookId,
+                            assetId
+                        );
+
+                        mediaAssets.Add(asset);
+                        await unitOfWork.SaveChangesAsync(cancellationToken);
+                        await transaction.CommitAsync(cancellationToken);
+
+                        return Result.Success(
+                            new MediaAssetResponse(
+                                asset.Id,
+                                MediaFileRules.FormatKind(asset.Kind),
+                                $"/api/media/{asset.Id}",
+                                asset.FileName,
+                                asset.ContentType,
+                                asset.SizeBytes,
+                                asset.CreatedAtUtc
+                            )
+                        );
+                    }
                 }
-
-                var asset = MediaAsset.Create(
-                    lockedOwner.Id,
-                    kind,
-                    storageKey,
-                    sanitizedFileName,
-                    normalizedContentType,
-                    actualBytes,
-                    sha256,
-                    now,
-                    request.NotebookId,
-                    assetId
-                );
-
-                mediaAssets.Add(asset);
-                await unitOfWork.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-
-                return Result.Success(
-                    new MediaAssetResponse(
-                        asset.Id,
-                        MediaFileRules.FormatKind(asset.Kind),
-                        $"/api/media/{asset.Id}",
-                        asset.FileName,
-                        asset.ContentType,
-                        asset.SizeBytes,
-                        asset.CreatedAtUtc
-                    )
-                );
             }
             catch
             {
                 await CleanupObjectBestEffortAsync(storageKey);
                 throw;
             }
+
+            await CleanupObjectBestEffortAsync(storageKey);
+            return persistenceError!;
         }
         finally
         {

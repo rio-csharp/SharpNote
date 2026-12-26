@@ -40,7 +40,7 @@ internal sealed class S3MediaStorage : IMediaStorage, IDisposable
             }
 
             using var request = CreateSignedRequest(HttpMethod.Put, storageKey);
-            var streamContent = new StreamContent(content);
+            var streamContent = new StreamContent(new NonClosingStream(content));
             if (!string.IsNullOrWhiteSpace(contentType))
             {
                 streamContent.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
@@ -263,6 +263,39 @@ internal sealed class S3MediaStorage : IMediaStorage, IDisposable
     {
         using var hmac = new HMACSHA256(key);
         return hmac.ComputeHash(Encoding.UTF8.GetBytes(data));
+    }
+
+    private sealed class NonClosingStream(Stream inner) : Stream
+    {
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => inner.CanSeek;
+        public override bool CanWrite => false;
+        public override long Length => inner.Length;
+        public override long Position
+        {
+            get => inner.Position;
+            set => inner.Position = value;
+        }
+
+        public override void Flush() => inner.Flush();
+
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            inner.ReadAsync(buffer, cancellationToken);
+
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+            inner.ReadAsync(buffer, offset, count, cancellationToken);
+
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+
+        public override void SetLength(long value) => inner.SetLength(value);
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        protected override void Dispose(bool disposing) { }
+
+        public override ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class HttpResponseStream(HttpResponseMessage response, Stream inner) : Stream

@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging.Abstractions;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
@@ -44,6 +43,7 @@ public sealed class UploadMediaHandlerTests
             new FakeCurrentUserService(user),
             new FakeUserRepository(user),
             new FakeNotebookRepository(),
+            new FakeNotebookRepository(),
             repo,
             storage,
             new FakeUnitOfWork(),
@@ -74,6 +74,7 @@ public sealed class UploadMediaHandlerTests
             new FakeCurrentUserService(user),
             new FakeUserRepository(user),
             new FakeNotebookRepository(),
+            new FakeNotebookRepository(),
             repo,
             storage,
             new FakeUnitOfWork(),
@@ -103,6 +104,7 @@ public sealed class UploadMediaHandlerTests
         var handler = new UploadMediaCommandHandler(
             new FakeCurrentUserService(user),
             new FakeUserRepository(user),
+            new FakeNotebookRepository(),
             new FakeNotebookRepository(),
             repo,
             storage,
@@ -135,6 +137,7 @@ public sealed class UploadMediaHandlerTests
             new FakeCurrentUserService(user),
             new FakeUserRepository(user),
             new FakeNotebookRepository(),
+            new FakeNotebookRepository(),
             repo,
             storage,
             new FakeUnitOfWork { SaveFailure = new InvalidOperationException("DB down") },
@@ -159,6 +162,7 @@ public sealed class UploadMediaHandlerTests
         var handler = new UploadMediaCommandHandler(
             new FakeCurrentUserService(user),
             new FakeUserRepository(user),
+            new FakeNotebookRepository(),
             new FakeNotebookRepository(),
             repo,
             storage,
@@ -246,17 +250,45 @@ public sealed class UploadMediaHandlerTests
         repo.Add(asset);
         storage.Files[asset.StorageKey] = [1, 2, 3, 4];
 
-        var handler = new DeleteMediaCommandHandler(
-            new FakeCurrentUserService(user),
-            repo,
-            storage,
-            new FakeUnitOfWork(),
-            NullLogger<DeleteMediaCommandHandler>.Instance
-        );
+        var handler = new DeleteMediaCommandHandler(new FakeCurrentUserService(user), repo, new FakeUnitOfWork(), TimeProvider.System);
         var result = await handler.Handle(new DeleteMediaCommand(asset.Id), default);
 
         Assert.True(result.IsSuccess);
         Assert.Null(await repo.FindByIdAsync(asset.Id, default));
+        Assert.Contains(asset.StorageKey, repo.PendingDeletions);
+    }
+
+    [Fact]
+    public async Task Upload_rejects_notebook_trashed_during_storage_upload()
+    {
+        var user = User.Create("alice", "alice@example.com", "Alice", "hash", DateTimeOffset.UtcNow);
+        var notebook = SharpNote.Domain.Notebooks.Notebook.Create(user.Id, "Notes", null, null, "notes", DateTimeOffset.UtcNow);
+        var notebookRepo = new FakeNotebookRepository();
+        notebookRepo.Notebooks.Add(notebook);
+        var repo = new InMemoryMediaAssetRepository();
+        var storage = new InMemoryMediaStorage { OnSave = () => notebook.MoveToTrash(DateTimeOffset.UtcNow) };
+
+        var handler = new UploadMediaCommandHandler(
+            new FakeCurrentUserService(user),
+            new FakeUserRepository(user),
+            notebookRepo,
+            notebookRepo,
+            repo,
+            storage,
+            new FakeUnitOfWork(),
+            CreateOptions(),
+            TimeProvider.System
+        );
+
+        var bytes = new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 };
+        await using var png = new MemoryStream(bytes);
+        var result = await handler.Handle(
+            new UploadMediaCommand("img.png", "image/png", bytes.Length, png, MediaKind.Image, NotebookId: notebook.Id),
+            default
+        );
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(SharpNote.Application.Notebooks.NotebookErrors.InTrash.Code, result.Error!.Code);
         Assert.Empty(storage.Files);
     }
 
@@ -269,6 +301,7 @@ public sealed class UploadMediaHandlerTests
         var handler = new UploadMediaCommandHandler(
             new FakeCurrentUserService(user),
             new FakeUserRepository(user),
+            new FakeNotebookRepository(),
             new FakeNotebookRepository(),
             repo,
             storage,
@@ -341,6 +374,7 @@ public sealed class UploadMediaHandlerTests
         var handler = new UploadMediaCommandHandler(
             new FakeCurrentUserService(user),
             new FakeUserRepository(user),
+            new FakeNotebookRepository(),
             new FakeNotebookRepository(),
             repo,
             storage,
@@ -501,6 +535,7 @@ public sealed class UploadMediaHandlerTests
         public Dictionary<string, byte[]> Files { get; } = [];
         public Dictionary<string, string> ContentTypes { get; } = [];
         public bool FailSave { get; init; }
+        public Action? OnSave { get; init; }
         public int ReadCount { get; private set; }
 
         public async Task SaveAsync(string storageKey, Stream content, string contentType, CancellationToken cancellationToken)
@@ -514,6 +549,7 @@ public sealed class UploadMediaHandlerTests
             await content.CopyToAsync(ms, cancellationToken);
             Files[storageKey] = ms.ToArray();
             ContentTypes[storageKey] = contentType;
+            OnSave?.Invoke();
         }
 
         public Task<Stream?> OpenReadAsync(string storageKey, CancellationToken cancellationToken)
@@ -536,8 +572,13 @@ public sealed class UploadMediaHandlerTests
     {
         private readonly List<MediaAsset> _items = [];
 
+        public List<string> PendingDeletions { get; } = [];
+
         public Task<MediaAsset?> FindByIdAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult(_items.SingleOrDefault(x => x.Id == id));
+
+        public Task<IReadOnlyList<MediaAsset>> ListByNotebookAsync(Guid notebookId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<MediaAsset>>(_items.Where(x => x.NotebookId == notebookId).ToList());
 
         public Task<long> GetUserStorageBytesAsync(Guid ownerUserId, CancellationToken cancellationToken) =>
             Task.FromResult(_items.Where(x => x.OwnerUserId == ownerUserId).Sum(x => x.SizeBytes));
@@ -547,8 +588,21 @@ public sealed class UploadMediaHandlerTests
         public Task<long> GetStorageBytesSinceAsync(DateTimeOffset sinceUtc, CancellationToken cancellationToken) =>
             Task.FromResult(_items.Where(x => x.CreatedAtUtc >= sinceUtc).Sum(x => x.SizeBytes));
 
+        public Task AcquireInstanceQuotaLockAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
         public void Add(MediaAsset asset) => _items.Add(asset);
 
         public void Remove(MediaAsset asset) => _items.Remove(asset);
+
+        public void RemoveRange(IEnumerable<MediaAsset> assets)
+        {
+            foreach (var asset in assets.ToList())
+            {
+                _items.Remove(asset);
+            }
+        }
+
+        public void EnqueueStorageDeletions(IEnumerable<string> storageKeys, DateTimeOffset nowUtc) =>
+            PendingDeletions.AddRange(storageKeys);
     }
 }

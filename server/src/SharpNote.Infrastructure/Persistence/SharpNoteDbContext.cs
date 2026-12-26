@@ -41,6 +41,8 @@ public sealed class SharpNoteDbContext(DbContextOptions<SharpNoteDbContext> opti
 
     public DbSet<MediaAsset> MediaAssets => Set<MediaAsset>();
 
+    public DbSet<PendingMediaDeletion> PendingMediaDeletions => Set<PendingMediaDeletion>();
+
     public DbSet<WordPronunciation> WordPronunciations => Set<WordPronunciation>();
 
     public DbSet<PronunciationDailyUsage> PronunciationDailyUsages => Set<PronunciationDailyUsage>();

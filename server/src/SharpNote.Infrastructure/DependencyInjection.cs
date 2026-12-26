@@ -141,6 +141,7 @@ public static class DependencyInjection
             services.AddSingleton<IValidateOptions<MediaUploadTicketOptions>, MediaUploadTicketOptionsValidator>();
             services.AddSingleton<IMediaStorage, S3MediaStorage>();
             services.AddSingleton<IMediaUploadTicketService, HmacMediaUploadTicketService>();
+            services.AddHostedService<PendingMediaDeletionWorker>();
         }
 
         private void AddPronunciationInfrastructure(IConfiguration configuration)

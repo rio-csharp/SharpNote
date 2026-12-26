@@ -95,7 +95,7 @@ config:
     accessKeyId: ""
     secretAccessKey: ""
     forcePathStyle: true
-    maxTotalStorageBytes: 1073741824
+    maxTotalStorageBytes: 107374182400
     maxFileSizeBytes: 20971520
     dailyUploadLimitBytes: 0
   pronunciation:

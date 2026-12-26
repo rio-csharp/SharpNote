@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging;
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
@@ -10,9 +9,8 @@ namespace SharpNote.Application.Media.DeleteMedia;
 public sealed class DeleteMediaCommandHandler(
     ICurrentUserService currentUserService,
     IMediaAssetRepository mediaAssets,
-    IMediaStorage mediaStorage,
     IUnitOfWork unitOfWork,
-    ILogger<DeleteMediaCommandHandler> logger
+    TimeProvider timeProvider
 ) : IRequestHandler<DeleteMediaCommand, Result>
 {
     public async Task<Result> Handle(DeleteMediaCommand request, CancellationToken cancellationToken)
@@ -34,18 +32,9 @@ public sealed class DeleteMediaCommandHandler(
             return MediaErrors.Forbidden();
         }
 
-        var storageKey = asset.StorageKey;
+        mediaAssets.EnqueueStorageDeletions([asset.StorageKey], timeProvider.GetUtcNow());
         mediaAssets.Remove(asset);
         await unitOfWork.SaveChangesAsync(cancellationToken);
-
-        try
-        {
-            await mediaStorage.DeleteAsync(storageKey, CancellationToken.None);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Failed to delete storage object {StorageKey} for media asset {MediaAssetId}.", storageKey, asset.Id);
-        }
 
         return Result.Success();
     }

@@ -85,6 +85,31 @@ public sealed class S3AndMediaSignerTests
     }
 
     [Fact]
+    public async Task S3MediaStorage_retries_transient_503_without_disposing_caller_stream()
+    {
+        var attempts = 0;
+        var uploadedPayloads = new List<byte[]>();
+        var handler = new StubHttpMessageHandler(request =>
+        {
+            attempts++;
+            using var copy = new MemoryStream();
+            request.Content!.CopyToAsync(copy).GetAwaiter().GetResult();
+            uploadedPayloads.Add(copy.ToArray());
+            return attempts == 1 ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        using var storage = new S3MediaStorage(handler, CreateMediaOptions(), TimeProvider.System);
+        using var payload = new MemoryStream([10, 20, 30, 40]);
+
+        await storage.SaveAsync("media/u/retry.png", payload, "image/png", default);
+
+        Assert.Equal(2, attempts);
+        Assert.True(payload.CanSeek);
+        Assert.Equal([10, 20, 30, 40], uploadedPayloads[0]);
+        Assert.Equal([10, 20, 30, 40], uploadedPayloads[1]);
+    }
+
+    [Fact]
     public void MediaOptionsValidator_requires_r2_settings_and_valid_limits()
     {
         var validator = new MediaOptionsValidator();
