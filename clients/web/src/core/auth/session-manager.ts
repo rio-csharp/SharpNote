@@ -1,5 +1,6 @@
 import type { AuthSessionResponse, LoginRequest, RegisterRequest } from '@core/api';
 import { clearUserDrafts } from '../drafts/draft-storage';
+import { clearAllPageCache, clearUserPageCache } from '../pages/page-cache';
 import { configureAuthTransport } from '../http/http-client';
 import { HttpError } from '../http/http-error';
 import { authApi } from './auth-api';
@@ -96,6 +97,8 @@ class SessionManager {
   }
 
   private setIdentity(id: string | null | undefined, session?: AuthSessionResponse): void {
+    const previousSessionId = this.sessionId;
+    const previousUserId = useAuthStore.getState().user?.id;
     if (id !== this.sessionId) {
       this.generation += 1;
       this.pendingRefresh = null;
@@ -117,6 +120,12 @@ class SessionManager {
       sessionId: this.sessionId,
       error: null,
     });
+
+    if (previousSessionId !== null && id === null) {
+      void (previousUserId ? clearUserPageCache(previousUserId) : clearAllPageCache()).catch(
+        () => undefined,
+      );
+    }
   }
 
   private async withLock<T>(
@@ -137,6 +146,7 @@ class SessionManager {
             this.setIdentity(undefined);
             return null;
           }
+          void clearAllPageCache().catch(() => undefined);
           return action(null);
         }
         return action(current.record);
@@ -311,7 +321,10 @@ class SessionManager {
       this.reconcileFromStorage();
       return;
     }
-    if (userId) await clearUserDrafts(userId).catch(() => undefined);
+    if (userId) {
+      await clearUserDrafts(userId).catch(() => undefined);
+      await clearUserPageCache(userId).catch(() => undefined);
+    }
   }
 
   resetForTest(): void {

@@ -12,6 +12,8 @@ import {
   stripAccessCodeFromHash,
 } from '@core/notebooks/access-code-storage';
 import { notebookApi, type NotebookRead } from '@core/notebooks/notebook-api';
+import { clearNotebookPageCache } from '@core/pages/page-cache';
+import { evictNotebookCaches } from '@core/query/notebook-cache';
 
 interface UseNotebookAccessOptions {
   userName: string;
@@ -161,8 +163,7 @@ export function useNotebookAccess({
       setAccessCode(null);
       queryClient.removeQueries({ queryKey: notebookQueryKey });
       if (notebookId) {
-        queryClient.removeQueries({ queryKey: ['pages', notebookId] });
-        queryClient.removeQueries({ queryKey: ['notes-search', notebookId] });
+        evictNotebookCaches(queryClient, notebookId);
       }
       setCodeEpoch((n) => n + 1);
     },
@@ -175,6 +176,7 @@ export function useNotebookAccess({
       accessCodeRef.current = null;
       setAccessCode(null);
       if (notebookId) {
+        void clearNotebookPageCache(notebookId);
         queryClient.removeQueries({ queryKey: ['pages', notebookId] });
       }
       void queryClient.invalidateQueries({

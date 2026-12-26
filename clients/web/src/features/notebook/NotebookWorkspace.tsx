@@ -11,10 +11,21 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
 import { HttpError } from '@core/http/http-error';
+import {
+  clearAccessRevoked,
+  evictNotebookCaches,
+  invalidateAiWorkspaceMutated,
+  invalidatePageContentUpdated,
+  isAccessRejectionError,
+  isAccessRevoked,
+  markAccessRevoked,
+  pageKeys,
+} from '@core/query/notebook-cache';
 import { useTranslator } from '@core/i18n/translator';
 import { notebookApi } from '@core/notebooks/notebook-api';
 import type { PanelMode } from '@core/notebooks/NotebookPanel';
 import { pageApi, type PageTreeNode } from '@core/pages/page-api';
+import { deleteCachedPage } from '@core/pages/page-cache';
 import type { SearchNoteHit } from '@core/search/search-api';
 import { HeaderControls } from '@core/ui/HeaderControls';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
@@ -33,6 +44,7 @@ import { RightPanel } from './RightPanel';
 import { useNotebookAccess } from './use-notebook-access';
 import { usePageMutations } from './use-page-mutations';
 import { usePageNavigation } from './use-page-navigation';
+import { usePagePrefetch } from './use-page-prefetch';
 import {
   DEFAULT_RIGHT_PANEL_WIDTH,
   DEFAULT_SIDEBAR_WIDTH,
@@ -138,7 +150,7 @@ function NotebookWorkspaceContent({
   const canManage = isOwner;
 
   const treeQueryKey = useMemo(
-    () => ['pages', notebookId, 'tree', userId, codeEpoch] as const,
+    () => pageKeys.tree(notebookId, userId, codeEpoch),
     [notebookId, userId, codeEpoch],
   );
 
@@ -169,6 +181,7 @@ function NotebookWorkspaceContent({
   const {
     activeTreeNode,
     pageId,
+    orderedPages,
     prevPage: resolvedPrevPage,
     nextPage: resolvedNextPage,
     breadcrumbs: resolvedBreadcrumbs,
@@ -181,12 +194,27 @@ function NotebookWorkspaceContent({
     baseUrl,
   });
 
+  usePagePrefetch({
+    notebookId,
+    userId,
+    accessCodeRef,
+    codeEpoch,
+    orderedPages,
+    activePageId: pageId,
+    isEditing: Boolean(editorHeaderState?.isEditing),
+  });
+
+  const currentPageContextKey = `page:${notebookId ?? ''}:${pageId ?? ''}:${userId ?? 'anon'}:${codeEpoch}`;
+
   const pageQuery = useQuery({
-    queryKey: ['pages', notebookId, 'by-id', pageId, userId, codeEpoch],
+    queryKey: pageKeys.detail(notebookId, pageId, userId, codeEpoch),
     queryFn: async ({ signal }) => {
       try {
         return await pageApi.get(pageId!, accessCodeRef.current, signal);
       } catch (error) {
+        if (notebookId && pageId && isAccessRejectionError(error)) {
+          void deleteCachedPage(userId, notebookId, pageId);
+        }
         if (
           error instanceof HttpError &&
           error.status === 404 &&
@@ -204,7 +232,15 @@ function NotebookWorkspaceContent({
     retry: false,
   });
 
-  const activePage = pageQuery.data ?? null;
+  const pageAccessRejected = pageQuery.isError && isAccessRejectionError(pageQuery.error);
+  if (pageAccessRejected) {
+    markAccessRevoked(currentPageContextKey);
+  } else if (pageQuery.isSuccess && pageQuery.fetchStatus === 'idle') {
+    clearAccessRevoked(currentPageContextKey);
+  }
+  const pageRevoked = pageAccessRejected || isAccessRevoked(currentPageContextKey);
+
+  const activePage = pageRevoked ? null : (pageQuery.data ?? null);
 
   const handleOutlineChange = useCallback(
     (items: OutlineItem[]) => {
@@ -260,10 +296,9 @@ function NotebookWorkspaceContent({
     return expandedIds;
   }, [expandedIds, isSearching, visibleTree]);
 
-  function invalidatePages(): void {
+  function handlePageContentUpdated(): void {
     if (notebookId) {
-      void queryClient.invalidateQueries({ queryKey: ['pages', notebookId] });
-      void queryClient.invalidateQueries({ queryKey: ['notes-search', notebookId] });
+      invalidatePageContentUpdated(queryClient, notebookId, activePage?.id ?? null, userId);
     }
   }
 
@@ -302,9 +337,10 @@ function NotebookWorkspaceContent({
     if (!activePage || !notebookId) return;
     setPageRefreshing(true);
     try {
+      await deleteCachedPage(userId, notebookId, activePage.id);
       await Promise.all([
         pageQuery.refetch(),
-        queryClient.refetchQueries({ queryKey: ['pages', notebookId, 'blocks', activePage.id] }),
+        queryClient.refetchQueries({ queryKey: pageKeys.blocksByPage(notebookId, activePage.id) }),
       ]);
     } finally {
       setPageRefreshing(false);
@@ -312,11 +348,7 @@ function NotebookWorkspaceContent({
   }
 
   function handleAiWorkspaceMutated(): void {
-    invalidatePages();
-    invalidateNotebook();
-    if (activePage && notebookId) {
-      void queryClient.invalidateQueries({ queryKey: ['pages', notebookId, 'blocks', activePage.id] });
-    }
+    invalidateAiWorkspaceMutated(queryClient, notebookId, notebookQueryKey);
   }
 
   const updateNotebookMutation = useMutation({
@@ -343,8 +375,7 @@ function NotebookWorkspaceContent({
     onSuccess: () => {
       setConfirmTrashNotebook(false);
       if (notebookId) {
-        queryClient.removeQueries({ queryKey: ['pages', notebookId] });
-        queryClient.removeQueries({ queryKey: ['notes-search', notebookId] });
+        evictNotebookCaches(queryClient, notebookId);
       }
       queryClient.removeQueries({ queryKey: notebookQueryKey });
       invalidateNotebooks();
@@ -519,7 +550,6 @@ function NotebookWorkspaceContent({
       notebook={notebook}
       userName={userName}
       notebookSlug={notebookSlug}
-      baseUrl={baseUrl}
       canWrite={canWrite}
       canManage={canManage}
       isOwner={isOwner}
@@ -704,7 +734,7 @@ function NotebookWorkspaceContent({
           onRetryPage={() => void (pageId ? pageQuery : treeQuery).refetch()}
           onHeaderStateChange={setEditorHeaderState}
           onRevealHandled={handleRevealHandled}
-          onPageUpdated={invalidatePages}
+          onPageUpdated={handlePageContentUpdated}
           onOutlineChange={handleOutlineChange}
           onDirtyChange={setEditorDirty}
         />

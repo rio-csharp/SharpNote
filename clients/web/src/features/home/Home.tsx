@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
+import { evictNotebookCaches as evictNotebookPageCaches } from '@core/query/notebook-cache';
 import { useI18nStore, useTranslator, type MessageKey } from '@core/i18n/translator';
 import {
   notebookApi,
@@ -210,8 +211,7 @@ function HomeWorkspace() {
   }, [searchParams]);
 
   function evictNotebookCaches(notebook: NotebookSummary): void {
-    queryClient.removeQueries({ queryKey: ['pages', notebook.id] });
-    queryClient.removeQueries({ queryKey: ['notes-search', notebook.id] });
+    evictNotebookPageCaches(queryClient, notebook.id);
     queryClient.removeQueries({
       predicate: (query) =>
         query.queryKey[0] === 'notebook-by-url' &&

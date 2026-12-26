@@ -7,13 +7,13 @@ import type { PanelMode } from '@core/notebooks/NotebookPanel';
 import type { MovePageRequest, PageTreeNode } from '@core/pages/page-api';
 import { HeaderControls } from '@core/ui/HeaderControls';
 import { handleMenuKeyDown } from '@core/ui/roving-focus';
+import { CopyTitleButton } from './CopyTitleButton';
 import { PageTree } from './PageTree';
 
 export interface WorkspaceSidebarProps {
   notebook: NotebookRead;
   userName: string;
   notebookSlug: string;
-  baseUrl: string;
   canWrite: boolean;
   canManage: boolean;
   isOwner: boolean;
@@ -62,7 +62,6 @@ export function WorkspaceSidebar({
   notebook,
   userName,
   notebookSlug,
-  baseUrl,
   canWrite,
   canManage,
   isOwner,
@@ -133,19 +132,12 @@ export function WorkspaceSidebar({
           </svg>
         </Link>
 
-        <Link
-          to={baseUrl}
-          onClick={onCloseMobileSidebar}
+        <CopyTitleButton
           title={notebook.title}
-          className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-semibold tracking-tight text-ink transition-colors hover:text-primary"
-        >
-          {notebook.icon && (
-            <span className="shrink-0 text-base leading-none" aria-hidden="true">
-              {notebook.icon}
-            </span>
-          )}
-          <span className="truncate">{notebook.title}</span>
-        </Link>
+          icon={notebook.icon}
+          iconClassName="shrink-0 text-base leading-none"
+          className="group flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-lg px-1 py-1 text-left text-sm font-semibold tracking-tight text-ink transition-colors hover:bg-ink/5 hover:text-primary"
+        />
 
         <button
           type="button"

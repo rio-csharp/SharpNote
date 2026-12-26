@@ -21,6 +21,14 @@ import { translate, useTranslator } from '@core/i18n/translator';
 import { useAudioPlayerStore } from '@core/media/audio-player-store';
 import { EditorNotebookContext } from '@core/media/use-media-url';
 import type { PageDetail } from '@core/pages/page-api';
+import { deleteCachedPage, putCachedPage } from '@core/pages/page-cache';
+import {
+  clearAccessRevoked,
+  isAccessRejectionError,
+  isAccessRevoked,
+  markAccessRevoked,
+  pageKeys,
+} from '@core/query/notebook-cache';
 import { ConfirmModal } from '@core/ui/ConfirmModal';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import {
@@ -29,7 +37,7 @@ import {
   extractOutlineFromDoc,
   type OutlineItem,
 } from './block-adapter';
-import { diffBlocksToOps, hasBlockChanges } from './block-diff';
+import { diffBlocksToOps, hasBlockChanges, MaxBlockDepthError } from './block-diff';
 import { BlockDragHandle } from './BlockDragHandle';
 import { createEditorExtensions } from './create-extensions';
 import './editor-styles.css';
@@ -95,7 +103,7 @@ export function PageEditor({
   const t = useTranslator();
   const { user } = useAuth();
   const blocksQueryKey = useMemo(
-    () => ['pages', page.notebookId, 'blocks', page.id, codeEpoch] as const,
+    () => pageKeys.blocks(page.notebookId, page.id, codeEpoch),
     [page.notebookId, page.id, codeEpoch],
   );
 
@@ -105,6 +113,38 @@ export function PageEditor({
     refetchOnMount: user && canWrite ? 'always' : true,
     retry: false,
   });
+
+  const currentContextKey = `blocks:${page.id}:${codeEpoch}:${user?.id ?? 'anon'}`;
+  const blocksAccessRejected = blocksQuery.isError && isAccessRejectionError(blocksQuery.error);
+  if (blocksAccessRejected) {
+    markAccessRevoked(currentContextKey);
+  } else if (blocksQuery.isSuccess && blocksQuery.fetchStatus === 'idle') {
+    clearAccessRevoked(currentContextKey);
+  }
+  const accessRevoked = blocksAccessRejected || isAccessRevoked(currentContextKey);
+
+  useEffect(() => {
+    if (blocksAccessRejected) {
+      void deleteCachedPage(user?.id, page.notebookId, page.id);
+      return;
+    }
+    if (
+      !accessCode &&
+      blocksQuery.isSuccess &&
+      blocksQuery.fetchStatus === 'idle' &&
+      blocksQuery.data
+    ) {
+      void putCachedPage(user?.id, page.notebookId, page, blocksQuery.data);
+    }
+  }, [
+    blocksAccessRejected,
+    accessCode,
+    blocksQuery.isSuccess,
+    blocksQuery.fetchStatus,
+    blocksQuery.data,
+    user?.id,
+    page,
+  ]);
 
   if (blocksQuery.isPending) {
     return (
@@ -116,7 +156,7 @@ export function PageEditor({
     );
   }
 
-  if (blocksQuery.isError && !blocksQuery.data) {
+  if (accessRevoked || (blocksQuery.isError && !blocksQuery.data)) {
     return (
       <div className="flex flex-col items-center gap-3 py-12 text-center">
         <p className="rounded-xl bg-error-soft px-3 py-2 text-sm text-on-error-soft" role="alert">
@@ -239,8 +279,12 @@ function PageEditorCanvas({
 
   const [isEditing, setIsEditing] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
+  const [reloadError, setReloadError] = useState<unknown>(null);
   const [saveValidationMessage, setSaveValidationMessage] = useState<string | null>(null);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const [confirmConflictReloadOpen, setConfirmConflictReloadOpen] = useState(false);
+  const [isReloading, setIsReloading] = useState(false);
+  const isReloadingRef = useRef(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [syncFailed, setSyncFailed] = useState(false);
 
@@ -276,7 +320,7 @@ function PageEditorCanvas({
     };
   }, [page.id]);
 
-  const canEdit = canWrite && draft === null && !syncFailed;
+  const canEdit = canWrite && blocksVerified && draft === null && !syncFailed;
   const draftConflict = Boolean(draft && draft.baseline !== draftBaseline(blocks));
 
   const extensions = useMemo(
@@ -439,6 +483,7 @@ function PageEditorCanvas({
     onMutate: () => {
       drafts.flush();
       setSaveError(null);
+      setReloadError(null);
       setSaveValidationMessage(null);
       if (editor && !editor.isDestroyed) {
         editor.setEditable(false, true);
@@ -462,6 +507,8 @@ function PageEditorCanvas({
       }
       if (error instanceof Error && error.message === 'TOO_MANY_OPS') {
         setSaveValidationMessage(t('editor.tooManyOps'));
+      } else if (error instanceof MaxBlockDepthError) {
+        setSaveValidationMessage(t('problem.blockMaxDepthExceeded'));
       } else {
         setSaveError(error);
       }
@@ -481,8 +528,7 @@ function PageEditorCanvas({
     [page.notebookId, accessCode, registerSaveFlush],
   );
 
-  const triggerSave = useCallback(() => {
-    if (saveMutation.isPending) return;
+  const flushPendingEdits = useCallback(() => {
     const active = document.activeElement;
     if (
       active instanceof HTMLElement &&
@@ -494,8 +540,13 @@ function PageEditorCanvas({
     for (const flush of saveFlushersRef.current) {
       flush();
     }
+  }, []);
+
+  const triggerSave = useCallback(() => {
+    if (saveMutation.isPending || isReloadingRef.current) return;
+    flushPendingEdits();
     saveMutation.mutate();
-  }, [saveMutation]);
+  }, [flushPendingEdits, saveMutation]);
 
   useEffect(() => {
     if (!isEditing) return;
@@ -531,6 +582,7 @@ function PageEditorCanvas({
     isDirtyRef.current = restore;
     onDirtyChangeRef.current?.(restore);
     setSaveError(null);
+    setReloadError(null);
     setSaveValidationMessage(null);
     setMenuOpen(false);
     setIsEditing(true);
@@ -555,6 +607,7 @@ function PageEditorCanvas({
     onDirtyChangeRef.current?.(false);
     setIsEditing(false);
     setSaveError(null);
+    setReloadError(null);
     setSaveValidationMessage(null);
     if (editor && !editor.isDestroyed) {
       const doc = blocksToDoc(blocks);
@@ -572,26 +625,60 @@ function PageEditorCanvas({
     }
   }
 
+  function handleDownloadLocalDraft(): void {
+    flushPendingEdits();
+    const content =
+      effectiveEditing && editor && !editor.isDestroyed
+        ? JSON.stringify(editor.getJSON(), null, 2)
+        : draft?.content;
+    if (!content) return;
+    const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${page.slug.replace(/[/\\:?*"<>|]/g, '-') || 'page'}.draft.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
   async function handleReloadLatest(): Promise<void> {
-    setSaveError(null);
+    if (isReloadingRef.current) return;
+    isReloadingRef.current = true;
+    setIsReloading(true);
+    setReloadError(null);
     setSaveValidationMessage(null);
-    const result = await onRefetchBlocks();
-    if (!result.ok || !result.data) {
-      setSaveError(result.error ?? new Error('Reload failed'));
-      return;
-    }
-    drafts.remove();
     if (editor && !editor.isDestroyed) {
-      baselineRef.current = result.data;
-      lastSyncedBlocksRef.current = result.data;
-      const doc = blocksToDoc(result.data);
-      editor.commands.setContent(doc, { emitUpdate: false });
       editor.setEditable(false, true);
-      onOutlineChangeRef.current(extractOutlineFromDoc(doc));
     }
-    isDirtyRef.current = false;
-    onDirtyChangeRef.current?.(false);
-    setIsEditing(false);
+    try {
+      const result = await onRefetchBlocks();
+      setConfirmConflictReloadOpen(false);
+      if (!result.ok || !result.data) {
+        if (editor && !editor.isDestroyed) {
+          editor.setEditable(true, true);
+        }
+        setReloadError(result.error ?? new Error('Reload failed'));
+        return;
+      }
+      setSaveError(null);
+      drafts.remove();
+      if (editor && !editor.isDestroyed) {
+        baselineRef.current = result.data;
+        lastSyncedBlocksRef.current = result.data;
+        const doc = blocksToDoc(result.data);
+        editor.commands.setContent(doc, { emitUpdate: false });
+        editor.setEditable(false, true);
+        onOutlineChangeRef.current(extractOutlineFromDoc(doc));
+      }
+      isDirtyRef.current = false;
+      onDirtyChangeRef.current?.(false);
+      setIsEditing(false);
+    } finally {
+      isReloadingRef.current = false;
+      setIsReloading(false);
+    }
   }
 
   const audioErrorKey = useAudioPlayerStore((s) => s.errorKey);
@@ -621,7 +708,7 @@ function PageEditorCanvas({
     onHeaderStateChange({
       isEditing: effectiveEditing,
       canEdit,
-      saving: saveMutation.isPending,
+      saving: saveMutation.isPending || isReloading,
       exporting: io.exporting,
       onStartEditing: () => headerActionsRef.current.onStartEditing(),
       onCancel: () => headerActionsRef.current.onCancel(),
@@ -629,7 +716,14 @@ function PageEditorCanvas({
       onOpenImport: (format) => headerActionsRef.current.onOpenImport(format),
       onExport: (format) => headerActionsRef.current.onExport(format),
     });
-  }, [onHeaderStateChange, effectiveEditing, canEdit, saveMutation.isPending, io.exporting]);
+  }, [
+    onHeaderStateChange,
+    effectiveEditing,
+    canEdit,
+    saveMutation.isPending,
+    isReloading,
+    io.exporting,
+  ]);
 
   useEffect(() => {
     if (!onHeaderStateChange) return;
@@ -640,7 +734,7 @@ function PageEditorCanvas({
     <EditorHeaderActions
       isEditing={effectiveEditing}
       canEdit={canEdit}
-      saving={saveMutation.isPending}
+      saving={saveMutation.isPending || isReloading}
       exporting={io.exporting}
       menuOpen={menuOpen}
       onStartEditing={() => startEditing()}
@@ -674,10 +768,11 @@ function PageEditorCanvas({
         invalidDraft={invalidDraft}
         onRestoreDraft={() => startEditing(true)}
         onDiscardDraftClick={() => setConfirmDiscardOpen(true)}
-        saveError={saveError}
+        saveError={reloadError ?? saveError}
         saveValidationMessage={saveValidationMessage}
         conflictFailure={conflictFailure}
-        onReloadLatest={() => void handleReloadLatest()}
+        onDownloadLocalDraft={handleDownloadLocalDraft}
+        onReloadLatest={() => setConfirmConflictReloadOpen(true)}
         exportError={io.exportError}
         audioErrorKey={audioErrorKey}
         onClearAudioError={clearAudioError}
@@ -692,7 +787,7 @@ function PageEditorCanvas({
           data-font-size={fontSize}
           className={`sn-editor relative ${effectiveEditing ? 'pl-11' : 'sn-editor--readonly'} ${showEmptyReadState ? 'hidden' : ''}`}
         >
-          {editor && effectiveEditing && !saveMutation.isPending && (
+          {editor && effectiveEditing && !saveMutation.isPending && !isReloading && (
             <>
               <FormattingBubbleMenu editor={editor} containerRef={editorContainerRef} />
               <SlashCommandMenu editor={editor} containerRef={editorContainerRef} />
@@ -726,7 +821,24 @@ function PageEditorCanvas({
         />
       )}
 
-      {io.importFormat && canEdit && (
+      {confirmConflictReloadOpen && (
+        <ConfirmModal
+          title={t('editor.conflictReloadTitle')}
+          body={t('editor.conflictReloadBody')}
+          cancelLabel={t('editor.keepEditing')}
+          confirmLabel={t('editor.conflictReloadConfirm')}
+          confirmTone="danger"
+          pending={isReloading}
+          onCancel={() => {
+            if (!isReloading) {
+              setConfirmConflictReloadOpen(false);
+            }
+          }}
+          onConfirm={() => void handleReloadLatest()}
+        />
+      )}
+
+      {io.importFormat && canWrite && (
         <PageImportModal
           format={io.importFormat}
           pending={io.importMutation.isPending}

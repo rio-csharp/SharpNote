@@ -7,6 +7,7 @@ import {
   type PageDetail,
   type PageTreeNode,
 } from '@core/pages/page-api';
+import { clearNotebookPageCache } from '@core/pages/page-cache';
 import {
   findFallbackAfterTrash,
   findNodeById,
@@ -371,6 +372,7 @@ export function usePageMutations({
       }
       onCloseTrashConfirm();
       if (targetNotebookId) {
+        void clearNotebookPageCache(targetNotebookId);
         void queryClient.invalidateQueries({ queryKey: ['pages', targetNotebookId, 'tree'] });
         void queryClient.invalidateQueries({ queryKey: ['pages', targetNotebookId, 'trash'] });
         invalidateSearchAndNotebooks(targetNotebookId);

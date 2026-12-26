@@ -20,6 +20,7 @@ interface PageEditorBannersProps {
   saveError: unknown;
   saveValidationMessage: string | null;
   conflictFailure: boolean;
+  onDownloadLocalDraft: () => void;
   onReloadLatest: () => void;
   exportError: string | null;
   audioErrorKey: MessageKey | null;
@@ -45,6 +46,7 @@ export function PageEditorBanners({
   saveError,
   saveValidationMessage,
   conflictFailure,
+  onDownloadLocalDraft,
   onReloadLatest,
   exportError,
   audioErrorKey,
@@ -111,13 +113,22 @@ export function PageEditorBanners({
         >
           <span>{saveValidationMessage ?? describeProblem(saveError, t).message}</span>
           {conflictFailure && (
-            <button
-              type="button"
-              className="btn btn--tonal h-7 px-2.5 text-xs"
-              onClick={onReloadLatest}
-            >
-              {t('editor.reloadLatest')}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="btn btn--tonal h-7 px-2.5 text-xs"
+                onClick={onDownloadLocalDraft}
+              >
+                {t('editor.draft.download')}
+              </button>
+              <button
+                type="button"
+                className="btn btn--tonal h-7 px-2.5 text-xs"
+                onClick={onReloadLatest}
+              >
+                {t('editor.reloadLatest')}
+              </button>
+            </div>
           )}
         </div>
       )}

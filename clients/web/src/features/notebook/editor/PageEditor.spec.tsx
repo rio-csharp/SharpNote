@@ -6,6 +6,7 @@ import { blockApi, type BlockResponse } from '@core/blocks/block-api';
 import { resetEditorFontSizeStoreForTest } from '@core/editor/editor-font-size-store';
 import { HttpError } from '@core/http/http-error';
 import { resetI18nStoreForTest, useI18nStore } from '@core/i18n/translator';
+import { resetRevokedAccessForTest } from '@core/query/notebook-cache';
 import type { PageDetail } from '@core/pages/page-api';
 import * as auth from '@core/auth/auth-store';
 import * as storage from '@core/drafts/draft-storage';
@@ -70,6 +71,7 @@ describe('PageEditor', () => {
     localStorage.clear();
     resetI18nStoreForTest();
     resetEditorFontSizeStoreForTest();
+    resetRevokedAccessForTest();
   });
 
   it('imports a native file in append mode by default and displays the returned blocks', async () => {
@@ -311,13 +313,179 @@ describe('PageEditor', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('button', { name: 'Reload latest' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download draft JSON' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Reload latest' }));
+    expect(screen.getByText('Reload latest version?')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }));
+    expect(screen.queryByText('Reload latest version?')).not.toBeInTheDocument();
+    expect(listSpy).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Reload latest' }));
+    await user.click(screen.getByRole('button', { name: 'Discard and reload' }));
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
     });
     expect(screen.getByLabelText('Language')).toHaveValue('typescript');
+    expect(screen.getByRole('button', { name: 'Reload latest' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download draft JSON' })).toBeInTheDocument();
+  });
+
+  it('locks editing and saving while conflict reload is in flight', async () => {
+    const user = userEvent.setup();
+    const blocksWithCode: BlockResponse[] = [
+      ...makeBlocks(),
+      {
+        id: '00000000-0000-0000-0000-000000000003',
+        parentBlockId: null,
+        type: 'code',
+        content: { code: 'x = 1', language: 'python', caption: null },
+        version: 2,
+      },
+    ];
+
+    let resolveReload!: (value: BlockResponse[]) => void;
+    const pendingReload = new Promise<BlockResponse[]>((resolve) => {
+      resolveReload = resolve;
+    });
+
+    vi.spyOn(blockApi, 'list')
+      .mockResolvedValueOnce(blocksWithCode)
+      .mockReturnValueOnce(pendingReload);
+
+    vi.spyOn(blockApi, 'applyBatch').mockRejectedValueOnce(
+      new HttpError(409, 'Conflict', '/api/pages/page-1/blocks/batch', {
+        code: 'block_version_conflict',
+      }),
+    );
+
+    renderEditor();
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.selectOptions(screen.getByLabelText('Language'), 'typescript');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(await screen.findByRole('button', { name: 'Reload latest' }));
+    await user.click(screen.getByRole('button', { name: 'Discard and reload' }));
+
+    expect(screen.getByRole('button', { name: 'Discard and reload' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Keep editing' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled();
+
+    resolveReload(makeBlocks());
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument();
+  });
+
+  it('hides cached blocks when the server rejects access with 404', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['pages', 'nb-1', 'blocks', 'page-1', 0], makeBlocks());
+
+    vi.spyOn(blockApi, 'list').mockRejectedValueOnce(
+      new HttpError(404, 'Not Found', '/api/pages/page-1/blocks', { code: 'page_not_found' }),
+    );
+
+    render(
+      <QueryClientProvider client={client}>
+        <PageEditor
+          page={makePage()}
+          accessCode={null}
+          canWrite={true}
+          onPageUpdated={vi.fn()}
+          onOutlineChange={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByText('Hello SharpNote')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+  });
+
+  it('disables editing while cached blocks are still verifying with the server', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['pages', 'nb-1', 'blocks', 'page-1', 0], makeBlocks());
+
+    let resolveList!: (value: BlockResponse[]) => void;
+    vi.spyOn(blockApi, 'list').mockReturnValueOnce(
+      new Promise<BlockResponse[]>((resolve) => {
+        resolveList = resolve;
+      }),
+    );
+
+    render(
+      <QueryClientProvider client={client}>
+        <PageEditor
+          page={makePage()}
+          accessCode={null}
+          canWrite={true}
+          onPageUpdated={vi.fn()}
+          onOutlineChange={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('Hello SharpNote')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+
+    resolveList(makeBlocks());
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument();
+  });
+
+  it('keeps cached blocks hidden when retry fails with a network error after 404', async () => {
+    const user = userEvent.setup();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(['pages', 'nb-1', 'blocks', 'page-1', 0], makeBlocks());
+
+    vi.spyOn(blockApi, 'list')
+      .mockRejectedValueOnce(
+        new HttpError(404, 'Not Found', '/api/pages/page-1/blocks', { code: 'page_not_found' }),
+      )
+      .mockRejectedValueOnce(new Error('Network offline'));
+
+    render(
+      <QueryClientProvider client={client}>
+        <PageEditor
+          page={makePage()}
+          accessCode={null}
+          canWrite={true}
+          onPageUpdated={vi.fn()}
+          onOutlineChange={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    const retryButton = await screen.findByRole('button', { name: 'Retry' });
+    expect(screen.queryByText('Hello SharpNote')).not.toBeInTheDocument();
+
+    await user.click(retryButton);
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Hello SharpNote')).not.toBeInTheDocument();
+  });
+
+  it('keeps the Markdown import modal mounted and preserves pasted input after a failed import', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(blockApi, 'list').mockResolvedValue(makeBlocks());
+    vi.spyOn(blockApi, 'importMarkdown').mockRejectedValueOnce(
+      new HttpError(400, 'Bad Request', '/api/pages/page-1/markdown', {
+        code: 'block_payload_invalid',
+      }),
+    );
+
+    renderEditor();
+    await user.click(await screen.findByRole('button', { name: 'Page actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Import Markdown' }));
+
+    const textarea = screen.getByLabelText('Markdown content');
+    await user.type(textarea, '# Preserved Heading');
+    await user.click(screen.getByRole('button', { name: 'Import' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText('Markdown content')).toHaveValue('# Preserved Heading');
   });
 
   it('sends update op with baseVersion when a block attribute is edited and saved', async () => {

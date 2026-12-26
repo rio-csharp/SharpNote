@@ -32,10 +32,17 @@ export function usePageEditorIo({
       format === 'native'
         ? blockApi.importNative(pageId, { document: text, mode })
         : blockApi.importMarkdown(pageId, { markdown: text, mode }),
-    onSuccess: (importedBlocks) => {
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: blocksQueryKey });
+    },
+    onSuccess: async (importedBlocks) => {
+      await queryClient.cancelQueries({ queryKey: blocksQueryKey });
       queryClient.setQueryData(blocksQueryKey, importedBlocks);
       setImportFormat(null);
       onPageUpdated();
+    },
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: blocksQueryKey, exact: true });
     },
   });
 

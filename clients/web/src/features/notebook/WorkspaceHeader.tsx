@@ -5,6 +5,7 @@ import type { NotebookRead } from '@core/notebooks/notebook-api';
 import type { PageDetail, PageTreeNode } from '@core/pages/page-api';
 import { handleMenuKeyDown } from '@core/ui/roving-focus';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
+import { CopyTitleButton } from './CopyTitleButton';
 import {
   EditorFontSizeMenuItems,
   EditorHeaderActions,
@@ -134,14 +135,13 @@ export function WorkspaceHeader({
         )}
       </div>
 
-      <div className="flex max-w-full min-w-0 items-center justify-center gap-2 overflow-hidden">
-        {activePage?.icon && (
-          <span className="shrink-0 text-sm leading-none" aria-hidden="true">
-            {activePage.icon}
-          </span>
-        )}
-        <h1 className="min-w-0 truncate text-sm font-medium text-ink" title={pageTitle}>
-          {pageTitle}
+      <div className="flex max-w-full min-w-0 items-center justify-center overflow-hidden">
+        <h1 className="flex max-w-full min-w-0 text-sm font-medium text-ink">
+          <CopyTitleButton
+            title={pageTitle}
+            icon={activePage?.icon}
+            className="flex max-w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1 transition-colors hover:bg-ink/5"
+          />
         </h1>
       </div>
 
