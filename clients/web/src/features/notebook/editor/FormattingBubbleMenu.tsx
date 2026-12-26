@@ -45,7 +45,6 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
   }, []);
   const notebookId = useEditorNotebookId();
   useEditorActiveUpload(audioUploading);
-  const [, setTick] = useState(0);
 
   useEffect(() => {
     const sync = () => {
@@ -56,7 +55,6 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
       }
 
       setInTable(editor.isActive('table'));
-      setTick((n) => n + 1);
 
       const { from, to, empty } = editor.state.selection;
       if (empty || editor.isActive('codeBlock')) {
@@ -80,10 +78,8 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
       });
     };
 
-    editor.on('selectionUpdate', sync);
     editor.on('transaction', sync);
     return () => {
-      editor.off('selectionUpdate', sync);
       editor.off('transaction', sync);
     };
   }, [editor, containerRef]);

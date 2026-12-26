@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { Editor } from '@tiptap/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { blockApi, type BlockResponse } from '@core/blocks/block-api';
@@ -265,6 +266,29 @@ describe('PageEditor', () => {
     });
     expect(applyBatchSpy).not.toHaveBeenCalled();
     expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument();
+  });
+
+  it('measures a selection once and refreshes formatting without a selection change', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(blockApi, 'list').mockResolvedValue(makeBlocks());
+    const { container } = renderEditor();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const { editor } = container.querySelector<HTMLElement & { editor: Editor }>('.ProseMirror')!;
+    const coords = vi.spyOn(editor.view, 'coordsAtPos').mockReturnValue(new DOMRect(0, 80, 40, 20));
+    act(() => {
+      editor.commands.setTextSelection({ from: 1, to: 5 });
+    });
+    expect(coords).toHaveBeenCalledTimes(2);
+    const bold = screen.getByRole('button', { name: 'Bold' });
+    expect(bold).toHaveAttribute('aria-pressed', 'false');
+    act(() => {
+      editor.commands.toggleBold();
+    });
+    expect(bold).toHaveAttribute('aria-pressed', 'true');
+    act(() => {
+      editor.commands.setTextSelection(5);
+    });
+    expect(bold).not.toBeInTheDocument();
   });
 
   it('finds the last block without measuring every sibling and drops it before the first', async () => {
