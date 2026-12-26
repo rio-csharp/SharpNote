@@ -204,6 +204,7 @@ export function AiChatPanel({
 
       <AiMessageList
         messages={chat.messages}
+        AiMarkdown={chat.AiMarkdown}
         status={chat.status}
         activeCompacted={chat.activeCompacted}
         error={chat.error}

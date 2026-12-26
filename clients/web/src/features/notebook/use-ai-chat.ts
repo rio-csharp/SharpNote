@@ -10,6 +10,7 @@ import {
 import { describeProblem } from '@core/http/api-problem';
 import { isAbortError } from '@core/http/http-client';
 import { translate, useTranslator } from '@core/i18n/translator';
+import type * as Markdown from './AiMarkdown';
 import type { AiRunStatus, DisplayMessage } from './AiMessageList';
 
 const MAX_SESSION_TITLE_LENGTH = 120;
@@ -45,6 +46,7 @@ export function useAiChat({
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [activeCompacted, setActiveCompacted] = useState(false);
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
+  const [markdown, setMarkdown] = useState<typeof Markdown | null>(null);
   const [mode, setMode] = useState<AiMode>('read');
   const [input, setInput] = useState('');
   const [running, setRunning] = useState(false);
@@ -201,6 +203,12 @@ export function useAiChat({
   }, [notebookId, refreshSessions, loadSessionDetail]);
 
   useEffect(() => {
+    if (active && !markdown) {
+      void import('./AiMarkdown').then(setMarkdown).catch(() => undefined);
+    }
+  }, [active, markdown]);
+
+  useEffect(() => {
     if (!active) return;
     stickToBottomRef.current = true;
     scrollToBottom();
@@ -211,7 +219,7 @@ export function useAiChat({
   useEffect(() => {
     if (!active || !stickToBottomRef.current) return;
     scrollToBottom();
-  }, [active, messages, status, scrollToBottom]);
+  }, [active, messages, status, markdown, scrollToBottom]);
 
   const dropTrailingEmptyAssistant = useCallback(() => {
     setMessages((current) => {
@@ -564,6 +572,7 @@ export function useAiChat({
     activeSessionId,
     activeCompacted,
     messages,
+    AiMarkdown: markdown?.AiMarkdown,
     mode,
     setMode,
     input,

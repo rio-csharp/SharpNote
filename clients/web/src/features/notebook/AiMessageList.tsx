@@ -1,6 +1,6 @@
 import { memo, type RefObject } from 'react';
 import { useTranslator } from '@core/i18n/translator';
-import { AiMarkdown } from './AiMarkdown';
+import type { AiMarkdown as Markdown } from './AiMarkdown';
 
 export type AiRunStatus =
   | { kind: 'idle' }
@@ -16,6 +16,7 @@ export interface DisplayMessage {
 }
 
 interface AiMessageListProps {
+  AiMarkdown: typeof Markdown | undefined;
   messages: readonly DisplayMessage[];
   status: AiRunStatus;
   activeCompacted: boolean;
@@ -28,6 +29,7 @@ interface AiMessageListProps {
 
 export const AiMessageList = memo(function AiMessageList({
   messages,
+  AiMarkdown,
   status,
   activeCompacted,
   error,
@@ -81,7 +83,11 @@ export const AiMessageList = memo(function AiMessageList({
             key={message.id}
             className="rounded-xl bg-ink/5 p-2.5 text-xs leading-relaxed text-ink"
           >
-            <AiMarkdown content={message.content} streaming={isLast && status.kind !== 'idle'} />
+            {AiMarkdown ? (
+              <AiMarkdown content={message.content} streaming={isLast && status.kind !== 'idle'} />
+            ) : (
+              <div className="break-words whitespace-pre-wrap">{message.content}</div>
+            )}
           </div>
         );
       })}

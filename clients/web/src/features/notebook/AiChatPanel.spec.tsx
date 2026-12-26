@@ -1,9 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as aiApiModule from '@core/ai/ai-api';
 import { HttpError } from '@core/http/http-error';
 import { AiChatPanel } from './AiChatPanel';
+import { useAiChat } from './use-ai-chat';
 
 describe('AiChatPanel', () => {
   beforeEach(() => {
@@ -114,6 +115,42 @@ describe('AiChatPanel', () => {
 
     expect(await screen.findByText('Archived question')).toBeInTheDocument();
     expect(screen.getByLabelText('Ask SharpNote AI…')).toBeDisabled();
+  });
+
+  it('loads Markdown on activation without waiting for the session list', async () => {
+    let finish!: () => void;
+    const sessions = new Promise<aiApiModule.AiSessionSummaryResponse[]>((resolve) => {
+      finish = () => resolve([]);
+    });
+    const list = vi.spyOn(aiApiModule.aiApi, 'listSessions').mockReturnValue(sessions);
+    const { result, rerender } = renderHook((active) => useAiChat({ notebookId: 'nb-1', active }), {
+      initialProps: false,
+    });
+    expect(result.current.AiMarkdown).toBeUndefined();
+    rerender(true);
+    await waitFor(() => expect(result.current.AiMarkdown).toBeDefined());
+    expect(result.current.loadingSessions).toBe(true);
+    expect(list).toHaveBeenCalledOnce();
+    finish();
+    await waitFor(() => expect(result.current.loadingSessions).toBe(false));
+  });
+
+  it('renders the completed reply with Markdown and math after opening an empty chat', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(aiApiModule, 'streamAiChat').mockImplementation(async function* () {
+      await Promise.resolve();
+      yield { type: 'text.delta', data: { text: '**Answer**: ' } };
+      yield { type: 'text.delta', data: { text: '$x^2$' } };
+      yield { type: 'run.completed', data: null };
+    });
+
+    const { container } = render(<AiChatPanel notebookId="nb-1" />);
+    const input = screen.getByLabelText('Ask SharpNote AI…');
+    await waitFor(() => expect(input).not.toBeDisabled());
+    await user.type(input, '**Question**{Enter}');
+    expect(screen.getByText('**Question**')).toBeInTheDocument();
+    expect((await screen.findByText('Answer')).tagName).toBe('STRONG');
+    expect(container.querySelector('.katex annotation')).toHaveTextContent('x^2');
   });
 
   it('sends with Enter and inserts a newline with Shift+Enter', async () => {
