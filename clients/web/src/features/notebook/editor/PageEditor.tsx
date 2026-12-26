@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { EditorContent, useEditor } from '@tiptap/react';
+import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import 'katex/dist/katex.min.css';
 import {
   useCallback,
@@ -84,6 +84,17 @@ export interface PageEditorProps {
 
 function isConflictError(error: unknown): boolean {
   return error instanceof HttpError && error.status === 409;
+}
+
+function showReadOnlyDocument(
+  editor: Editor,
+  blocks: readonly BlockResponse[],
+  onOutlineChange: PageEditorProps['onOutlineChange'],
+): void {
+  const doc = blocksToDoc(blocks);
+  editor.commands.setContent(doc, { emitUpdate: false });
+  editor.setEditable(false, true);
+  onOutlineChange(extractOutlineFromDoc(doc));
 }
 
 export function PageEditor({
@@ -440,10 +451,7 @@ function PageEditorCanvas({
     }
     lastSyncedBlocksRef.current = blocks;
     baselineRef.current = blocks;
-    const doc = blocksToDoc(blocks);
-    editor.commands.setContent(doc, { emitUpdate: false });
-    editor.setEditable(false, true);
-    onOutlineChangeRef.current(extractOutlineFromDoc(doc));
+    showReadOnlyDocument(editor, blocks, onOutlineChangeRef.current);
   }, [editor, blocks, isEditing]);
 
   useDismissibleMenu(menuOpen, closeMenu, '[data-page-editor-menu]');
@@ -673,10 +681,7 @@ function PageEditorCanvas({
     setReloadError(null);
     setSaveValidationMessage(null);
     if (editor && !editor.isDestroyed) {
-      const doc = blocksToDoc(blocks);
-      editor.commands.setContent(doc, { emitUpdate: false });
-      editor.setEditable(false, true);
-      onOutlineChangeRef.current(extractOutlineFromDoc(doc));
+      showReadOnlyDocument(editor, blocks, onOutlineChangeRef.current);
     }
   }
 
@@ -730,10 +735,7 @@ function PageEditorCanvas({
       if (editor && !editor.isDestroyed) {
         baselineRef.current = result.data;
         lastSyncedBlocksRef.current = result.data;
-        const doc = blocksToDoc(result.data);
-        editor.commands.setContent(doc, { emitUpdate: false });
-        editor.setEditable(false, true);
-        onOutlineChangeRef.current(extractOutlineFromDoc(doc));
+        showReadOnlyDocument(editor, result.data, onOutlineChangeRef.current);
       }
       localDirtyCountRef.current = 0;
       isDirtyRef.current = false;
