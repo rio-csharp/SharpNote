@@ -30,6 +30,7 @@ import {
   pageKeys,
 } from '@core/query/notebook-cache';
 import { ConfirmModal } from '@core/ui/ConfirmModal';
+import { downloadBlob } from '@core/ui/download-blob';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import {
   blocksToDoc,
@@ -694,21 +695,15 @@ function PageEditorCanvas({
   }
 
   function handleDownloadLocalDraft(): void {
-    flushPendingEdits();
-    const content =
-      isEditing && editor && !editor.isDestroyed
-        ? JSON.stringify(editor.getJSON(), null, 2)
-        : draft?.content;
-    if (!content) return;
+    let content = draft?.content;
+    if (isEditing && editor && !editor.isDestroyed) {
+      flushPendingEdits();
+      content = JSON.stringify(editor.getJSON(), null, 2);
+    }
+    if (content === undefined) return;
     const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${page.slug.replace(/[/\\:?*"<>|]/g, '-') || 'page'}.draft.json`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    const slug = page.slug.replace(/[/\\:?*"<>|]/g, '-') || 'page';
+    downloadBlob(blob, `${slug}.draft.json`);
   }
 
   async function handleReloadLatest(): Promise<void> {
@@ -822,7 +817,6 @@ function PageEditorCanvas({
       )}
 
       <PageEditorBanners
-        pageSlug={page.slug}
         isEditing={isEditing}
         canWrite={canWrite}
         canEdit={canEdit}

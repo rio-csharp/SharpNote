@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { blockApi, type MarkdownImportMode } from '@core/blocks/block-api';
 import { useTranslator } from '@core/i18n/translator';
+import { downloadBlob } from '@core/ui/download-blob';
 import type { PageFileFormat } from './EditorHeaderActions';
 
 interface UsePageEditorIoOptions {
@@ -74,14 +75,7 @@ export function usePageEditorIo({
         const blob = new Blob([content], {
           type: native ? 'application/json' : 'text/markdown;charset=utf-8',
         });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `${pageSlug || 'page'}.${native ? 'sharpnote' : 'md'}`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(url);
+        downloadBlob(blob, `${pageSlug || 'page'}.${native ? 'sharpnote' : 'md'}`);
       } catch {
         setExportError(t('editor.exportFailed'));
       } finally {

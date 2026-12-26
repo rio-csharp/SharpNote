@@ -65,6 +65,22 @@ function renderEditor(props?: {
   );
 }
 
+async function downloadDraft(user: ReturnType<typeof userEvent.setup>): Promise<string> {
+  const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:draft');
+  const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+  await user.click(screen.getByRole('button', { name: 'Download draft JSON' }));
+  expect(click).toHaveBeenCalledOnce();
+  const link = click.mock.contexts[0];
+  expect(link).toMatchObject({ download: 'getting-started.draft.json', href: 'blob:draft' });
+  expect(link).not.toBeInTheDocument();
+  await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:draft'));
+  const blob = create.mock.calls[0]?.[0];
+  if (!(blob instanceof Blob)) throw new Error('Expected a draft Blob');
+  return blob.text();
+}
+
 describe('PageEditor', () => {
   afterEach(() => {
     vi.restoreAllMocks();
@@ -200,6 +216,7 @@ describe('PageEditor', () => {
     renderEditor();
     expect(await screen.findByText(/page has changed/)).toBeInTheDocument();
     expect(screen.queryByText('Restore draft')).toBeNull();
+    expect(await downloadDraft(user)).toBe('{}');
     await user.click(screen.getByText('Discard draft'));
     expect(remove).not.toHaveBeenCalled();
     await user.click(screen.getByText('Discard changes'));
@@ -313,7 +330,7 @@ describe('PageEditor', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('button', { name: 'Reload latest' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download draft JSON' })).toBeInTheDocument();
+    expect(await downloadDraft(user)).toContain('typescript');
 
     await user.click(screen.getByRole('button', { name: 'Reload latest' }));
     expect(screen.getByText('Reload latest version?')).toBeInTheDocument();

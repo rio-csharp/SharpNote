@@ -4,7 +4,6 @@ import { describeProblem } from '@core/http/api-problem';
 import { useTranslator, type MessageKey } from '@core/i18n/translator';
 
 interface PageEditorBannersProps {
-  pageSlug: string;
   isEditing: boolean;
   canWrite: boolean;
   canEdit: boolean;
@@ -30,7 +29,6 @@ interface PageEditorBannersProps {
 }
 
 export function PageEditorBanners({
-  pageSlug,
   isEditing,
   canWrite,
   canEdit,
@@ -93,13 +91,9 @@ export function PageEditorBanners({
               {t('editor.draft.restore')}
             </button>
           )}
-          <a
-            className="btn btn--tonal"
-            download={`${pageSlug}.draft.json`}
-            href={`data:application/json;charset=utf-8,${encodeURIComponent(draft.content)}`}
-          >
+          <button type="button" className="btn btn--tonal" onClick={onDownloadLocalDraft}>
             {t('editor.draft.download')}
-          </a>
+          </button>
           <button type="button" onClick={onDiscardDraftClick}>
             {t('editor.draft.discard')}
           </button>
