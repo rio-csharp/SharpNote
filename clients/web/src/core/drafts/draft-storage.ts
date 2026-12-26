@@ -1,3 +1,5 @@
+// Local drafts intentionally use a single `${userId}:${pageId}` key.
+// Known multi-tab overwrite limitations are accepted and we do not plan to expand draft complexity further.
 const DB = 'sharpnote-drafts';
 const STORE = 'drafts';
 export const DRAFT_TTL_MS = 24 * 60 * 60 * 1000;

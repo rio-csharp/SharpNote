@@ -35,6 +35,7 @@ import {
   blocksToDoc,
   docToFlatBlocks,
   extractOutlineFromDoc,
+  isGuid,
   type OutlineItem,
 } from './block-adapter';
 import { diffBlocksToOps, hasBlockChanges, MaxBlockDepthError } from './block-diff';
@@ -449,8 +450,13 @@ function PageEditorCanvas({
 
   useDismissibleMenu(menuOpen, closeMenu, '[data-page-editor-menu]');
 
+  const localDirtyCountRef = useRef(0);
+  const [activeUploadsCount, setActiveUploadsCount] = useState(0);
+  const activeUploadsCountRef = useRef(0);
+
   const hasUnsavedChanges = useCallback((): boolean => {
     if (!isEditing || !editor || editor.isDestroyed) return false;
+    if (localDirtyCountRef.current > 0) return true;
     const flat = docToFlatBlocks(editor.getJSON());
     return hasBlockChanges(baselineRef.current, flat);
   }, [isEditing, editor]);
@@ -469,6 +475,28 @@ function PageEditorCanvas({
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (!editor || editor.isDestroyed) return;
+      const seenIds = new Set<string>();
+      const tr = editor.state.tr;
+      editor.state.doc.descendants((node, pos) => {
+        if (!Object.prototype.hasOwnProperty.call(node.attrs, 'blockId')) {
+          return true;
+        }
+        const rawBlockId: unknown = node.attrs['blockId'];
+        const rawId = typeof rawBlockId === 'string' ? rawBlockId.trim() : '';
+        if (isGuid(rawId) && !seenIds.has(rawId)) {
+          seenIds.add(rawId);
+          return true;
+        }
+        const newId = crypto.randomUUID();
+        seenIds.add(newId);
+        tr.setNodeMarkup(pos, undefined, { ...node.attrs, blockId: newId });
+        return true;
+      });
+      if (tr.docChanged) {
+        tr.setMeta('addToHistory', false);
+        editor.view.dispatch(tr);
+      }
+
       const flat = docToFlatBlocks(editor.getJSON());
       const ops = diffBlocksToOps(baselineRef.current, flat);
 
@@ -490,9 +518,11 @@ function PageEditorCanvas({
       }
     },
     onSuccess: async () => {
+      localDirtyCountRef.current = 0;
       const refreshed = await onRefetchBlocks();
       setSyncFailed(!refreshed.ok);
       drafts.remove();
+      localDirtyCountRef.current = 0;
       isDirtyRef.current = false;
       onDirtyChangeRef.current?.(false);
       setIsEditing(false);
@@ -523,9 +553,41 @@ function PageEditorCanvas({
     };
   }, []);
 
+  const registerActiveUpload = useCallback(() => {
+    activeUploadsCountRef.current += 1;
+    setActiveUploadsCount(activeUploadsCountRef.current);
+    return () => {
+      activeUploadsCountRef.current = Math.max(0, activeUploadsCountRef.current - 1);
+      setActiveUploadsCount(activeUploadsCountRef.current);
+    };
+  }, []);
+
+  const registerLocalDirty = useCallback(() => {
+    localDirtyCountRef.current += 1;
+    if (isEditingRef.current && !isDirtyRef.current) {
+      isDirtyRef.current = true;
+      onDirtyChangeRef.current?.(true);
+    }
+    return () => {
+      localDirtyCountRef.current = Math.max(0, localDirtyCountRef.current - 1);
+      if (localDirtyCountRef.current === 0 && isEditingRef.current && editor && !editor.isDestroyed) {
+        const flat = docToFlatBlocks(editor.getJSON());
+        const stillDirty = hasBlockChanges(baselineRef.current, flat);
+        isDirtyRef.current = stillDirty;
+        onDirtyChangeRef.current?.(stillDirty);
+      }
+    };
+  }, [editor]);
+
   const editorNotebookContextValue = useMemo(
-    () => ({ notebookId: page.notebookId, accessCode, registerSaveFlush }),
-    [page.notebookId, accessCode, registerSaveFlush],
+    () => ({
+      notebookId: page.notebookId,
+      accessCode,
+      registerSaveFlush,
+      registerActiveUpload,
+      registerLocalDirty,
+    }),
+    [page.notebookId, accessCode, registerSaveFlush, registerActiveUpload, registerLocalDirty],
   );
 
   const flushPendingEdits = useCallback(() => {
@@ -543,7 +605,9 @@ function PageEditorCanvas({
   }, []);
 
   const triggerSave = useCallback(() => {
-    if (saveMutation.isPending || isReloadingRef.current) return;
+    if (saveMutation.isPending || isReloadingRef.current || activeUploadsCountRef.current > 0) {
+      return;
+    }
     flushPendingEdits();
     saveMutation.mutate();
   }, [flushPendingEdits, saveMutation]);
@@ -601,6 +665,7 @@ function PageEditorCanvas({
   }
 
   function finishDiscard(): void {
+    localDirtyCountRef.current = 0;
     drafts.remove();
     setConfirmDiscardOpen(false);
     isDirtyRef.current = false;
@@ -672,6 +737,7 @@ function PageEditorCanvas({
         editor.setEditable(false, true);
         onOutlineChangeRef.current(extractOutlineFromDoc(doc));
       }
+      localDirtyCountRef.current = 0;
       isDirtyRef.current = false;
       onDirtyChangeRef.current?.(false);
       setIsEditing(false);
@@ -708,7 +774,7 @@ function PageEditorCanvas({
     onHeaderStateChange({
       isEditing: effectiveEditing,
       canEdit,
-      saving: saveMutation.isPending || isReloading,
+      saving: saveMutation.isPending || isReloading || activeUploadsCount > 0,
       exporting: io.exporting,
       onStartEditing: () => headerActionsRef.current.onStartEditing(),
       onCancel: () => headerActionsRef.current.onCancel(),
@@ -722,6 +788,7 @@ function PageEditorCanvas({
     canEdit,
     saveMutation.isPending,
     isReloading,
+    activeUploadsCount,
     io.exporting,
   ]);
 
@@ -734,7 +801,7 @@ function PageEditorCanvas({
     <EditorHeaderActions
       isEditing={effectiveEditing}
       canEdit={canEdit}
-      saving={saveMutation.isPending || isReloading}
+      saving={saveMutation.isPending || isReloading || activeUploadsCount > 0}
       exporting={io.exporting}
       menuOpen={menuOpen}
       onStartEditing={() => startEditing()}

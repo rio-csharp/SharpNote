@@ -215,27 +215,38 @@ export function spansToInlineNodes(spans: readonly BlockSpan[] | undefined): JSO
     }
 
     const marks = span.marks ?? [];
-    const isMath = marks.some((m) => m.kind === 'math');
-    if (isMath) {
-      nodes.push({
-        type: 'inlineMath',
-        attrs: { expression: span.text },
-      });
-      continue;
-    }
-
-    const audioBtn = marks.find((m) => m.kind === 'audioButton');
-    if (audioBtn?.kind === 'audioButton') {
-      nodes.push({
-        type: 'inlineAudioButton',
-        attrs: { href: audioBtn.href },
-      });
-      continue;
-    }
-
     const tipTapMarks = marks
       .map(markToTipTap)
       .filter((m): m is NonNullable<typeof m> => m !== null);
+
+    const isMath = marks.some((m) => m.kind === 'math');
+    const audioBtn = marks.find((m) => m.kind === 'audioButton');
+    if (isMath) {
+      const node: JSONContent = {
+        type: 'inlineMath',
+        attrs: {
+          expression: span.text,
+          ...(audioBtn?.kind === 'audioButton' ? { audioButtonHref: audioBtn.href } : {}),
+        },
+      };
+      if (tipTapMarks.length > 0) {
+        node.marks = tipTapMarks;
+      }
+      nodes.push(node);
+      continue;
+    }
+
+    if (audioBtn?.kind === 'audioButton') {
+      const node: JSONContent = {
+        type: 'inlineAudioButton',
+        attrs: { href: audioBtn.href, text: span.text },
+      };
+      if (tipTapMarks.length > 0) {
+        node.marks = tipTapMarks;
+      }
+      nodes.push(node);
+      continue;
+    }
 
     const parts = span.text.split('\n');
     for (let i = 0; i < parts.length; i += 1) {
@@ -248,7 +259,11 @@ export function spansToInlineNodes(spans: readonly BlockSpan[] | undefined): JSO
         nodes.push(node);
       }
       if (i < parts.length - 1) {
-        nodes.push({ type: 'hardBreak' });
+        const hardBreakNode: JSONContent = { type: 'hardBreak' };
+        if (tipTapMarks.length > 0) {
+          hardBreakNode.marks = tipTapMarks;
+        }
+        nodes.push(hardBreakNode);
       }
     }
   }
@@ -264,24 +279,33 @@ export function inlineNodesToSpans(nodes: readonly JSONContent[] | undefined): B
   const raw: BlockSpan[] = [];
 
   for (const node of nodes) {
+    const nodeMarks = (node.marks ?? [])
+      .map(tipTapMarkToBlock)
+      .filter((m): m is BlockMark => m !== null);
+
     if (node.type === 'text' && typeof node.text === 'string' && node.text.length > 0) {
-      const marks = canonicalizeMarks(
-        (node.marks ?? [])
-          .map(tipTapMarkToBlock)
-          .filter((m): m is BlockMark => m !== null),
-      );
-      raw.push({ text: node.text, marks });
+      raw.push({ text: node.text, marks: canonicalizeMarks(nodeMarks) });
     } else if (node.type === 'hardBreak') {
-      raw.push({ text: '\n', marks: [] });
+      raw.push({ text: '\n', marks: canonicalizeMarks(nodeMarks) });
     } else if (node.type === 'inlineMath') {
       const expression = getStringAttr(node.attrs, 'expression');
       if (expression.length > 0) {
-        raw.push({ text: expression, marks: [{ kind: 'math' }] });
+        const audioButtonHref = getStringAttr(node.attrs, 'audioButtonHref').trim();
+        const combinedMarks: BlockMark[] = [
+          { kind: 'math' },
+          ...(audioButtonHref ? [{ kind: 'audioButton' as const, href: audioButtonHref }] : []),
+          ...nodeMarks,
+        ];
+        raw.push({ text: expression, marks: canonicalizeMarks(combinedMarks) });
       }
     } else if (node.type === 'inlineAudioButton') {
       const href = getStringAttr(node.attrs, 'href').trim();
       if (href.length > 0) {
-        raw.push({ text: '🔊', marks: [{ kind: 'audioButton', href }] });
+        const text = getStringAttr(node.attrs, 'text') || '🔊';
+        raw.push({
+          text,
+          marks: canonicalizeMarks([{ kind: 'audioButton', href }, ...nodeMarks]),
+        });
       }
     }
   }

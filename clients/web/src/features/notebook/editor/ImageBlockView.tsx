@@ -4,6 +4,8 @@ import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 import { mediaApi } from '@core/media/media-api';
 import {
+  useEditorActiveUpload,
+  useEditorLocalDirty,
   useEditorNotebookId,
   useEditorSaveFlush,
   useMediaAccess,
@@ -36,8 +38,19 @@ export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps
   }, [urlDraft, altDraft, captionDraft]);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const notebookId = useEditorNotebookId();
+  const hasLocalDraftChanges =
+    editable && editing && (urlDraft !== url || altDraft !== alt || captionDraft !== caption);
+  useEditorLocalDirty(hasLocalDraftChanges);
+  useEditorActiveUpload(uploading);
   const { url: displayUrl, restricted: mediaRestricted } = useMediaAccess(url);
 
   async function handleFileChange(file: File | undefined): Promise<void> {
@@ -49,6 +62,9 @@ export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps
     setUploadError(null);
     try {
       const uploaded = await mediaApi.upload(file, 'image', notebookId);
+      if (!mountedRef.current || editor.isDestroyed || !editor.isEditable) {
+        return;
+      }
       const latestAlt = altDraftRef.current.trim();
       const latestCaption = captionDraftRef.current.trim();
       setUrlDraft(uploaded.url);
@@ -62,9 +78,13 @@ export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps
       });
       setEditing(false);
     } catch (error) {
-      setUploadError(describeProblem(error, t).message);
+      if (mountedRef.current) {
+        setUploadError(describeProblem(error, t).message);
+      }
     } finally {
-      setUploading(false);
+      if (mountedRef.current) {
+        setUploading(false);
+      }
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }

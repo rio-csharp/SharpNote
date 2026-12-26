@@ -9,6 +9,8 @@ export interface EditorNotebookContextValue {
   notebookId?: string;
   accessCode?: string | null;
   registerSaveFlush?: (flush: () => void) => () => void;
+  registerActiveUpload?: () => () => void;
+  registerLocalDirty?: () => () => void;
 }
 
 export const EditorNotebookContext = createContext<EditorNotebookContextValue>({});
@@ -36,6 +38,30 @@ export function useEditorSaveFlush(enabled: boolean, flush: () => void): void {
 
     return registerSaveFlush(() => flushRef.current());
   }, [enabled, registerSaveFlush]);
+}
+
+export function useEditorActiveUpload(uploading: boolean): void {
+  const { registerActiveUpload } = useContext(EditorNotebookContext);
+
+  useEffect(() => {
+    if (!uploading || !registerActiveUpload) {
+      return;
+    }
+
+    return registerActiveUpload();
+  }, [uploading, registerActiveUpload]);
+}
+
+export function useEditorLocalDirty(dirty: boolean): void {
+  const { registerLocalDirty } = useContext(EditorNotebookContext);
+
+  useEffect(() => {
+    if (!dirty || !registerLocalDirty) {
+      return;
+    }
+
+    return registerLocalDirty();
+  }, [dirty, registerLocalDirty]);
 }
 
 const MAX_OBJECT_URLS = 200;

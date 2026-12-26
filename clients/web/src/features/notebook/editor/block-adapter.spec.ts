@@ -1,3 +1,4 @@
+import { Editor } from '@tiptap/react';
 import { describe, expect, it } from 'vitest';
 import type { BlockOpRequest, BlockResponse, BlockType, BlockContent } from '@core/blocks/block-api';
 import {
@@ -8,6 +9,7 @@ import {
   type LocalBlock,
 } from './block-adapter';
 import { diffBlocksToOps, hasBlockChanges } from './block-diff';
+import { createEditorExtensions } from './create-extensions';
 
 function makeBlock(
   id: string,
@@ -309,6 +311,50 @@ describe('diffBlocksToOps', () => {
     expect(diffBlocksToOps([audioBlock, paraBlock], flat)).toEqual([]);
   });
 
+  it('preserves custom audioButton text, combined inline marks, styled line breaks, and empty code language with zero diff', () => {
+    const blocks: BlockResponse[] = [
+      makeBlock('00000000-0000-0000-0000-000000000042', 'paragraph', {
+        spans: [
+          {
+            text: 'Listen',
+            marks: [
+              { kind: 'audioButton', href: '/api/media/44444444-4444-4444-4444-444444444444' },
+              { kind: 'bold' },
+              { kind: 'color', name: 'primary' },
+            ],
+          },
+          { text: ' ' },
+          {
+            text: 'E = mc^2',
+            marks: [{ kind: 'highlight', name: 'warning' }, { kind: 'italic' }, { kind: 'math' }],
+          },
+          { text: ' ' },
+          {
+            text: 'x',
+            marks: [
+              { kind: 'audioButton', href: '/api/media/55555555-5555-5555-5555-555555555555' },
+              { kind: 'math' },
+            ],
+          },
+          { text: ' ' },
+          {
+            text: 'line1\nline2',
+            marks: [{ kind: 'bold' }],
+          },
+        ],
+      }),
+      makeBlock('00000000-0000-0000-0000-000000000043', 'code', {
+        code: 'plain text',
+        language: '',
+        caption: 'No language',
+      }),
+    ];
+
+    const doc = blocksToDoc(blocks);
+    const flat = docToFlatBlocks(doc);
+    expect(diffBlocksToOps(blocks, flat)).toEqual([]);
+  });
+
   it('emits only 1 move op when moving the first block to the end of a large document', () => {
     const count = 600;
     const baseline: BlockResponse[] = Array.from({ length: count }, (_, i) =>
@@ -605,10 +651,22 @@ describe('diffBlocksToOps', () => {
 
     const ops = diffBlocksToOps(baseline, current);
     expect(ops).toHaveLength(2);
-    expect(ops).toEqual([
-      { op: 'move', blockId: keepId, parentBlockId: null, afterBlockId: null, baseVersion: 1 },
-      { op: 'delete', blockId: containerId, baseVersion: 1 },
-    ]);
+    expect(ops[0]).toEqual({
+      op: 'move',
+      blockId: keepId,
+      parentBlockId: null,
+      afterBlockId: null,
+      baseVersion: 1,
+    });
+    expect(ops[1]).toEqual({
+      op: 'delete',
+      blockId: containerId,
+      baseVersion: 1,
+      expectedDescendants: Array.from({ length: 499 }, (_, i) => ({
+        blockId: id(i + 3),
+        baseVersion: 1,
+      })),
+    });
     expect(simulateApplyOps(baseline, ops)).toEqual(
       current.map((b) => ({ id: b.id, parentId: b.parentId })),
     );
@@ -926,6 +984,157 @@ describe('diffBlocksToOps', () => {
       );
     }
   });
+
+  it('includes expectedDescendants with versions when deleting a parent subtree', () => {
+    const parent = makeBlock(
+      '00000000-0000-0000-0000-000000000001',
+      'toggle',
+      { spans: [{ text: 'Parent' }] },
+      { version: 2 },
+    );
+    const child = makeBlock(
+      '00000000-0000-0000-0000-000000000002',
+      'toggle',
+      { spans: [{ text: 'Child' }] },
+      { parentBlockId: parent.id, version: 3 },
+    );
+    const grandchild = makeBlock(
+      '00000000-0000-0000-0000-000000000003',
+      'paragraph',
+      { spans: [{ text: 'Grandchild' }] },
+      { parentBlockId: child.id, version: 5 },
+    );
+
+    const ops = diffBlocksToOps([parent, child, grandchild], []);
+    expect(ops).toEqual([
+      {
+        op: 'delete',
+        blockId: parent.id,
+        baseVersion: 2,
+        expectedDescendants: [
+          { blockId: child.id, baseVersion: 3 },
+          { blockId: grandchild.id, baseVersion: 5 },
+        ],
+      },
+    ]);
+  });
+
+  it('excludes surviving moved-out children from expectedDescendants on late parent delete', () => {
+    const parent = makeBlock(
+      '00000000-0000-0000-0000-000000000001',
+      'toggle',
+      { spans: [{ text: 'Parent' }] },
+      { version: 1 },
+    );
+    const keptChild = makeBlock(
+      '00000000-0000-0000-0000-000000000002',
+      'paragraph',
+      { spans: [{ text: 'Keep' }] },
+      { parentBlockId: parent.id, version: 4 },
+    );
+    const droppedChild = makeBlock(
+      '00000000-0000-0000-0000-000000000003',
+      'paragraph',
+      { spans: [{ text: 'Drop' }] },
+      { parentBlockId: parent.id, version: 2 },
+    );
+
+    const ops = diffBlocksToOps(
+      [parent, keptChild, droppedChild],
+      [
+        {
+          id: keptChild.id,
+          parentId: null,
+          type: 'paragraph',
+          content: { spans: [{ text: 'Keep' }] },
+        },
+      ],
+    );
+
+    const deleteOp = ops.find((op) => op.op === 'delete' && op.blockId === parent.id);
+    expect(deleteOp).toEqual({
+      op: 'delete',
+      blockId: parent.id,
+      baseVersion: 1,
+      expectedDescendants: [{ blockId: droppedChild.id, baseVersion: 2 }],
+    });
+    expect(simulateApplyOps([parent, keptChild, droppedChild], ops)).toEqual([
+      { id: keptChild.id, parentId: null },
+    ]);
+  });
+
+  it('new_block_reuses_uuid_after_failed_save', () => {
+    const editor = new Editor({
+      extensions: createEditorExtensions({
+        getPlaceholder: () => '',
+        getExpandLabel: () => '',
+        getCollapseLabel: () => '',
+      }),
+      content: { type: 'doc', content: [{ type: 'paragraph' }] },
+    });
+    try {
+      editor.commands.insertContent('A');
+      const firstOps = diffBlocksToOps([], docToFlatBlocks(editor.getJSON()));
+      expect(firstOps).toHaveLength(1);
+      const firstId = firstOps[0]!.blockId;
+      expect(firstId && isGuid(firstId)).toBe(true);
+
+      editor.commands.insertContent('B');
+      editor.commands.enter();
+      editor.commands.insertContent('C');
+      const secondOps = diffBlocksToOps([], docToFlatBlocks(editor.getJSON()));
+      expect(secondOps).toHaveLength(2);
+      expect(secondOps[0]!.blockId).toBe(firstId);
+      expect(secondOps[1]!.blockId && isGuid(secondOps[1]!.blockId)).toBe(true);
+      expect(secondOps[1]!.blockId).not.toBe(firstId);
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  it('pasted_blocks_receive_new_uuids', () => {
+    const sourceIds = [
+      '22222222-2222-4222-8222-222222222222',
+      '33333333-3333-4333-8333-333333333333',
+      '44444444-4444-4444-8444-444444444444',
+    ];
+    const extOptions = {
+      getPlaceholder: () => '',
+      getExpandLabel: () => '',
+      getCollapseLabel: () => '',
+    };
+    const source = new Editor({
+      extensions: createEditorExtensions(extOptions),
+      content: {
+        type: 'doc',
+        content: sourceIds.map((id, i) => ({
+          type: 'paragraph',
+          attrs: { blockId: id },
+          content: [{ type: 'text', text: `Paragraph ${i + 1}` }],
+        })),
+      },
+    });
+    const destination = new Editor({
+      extensions: createEditorExtensions(extOptions),
+      content: { type: 'doc', content: [{ type: 'paragraph' }] },
+    });
+    try {
+      source.commands.selectAll();
+      const clipboard = source.view.serializeForClipboard(source.state.selection.content());
+      destination.view.pasteHTML(clipboard.dom.innerHTML, new Event('paste') as ClipboardEvent);
+
+      const ops = diffBlocksToOps([], docToFlatBlocks(destination.getJSON()));
+      expect(ops).toHaveLength(3);
+      for (const op of ops) {
+        expect(op.blockId && isGuid(op.blockId)).toBe(true);
+        expect(sourceIds).not.toContain(op.blockId);
+      }
+      expect(new Set(ops.map((op) => op.blockId)).size).toBe(3);
+    } finally {
+      source.destroy();
+      destination.destroy();
+    }
+  });
 });
 
 function simulateApplyOps(
@@ -1021,6 +1230,27 @@ function simulateApplyOps(
       if (!node) throw new Error(`Delete target not found: ${op.blockId}`);
       if (node.version !== op.baseVersion) {
         throw new Error(`Version mismatch on delete ${op.blockId}`);
+      }
+      const actualDescendants: { id: string; version: number }[] = [];
+      const collectDescendants = (id: string) => {
+        for (const childId of getChildren(id)) {
+          const child = nodes.get(childId)!;
+          actualDescendants.push({ id: child.id, version: child.version });
+          collectDescendants(childId);
+        }
+      };
+      collectDescendants(node.id);
+      const expected = op.expectedDescendants ?? [];
+      if (actualDescendants.length !== expected.length) {
+        throw new Error(
+          `Expected descendant count mismatch on delete ${op.blockId}: expected ${expected.length}, actual ${actualDescendants.length}`,
+        );
+      }
+      const expectedMap = new Map(expected.map((item) => [item.blockId, item.baseVersion]));
+      for (const desc of actualDescendants) {
+        if (expectedMap.get(desc.id) !== desc.version) {
+          throw new Error(`Expected descendant mismatch on delete ${op.blockId}: ${desc.id}`);
+        }
       }
       const removeSubtree = (id: string) => {
         for (const childId of [...getChildren(id)]) {

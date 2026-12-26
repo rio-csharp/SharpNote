@@ -26,7 +26,7 @@ See [requirements](requirements.md), [backend contracts](backend-design.md), and
 | Decision | Contract |
 | --- | --- |
 | B-T30 | Keep unsaved editor drafts strictly local in IndexedDB (`clients/web/src/core/drafts/draft-storage.ts`), keyed by `userId:pageId` with a 24-hour TTL, debounced 500 ms (5 s max flush), and cleared per user on sign-out via `clearUserDrafts`. Do not sync drafts to the server or add background IndexedDB sweep jobs. |
-| B-T31 | Store `draftBaseline` as ordered `[id, version, parentBlockId]` tuples (no `sortKey`, per B-T21). When opening a page with a stored draft whose `baseline` no longer matches the loaded server blocks, explicitly notify the user that the draft is based on an older version and let them choose to restore or discard it; never silently overwrite newer server edits. |
+| B-T31 | Store `draftBaseline` as ordered `[id, version, parentBlockId]` tuples (no `sortKey`, per B-T21). When opening a page with a stored draft whose `baseline` no longer matches the loaded server blocks, explicitly notify the user that the draft is based on an older version and disallow direct restore (offering download or discard instead); never silently overwrite newer server edits. |
 
 ## Scope note
 

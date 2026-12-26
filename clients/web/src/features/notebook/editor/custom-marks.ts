@@ -114,6 +114,12 @@ export const InlineMathNode = Node.create({
           'data-latex': attrs.expression ?? '',
         }),
       },
+      audioButtonHref: {
+        default: null,
+        parseHTML: (el) => el.getAttribute('data-audio-button-href'),
+        renderHTML: (attrs: { audioButtonHref?: string | null }) =>
+          attrs.audioButtonHref ? { 'data-audio-button-href': attrs.audioButtonHref } : {},
+      },
     };
   },
 
@@ -180,6 +186,13 @@ export const InlineAudioButtonNode = Node.create({
         parseHTML: (el) => el.getAttribute('data-audio-button-href') ?? '',
         renderHTML: (attrs: { href?: string }) => ({
           'data-audio-button-href': attrs.href ?? '',
+        }),
+      },
+      text: {
+        default: '🔊',
+        parseHTML: (el) => el.getAttribute('data-audio-button-text') ?? '🔊',
+        renderHTML: (attrs: { text?: string }) => ({
+          'data-audio-button-text': attrs.text ?? '🔊',
         }),
       },
     };

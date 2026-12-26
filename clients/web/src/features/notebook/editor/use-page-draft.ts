@@ -10,6 +10,8 @@ export function draftBaseline(blocks: BlockResponse[]) {
   );
 }
 
+// Accepted limitation: single-key local draft storage does not coordinate concurrent edits across multiple tabs,
+// and we intentionally keep this hook minimal without further multi-tab draft enhancements.
 export function usePageDraft(userId: string | undefined, pageId: string) {
   const [draft, setDraft] = useState<Draft | null | undefined>(userId ? undefined : null);
   const [failed, setFailed] = useState(false);

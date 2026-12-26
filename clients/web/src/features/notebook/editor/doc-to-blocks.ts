@@ -291,7 +291,7 @@ function walkNode(
         .map((c) => (typeof c.text === 'string' ? c.text : ''))
         .join('');
       const rawLanguage = getStringAttr(node.attrs, 'language').trim();
-      const language = rawLanguage.length > 0 ? rawLanguage : 'text';
+      const language = rawLanguage;
       const rawCaption = getStringAttr(node.attrs, 'caption').trim();
       const caption = rawCaption.length > 0 ? rawCaption : null;
       const content: CodeContent = caption ? { code, language, caption } : { code, language };

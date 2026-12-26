@@ -4,7 +4,7 @@ import type { PaletteColor } from '@core/blocks/block-api';
 import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 import { mediaApi } from '@core/media/media-api';
-import { useEditorNotebookId } from '@core/media/use-media-url';
+import { useEditorActiveUpload, useEditorNotebookId } from '@core/media/use-media-url';
 import { PALETTE_COLORS } from './custom-marks';
 import { TableToolbar } from './TableToolbar';
 
@@ -36,7 +36,15 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
   const [audioUploading, setAudioUploading] = useState(false);
   const [audioUploadError, setAudioUploadError] = useState<string | null>(null);
   const audioFileInputRef = useRef<HTMLInputElement>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const notebookId = useEditorNotebookId();
+  useEditorActiveUpload(audioUploading);
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -103,31 +111,56 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
     setSubPanel('none');
   }
 
-  function applyAudioMark(hrefOverride?: string): void {
+  function applyAudioMark(hrefOverride?: string, targetRange?: { from: number; to: number }): void {
+    if (editor.isDestroyed || !editor.isEditable) {
+      return;
+    }
     const trimmed = (hrefOverride ?? inputDraft).trim();
+    const chain = editor.chain().focus();
+    if (targetRange) {
+      const maxPos = editor.state.doc.content.size;
+      const from = Math.max(0, Math.min(targetRange.from, maxPos));
+      const to = Math.max(from, Math.min(targetRange.to, maxPos));
+      chain.setTextSelection({ from, to });
+    }
     if (!trimmed) {
-      editor.chain().focus().extendMarkRange('audioMark').unsetMark('audioMark').run();
+      chain.extendMarkRange('audioMark').unsetMark('audioMark').run();
     } else {
-      editor.chain().focus().extendMarkRange('audioMark').setMark('audioMark', { href: trimmed }).run();
+      chain.extendMarkRange('audioMark').setMark('audioMark', { href: trimmed }).run();
     }
     setAudioUploadError(null);
     setSubPanel('none');
   }
 
   async function handleAudioFileUpload(file: File | undefined): Promise<void> {
-    if (!file) {
+    if (!file || editor.isDestroyed || !editor.isEditable) {
       return;
     }
+    const docBeforeUpload = editor.state.doc;
+    const { from, to } = editor.state.selection;
+    const capturedRange = { from, to };
     setAudioUploading(true);
     setAudioUploadError(null);
     try {
       const uploaded = await mediaApi.upload(file, 'audio', notebookId);
+      if (
+        !mountedRef.current ||
+        editor.isDestroyed ||
+        !editor.isEditable ||
+        !editor.state.doc.eq(docBeforeUpload)
+      ) {
+        return;
+      }
       setInputDraft(uploaded.url);
-      applyAudioMark(uploaded.url);
+      applyAudioMark(uploaded.url, capturedRange);
     } catch (error) {
-      setAudioUploadError(describeProblem(error, t).message);
+      if (mountedRef.current) {
+        setAudioUploadError(describeProblem(error, t).message);
+      }
     } finally {
-      setAudioUploading(false);
+      if (mountedRef.current) {
+        setAudioUploading(false);
+      }
       if (audioFileInputRef.current) {
         audioFileInputRef.current.value = '';
       }

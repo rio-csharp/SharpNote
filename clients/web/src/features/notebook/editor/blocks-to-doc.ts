@@ -166,7 +166,7 @@ function buildSingleBlockNode(
         type: 'codeBlock',
         attrs: {
           blockId: block.id,
-          language: c.language || 'text',
+          language: c.language ?? '',
           caption: c.caption ?? null,
         },
         ...(c.code ? { content: [{ type: 'text', text: c.code }] } : {}),

@@ -6,6 +6,8 @@ import { useAudioPlayerStore } from '@core/media/audio-player-store';
 import { mediaApi } from '@core/media/media-api';
 import {
   useEditorAccessCode,
+  useEditorActiveUpload,
+  useEditorLocalDirty,
   useEditorNotebookId,
   useEditorSaveFlush,
   useMediaAccess,
@@ -41,9 +43,18 @@ export function InlineAudioButtonView({ node, editor, updateAttributes }: NodeVi
   const [hrefDraft, setHrefDraft] = useState(href);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const accessCode = useEditorAccessCode();
   const notebookId = useEditorNotebookId();
+  useEditorLocalDirty(editable && editing && hrefDraft !== href);
+  useEditorActiveUpload(uploading);
   const { restricted: speakerRestricted } = useMediaAccess(href);
 
   async function handleFileChange(file: File | undefined): Promise<void> {
@@ -55,13 +66,20 @@ export function InlineAudioButtonView({ node, editor, updateAttributes }: NodeVi
     setUploadError(null);
     try {
       const uploaded = await mediaApi.upload(file, 'audio', notebookId);
+      if (!mountedRef.current || editor.isDestroyed || !editor.isEditable) {
+        return;
+      }
       setHrefDraft(uploaded.url);
       updateAttributes({ href: uploaded.url });
       setEditing(false);
     } catch (error) {
-      setUploadError(describeProblem(error, t).message);
+      if (mountedRef.current) {
+        setUploadError(describeProblem(error, t).message);
+      }
     } finally {
-      setUploading(false);
+      if (mountedRef.current) {
+        setUploading(false);
+      }
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -278,6 +296,22 @@ export function AudioBlockView({ node, editor, updateAttributes }: NodeViewProps
     [cues, currentTime],
   );
   const activeCue = activeCueIndex >= 0 ? cues[activeCueIndex] : null;
+  const blockMountedRef = useRef(true);
+  useEffect(() => {
+    blockMountedRef.current = true;
+    return () => {
+      blockMountedRef.current = false;
+    };
+  }, []);
+  useEditorLocalDirty(
+    editable &&
+      editing &&
+      (urlDraft !== url ||
+        titleDraft !== title ||
+        subtitleUrlDraft !== subtitleUrl ||
+        captionDraft !== caption),
+  );
+  useEditorActiveUpload(uploadingAudio || uploadingSubtitle);
 
   async function handleAudioUpload(file: File | undefined): Promise<void> {
     if (!file) {
@@ -287,6 +321,9 @@ export function AudioBlockView({ node, editor, updateAttributes }: NodeViewProps
     setUploadError(null);
     try {
       const uploaded = await mediaApi.upload(file, 'audio', notebookId);
+      if (!blockMountedRef.current || editor.isDestroyed || !editor.isEditable) {
+        return;
+      }
       const nextTitle = titleDraftRef.current.trim() || uploaded.fileName.replace(/\.[^.]+$/, '');
       setUrlDraft(uploaded.url);
       if (!titleDraftRef.current.trim()) {
@@ -299,9 +336,13 @@ export function AudioBlockView({ node, editor, updateAttributes }: NodeViewProps
         caption: captionDraftRef.current.trim() || null,
       });
     } catch (error) {
-      setUploadError(describeProblem(error, t).message);
+      if (blockMountedRef.current) {
+        setUploadError(describeProblem(error, t).message);
+      }
     } finally {
-      setUploadingAudio(false);
+      if (blockMountedRef.current) {
+        setUploadingAudio(false);
+      }
       if (audioFileRef.current) {
         audioFileRef.current.value = '';
       }
@@ -316,6 +357,9 @@ export function AudioBlockView({ node, editor, updateAttributes }: NodeViewProps
     setUploadError(null);
     try {
       const uploaded = await mediaApi.upload(file, 'subtitle', notebookId);
+      if (!blockMountedRef.current || editor.isDestroyed || !editor.isEditable) {
+        return;
+      }
       setSubtitleUrlDraft(uploaded.url);
       updateAttributes({
         url: urlDraftRef.current.trim(),
@@ -324,9 +368,13 @@ export function AudioBlockView({ node, editor, updateAttributes }: NodeViewProps
         caption: captionDraftRef.current.trim() || null,
       });
     } catch (error) {
-      setUploadError(describeProblem(error, t).message);
+      if (blockMountedRef.current) {
+        setUploadError(describeProblem(error, t).message);
+      }
     } finally {
-      setUploadingSubtitle(false);
+      if (blockMountedRef.current) {
+        setUploadingSubtitle(false);
+      }
       if (subtitleFileRef.current) {
         subtitleFileRef.current.value = '';
       }
