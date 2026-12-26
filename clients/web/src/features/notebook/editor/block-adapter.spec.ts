@@ -672,6 +672,32 @@ describe('diffBlocksToOps', () => {
     );
   });
 
+  it('prioritizes each unblocked deletion while moving children to a new parent in reverse order', () => {
+    const content = { spans: [{ text: 'Block' }] };
+    const baseline = [
+      makeBlock('target', 'toggle', content),
+      makeBlock('first', 'toggle', content),
+      makeBlock('a', 'paragraph', content, { parentBlockId: 'first' }),
+      makeBlock('second', 'toggle', content),
+      makeBlock('b', 'paragraph', content, { parentBlockId: 'second' }),
+      makeBlock('c', 'paragraph', content, { parentBlockId: 'second' }),
+    ];
+    const current: LocalBlock[] = [
+      { id: 'target', type: 'toggle', parentId: null, content },
+      ...['c', 'b', 'a'].map((id) => ({ id, type: 'paragraph' as const, parentId: 'target', content })),
+    ];
+
+    const ops = diffBlocksToOps(baseline, current);
+    expect(ops.map((op) => [op.op, op.blockId])).toEqual([
+      ['move', 'c'],
+      ['move', 'b'],
+      ['delete', 'second'],
+      ['move', 'a'],
+      ['delete', 'first'],
+    ]);
+    expect(simulateApplyOps(baseline, ops)).toEqual(current.map(({ id, parentId }) => ({ id, parentId })));
+  });
+
   it('moves a deepest child before its ancestor when both move to the same destination', () => {
     const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
     const cId = id(101);

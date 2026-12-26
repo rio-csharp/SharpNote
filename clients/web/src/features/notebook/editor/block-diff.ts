@@ -338,11 +338,17 @@ export function diffBlocksToOps(
     });
   }
 
-  const combinedOps = [...structOps, ...lateDeleteOps];
   const orderedOps =
-    reparentedIds.size > 0 && combinedOps.length > 1
-      ? scheduleWithLiveTree(baseline, deletedIds, earlyDeleteOps, combinedOps, expectedVersions)
-      : combinedOps;
+    reparentedIds.size > 0 && structOps.length + lateDeleteOps.length > 1
+      ? scheduleWithLiveTree(
+          serverParent,
+          deletedIds,
+          earlyDeleteOps,
+          structOps,
+          lateDeleteOps,
+          expectedVersions,
+        )
+      : [...structOps, ...lateDeleteOps];
 
   for (const op of orderedOps) {
     ops.push(op);
@@ -365,33 +371,29 @@ export function diffBlocksToOps(
 const MAX_BLOCK_DEPTH = 10;
 
 function scheduleWithLiveTree(
-  baseline: readonly BlockResponse[],
+  serverParent: ReadonlyMap<string, string | null>,
   deletedIds: ReadonlySet<string>,
   earlyDeleteOps: readonly BlockOpRequest[],
-  plannedOps: readonly BlockOpRequest[],
+  pending: BlockOpRequest[],
+  pendingDeletes: BlockOpRequest[],
   expectedVersions: Map<string, number>,
 ): BlockOpRequest[] {
-  const baselineById = new Map<string, BlockResponse>();
-  for (const b of baseline) {
-    baselineById.set(b.id, b);
-  }
+  const liveParent = new Map(serverParent);
+  // Only membership matters for subtree checks. The emitted afterBlockId determines sibling order.
+  const liveChildren = new Map<string, Set<string>>();
 
-  const liveParent = new Map<string, string | null>();
-  const liveChildren = new Map<string | null, string[]>();
-  const getChildren = (pid: string | null): string[] => {
-    let list = liveChildren.get(pid);
-    if (!list) {
-      list = [];
-      liveChildren.set(pid, list);
+  const addChild = (parent: string | null, id: string) => {
+    if (parent === null) return;
+    let children = liveChildren.get(parent);
+    if (!children) {
+      children = new Set();
+      liveChildren.set(parent, children);
     }
-    return list;
+    children.add(id);
   };
 
-  for (const b of baseline) {
-    const parent =
-      b.parentBlockId !== null && baselineById.has(b.parentBlockId) ? b.parentBlockId : null;
-    liveParent.set(b.id, parent);
-    getChildren(parent).push(b.id);
+  for (const [id, parent] of liveParent) {
+    addChild(parent, id);
   }
 
   const depthOf = (id: string | null): number => {
@@ -406,7 +408,7 @@ function scheduleWithLiveTree(
 
   const subtreeHeight = (id: string): number => {
     let maxChild = 0;
-    for (const childId of getChildren(id)) {
+    for (const childId of liveChildren.get(id) ?? []) {
       const h = subtreeHeight(childId);
       if (h > maxChild) maxChild = h;
     }
@@ -423,7 +425,7 @@ function scheduleWithLiveTree(
   };
 
   const hasSurvivingDescendant = (id: string): boolean => {
-    for (const childId of getChildren(id)) {
+    for (const childId of liveChildren.get(id) ?? []) {
       if (!deletedIds.has(childId) || hasSurvivingDescendant(childId)) {
         return true;
       }
@@ -431,48 +433,25 @@ function scheduleWithLiveTree(
     return false;
   };
 
-  const applyLive = (op: BlockOpRequest) => {
-    if (op.op === 'insert') {
-      const id = op.tempId!;
-      const parent = op.parentBlockId ?? null;
-      liveParent.set(id, parent);
-      const siblings = getChildren(parent);
-      if (op.afterBlockId == null) {
-        siblings.unshift(id);
-      } else {
-        const idx = siblings.indexOf(op.afterBlockId);
-        siblings.splice(idx >= 0 ? idx + 1 : siblings.length, 0, id);
-      }
-    } else if (op.op === 'move') {
-      const id = op.blockId!;
-      const oldParent = liveParent.get(id) ?? null;
-      const oldSiblings = getChildren(oldParent);
-      const oldIdx = oldSiblings.indexOf(id);
-      if (oldIdx >= 0) oldSiblings.splice(oldIdx, 1);
+  const removeSubtree = (id: string) => {
+    for (const childId of liveChildren.get(id) ?? []) {
+      removeSubtree(childId);
+    }
+    liveChildren.delete(id);
+    liveParent.delete(id);
+  };
 
+  const applyLive = (op: BlockOpRequest) => {
+    const id = op.op === 'insert' ? op.tempId! : op.blockId!;
+    const oldParent = liveParent.get(id);
+    if (oldParent != null) liveChildren.get(oldParent)?.delete(id);
+
+    if (op.op === 'delete') {
+      removeSubtree(id);
+    } else {
       const parent = op.parentBlockId ?? null;
       liveParent.set(id, parent);
-      const siblings = getChildren(parent);
-      if (op.afterBlockId == null) {
-        siblings.unshift(id);
-      } else {
-        const idx = siblings.indexOf(op.afterBlockId);
-        siblings.splice(idx >= 0 ? idx + 1 : siblings.length, 0, id);
-      }
-    } else if (op.op === 'delete') {
-      const id = op.blockId!;
-      const oldParent = liveParent.get(id) ?? null;
-      const oldSiblings = getChildren(oldParent);
-      const oldIdx = oldSiblings.indexOf(id);
-      if (oldIdx >= 0) oldSiblings.splice(oldIdx, 1);
-      const removeSubtree = (nodeId: string) => {
-        for (const childId of [...getChildren(nodeId)]) {
-          removeSubtree(childId);
-        }
-        liveChildren.delete(nodeId);
-        liveParent.delete(nodeId);
-      };
-      removeSubtree(id);
+      addChild(parent, id);
     }
   };
 
@@ -480,7 +459,6 @@ function scheduleWithLiveTree(
     applyLive(earlyDelete);
   }
 
-  const pending: BlockOpRequest[] = plannedOps.map((op) => ({ ...op }));
   const pendingStructIds = new Set<string>();
   for (const op of pending) {
     if (op.op === 'insert') pendingStructIds.add(op.tempId!);
@@ -522,24 +500,17 @@ function scheduleWithLiveTree(
 
   const result: BlockOpRequest[] = [];
 
-  while (pending.length > 0) {
-    // Prefer deletes that just became unblocked (shrinking depths), then first runnable op.
-    let chosenIdx = -1;
-    for (let i = 0; i < pending.length; i++) {
-      if (pending[i]!.op === 'delete' && canRun(pending[i]!)) {
-        chosenIdx = i;
-        break;
-      }
-    }
-    if (chosenIdx === -1) {
-      for (let i = 0; i < pending.length; i++) {
-        if (canRun(pending[i]!)) {
-          chosenIdx = i;
-          break;
-        }
-      }
+  while (pending.length > 0 || pendingDeletes.length > 0) {
+    // Prefer deletes that just became unblocked before trying the next insert or move.
+    const deleteIndex = pendingDeletes.length ? pendingDeletes.findIndex(canRun) : -1;
+    if (deleteIndex !== -1) {
+      const op = pendingDeletes.splice(deleteIndex, 1)[0]!;
+      applyLive(op);
+      result.push(op);
+      continue;
     }
 
+    const chosenIdx = pending.findIndex(canRun);
     if (chosenIdx !== -1) {
       commitOp(chosenIdx, pending[chosenIdx]!);
       continue;
