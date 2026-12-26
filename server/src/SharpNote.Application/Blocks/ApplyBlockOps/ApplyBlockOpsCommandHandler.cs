@@ -34,9 +34,28 @@ public sealed class ApplyBlockOpsCommandHandler(
             return PageErrors.InTrash;
         }
 
-        var existingBlocks = await blockRepository.ListByPageAsync(page.Id, cancellationToken);
-        var blocksById = existingBlocks.ToDictionary(block => block.Id);
-        var childrenByParent = BuildChildrenMap(existingBlocks);
+        Dictionary<Guid, Block> blocksById;
+        Dictionary<Guid, List<Block>> childrenByParent;
+        Func<Guid, bool> hasChildren;
+        int? unchangedPageBlockCount = null;
+        if (command.Ops.All(op => op.Op == BlockOpNames.Update))
+        {
+            var ids = command.Ops.Select(op => Guid.TryParse(op.BlockId, out var id) ? id : Guid.Empty).ToArray();
+            var targets = await blockRepository.ListUpdateTargetsAsync(page.Id, ids, cancellationToken);
+            blocksById = targets.ToDictionary(target => target.Block.Id, target => target.Block);
+            var parents = targets.Where(target => target.HasChildren).Select(target => target.Block.Id).ToHashSet();
+            hasChildren = parents.Contains;
+            unchangedPageBlockCount = targets.FirstOrDefault()?.PageBlockCount;
+            childrenByParent = [];
+        }
+        else
+        {
+            var existingBlocks = await blockRepository.ListByPageAsync(page.Id, cancellationToken);
+            blocksById = existingBlocks.ToDictionary(block => block.Id);
+            childrenByParent = BuildChildrenMap(existingBlocks);
+            hasChildren = id => childrenByParent.TryGetValue(id, out var children) && children.Count > 0;
+        }
+
         var removedVersions = new Dictionary<Guid, long>();
         var tempIdMap = new Dictionary<string, Guid>(StringComparer.Ordinal);
         var results = new List<BlockOpResultResponse>(command.Ops.Count);
@@ -48,7 +67,7 @@ public sealed class ApplyBlockOpsCommandHandler(
             var stepResult = op.Op switch
             {
                 BlockOpNames.Insert => ExecuteInsert(page.Id, op, blocksById, childrenByParent, tempIdMap),
-                BlockOpNames.Update => ExecuteUpdate(op, blocksById, childrenByParent, tempIdMap),
+                BlockOpNames.Update => ExecuteUpdate(op, blocksById, hasChildren, tempIdMap),
                 BlockOpNames.Move => ExecuteMove(op, blocksById, childrenByParent, tempIdMap),
                 BlockOpNames.Delete => ExecuteDelete(op, blocksById, childrenByParent, removedVersions, tempIdMap),
                 _ => Error.Validation("block_op_invalid", $"Unknown op '{op.Op}'."),
@@ -69,7 +88,7 @@ public sealed class ApplyBlockOpsCommandHandler(
             results.Add(response);
         }
 
-        if (blocksById.Count > Block.MaxBlocksPerPage)
+        if ((unchangedPageBlockCount ?? blocksById.Count) > Block.MaxBlocksPerPage)
         {
             unitOfWork.DiscardChanges();
             return BlockErrors.MaxBlocksExceeded;
@@ -183,7 +202,7 @@ public sealed class ApplyBlockOpsCommandHandler(
     private static Result<(BlockOpResultResponse Response, bool Mutated)> ExecuteUpdate(
         BlockOpRequest op,
         Dictionary<Guid, Block> blocksById,
-        Dictionary<Guid, List<Block>> childrenByParent,
+        Func<Guid, bool> hasChildren,
         Dictionary<string, Guid> tempIdMap
     )
     {
@@ -200,7 +219,7 @@ public sealed class ApplyBlockOpsCommandHandler(
         }
 
         var targetType = string.IsNullOrWhiteSpace(op.Type) ? block.Type : op.Type;
-        if (!BlockTypes.CanHaveChildren(targetType) && HasChildren(block.Id, childrenByParent))
+        if (!BlockTypes.CanHaveChildren(targetType) && hasChildren(block.Id))
         {
             return BlockErrors.TypeChangeHasChildren;
         }
@@ -525,9 +544,6 @@ public sealed class ApplyBlockOpsCommandHandler(
 
         return list;
     }
-
-    private static bool HasChildren(Guid blockId, Dictionary<Guid, List<Block>> childrenByParent) =>
-        childrenByParent.TryGetValue(blockId, out var children) && children.Count > 0;
 
     private static int SubtreeHeight(Guid rootId, Dictionary<Guid, List<Block>> childrenByParent)
     {

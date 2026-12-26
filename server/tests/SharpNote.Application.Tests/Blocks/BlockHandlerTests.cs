@@ -781,6 +781,48 @@ public class BlockHandlerTests
     }
 
     [Fact]
+    public async Task Update_only_batch_preserves_noop_versions_and_rejects_unknown_or_foreign_ids()
+    {
+        var (s, _, blocks, access, doc, other) = Setup();
+        var handler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
+        var content = Json("""{"spans":[]}""");
+        var block = Block.Create(doc.Id, null, BlockTypes.Paragraph, content.GetRawText(), "", SortKeys.First());
+        var foreign = Block.Create(other.Id, null, BlockTypes.Paragraph, content.GetRawText(), "", SortKeys.First());
+        blocks.Blocks.AddRange([block, foreign]);
+        var updated = doc.UpdatedAtUtc;
+        s.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        var op = new BlockOpRequest(BlockOpNames.Update, $" {block.Id:N} ", Content: content, BaseVersion: 1);
+        var noop = await handler.Handle(new(doc.Id, [op, op]), default);
+        Assert.True(noop.IsSuccess);
+        Assert.All(noop.Value!.Results, result => Assert.Equal(1, result.Version));
+        Assert.Equal(updated, noop.Value.PageUpdatedAtUtc);
+
+        var wrongPage = await handler.Handle(new(doc.Id, [op with { BlockId = foreign.Id.ToString() }]), default);
+        Assert.Equal(BlockErrors.NotFound, wrongPage.Error);
+        var unknown = await handler.Handle(new(doc.Id, [op with { BlockId = "unknown" }]), default);
+        Assert.Equal(BlockErrors.UnknownTempId("unknown").Code, unknown.Error!.Code);
+        var stale = await handler.Handle(new(doc.Id, [op with { BaseVersion = 2 }, op with { BlockId = "unknown" }]), default);
+        Assert.Equal(BlockErrors.VersionConflict, stale.Error);
+    }
+
+    [Fact]
+    public async Task Update_only_batch_still_checks_the_full_page_limit()
+    {
+        var (s, _, blocks, access, doc, _) = Setup();
+        var handler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
+        var content = Json("""{"spans":[]}""");
+        foreach (var key in SortKeys.EvenlySpaced(Block.MaxBlocksPerPage + 1))
+        {
+            blocks.Blocks.Add(Block.Create(doc.Id, null, BlockTypes.Paragraph, content.GetRawText(), "", key));
+        }
+        var op = new BlockOpRequest(BlockOpNames.Update, blocks.Blocks[0].Id.ToString(), Content: content, BaseVersion: 1);
+        var result = await handler.Handle(new(doc.Id, [op]), default);
+        Assert.Equal(BlockErrors.MaxBlocksExceeded, result.Error);
+        Assert.False(Assert.Single(s.UnitOfWork.Transactions).Committed);
+    }
+
+    [Fact]
     public async Task ApplyBatch_still_allows_independent_edits_on_unrelated_blocks()
     {
         var (s, _, blocks, access, doc, _) = Setup();

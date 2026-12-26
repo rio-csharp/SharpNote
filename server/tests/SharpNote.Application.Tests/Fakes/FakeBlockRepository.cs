@@ -32,6 +32,16 @@ internal sealed class FakeBlockRepository : IBlockRepository
                 .ToList()
         );
 
+    public Task<IReadOnlyList<BlockUpdateTarget>> ListUpdateTargetsAsync(Guid pageId, Guid[] blockIds, CancellationToken cancellationToken)
+    {
+        var page = Blocks.Where(block => block.PageId == pageId).ToList();
+        return Task.FromResult<IReadOnlyList<BlockUpdateTarget>>(
+            page.Where(block => blockIds.Contains(block.Id))
+                .Select(block => new BlockUpdateTarget(block, page.Any(child => child.ParentBlockId == block.Id), page.Count))
+                .ToList()
+        );
+    }
+
     public void Add(Block block) => _pendingAdd.Add(block);
 
     public void AddRange(IEnumerable<Block> blocks) => _pendingAdd.AddRange(blocks);

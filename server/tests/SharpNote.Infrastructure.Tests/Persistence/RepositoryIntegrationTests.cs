@@ -221,6 +221,41 @@ public class RepositoryIntegrationTests(LocalDatabase database) : IClassFixture<
     }
 
     [Fact]
+    public async Task Update_targets_track_only_requested_blocks_on_the_page_and_see_unloaded_children()
+    {
+        database.SkipIfUnavailable();
+
+        var now = DateTimeOffset.UtcNow;
+        var owner = User.Create("targets", "targets@example.com", "Owner", "hash", now);
+        var notebook = Notebook.Create(owner.Id, "Notes", null, null, "notes", now);
+        var page = Page.Create(notebook.Id, null, "Doc", null, "doc", SortKeys.First(), now);
+        var other = Page.Create(notebook.Id, null, "Other", null, "other", SortKeys.Between(page.SortKey, null), now);
+        const string empty = """{"spans":[]}""";
+        var parent = Block.Create(page.Id, null, BlockTypes.Quote, empty, "", SortKeys.First());
+        var child = Block.Create(page.Id, parent.Id, BlockTypes.Paragraph, empty, "", SortKeys.First());
+        var leaf = Block.Create(page.Id, null, BlockTypes.Paragraph, empty, "", SortKeys.Between(parent.SortKey, null));
+        var foreign = Block.Create(other.Id, null, BlockTypes.Paragraph, empty, "", SortKeys.First());
+        await using var db = database.CreateContext();
+        db.AddRange(owner, notebook, page, other, parent, child, leaf, foreign);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var repository = new BlockRepository(db);
+        var targets = await repository.ListUpdateTargetsAsync(page.Id, [parent.Id, leaf.Id, parent.Id, foreign.Id], default);
+
+        Assert.Equal(2, targets.Count);
+        Assert.Equal(2, db.ChangeTracker.Entries<Block>().Count());
+        Assert.All(targets, target => Assert.Equal(3, target.PageBlockCount));
+        Assert.True(targets.Single(target => target.Block.Id == parent.Id).HasChildren);
+        var target = targets.Single(target => target.Block.Id == leaf.Id);
+        Assert.False(target.HasChildren);
+        target.Block.Update(BlockTypes.Paragraph, """{"spans":[{"text":"changed"}]}""", "changed");
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+        Assert.Equal(2, (await db.Blocks.SingleAsync(block => block.Id == leaf.Id)).Version);
+    }
+
+    [Fact]
     public async Task Block_version_concurrency_token_rejects_stale_concurrent_update()
     {
         database.SkipIfUnavailable();

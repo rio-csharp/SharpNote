@@ -21,6 +21,18 @@ internal sealed class BlockRepository(SharpNoteDbContext dbContext) : IBlockRepo
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<BlockUpdateTarget>> ListUpdateTargetsAsync(
+        Guid pageId,
+        Guid[] blockIds,
+        CancellationToken cancellationToken
+    )
+    {
+        var page = dbContext.Blocks.Where(block => block.PageId == pageId);
+        return await page.Where(block => blockIds.Contains(block.Id))
+            .Select(block => new BlockUpdateTarget(block, page.Any(child => child.ParentBlockId == block.Id), page.Count()))
+            .ToListAsync(cancellationToken);
+    }
+
     public void Add(Block block) => dbContext.Blocks.Add(block);
 
     public void AddRange(IEnumerable<Block> blocks) => dbContext.Blocks.AddRange(blocks);
