@@ -66,13 +66,17 @@ function useOptimisticFieldMutation<K extends PatchableField>({
   onActionError: (error: unknown) => void;
 }) {
   return useMutation({
-    mutationFn: (payload: { pageId: string; value: PageTreeNode[K] }) =>
-      request(payload.pageId, payload.value).then((updated) => ({
+    mutationFn: (payload: { pageId: string; value: PageTreeNode[K] }) => {
+      const expectedContext = contextKeyRef.current;
+      const targetTreeKey = treeQueryKey;
+      const targetNotebookId = notebookId;
+      return request(payload.pageId, payload.value).then((updated) => ({
         updated,
-        expectedContext: contextKeyRef.current,
-        targetTreeKey: treeQueryKey,
-        targetNotebookId: notebookId,
-      })),
+        expectedContext,
+        targetTreeKey,
+        targetNotebookId,
+      }));
+    },
     onMutate: (payload) => {
       onActionError(null);
       const expectedContext = contextKeyRef.current;
@@ -271,13 +275,17 @@ export function usePageMutations({
   });
 
   const slugMutation = useMutation({
-    mutationFn: (payload: { pageId: string; slug: string }) =>
-      pageApi.changeSlug(payload.pageId, payload.slug).then((updated) => ({
+    mutationFn: (payload: { pageId: string; slug: string }) => {
+      const expectedContext = contextKeyRef.current;
+      const targetNotebookId = notebookId;
+      const targetTreeKey = treeQueryKey;
+      return pageApi.changeSlug(payload.pageId, payload.slug).then((updated) => ({
         updated,
-        expectedContext: contextKeyRef.current,
-        targetNotebookId: notebookId,
-        targetTreeKey: treeQueryKey,
-      })),
+        expectedContext,
+        targetNotebookId,
+        targetTreeKey,
+      }));
+    },
     onSuccess: ({ updated, expectedContext, targetNotebookId, targetTreeKey }) => {
       if (!isSameContext(expectedContext)) {
         return;

@@ -95,9 +95,17 @@ export function ProfilePage() {
             </dl>
           </>
         ) : quotaQuery.isError ? (
-          <p className="text-xs text-danger" role="alert">
-            {t('profile.quotaError')}
-          </p>
+          <div className="flex items-center gap-3" role="alert">
+            <p className="text-xs text-danger">{t('profile.quotaError')}</p>
+            <button
+              type="button"
+              className="btn btn--tonal h-7 px-2.5 text-xs"
+              disabled={quotaQuery.isFetching}
+              onClick={() => void quotaQuery.refetch()}
+            >
+              {t('notebooks.retry')}
+            </button>
+          </div>
         ) : (
           <p className="text-xs text-muted">{t('profile.loadingQuota')}</p>
         )}

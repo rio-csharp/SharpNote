@@ -4,13 +4,25 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export function HighlightedText({ text, query }: { text: string; query: string }) {
-  const term = query.trim();
+export function HighlightedText({
+  text,
+  query,
+  collapseWhitespace = false,
+}: {
+  text: string;
+  query: string;
+  collapseWhitespace?: boolean;
+}) {
+  const term = collapseWhitespace ? query.trim().replace(/\s+/g, ' ') : query.trim();
   if (!term) {
     return <>{text}</>;
   }
 
-  const pattern = new RegExp(`(${escapeRegExp(term)})`, 'gi');
+  const escaped = escapeRegExp(term);
+  const pattern = new RegExp(
+    `(${collapseWhitespace ? escaped.replace(/ /g, '\\s+') : escaped})`,
+    'gi',
+  );
   const parts = text.split(pattern);
   if (parts.length === 1) {
     return <>{text}</>;

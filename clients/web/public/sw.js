@@ -28,7 +28,9 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== ASSETS_CACHE && key !== SHELL_CACHE)
+            .filter(
+              (key) => key.startsWith('sharpnote-') && key !== ASSETS_CACHE && key !== SHELL_CACHE,
+            )
             .map((key) => caches.delete(key)),
         ),
       )

@@ -279,11 +279,15 @@ export function SlashCommandMenu({ editor, containerRef }: SlashCommandMenuProps
       setActiveIndex(0);
     };
 
+    const closeSlash = () => setSlash(null);
+
     editor.on('selectionUpdate', updateSlash);
     editor.on('update', updateSlash);
+    editor.on('blur', closeSlash);
     return () => {
       editor.off('selectionUpdate', updateSlash);
       editor.off('update', updateSlash);
+      editor.off('blur', closeSlash);
     };
   }, [editor, containerRef]);
 
@@ -293,6 +297,9 @@ export function SlashCommandMenu({ editor, containerRef }: SlashCommandMenuProps
     }
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (editor.isDestroyed || !editor.isFocused) {
+        return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();

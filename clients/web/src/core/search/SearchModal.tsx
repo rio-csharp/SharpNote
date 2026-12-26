@@ -401,7 +401,11 @@ export function SearchModal({
                         </div>
                         {hit.blockId ? (
                           <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted">
-                            <HighlightedText text={hit.snippet} query={debouncedQuery} />
+                            <HighlightedText
+                              text={hit.snippet}
+                              query={debouncedQuery}
+                              collapseWhitespace
+                            />
                           </p>
                         ) : (
                           <p className="mt-0.5 text-[0.6875rem] text-muted/80">
