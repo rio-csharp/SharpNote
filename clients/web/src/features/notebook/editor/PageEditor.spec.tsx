@@ -267,6 +267,58 @@ describe('PageEditor', () => {
     expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument();
   });
 
+  it('finds the last block without measuring every sibling and drops it before the first', async () => {
+    const user = userEvent.setup();
+    const blocks = Array.from({ length: 128 }, (_, index): BlockResponse => ({
+      id: crypto.randomUUID(),
+      type: 'paragraph',
+      parentBlockId: null,
+      content: { spans: [{ text: `Block ${index}` }] },
+      version: 1,
+    }));
+    vi.spyOn(blockApi, 'list').mockResolvedValue(blocks);
+    const { container } = renderEditor();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const canvas = container.querySelector<HTMLElement>('.sn-editor')!;
+    const documentRoot = canvas.querySelector<HTMLElement>('.ProseMirror')!;
+    let reads = 0;
+    Array.from(documentRoot.children).forEach((node, index) => {
+      vi.spyOn(node, 'getBoundingClientRect').mockImplementation(() => {
+        reads++;
+        return new DOMRect(0, index * 40, 300, 30);
+      });
+    });
+
+    fireEvent.mouseMove(canvas, { clientY: 127 * 40 + 10 });
+    const handle = canvas.querySelector<HTMLElement>('[data-block-drag-handle]')!;
+    expect(handle.style.top).toBe(`${127 * 40 + 3}px`);
+    expect(reads).toBeLessThan(16);
+    const dataTransfer = { setData: vi.fn() };
+    fireEvent.dragStart(handle.querySelector('button')!, { dataTransfer });
+    expect(dataTransfer.setData).toHaveBeenCalledWith('text/plain', '127');
+    fireEvent(canvas, new MouseEvent('dragover', { clientY: 5, bubbles: true, cancelable: true }));
+    fireEvent.drop(canvas);
+    expect(documentRoot.firstElementChild).toHaveAttribute('data-block-id', blocks[127]!.id);
+    expect(documentRoot.childElementCount).toBe(128);
+  });
+
+  it('ignores folded paragraphs when locating the next visible heading', async () => {
+    const user = userEvent.setup();
+    const blocks = makeBlocks();
+    blocks.push({ ...blocks[0]!, id: crypto.randomUUID() });
+    vi.spyOn(blockApi, 'list').mockResolvedValue(blocks);
+    const { container } = renderEditor();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const canvas = container.querySelector<HTMLElement>('.sn-editor')!;
+    fireEvent.click(canvas.querySelector('.sn-heading-fold-btn')!);
+    const children = canvas.querySelector('.ProseMirror')!.children;
+    expect(children[1]).toHaveClass('sn-heading-folded-child');
+    vi.spyOn(children[0]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -60, 300, 30));
+    vi.spyOn(children[2]!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, -5, 300, 30));
+    fireEvent.mouseMove(canvas, { clientY: 2 });
+    expect(canvas.querySelector<HTMLElement>('[data-block-drag-handle]')?.style.top).toBe('-2px');
+  });
+
   it('handles empty pages without throwing when entering edit mode', async () => {
     const user = userEvent.setup();
     vi.spyOn(blockApi, 'list').mockResolvedValue([]);
