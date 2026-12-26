@@ -306,14 +306,12 @@ function PageEditorCanvas({
       containerRef: editorContainerRef,
     });
 
-  const effectiveEditing = isEditing;
-
   useEffect(() => {
-    isEditingRef.current = effectiveEditing;
-    if (effectiveEditing) {
+    isEditingRef.current = isEditing;
+    if (isEditing) {
       useAudioPlayerStore.getState().stopAll();
     }
-  }, [effectiveEditing]);
+  }, [isEditing]);
 
   useEffect(() => {
     return () => {
@@ -423,7 +421,7 @@ function PageEditorCanvas({
   }, [initialRevealBlockId, editor, blocks, revealBlock, onRevealHandled]);
 
   useEffect(() => {
-    if (!effectiveEditing) {
+    if (!isEditing) {
       isDirtyRef.current = false;
       onOutlineChangeRef.current(extractOutlineFromDoc(initialDoc));
       onDirtyChangeRef.current?.(false);
@@ -431,10 +429,10 @@ function PageEditorCanvas({
         editor.setEditable(false, true);
       }
     }
-  }, [initialDoc, effectiveEditing, editor]);
+  }, [initialDoc, isEditing, editor]);
 
   useEffect(() => {
-    if (!editor || editor.isDestroyed || effectiveEditing) {
+    if (!editor || editor.isDestroyed || isEditing) {
       return;
     }
     if (lastSyncedBlocksRef.current === blocks) {
@@ -446,7 +444,7 @@ function PageEditorCanvas({
     editor.commands.setContent(doc, { emitUpdate: false });
     editor.setEditable(false, true);
     onOutlineChangeRef.current(extractOutlineFromDoc(doc));
-  }, [editor, blocks, effectiveEditing]);
+  }, [editor, blocks, isEditing]);
 
   useDismissibleMenu(menuOpen, closeMenu, '[data-page-editor-menu]');
 
@@ -693,7 +691,7 @@ function PageEditorCanvas({
   function handleDownloadLocalDraft(): void {
     flushPendingEdits();
     const content =
-      effectiveEditing && editor && !editor.isDestroyed
+      isEditing && editor && !editor.isDestroyed
         ? JSON.stringify(editor.getJSON(), null, 2)
         : draft?.content;
     if (!content) return;
@@ -749,7 +747,7 @@ function PageEditorCanvas({
 
   const audioErrorKey = useAudioPlayerStore((s) => s.errorKey);
   const clearAudioError = useAudioPlayerStore((s) => s.clearError);
-  const showEmptyReadState = !effectiveEditing && !syncFailed && blocks.length === 0;
+  const showEmptyReadState = !isEditing && !syncFailed && blocks.length === 0;
   const conflictFailure = isConflictError(saveError);
 
   const headerActionsRef = useRef({
@@ -772,7 +770,7 @@ function PageEditorCanvas({
   useEffect(() => {
     if (!onHeaderStateChange) return;
     onHeaderStateChange({
-      isEditing: effectiveEditing,
+      isEditing,
       canEdit,
       saving: saveMutation.isPending || isReloading || activeUploadsCount > 0,
       exporting: io.exporting,
@@ -784,7 +782,7 @@ function PageEditorCanvas({
     });
   }, [
     onHeaderStateChange,
-    effectiveEditing,
+    isEditing,
     canEdit,
     saveMutation.isPending,
     isReloading,
@@ -799,7 +797,7 @@ function PageEditorCanvas({
 
   const actionControls = (
     <EditorHeaderActions
-      isEditing={effectiveEditing}
+      isEditing={isEditing}
       canEdit={canEdit}
       saving={saveMutation.isPending || isReloading || activeUploadsCount > 0}
       exporting={io.exporting}
@@ -814,7 +812,7 @@ function PageEditorCanvas({
   );
 
   return (
-    <div className={`flex flex-col gap-5 ${effectiveEditing ? 'pb-[45vh]' : 'pb-8'}`}>
+    <div className={`flex flex-col gap-5 ${isEditing ? 'pb-[45vh]' : 'pb-8'}`}>
       {onHeaderStateChange ? null : headerActionsSlot ? (
         createPortal(actionControls, headerActionsSlot)
       ) : (
@@ -823,7 +821,7 @@ function PageEditorCanvas({
 
       <PageEditorBanners
         pageSlug={page.slug}
-        effectiveEditing={effectiveEditing}
+        isEditing={isEditing}
         canWrite={canWrite}
         canEdit={canEdit}
         blocksVerified={blocksVerified}
@@ -852,22 +850,22 @@ function PageEditorCanvas({
           ref={editorContainerRef}
           onClick={handleReadClick}
           data-font-size={fontSize}
-          className={`sn-editor relative ${effectiveEditing ? 'pl-11' : 'sn-editor--readonly'} ${showEmptyReadState ? 'hidden' : ''}`}
+          className={`sn-editor relative ${isEditing ? 'pl-11' : 'sn-editor--readonly'} ${showEmptyReadState ? 'hidden' : ''}`}
         >
-          {editor && effectiveEditing && !saveMutation.isPending && !isReloading && (
+          {editor && isEditing && !saveMutation.isPending && !isReloading && (
             <>
               <FormattingBubbleMenu editor={editor} containerRef={editorContainerRef} />
               <SlashCommandMenu editor={editor} containerRef={editorContainerRef} />
               <BlockDragHandle editor={editor} containerRef={editorContainerRef} />
             </>
           )}
-          {!effectiveEditing && wordPopover && (
+          {!isEditing && wordPopover && (
             <WordPronunciationPopover
               target={wordPopover}
               onClose={() => setWordPopover(null)}
             />
           )}
-          {!effectiveEditing && footnotePopover && (
+          {!isEditing && footnotePopover && (
             <FootnotePopover
               target={footnotePopover}
               onClose={() => setFootnotePopover(null)}

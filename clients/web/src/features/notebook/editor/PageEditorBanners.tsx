@@ -5,7 +5,7 @@ import { useTranslator, type MessageKey } from '@core/i18n/translator';
 
 interface PageEditorBannersProps {
   pageSlug: string;
-  effectiveEditing: boolean;
+  isEditing: boolean;
   canWrite: boolean;
   canEdit: boolean;
   blocksVerified: boolean;
@@ -31,7 +31,7 @@ interface PageEditorBannersProps {
 
 export function PageEditorBanners({
   pageSlug,
-  effectiveEditing,
+  isEditing,
   canWrite,
   canEdit,
   blocksVerified,
@@ -69,7 +69,7 @@ export function PageEditorBanners({
 
       {draftFailed && <p role="alert">{t('editor.draft.storageError')}</p>}
 
-      {draft && !effectiveEditing && canWrite && (
+      {draft && !isEditing && canWrite && (
         <div
           className="flex flex-wrap items-center gap-3 rounded-xl bg-card px-4 py-3 text-sm"
           role="status"
