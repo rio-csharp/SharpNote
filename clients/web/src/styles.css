@@ -73,6 +73,14 @@ dialog {
   dialog {
     transform: scale(0.96) translateY(6px);
   }
+
+  dialog[data-drawer='left'] {
+    transform: translateX(-16px);
+  }
+
+  dialog[data-drawer='right'] {
+    transform: translateX(16px);
+  }
 }
 
 dialog[open] {
@@ -87,6 +95,28 @@ dialog[open] {
 
     @starting-style {
       transform: scale(0.96) translateY(6px);
+    }
+  }
+}
+
+dialog[data-drawer][open] {
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateX(0);
+  }
+}
+
+dialog[data-drawer='left'][open] {
+  @media (prefers-reduced-motion: no-preference) {
+    @starting-style {
+      transform: translateX(-16px);
+    }
+  }
+}
+
+dialog[data-drawer='right'][open] {
+  @media (prefers-reduced-motion: no-preference) {
+    @starting-style {
+      transform: translateX(16px);
     }
   }
 }
