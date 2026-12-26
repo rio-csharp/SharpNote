@@ -1,11 +1,9 @@
 import type { ReactNode } from 'react';
 import type { Draft } from '@core/drafts/draft-storage';
-import { describeProblem } from '@core/http/api-problem';
 import { useTranslator, type MessageKey } from '@core/i18n/translator';
 
 interface PageEditorBannersProps {
-  pageSlug: string;
-  effectiveEditing: boolean;
+  isEditing: boolean;
   canWrite: boolean;
   canEdit: boolean;
   blocksVerified: boolean;
@@ -17,8 +15,8 @@ interface PageEditorBannersProps {
   invalidDraft: boolean;
   onRestoreDraft: () => void;
   onDiscardDraftClick: () => void;
-  saveError: unknown;
-  saveValidationMessage: string | null;
+  saveErrorMessage: string | null;
+  canDownloadDraft: boolean;
   conflictFailure: boolean;
   onDownloadLocalDraft: () => void;
   onReloadLatest: () => void;
@@ -30,8 +28,7 @@ interface PageEditorBannersProps {
 }
 
 export function PageEditorBanners({
-  pageSlug,
-  effectiveEditing,
+  isEditing,
   canWrite,
   canEdit,
   blocksVerified,
@@ -43,8 +40,8 @@ export function PageEditorBanners({
   invalidDraft,
   onRestoreDraft,
   onDiscardDraftClick,
-  saveError,
-  saveValidationMessage,
+  saveErrorMessage,
+  canDownloadDraft,
   conflictFailure,
   onDownloadLocalDraft,
   onReloadLatest,
@@ -69,7 +66,7 @@ export function PageEditorBanners({
 
       {draftFailed && <p role="alert">{t('editor.draft.storageError')}</p>}
 
-      {draft && !effectiveEditing && canWrite && (
+      {draft && !isEditing && canWrite && (
         <div
           className="flex flex-wrap items-center gap-3 rounded-xl bg-card px-4 py-3 text-sm"
           role="status"
@@ -93,26 +90,22 @@ export function PageEditorBanners({
               {t('editor.draft.restore')}
             </button>
           )}
-          <a
-            className="btn btn--tonal"
-            download={`${pageSlug}.draft.json`}
-            href={`data:application/json;charset=utf-8,${encodeURIComponent(draft.content)}`}
-          >
+          <button type="button" className="btn btn--tonal" onClick={onDownloadLocalDraft}>
             {t('editor.draft.download')}
-          </a>
+          </button>
           <button type="button" onClick={onDiscardDraftClick}>
             {t('editor.draft.discard')}
           </button>
         </div>
       )}
 
-      {(saveError !== null || saveValidationMessage !== null) && (
+      {saveErrorMessage !== null && (
         <div
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-error-soft px-3.5 py-2.5 text-sm text-on-error-soft"
           role="alert"
         >
-          <span>{saveValidationMessage ?? describeProblem(saveError, t).message}</span>
-          {conflictFailure && (
+          <span>{saveErrorMessage}</span>
+          {canDownloadDraft && (
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -121,13 +114,15 @@ export function PageEditorBanners({
               >
                 {t('editor.draft.download')}
               </button>
-              <button
-                type="button"
-                className="btn btn--tonal h-7 px-2.5 text-xs"
-                onClick={onReloadLatest}
-              >
-                {t('editor.reloadLatest')}
-              </button>
+              {conflictFailure && (
+                <button
+                  type="button"
+                  className="btn btn--tonal h-7 px-2.5 text-xs"
+                  onClick={onReloadLatest}
+                >
+                  {t('editor.reloadLatest')}
+                </button>
+              )}
             </div>
           )}
         </div>

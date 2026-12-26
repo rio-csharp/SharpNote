@@ -1,6 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { EditorContent, useEditor } from '@tiptap/react';
-import 'katex/dist/katex.min.css';
+import { EditorContent, useEditor, type Editor } from '@tiptap/react';
 import {
   useCallback,
   useEffect,
@@ -17,7 +16,7 @@ import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
 import { useEditorFontSizeStore } from '@core/editor/editor-font-size-store';
 import { HttpError } from '@core/http/http-error';
-import { translate, useTranslator } from '@core/i18n/translator';
+import { translate, useTranslator, type TranslateFn } from '@core/i18n/translator';
 import { useAudioPlayerStore } from '@core/media/audio-player-store';
 import { EditorNotebookContext } from '@core/media/use-media-url';
 import type { PageDetail } from '@core/pages/page-api';
@@ -30,12 +29,14 @@ import {
   pageKeys,
 } from '@core/query/notebook-cache';
 import { ConfirmModal } from '@core/ui/ConfirmModal';
+import { downloadBlob } from '@core/ui/download-blob';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import {
   blocksToDoc,
   docToFlatBlocks,
   extractOutlineFromDoc,
   isGuid,
+  serializeDraftForDownload,
   type OutlineItem,
 } from './block-adapter';
 import { diffBlocksToOps, hasBlockChanges, MaxBlockDepthError } from './block-diff';
@@ -82,8 +83,37 @@ export interface PageEditorProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
+class BatchLimitError extends Error {
+  readonly count: number;
+
+  constructor(count: number) {
+    super(`Batch contains ${count} operations; maximum is ${MAX_OPS_PER_BATCH}.`);
+    this.count = count;
+  }
+}
+
+function describeSaveError(error: unknown, t: TranslateFn): string | null {
+  if (error === null) return null;
+  if (error instanceof BatchLimitError) {
+    return t('editor.tooManyOps', { count: error.count, limit: MAX_OPS_PER_BATCH });
+  }
+  if (error instanceof MaxBlockDepthError) return t('problem.blockMaxDepthExceeded');
+  return describeProblem(error, t).message;
+}
+
 function isConflictError(error: unknown): boolean {
   return error instanceof HttpError && error.status === 409;
+}
+
+function showReadOnlyDocument(
+  editor: Editor,
+  blocks: readonly BlockResponse[],
+  onOutlineChange: PageEditorProps['onOutlineChange'],
+): void {
+  const doc = blocksToDoc(blocks);
+  editor.commands.setContent(doc, { emitUpdate: false });
+  editor.setEditable(false, true);
+  onOutlineChange(extractOutlineFromDoc(doc));
 }
 
 export function PageEditor({
@@ -281,7 +311,6 @@ function PageEditorCanvas({
   const [isEditing, setIsEditing] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
   const [reloadError, setReloadError] = useState<unknown>(null);
-  const [saveValidationMessage, setSaveValidationMessage] = useState<string | null>(null);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const [confirmConflictReloadOpen, setConfirmConflictReloadOpen] = useState(false);
   const [isReloading, setIsReloading] = useState(false);
@@ -306,14 +335,12 @@ function PageEditorCanvas({
       containerRef: editorContainerRef,
     });
 
-  const effectiveEditing = isEditing;
-
   useEffect(() => {
-    isEditingRef.current = effectiveEditing;
-    if (effectiveEditing) {
+    isEditingRef.current = isEditing;
+    if (isEditing) {
       useAudioPlayerStore.getState().stopAll();
     }
-  }, [effectiveEditing]);
+  }, [isEditing]);
 
   useEffect(() => {
     return () => {
@@ -423,7 +450,7 @@ function PageEditorCanvas({
   }, [initialRevealBlockId, editor, blocks, revealBlock, onRevealHandled]);
 
   useEffect(() => {
-    if (!effectiveEditing) {
+    if (!isEditing) {
       isDirtyRef.current = false;
       onOutlineChangeRef.current(extractOutlineFromDoc(initialDoc));
       onDirtyChangeRef.current?.(false);
@@ -431,10 +458,10 @@ function PageEditorCanvas({
         editor.setEditable(false, true);
       }
     }
-  }, [initialDoc, effectiveEditing, editor]);
+  }, [initialDoc, isEditing, editor]);
 
   useEffect(() => {
-    if (!editor || editor.isDestroyed || effectiveEditing) {
+    if (!editor || editor.isDestroyed || isEditing) {
       return;
     }
     if (lastSyncedBlocksRef.current === blocks) {
@@ -442,11 +469,8 @@ function PageEditorCanvas({
     }
     lastSyncedBlocksRef.current = blocks;
     baselineRef.current = blocks;
-    const doc = blocksToDoc(blocks);
-    editor.commands.setContent(doc, { emitUpdate: false });
-    editor.setEditable(false, true);
-    onOutlineChangeRef.current(extractOutlineFromDoc(doc));
-  }, [editor, blocks, effectiveEditing]);
+    showReadOnlyDocument(editor, blocks, onOutlineChangeRef.current);
+  }, [editor, blocks, isEditing]);
 
   useDismissibleMenu(menuOpen, closeMenu, '[data-page-editor-menu]');
 
@@ -501,7 +525,7 @@ function PageEditorCanvas({
       const ops = diffBlocksToOps(baselineRef.current, flat);
 
       if (ops.length > MAX_OPS_PER_BATCH) {
-        throw new Error('TOO_MANY_OPS');
+        throw new BatchLimitError(ops.length);
       }
 
       if (ops.length > 0) {
@@ -512,7 +536,6 @@ function PageEditorCanvas({
       drafts.flush();
       setSaveError(null);
       setReloadError(null);
-      setSaveValidationMessage(null);
       if (editor && !editor.isDestroyed) {
         editor.setEditable(false, true);
       }
@@ -535,13 +558,7 @@ function PageEditorCanvas({
       if (editor && !editor.isDestroyed) {
         editor.setEditable(true, true);
       }
-      if (error instanceof Error && error.message === 'TOO_MANY_OPS') {
-        setSaveValidationMessage(t('editor.tooManyOps'));
-      } else if (error instanceof MaxBlockDepthError) {
-        setSaveValidationMessage(t('problem.blockMaxDepthExceeded'));
-      } else {
-        setSaveError(error);
-      }
+      setSaveError(error);
     },
   });
 
@@ -647,7 +664,6 @@ function PageEditorCanvas({
     onDirtyChangeRef.current?.(restore);
     setSaveError(null);
     setReloadError(null);
-    setSaveValidationMessage(null);
     setMenuOpen(false);
     setIsEditing(true);
     editor.setEditable(true, true);
@@ -673,12 +689,8 @@ function PageEditorCanvas({
     setIsEditing(false);
     setSaveError(null);
     setReloadError(null);
-    setSaveValidationMessage(null);
     if (editor && !editor.isDestroyed) {
-      const doc = blocksToDoc(blocks);
-      editor.commands.setContent(doc, { emitUpdate: false });
-      editor.setEditable(false, true);
-      onOutlineChangeRef.current(extractOutlineFromDoc(doc));
+      showReadOnlyDocument(editor, blocks, onOutlineChangeRef.current);
     }
   }
 
@@ -691,21 +703,16 @@ function PageEditorCanvas({
   }
 
   function handleDownloadLocalDraft(): void {
-    flushPendingEdits();
-    const content =
-      effectiveEditing && editor && !editor.isDestroyed
-        ? JSON.stringify(editor.getJSON(), null, 2)
-        : draft?.content;
-    if (!content) return;
-    const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${page.slug.replace(/[/\\:?*"<>|]/g, '-') || 'page'}.draft.json`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    let liveDoc = null;
+    if (isEditing && editor && !editor.isDestroyed) {
+      flushPendingEdits();
+      liveDoc = editor.getJSON();
+    }
+    const serialized = serializeDraftForDownload(draft?.content, liveDoc, editor?.schema);
+    if (!serialized) return;
+    const blob = new Blob([serialized.content], { type: 'application/json;charset=utf-8' });
+    const slug = page.slug.replace(/[/\\:?*"<>|]/g, '-') || 'page';
+    downloadBlob(blob, `${slug}.draft.${serialized.extension}`);
   }
 
   async function handleReloadLatest(): Promise<void> {
@@ -713,7 +720,6 @@ function PageEditorCanvas({
     isReloadingRef.current = true;
     setIsReloading(true);
     setReloadError(null);
-    setSaveValidationMessage(null);
     if (editor && !editor.isDestroyed) {
       editor.setEditable(false, true);
     }
@@ -732,10 +738,7 @@ function PageEditorCanvas({
       if (editor && !editor.isDestroyed) {
         baselineRef.current = result.data;
         lastSyncedBlocksRef.current = result.data;
-        const doc = blocksToDoc(result.data);
-        editor.commands.setContent(doc, { emitUpdate: false });
-        editor.setEditable(false, true);
-        onOutlineChangeRef.current(extractOutlineFromDoc(doc));
+        showReadOnlyDocument(editor, result.data, onOutlineChangeRef.current);
       }
       localDirtyCountRef.current = 0;
       isDirtyRef.current = false;
@@ -749,7 +752,7 @@ function PageEditorCanvas({
 
   const audioErrorKey = useAudioPlayerStore((s) => s.errorKey);
   const clearAudioError = useAudioPlayerStore((s) => s.clearError);
-  const showEmptyReadState = !effectiveEditing && !syncFailed && blocks.length === 0;
+  const showEmptyReadState = !isEditing && !syncFailed && blocks.length === 0;
   const conflictFailure = isConflictError(saveError);
 
   const headerActionsRef = useRef({
@@ -772,7 +775,7 @@ function PageEditorCanvas({
   useEffect(() => {
     if (!onHeaderStateChange) return;
     onHeaderStateChange({
-      isEditing: effectiveEditing,
+      isEditing,
       canEdit,
       saving: saveMutation.isPending || isReloading || activeUploadsCount > 0,
       exporting: io.exporting,
@@ -784,7 +787,7 @@ function PageEditorCanvas({
     });
   }, [
     onHeaderStateChange,
-    effectiveEditing,
+    isEditing,
     canEdit,
     saveMutation.isPending,
     isReloading,
@@ -799,7 +802,7 @@ function PageEditorCanvas({
 
   const actionControls = (
     <EditorHeaderActions
-      isEditing={effectiveEditing}
+      isEditing={isEditing}
       canEdit={canEdit}
       saving={saveMutation.isPending || isReloading || activeUploadsCount > 0}
       exporting={io.exporting}
@@ -814,7 +817,7 @@ function PageEditorCanvas({
   );
 
   return (
-    <div className={`flex flex-col gap-5 ${effectiveEditing ? 'pb-[45vh]' : 'pb-8'}`}>
+    <div className={`flex flex-col gap-5 ${isEditing ? 'pb-[45vh]' : 'pb-8'}`}>
       {onHeaderStateChange ? null : headerActionsSlot ? (
         createPortal(actionControls, headerActionsSlot)
       ) : (
@@ -822,8 +825,7 @@ function PageEditorCanvas({
       )}
 
       <PageEditorBanners
-        pageSlug={page.slug}
-        effectiveEditing={effectiveEditing}
+        isEditing={isEditing}
         canWrite={canWrite}
         canEdit={canEdit}
         blocksVerified={blocksVerified}
@@ -835,8 +837,8 @@ function PageEditorCanvas({
         invalidDraft={invalidDraft}
         onRestoreDraft={() => startEditing(true)}
         onDiscardDraftClick={() => setConfirmDiscardOpen(true)}
-        saveError={reloadError ?? saveError}
-        saveValidationMessage={saveValidationMessage}
+        saveErrorMessage={describeSaveError(reloadError ?? saveError, t)}
+        canDownloadDraft={conflictFailure || saveError instanceof BatchLimitError}
         conflictFailure={conflictFailure}
         onDownloadLocalDraft={handleDownloadLocalDraft}
         onReloadLatest={() => setConfirmConflictReloadOpen(true)}
@@ -852,22 +854,22 @@ function PageEditorCanvas({
           ref={editorContainerRef}
           onClick={handleReadClick}
           data-font-size={fontSize}
-          className={`sn-editor relative ${effectiveEditing ? 'pl-11' : 'sn-editor--readonly'} ${showEmptyReadState ? 'hidden' : ''}`}
+          className={`sn-editor relative ${isEditing ? 'pl-11' : 'sn-editor--readonly'} ${showEmptyReadState ? 'hidden' : ''}`}
         >
-          {editor && effectiveEditing && !saveMutation.isPending && !isReloading && (
+          {editor && isEditing && !saveMutation.isPending && !isReloading && (
             <>
               <FormattingBubbleMenu editor={editor} containerRef={editorContainerRef} />
               <SlashCommandMenu editor={editor} containerRef={editorContainerRef} />
               <BlockDragHandle editor={editor} containerRef={editorContainerRef} />
             </>
           )}
-          {!effectiveEditing && wordPopover && (
+          {!isEditing && wordPopover && (
             <WordPronunciationPopover
               target={wordPopover}
               onClose={() => setWordPopover(null)}
             />
           )}
-          {!effectiveEditing && footnotePopover && (
+          {!isEditing && footnotePopover && (
             <FootnotePopover
               target={footnotePopover}
               onClose={() => setFootnotePopover(null)}

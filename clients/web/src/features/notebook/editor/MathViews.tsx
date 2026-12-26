@@ -1,18 +1,23 @@
 import { NodeViewWrapper, useEditorState, type NodeViewProps } from '@tiptap/react';
-import katex from 'katex';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslator } from '@core/i18n/translator';
 
-function renderKatexSafe(expression: string, displayMode: boolean): string | null {
-  try {
-    return katex.renderToString(expression, {
-      displayMode,
-      throwOnError: false,
-      strict: false,
+const loadRenderer = () => import('./render-katex');
+type MathRenderer = Awaited<ReturnType<typeof loadRenderer>>;
+
+let rendererPromise: Promise<MathRenderer> | undefined;
+
+function useMathRenderer() {
+  const [renderer, setRenderer] = useState<MathRenderer | null>(null);
+
+  useEffect(() => {
+    rendererPromise ??= loadRenderer();
+    void rendererPromise.then(setRenderer, () => {
+      rendererPromise = undefined;
     });
-  } catch {
-    return null;
-  }
+  }, []);
+
+  return renderer;
 }
 
 export function InlineMathView({ node, editor, updateAttributes }: NodeViewProps) {
@@ -25,6 +30,7 @@ export function InlineMathView({ node, editor, updateAttributes }: NodeViewProps
   });
   const [editing, setEditing] = useState(editable && expression.length === 0);
   const [draft, setDraft] = useState(expression);
+  const renderer = useMathRenderer();
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -68,7 +74,7 @@ export function InlineMathView({ node, editor, updateAttributes }: NodeViewProps
     );
   }
 
-  const html = expression ? renderKatexSafe(expression, false) : null;
+  const html = expression ? renderer?.renderKatexSafe(expression, false) : null;
 
   return (
     <NodeViewWrapper
@@ -94,7 +100,7 @@ export function InlineMathView({ node, editor, updateAttributes }: NodeViewProps
       {html ? (
         <span dangerouslySetInnerHTML={{ __html: html }} />
       ) : expression ? (
-        <span className="font-mono text-xs text-error">{expression}</span>
+        <span className={`font-mono text-xs ${renderer ? 'text-error' : ''}`}>{expression}</span>
       ) : (
         <span className="font-mono text-xs text-muted">$...$</span>
       )}
@@ -125,8 +131,9 @@ export function MathBlockView({ node, editor, updateAttributes }: NodeViewProps)
     setEditing(false);
   }
 
+  const renderer = useMathRenderer();
   const activeSource = editing ? draft : expression;
-  const previewHtml = activeSource.trim() ? renderKatexSafe(activeSource, true) : null;
+  const previewHtml = activeSource.trim() ? renderer?.renderKatexSafe(activeSource, true) : null;
 
   return (
     <NodeViewWrapper className="sn-math-block my-4" contentEditable={false}>
@@ -159,7 +166,9 @@ export function MathBlockView({ node, editor, updateAttributes }: NodeViewProps)
               dangerouslySetInnerHTML={{ __html: previewHtml }}
             />
           ) : activeSource.trim() ? (
-            <div className="overflow-x-auto rounded-xl bg-surface-soft/60 px-3 py-2 text-center font-mono text-xs text-error">
+            <div
+              className={`overflow-x-auto rounded-xl bg-surface-soft/60 px-3 py-2 text-center font-mono text-xs ${renderer ? 'text-error' : ''}`}
+            >
               {activeSource}
             </div>
           ) : null}
@@ -191,7 +200,9 @@ export function MathBlockView({ node, editor, updateAttributes }: NodeViewProps)
           {previewHtml ? (
             <div dangerouslySetInnerHTML={{ __html: previewHtml }} />
           ) : activeSource.trim() ? (
-            <span className="font-mono text-xs text-error">{activeSource}</span>
+            <span className={`font-mono text-xs ${renderer ? 'text-error' : ''}`}>
+              {activeSource}
+            </span>
           ) : (
             <span className="text-xs text-muted">
               {editable ? t('editor.mathClickToEdit') : t('editor.mathEmpty')}

@@ -1,6 +1,5 @@
 using SharpNote.Application.Common;
-using SharpNote.Application.Notebooks.Shared;
-using SharpNote.Application.Pages.Shared;
+using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Domain.Notebooks;
 using SharpNote.Domain.Pages;
 

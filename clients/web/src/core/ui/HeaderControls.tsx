@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '@core/auth/auth-store';
 import { sessionManager } from '@core/auth/session-manager';
@@ -36,11 +36,55 @@ export function HeaderControls({
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const menuListRef = useRef<HTMLDivElement>(null);
+  const pendingFocusRef = useRef<'first' | 'last' | null>(null);
 
   const currentUrl = location.pathname + location.search + stripAccessCodeFromHash(location.hash);
 
-  useDismissibleMenu(menuOpen, () => setMenuOpen(false), accountMenuRef);
+  const closeMenu = useCallback((restoreFocus = false) => {
+    pendingFocusRef.current = null;
+    setMenuOpen(false);
+    if (restoreFocus) {
+      triggerRef.current?.focus();
+    }
+  }, []);
+
+  useDismissibleMenu(
+    menuOpen,
+    () => closeMenu(Boolean(accountMenuRef.current?.contains(document.activeElement))),
+    accountMenuRef,
+  );
+
+  function focusMenuItem(target: 'first' | 'last'): void {
+    const items = menuListRef.current?.querySelectorAll<HTMLElement>(
+      '[role="menuitem"]:not([disabled])',
+    );
+    if (!items || items.length === 0) {
+      return;
+    }
+    (target === 'last' ? items[items.length - 1] : items[0])?.focus();
+  }
+
+  useEffect(() => {
+    if (menuOpen && pendingFocusRef.current) {
+      focusMenuItem(pendingFocusRef.current);
+      pendingFocusRef.current = null;
+    }
+  }, [menuOpen]);
+
+  function handleTriggerKeyDown(event: KeyboardEvent<HTMLButtonElement>): void {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const target = event.key === 'ArrowUp' ? 'last' : 'first';
+      if (menuOpen) {
+        focusMenuItem(target);
+      } else {
+        pendingFocusRef.current = target;
+        setMenuOpen(true);
+      }
+    }
+  }
 
   async function handleLogout(): Promise<void> {
     const leavingProtectedPage = !isPublicPath(location.pathname);
@@ -69,12 +113,14 @@ export function HeaderControls({
     status === 'unavailable' ? null : showAccount ? (
       <div ref={accountMenuRef} className={`relative ${isSidebar ? 'min-w-0 flex-1' : ''}`}>
         <button
+          ref={triggerRef}
           className={`btn btn--text text-ink ${isSidebar ? 'w-full justify-start px-2' : 'max-w-40'}`}
           type="button"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           disabled={status === 'initializing'}
           onClick={() => setMenuOpen((open) => !open)}
+          onKeyDown={handleTriggerKeyDown}
         >
           <span className="truncate">{user?.displayName ?? t('header.account')}</span>
           <svg
@@ -98,7 +144,7 @@ export function HeaderControls({
               isSidebar ? 'bottom-full left-0 mb-1' : 'top-full right-0 mt-1'
             }`}
             role="menu"
-            onKeyDown={(event) => handleMenuKeyDown(event, menuListRef, () => setMenuOpen(false))}
+            onKeyDown={(event) => handleMenuKeyDown(event, menuListRef, () => closeMenu(true))}
           >
             <Link
               className="btn btn--text w-full justify-start text-ink hover:bg-ink/8"

@@ -5,14 +5,7 @@ import { handleMenuKeyDown } from '@core/ui/roving-focus';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import { createTempBlockId } from './block-adapter';
 
-interface HoveredBlock {
-  index: number;
-  pos: number;
-  nodeSize: number;
-  top: number;
-}
-
-interface DropIndicator {
+interface BlockPosition {
   index: number;
   top: number;
 }
@@ -33,12 +26,49 @@ function getTopLevelBlocks(editor: Editor): { index: number; pos: number; nodeSi
   return result;
 }
 
+function locateBlock(
+  children: HTMLCollection,
+  y: number,
+  mode: 'hover' | 'drop',
+): BlockPosition | null {
+  let low = 0;
+  let high = children.length;
+  let next: BlockPosition | null = null;
+  let bottom = 0;
+
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    let index = mid;
+    // Folded blocks have no layout box, so compare against the next visible sibling.
+    while (index < high && children[index]!.classList.contains('sn-heading-folded-child')) {
+      index++;
+    }
+    if (index === high) {
+      high = mid;
+      continue;
+    }
+
+    const rect = children[index]!.getBoundingClientRect();
+    const before = mode === 'hover' ? y <= rect.bottom + 4 : y < rect.top + rect.height / 2;
+    if (before) {
+      next = { index, top: rect.top };
+      high = mid;
+    } else {
+      bottom = rect.bottom;
+      low = index + 1;
+    }
+  }
+
+  if (mode === 'hover') return next && y >= next.top - 4 ? next : null;
+  return next ? { index: next.index, top: next.top - 2 } : { index: children.length, top: bottom + 2 };
+}
+
 export function BlockDragHandle({ editor, containerRef }: BlockDragHandleProps) {
   const t = useTranslator();
-  const [hovered, setHovered] = useState<HoveredBlock | null>(null);
+  const [hovered, setHovered] = useState<BlockPosition | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
-  const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null);
+  const [dropIndicator, setDropIndicator] = useState<BlockPosition | null>(null);
   const dropIndexRef = useRef<number | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -77,64 +107,28 @@ export function BlockDragHandle({ editor, containerRef }: BlockDragHandleProps) 
       return;
     }
 
+    if (menuOpen || draggingIndex !== null) return;
+
+    const showHandle = (index: number, blockTop: number) => {
+      const top = blockTop - container.getBoundingClientRect().top + 3;
+      setHovered((prev) => (prev?.index === index && prev.top === top ? prev : { index, top }));
+    };
+
     const onMouseMove = (event: MouseEvent) => {
-      if (menuOpen || draggingIndex !== null || editor.isDestroyed || !editor.isInitialized) {
-        return;
-      }
-      const pmDom = editor.view.dom;
-      const children = Array.from(pmDom.children);
-      const containerRect = container.getBoundingClientRect();
-
-      for (let i = 0; i < children.length; i += 1) {
-        const el = children[i];
-        if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        if (event.clientY >= rect.top - 4 && event.clientY <= rect.bottom + 4) {
-          const blocks = getTopLevelBlocks(editor);
-          const info = blocks[i];
-          if (info) {
-            setHovered({
-              index: info.index,
-              pos: info.pos,
-              nodeSize: info.nodeSize,
-              top: rect.top - containerRect.top + 3,
-            });
-          }
-          return;
-        }
-      }
+      if (editor.isDestroyed || !editor.isInitialized) return;
+      const block = locateBlock(editor.view.dom.children, event.clientY, 'hover');
+      if (block) showHandle(block.index, block.top);
     };
 
-    const onMouseLeave = () => {
-      if (!menuOpen && draggingIndex === null) {
-        setHovered(null);
-      }
-    };
+    const onMouseLeave = () => setHovered(null);
 
     const updateFromSelection = () => {
-      if (menuOpen || draggingIndex !== null || editor.isDestroyed || !editor.isInitialized) {
-        return;
-      }
+      if (editor.isDestroyed || !editor.isInitialized) return;
       const { $from } = editor.state.selection;
-      if ($from.depth < 1) {
-        return;
-      }
-      const topIndex = $from.index(0);
-      const pmDom = editor.view.dom;
-      const el = pmDom.children[topIndex];
-      const blocks = getTopLevelBlocks(editor);
-      const info = blocks[topIndex];
-      if (!el || !info) {
-        return;
-      }
-      const containerRect = container.getBoundingClientRect();
-      const rect = el.getBoundingClientRect();
-      setHovered({
-        index: info.index,
-        pos: info.pos,
-        nodeSize: info.nodeSize,
-        top: rect.top - containerRect.top + 3,
-      });
+      if ($from.depth < 1) return;
+      const index = $from.index(0);
+      const el = editor.view.dom.children[index];
+      if (el) showHandle(index, el.getBoundingClientRect().top);
     };
 
     container.addEventListener('mousemove', onMouseMove);
@@ -160,22 +154,13 @@ export function BlockDragHandle({ editor, containerRef }: BlockDragHandleProps) 
 
     const onDragOver = (event: DragEvent) => {
       event.preventDefault();
-      const containerRect = container.getBoundingClientRect();
-      const children = Array.from(editor.view.dom.children);
-      for (let i = 0; i < children.length; i += 1) {
-        const el = children[i];
-        if (!el) continue;
-        const rect = el.getBoundingClientRect();
-        if (event.clientY < rect.top + rect.height / 2) {
-          dropIndexRef.current = i;
-          setDropIndicator({ index: i, top: rect.top - containerRect.top - 2 });
-          return;
-        }
-      }
-      const last = children[children.length - 1];
-      const bottomTop = last ? last.getBoundingClientRect().bottom - containerRect.top + 2 : 0;
-      dropIndexRef.current = children.length;
-      setDropIndicator({ index: children.length, top: bottomTop });
+      if (editor.isDestroyed) return;
+      const block = locateBlock(editor.view.dom.children, event.clientY, 'drop');
+      if (!block) return;
+      const { index } = block;
+      const top = block.top - container.getBoundingClientRect().top;
+      dropIndexRef.current = index;
+      setDropIndicator((prev) => (prev?.index === index && prev.top === top ? prev : { index, top }));
     };
 
     const onDrop = (event: DragEvent) => {

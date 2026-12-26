@@ -15,6 +15,7 @@ export function draftBaseline(blocks: BlockResponse[]) {
 export function usePageDraft(userId: string | undefined, pageId: string) {
   const [draft, setDraft] = useState<Draft | null | undefined>(userId ? undefined : null);
   const [failed, setFailed] = useState(false);
+  const writeId = useRef(0);
   const pending = useRef<(() => void) | null>(null);
   const deadline = useRef<number | undefined>(undefined);
   const timer = useRef<number | undefined>(undefined);
@@ -59,22 +60,31 @@ export function usePageDraft(userId: string | undefined, pageId: string) {
     window.clearTimeout(timer.current);
     deadline.current ??= window.setTimeout(flush, 5000);
     pending.current = () => {
-      if (generation !== sessionManager.sessionGeneration()) return;
-      void putDraft({
-        userId,
-        pageId,
-        baseline: draftBaseline(blocks),
-        content: JSON.stringify(doc.toJSON()),
-        updatedAt: Date.now(),
-      }).then(
-        () => setFailed(false),
-        () => setFailed(true),
+      const isCurrentSession = () => generation === sessionManager.sessionGeneration();
+      if (!isCurrentSession()) return;
+      const id = ++writeId.current;
+      const reportFailure = (value: boolean) => {
+        if (id === writeId.current && isCurrentSession()) setFailed(value);
+      };
+      void putDraft(
+        {
+          userId,
+          pageId,
+          baseline: draftBaseline(blocks),
+          content: JSON.stringify(doc.toJSON()),
+          updatedAt: Date.now(),
+        },
+        isCurrentSession,
+      ).then(
+        () => reportFailure(false),
+        () => reportFailure(true),
       );
     };
     timer.current = window.setTimeout(flush, 500);
   }
 
   function remove() {
+    writeId.current += 1;
     cancel();
     setDraft(null);
     if (userId) void deleteDraft(userId, pageId).catch(() => setFailed(true));

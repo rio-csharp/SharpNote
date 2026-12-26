@@ -35,6 +35,7 @@ export function handleMenuKeyDown(
 
   if (event.key === 'Escape') {
     event.preventDefault();
+    event.stopPropagation();
     onClose?.();
     return;
   }
@@ -62,5 +63,52 @@ export function handleMenuKeyDown(
   if (nextIndex !== null) {
     event.preventDefault();
     items[nextIndex]?.focus();
+  }
+}
+
+export function handleToolbarKeyDown(
+  event: KeyboardEvent<HTMLElement>,
+  toolbarRef: RefObject<HTMLElement | null>,
+  onEscape?: () => void,
+): void {
+  const container = toolbarRef.current;
+  if (!container) return;
+
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    onEscape?.();
+    return;
+  }
+
+  if (
+    event.target instanceof HTMLInputElement ||
+    event.target instanceof HTMLTextAreaElement ||
+    event.target instanceof HTMLSelectElement
+  ) {
+    return;
+  }
+
+  const buttons = Array.from(
+    container.querySelectorAll<HTMLButtonElement>('button:not([disabled])'),
+  );
+  if (buttons.length === 0) return;
+
+  const activeIndex = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  let nextIndex: number | null = null;
+
+  if (event.key === 'ArrowRight') {
+    nextIndex = activeIndex < 0 ? 0 : (activeIndex + 1) % buttons.length;
+  } else if (event.key === 'ArrowLeft') {
+    nextIndex = activeIndex <= 0 ? buttons.length - 1 : activeIndex - 1;
+  } else if (event.key === 'Home') {
+    nextIndex = 0;
+  } else if (event.key === 'End') {
+    nextIndex = buttons.length - 1;
+  }
+
+  if (nextIndex !== null) {
+    event.preventDefault();
+    buttons[nextIndex]?.focus();
   }
 }

@@ -1,6 +1,7 @@
 import { Extension } from '@tiptap/react';
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state';
+import { ReplaceStep } from '@tiptap/pm/transform';
 import { isGuid } from './block-adapter';
 
 const BLOCK_ID_NODE_TYPES = [
@@ -41,6 +42,17 @@ function stripBlockIdsFromFragment(fragment: Fragment): Fragment {
   return changed ? Fragment.fromArray(children) : fragment;
 }
 
+function onlyChangesText(tr: Transaction): boolean {
+  return tr.steps.every((step, index) => {
+    if (!(step instanceof ReplaceStep)) return false;
+    const { from, to, slice } = step;
+    if (slice.openStart || slice.openEnd || slice.content.childCount > 1) return false;
+    if (slice.content.firstChild && !slice.content.firstChild.isText) return false;
+    const start = tr.docs[index]!.resolve(from);
+    return start.parent.isTextblock && to <= start.end();
+  });
+}
+
 export const BlockIdExtension = Extension.create({
   name: 'sharpnoteBlockId',
 
@@ -61,6 +73,8 @@ export const BlockIdExtension = Extension.create({
   },
 
   addProseMirrorPlugins() {
+    // Initial content and replaced editor states may still contain missing or duplicate IDs.
+    let checkedDoc: ProseMirrorNode | undefined;
     return [
       new Plugin({
         key: blockIdPluginKey,
@@ -75,8 +89,13 @@ export const BlockIdExtension = Extension.create({
               : new Slice(stripped, slice.openStart, slice.openEnd);
           },
         },
-        appendTransaction(transactions, _oldState, newState) {
+        appendTransaction(transactions, oldState, newState) {
           if (!transactions.some((tr) => tr.docChanged)) {
+            return null;
+          }
+
+          if (oldState.doc === checkedDoc && transactions.every(onlyChangesText)) {
+            checkedDoc = newState.doc;
             return null;
           }
 
@@ -107,6 +126,7 @@ export const BlockIdExtension = Extension.create({
             return true;
           });
 
+          checkedDoc = tr.doc;
           return modified ? tr : null;
         },
       }),

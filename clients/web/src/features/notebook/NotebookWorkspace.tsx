@@ -28,6 +28,7 @@ import { pageApi, type PageTreeNode } from '@core/pages/page-api';
 import { deleteCachedPage } from '@core/pages/page-cache';
 import type { SearchNoteHit } from '@core/search/search-api';
 import { HeaderControls } from '@core/ui/HeaderControls';
+import { MobileDrawer } from '@core/ui/MobileDrawer';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import { AccessCodeGate } from './AccessCodeGate';
 import type { OutlineItem } from './editor/block-adapter';
@@ -655,31 +656,14 @@ function NotebookWorkspaceContent({
       )}
 
       {layout.mobileSidebarOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('pages.sidebar')}
-          className="fixed inset-0 z-40 flex lg:hidden"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault();
-              layout.setMobileSidebarOpen(false);
-            }
-          }}
+        <MobileDrawer
+          side="left"
+          label={t('pages.sidebar')}
+          closeAt="(min-width: 64rem)"
+          onClose={() => layout.setMobileSidebarOpen(false)}
         >
-          <button
-            type="button"
-            aria-label={t('pages.closeSidebar')}
-            className="fixed inset-0 bg-black/40 backdrop-blur-xs"
-            onClick={() => layout.setMobileSidebarOpen(false)}
-          />
-          <aside
-            aria-label={t('pages.sidebar')}
-            className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-elevated shadow-xl"
-          >
-            {sidebarContent}
-          </aside>
-        </div>
+          {sidebarContent}
+        </MobileDrawer>
       )}
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-surface/45 backdrop-blur-xs">
@@ -773,41 +757,24 @@ function NotebookWorkspaceContent({
       )}
 
       {layout.mobileRightOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={t('pages.toggleRightPanel')}
-          className="fixed inset-0 z-40 flex justify-end md:hidden"
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') {
-              event.preventDefault();
-              layout.setMobileRightOpen(false);
-            }
-          }}
+        <MobileDrawer
+          side="right"
+          label={t('pages.toggleRightPanel')}
+          closeAt="(min-width: 48rem)"
+          onClose={() => layout.setMobileRightOpen(false)}
         >
-          <button
-            type="button"
-            aria-label={t('notebooks.close')}
-            className="fixed inset-0 bg-black/40 backdrop-blur-xs"
-            onClick={() => layout.setMobileRightOpen(false)}
+          <RightPanel
+            notebookId={notebook.id}
+            userName={userName}
+            notebookSlug={notebookSlug}
+            activePage={activePage}
+            activeTreeNode={activeTreeNode}
+            outline={visibleOutline}
+            onSelectOutline={handleSelectOutline}
+            onWorkspaceMutated={handleAiWorkspaceMutated}
+            onClose={() => layout.setMobileRightOpen(false)}
           />
-          <aside
-            aria-label={t('pages.toggleRightPanel')}
-            className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-elevated shadow-xl"
-          >
-            <RightPanel
-              notebookId={notebook.id}
-              userName={userName}
-              notebookSlug={notebookSlug}
-              activePage={activePage}
-              activeTreeNode={activeTreeNode}
-              outline={visibleOutline}
-              onSelectOutline={handleSelectOutline}
-              onWorkspaceMutated={handleAiWorkspaceMutated}
-              onClose={() => layout.setMobileRightOpen(false)}
-            />
-          </aside>
-        </div>
+        </MobileDrawer>
       )}
 
       <WorkspaceDialogs

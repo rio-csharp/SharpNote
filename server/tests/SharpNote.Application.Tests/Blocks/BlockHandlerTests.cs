@@ -5,6 +5,7 @@ using SharpNote.Application.Blocks.ExportPageMarkdown;
 using SharpNote.Application.Blocks.ExportPageNative;
 using SharpNote.Application.Blocks.ImportPageMarkdown;
 using SharpNote.Application.Blocks.ListPageBlocks;
+using SharpNote.Application.Blocks.Shared;
 using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Pages;
@@ -342,13 +343,13 @@ public class BlockHandlerTests
 
         var originalUpdated = doc.UpdatedAtUtc;
         s.Clock.Advance(TimeSpan.FromMinutes(2));
-        var emptyReplace = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, "", MarkdownImportModes.Replace), default);
+        var emptyReplace = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, "", BlockImportModes.Replace), default);
         Assert.True(emptyReplace.IsSuccess);
         Assert.Empty(emptyReplace.Value!);
         Assert.Equal(originalUpdated, doc.UpdatedAtUtc);
 
         var first = await importHandler.Handle(
-            new ImportPageMarkdownCommand(doc.Id, "# Intro\n\nParagraph one", MarkdownImportModes.Replace),
+            new ImportPageMarkdownCommand(doc.Id, "# Intro\n\nParagraph one", BlockImportModes.Replace),
             default
         );
         Assert.True(first.IsSuccess);
@@ -359,7 +360,7 @@ public class BlockHandlerTests
         Assert.DoesNotContain("\"marks\":[]", native.Value!);
 
         var appended = await importHandler.Handle(
-            new ImportPageMarkdownCommand(doc.Id, "## Next\n\nParagraph two", MarkdownImportModes.Append),
+            new ImportPageMarkdownCommand(doc.Id, "## Next\n\nParagraph two", BlockImportModes.Append),
             default
         );
         Assert.True(appended.IsSuccess);
@@ -370,10 +371,7 @@ public class BlockHandlerTests
         Assert.Contains("# Intro", exported.Value!.Markdown);
         Assert.Contains("## Next", exported.Value.Markdown);
 
-        var replaced = await importHandler.Handle(
-            new ImportPageMarkdownCommand(doc.Id, "Fresh start", MarkdownImportModes.Replace),
-            default
-        );
+        var replaced = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, "Fresh start", BlockImportModes.Replace), default);
         Assert.True(replaced.IsSuccess);
         Assert.Single(replaced.Value!);
     }
@@ -440,11 +438,11 @@ public class BlockHandlerTests
         var (s, _, blocks, access, doc, _) = Setup();
         var importHandler = new ImportPageMarkdownCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
 
-        var seed = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, "Keep me", MarkdownImportModes.Replace), default);
+        var seed = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, "Keep me", BlockImportModes.Replace), default);
         Assert.True(seed.IsSuccess);
 
         var hugeMarkdown = "```txt\n" + new string('x', Block.MaxContentJsonLength + 1024) + "\n```";
-        var failed = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, hugeMarkdown, MarkdownImportModes.Replace), default);
+        var failed = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, hugeMarkdown, BlockImportModes.Replace), default);
         Assert.False(failed.IsSuccess);
         Assert.Equal("block_payload_invalid", failed.Error!.Code);
 
@@ -470,7 +468,7 @@ public class BlockHandlerTests
         Assert.Equal(CommonErrors.ConcurrencyConflict.Code, batchResult.Error!.Code);
 
         var importHandler = new ImportPageMarkdownCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
-        var importResult = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, "Hello", MarkdownImportModes.Replace), default);
+        var importResult = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, "Hello", BlockImportModes.Replace), default);
         Assert.False(importResult.IsSuccess);
         Assert.Equal(CommonErrors.ConcurrencyConflict.Code, importResult.Error!.Code);
     }
@@ -780,6 +778,48 @@ public class BlockHandlerTests
         var remaining = Assert.Single(blocks.Blocks);
         Assert.Equal(survivingChild.Id, remaining.Id);
         Assert.Null(remaining.ParentBlockId);
+    }
+
+    [Fact]
+    public async Task Update_only_batch_preserves_noop_versions_and_rejects_unknown_or_foreign_ids()
+    {
+        var (s, _, blocks, access, doc, other) = Setup();
+        var handler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
+        var content = Json("""{"spans":[]}""");
+        var block = Block.Create(doc.Id, null, BlockTypes.Paragraph, content.GetRawText(), "", SortKeys.First());
+        var foreign = Block.Create(other.Id, null, BlockTypes.Paragraph, content.GetRawText(), "", SortKeys.First());
+        blocks.Blocks.AddRange([block, foreign]);
+        var updated = doc.UpdatedAtUtc;
+        s.Clock.Advance(TimeSpan.FromMinutes(1));
+
+        var op = new BlockOpRequest(BlockOpNames.Update, $" {block.Id:N} ", Content: content, BaseVersion: 1);
+        var noop = await handler.Handle(new(doc.Id, [op, op]), default);
+        Assert.True(noop.IsSuccess);
+        Assert.All(noop.Value!.Results, result => Assert.Equal(1, result.Version));
+        Assert.Equal(updated, noop.Value.PageUpdatedAtUtc);
+
+        var wrongPage = await handler.Handle(new(doc.Id, [op with { BlockId = foreign.Id.ToString() }]), default);
+        Assert.Equal(BlockErrors.NotFound, wrongPage.Error);
+        var unknown = await handler.Handle(new(doc.Id, [op with { BlockId = "unknown" }]), default);
+        Assert.Equal(BlockErrors.UnknownTempId("unknown").Code, unknown.Error!.Code);
+        var stale = await handler.Handle(new(doc.Id, [op with { BaseVersion = 2 }, op with { BlockId = "unknown" }]), default);
+        Assert.Equal(BlockErrors.VersionConflict, stale.Error);
+    }
+
+    [Fact]
+    public async Task Update_only_batch_still_checks_the_full_page_limit()
+    {
+        var (s, _, blocks, access, doc, _) = Setup();
+        var handler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
+        var content = Json("""{"spans":[]}""");
+        foreach (var key in SortKeys.EvenlySpaced(Block.MaxBlocksPerPage + 1))
+        {
+            blocks.Blocks.Add(Block.Create(doc.Id, null, BlockTypes.Paragraph, content.GetRawText(), "", key));
+        }
+        var op = new BlockOpRequest(BlockOpNames.Update, blocks.Blocks[0].Id.ToString(), Content: content, BaseVersion: 1);
+        var result = await handler.Handle(new(doc.Id, [op]), default);
+        Assert.Equal(BlockErrors.MaxBlocksExceeded, result.Error);
+        Assert.False(Assert.Single(s.UnitOfWork.Transactions).Committed);
     }
 
     [Fact]

@@ -129,7 +129,7 @@ export function CodeBlockNodeView({ node, editor, updateAttributes }: NodeViewPr
 
       {(editable || caption) && (
         <div
-          className="border-t border-ink/8 px-3 py-1.5 text-xs text-muted"
+          className={`border-t border-ink/8 px-3 py-1.5 text-xs text-muted ${isMermaid ? 'text-center' : ''}`}
           contentEditable={false}
         >
           {editable ? (
@@ -139,7 +139,7 @@ export function CodeBlockNodeView({ node, editor, updateAttributes }: NodeViewPr
               onChange={(e) => updateAttributes({ caption: e.target.value || null })}
               placeholder={t('editor.codeCaptionPlaceholder')}
               aria-label={t('editor.codeCaptionPlaceholder')}
-              className="w-full bg-transparent text-xs text-muted placeholder:text-muted/60 focus:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
+              className={`w-full bg-transparent text-xs text-muted placeholder:text-muted/60 focus:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary ${isMermaid ? 'text-center' : ''}`}
             />
           ) : (
             <span>{caption}</span>

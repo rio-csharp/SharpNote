@@ -1,5 +1,6 @@
 using SharpNote.Application.Blocks.Markdown;
 using SharpNote.Application.Blocks.Payloads;
+using SharpNote.Application.Blocks.Shared;
 using SharpNote.Domain.Blocks;
 using SharpNote.Domain.Primitives;
 
@@ -419,7 +420,7 @@ public class MarkdownBlockRoundTripTests
         }
     }
 
-    private static List<Block> Materialize(IReadOnlyList<ParsedMarkdownBlock> nodes, Guid? parentId = null)
+    private static List<Block> Materialize(IReadOnlyList<ImportedBlock> nodes, Guid? parentId = null)
     {
         var pageId = Guid.CreateVersion7();
         var list = new List<Block>();

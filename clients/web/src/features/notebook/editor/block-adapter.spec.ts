@@ -6,6 +6,7 @@ import {
   docToFlatBlocks,
   extractOutlineFromDoc,
   isGuid,
+  serializeDraftForDownload,
   type LocalBlock,
 } from './block-adapter';
 import { diffBlocksToOps, hasBlockChanges } from './block-diff';
@@ -110,6 +111,40 @@ describe('block-adapter round-trip', () => {
 
     expect(flat).toHaveLength(blocks.length);
     expect(ops).toEqual([]);
+  });
+
+  it('keeps the exact saved JSON if conversion would drop an unknown block or mark', () => {
+    const text = { type: 'text', text: 'Keep this text' };
+    for (const block of [
+      { type: 'oldBlock', content: [text] },
+      { type: 'paragraph', content: [{ ...text, marks: [{ type: 'oldMark' }] }] },
+      { type: 'blockquote', content: [{ type: 'oldBlock', content: [text] }] },
+    ]) {
+      const raw = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }, block] }, null, 2);
+      expect(serializeDraftForDownload(raw)).toEqual({ content: raw, extension: 'json' });
+    }
+  });
+
+  it('keeps unfinished media from the live editor instead of downloading an older draft', () => {
+    const editor = new Editor({
+      extensions: createEditorExtensions({
+        getPlaceholder: () => '',
+        getExpandLabel: () => '',
+        getCollapseLabel: () => '',
+      }),
+      content: {
+        type: 'doc',
+        content: [{ type: 'imageBlock', attrs: { url: '', caption: 'Work in progress' } }],
+      },
+    });
+    try {
+      const doc = editor.getJSON();
+      const result = serializeDraftForDownload('{}', doc, editor.schema);
+      expect(result?.extension).toBe('json');
+      expect(JSON.parse(result!.content)).toEqual(doc);
+    } finally {
+      editor.destroy();
+    }
   });
 
   it('extracts outline headings in server-returned order', () => {
@@ -672,6 +707,32 @@ describe('diffBlocksToOps', () => {
     );
   });
 
+  it('prioritizes each unblocked deletion while moving children to a new parent in reverse order', () => {
+    const content = { spans: [{ text: 'Block' }] };
+    const baseline = [
+      makeBlock('target', 'toggle', content),
+      makeBlock('first', 'toggle', content),
+      makeBlock('a', 'paragraph', content, { parentBlockId: 'first' }),
+      makeBlock('second', 'toggle', content),
+      makeBlock('b', 'paragraph', content, { parentBlockId: 'second' }),
+      makeBlock('c', 'paragraph', content, { parentBlockId: 'second' }),
+    ];
+    const current: LocalBlock[] = [
+      { id: 'target', type: 'toggle', parentId: null, content },
+      ...['c', 'b', 'a'].map((id) => ({ id, type: 'paragraph' as const, parentId: 'target', content })),
+    ];
+
+    const ops = diffBlocksToOps(baseline, current);
+    expect(ops.map((op) => [op.op, op.blockId])).toEqual([
+      ['move', 'c'],
+      ['move', 'b'],
+      ['delete', 'second'],
+      ['move', 'a'],
+      ['delete', 'first'],
+    ]);
+    expect(simulateApplyOps(baseline, ops)).toEqual(current.map(({ id, parentId }) => ({ id, parentId })));
+  });
+
   it('moves a deepest child before its ancestor when both move to the same destination', () => {
     const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
     const cId = id(101);
@@ -1087,6 +1148,39 @@ describe('diffBlocksToOps', () => {
       expect(secondOps[0]!.blockId).toBe(firstId);
       expect(secondOps[1]!.blockId && isGuid(secondOps[1]!.blockId)).toBe(true);
       expect(secondOps[1]!.blockId).not.toBe(firstId);
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  it('repairs duplicate IDs before typing and after structural edits in the same transaction', () => {
+    const id = '22222222-2222-4222-8222-222222222222';
+    const paragraph = { type: 'paragraph', attrs: { blockId: id } };
+    const editor = new Editor({
+      extensions: createEditorExtensions({
+        getPlaceholder: () => '',
+        getExpandLabel: () => '',
+        getCollapseLabel: () => '',
+      }),
+      content: { type: 'doc', content: [paragraph, paragraph] },
+    });
+    const ids = () => docToFlatBlocks(editor.getJSON()).map((block) => block.id);
+    try {
+      editor.commands.insertContent('A');
+      const initial = ids();
+      expect(initial[0]).toBe(id);
+      expect(initial[1]).not.toBe(id);
+      expect(initial.every(isGuid)).toBe(true);
+
+      editor.commands.insertContent('B');
+      expect(ids()).toEqual(initial);
+      const tr = editor.state.tr.insertText('C');
+      tr.insert(tr.doc.content.size, tr.doc.child(0));
+      editor.view.dispatch(tr);
+      const after = ids();
+      expect(after.slice(0, 2)).toEqual(initial);
+      expect(new Set(after).size).toBe(3);
+      expect(after.every(isGuid)).toBe(true);
     } finally {
       editor.destroy();
     }

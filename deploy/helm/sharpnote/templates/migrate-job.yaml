@@ -28,10 +28,17 @@ spec:
         - name: migrate
           image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
           imagePullPolicy: {{ .Values.backend.image.pullPolicy }}
-          command: ["/bin/sh", "-c"]
-          args:
-            - ./efbundle --connection "$ConnectionStrings__SharpNote"
+          command: ["./efbundle"]
           env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: {{ .Values.config.aspnetcoreEnvironment | quote }}
+            - name: AllowedHosts
+              value: {{ required "config.allowedHosts is required for migrations" .Values.config.allowedHosts | quote }}
+            - name: Serilog__Using__0
+              value: Serilog.Sinks.Console
             - name: ConnectionStrings__SharpNote
-              value: {{ .Values.config.connectionString | quote }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "sharpnote.fullname" . }}-migrate
+                  key: connectionString
 {{- end }}

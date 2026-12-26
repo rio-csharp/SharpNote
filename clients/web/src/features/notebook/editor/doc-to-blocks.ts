@@ -1,3 +1,4 @@
+import type { Schema } from '@tiptap/pm/model';
 import type { JSONContent } from '@tiptap/react';
 import {
   CONTAINER_BLOCK_TYPES,
@@ -10,6 +11,7 @@ import {
   type TableColumnAlignment,
   type TableContent,
 } from '@core/blocks/block-api';
+import { blocksToDoc } from './blocks-to-doc';
 import {
   clampHeadingLevel,
   createTempBlockId,
@@ -26,6 +28,17 @@ export interface LocalBlock {
   parentId: string | null;
   type: BlockType;
   content: BlockContent;
+}
+
+export interface NativeDocumentNode {
+  type: BlockType;
+  content: BlockContent;
+  children: NativeDocumentNode[];
+}
+
+export interface NativeDocumentPayload {
+  schemaVersion: 1;
+  blocks: NativeDocumentNode[];
 }
 
 export interface OutlineItem {
@@ -360,6 +373,96 @@ export function docToFlatBlocks(doc: JSONContent): LocalBlock[] {
     walkNode(child, null, out, usedIds);
   }
   return out;
+}
+
+function normalizeNativeContent(type: BlockType, content: BlockContent): BlockContent {
+  if (type === 'table') {
+    const table = content as TableContent;
+    if (table.header === null) {
+      return { alignments: table.alignments, rows: table.rows };
+    }
+  }
+  return content;
+}
+
+export function docToNativeDocument(doc: JSONContent): NativeDocumentPayload {
+  return flatBlocksToNativeDocument(docToFlatBlocks(doc));
+}
+
+function flatBlocksToNativeDocument(flat: LocalBlock[]): NativeDocumentPayload {
+  const childrenByParent = new Map<string | null, LocalBlock[]>();
+  for (const block of flat) {
+    const bucket = childrenByParent.get(block.parentId);
+    if (bucket) {
+      bucket.push(block);
+    } else {
+      childrenByParent.set(block.parentId, [block]);
+    }
+  }
+
+  const buildNodes = (parentId: string | null): NativeDocumentNode[] =>
+    (childrenByParent.get(parentId) ?? []).map((block) => ({
+      type: block.type,
+      content: normalizeNativeContent(block.type, block.content),
+      children: buildNodes(block.id),
+    }));
+
+  return {
+    schemaVersion: 1,
+    blocks: buildNodes(null),
+  };
+}
+
+function draftContent(doc: JSONContent, schema?: Schema): string {
+  const node = schema?.nodeFromJSON(doc);
+  node?.check();
+  return JSON.stringify(node?.toJSON() ?? doc, (key, value: unknown) => {
+    if (key !== 'attrs' || !value || typeof value !== 'object') return value;
+    const attrs = Object.entries(value).filter(([name]) => name !== 'blockId');
+    return attrs.length ? Object.fromEntries(attrs) : undefined;
+  });
+}
+
+function canRoundTripDraft(doc: JSONContent, flat: LocalBlock[], schema?: Schema): boolean {
+  const restored = blocksToDoc(
+    flat.map(({ id, parentId, type, content }) => ({
+      id,
+      parentBlockId: parentId,
+      type,
+      content,
+      version: 1,
+    })),
+  );
+  return draftContent(doc, schema) === draftContent(restored, schema);
+}
+
+export function serializeDraftForDownload(
+  rawContent: string | undefined,
+  liveDoc?: JSONContent | null,
+  schema?: Schema,
+): { content: string; extension: 'sharpnote' | 'json' } | null {
+  const source = liveDoc ? JSON.stringify(liveDoc) : rawContent;
+  if (source === undefined) return null;
+  const fallback = { content: source, extension: 'json' } as const;
+
+  try {
+    const parsed: unknown = liveDoc ?? JSON.parse(source);
+    if (!parsed || typeof parsed !== 'object') return fallback;
+    const record = parsed as Record<string, unknown>;
+    if (record['schemaVersion'] === 1 && Array.isArray(record['blocks'])) {
+      return { content: source, extension: 'sharpnote' };
+    }
+    if (record['type'] !== 'doc' || !Array.isArray(record['content'])) return fallback;
+
+    const flat = docToFlatBlocks(record);
+    if (!canRoundTripDraft(record, flat, schema)) return fallback;
+    return {
+      content: JSON.stringify(flatBlocksToNativeDocument(flat), null, 2),
+      extension: 'sharpnote',
+    };
+  } catch {
+    return fallback;
+  }
 }
 
 export function extractOutlineFromDoc(doc: JSONContent): OutlineItem[] {

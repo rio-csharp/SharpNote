@@ -1,5 +1,4 @@
 using SharpNote.Application.Common;
-using SharpNote.Application.Notebooks.Shared;
 
 namespace SharpNote.Application.Notebooks.Abstractions;
 

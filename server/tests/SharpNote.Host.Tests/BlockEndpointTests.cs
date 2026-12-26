@@ -2,11 +2,77 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using SharpNote.Domain.Blocks;
+using SharpNote.Domain.Notebooks;
+using SharpNote.Domain.Pages;
+using SharpNote.Domain.Primitives;
 
 namespace SharpNote.Host.Tests;
 
 public class BlockEndpointTests(NotebookSharingDatabase database) : IClassFixture<NotebookSharingDatabase>
 {
+    [Fact]
+    public async Task Update_only_batch_rolls_back_on_late_conflict_and_applies_repeated_edits_in_order()
+    {
+        database.SkipIfUnavailable();
+        using var factory = database.NewHost(registrationEnabled: true);
+        using var client = factory.CreateClient();
+        var name = $"edit_{Guid.CreateVersion7().ToString("N")[..12]}";
+        using var registration = await client.PostAsync(
+            "/api/auth/register",
+            Json($$"""{"email":"{{name}}@example.com","userName":"{{name}}","password":"Passw0rd!","displayName":"Editor"}""")
+        );
+        Assert.Equal(HttpStatusCode.OK, registration.StatusCode);
+        using var registered = await ReadAsync(registration);
+        var token = registered.RootElement.GetProperty("accessToken").GetString()!;
+        var owner = registered.RootElement.GetProperty("user").GetProperty("id").GetGuid();
+        var now = DateTimeOffset.UtcNow;
+        var notebook = Notebook.Create(owner, "Updates", null, null, "updates", now);
+        var page = Page.Create(notebook.Id, null, "Page", null, "page", SortKeys.First(), now);
+        var block = Block.Create(page.Id, null, BlockTypes.Paragraph, """{"spans":[]}""", "", SortKeys.First());
+        await using (var db = database.CreateContext())
+        {
+            db.AddRange(notebook, page, block);
+            await db.SaveChangesAsync();
+        }
+
+        var url = $"/api/pages/{page.Id}/blocks";
+        object Update(int version, string text) =>
+            new
+            {
+                op = "update",
+                blockId = block.Id,
+                baseVersion = version,
+                content = new { spans = new[] { new { text } } },
+            };
+        Task<HttpResponseMessage> Save(int secondVersion) =>
+            SendAsync(
+                client,
+                HttpMethod.Post,
+                $"{url}/batch",
+                token,
+                JsonSerializer.Serialize(new { ops = new[] { Update(1, "first"), Update(secondVersion, "second") } })
+            );
+
+        using var conflict = await Save(1);
+        Assert.Equal(HttpStatusCode.Conflict, conflict.StatusCode);
+        using var unchanged = await SendAsync(client, HttpMethod.Get, url, token);
+        using var before = await ReadAsync(unchanged);
+        Assert.Equal(1, before.RootElement[0].GetProperty("version").GetInt64());
+        Assert.Equal(0, before.RootElement[0].GetProperty("content").GetProperty("spans").GetArrayLength());
+
+        using var success = await Save(2);
+        Assert.Equal(HttpStatusCode.OK, success.StatusCode);
+        using var response = await ReadAsync(success);
+        var results = response.RootElement.GetProperty("results");
+        Assert.Equal(2, results[0].GetProperty("version").GetInt64());
+        Assert.Equal(3, results[1].GetProperty("version").GetInt64());
+        using var saved = await SendAsync(client, HttpMethod.Get, url, token);
+        using var after = await ReadAsync(saved);
+        Assert.Equal(3, after.RootElement[0].GetProperty("version").GetInt64());
+        Assert.Equal("second", after.RootElement[0].GetProperty("content").GetProperty("spans")[0].GetProperty("text").GetString());
+    }
+
     [Fact]
     public async Task Blocks_batch_markdown_import_export_and_public_read_work_end_to_end()
     {

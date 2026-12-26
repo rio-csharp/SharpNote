@@ -96,7 +96,9 @@ async function handleNotebookMedia(request, env, mediaId) {
   }
 
   const meta = await authResponse.json();
-  return streamFromR2(env, request, meta, 'private, no-cache');
+  const response = await streamFromR2(env, request, meta, 'private, no-cache');
+  if (response.ok) response.headers.set('X-SharpNote-Media', 'worker');
+  return response;
 }
 
 async function handlePronunciationAudio(request, env, ctx, wordSegment) {

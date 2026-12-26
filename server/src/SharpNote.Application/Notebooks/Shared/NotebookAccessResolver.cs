@@ -1,12 +1,8 @@
 using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Notebooks.Abstractions;
-using SharpNote.Domain.Identity;
-using SharpNote.Domain.Notebooks;
 
 namespace SharpNote.Application.Notebooks.Shared;
-
-public sealed record NotebookGrant(User Actor, Notebook Notebook, string OwnerUserName, string OwnerDisplayName, bool IsOwner);
 
 internal sealed class NotebookAccessResolver(ICurrentUserService currentUser, INotebookRepository notebooks) : INotebookAccessResolver
 {

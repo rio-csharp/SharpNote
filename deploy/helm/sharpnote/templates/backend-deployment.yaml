@@ -1,3 +1,9 @@
+{{- $allowed := splitList ";" (lower .Values.config.allowedHosts) -}}
+{{- range $host := list .Values.ingress.appHost .Values.ingress.apiHost -}}
+  {{- if and $host (not (has (lower $host) $allowed)) -}}
+    {{- fail (printf "config.allowedHosts must include %s" $host) -}}
+  {{- end -}}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -195,6 +201,7 @@ spec:
                   value: {{ .Values.ingress.appHost | quote }}
               {{- end }}
           readinessProbe:
+            timeoutSeconds: {{ add .Values.config.healthChecks.readyTimeoutSeconds 1 }}
             periodSeconds: 2
             httpGet:
               path: /health/ready

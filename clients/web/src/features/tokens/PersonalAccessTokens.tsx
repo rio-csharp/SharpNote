@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { PersonalAccessTokenResponse } from '@core/api';
 import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
+import { formatDate } from '@core/i18n/format-date';
 import { useI18nStore, useTranslator } from '@core/i18n/translator';
 import { MCP_PERMISSIONS } from '@core/permissions/mcp-permissions';
 import { tokenApi } from '@core/tokens/token-api';
@@ -32,14 +33,6 @@ export function PersonalAccessTokens() {
       void queryClient.invalidateQueries({ queryKey });
     },
   });
-
-  function formatDate(iso: string): string {
-    return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    }).format(new Date(iso));
-  }
 
   const tokens = tokensQuery.data ?? [];
 
@@ -90,15 +83,15 @@ export function PersonalAccessTokens() {
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                   <code className="font-mono text-ink/80">{token.tokenPrefix}…</code>
-                  <span>{t('tokens.metaCreated', { date: formatDate(token.createdAtUtc) })}</span>
+                  <span>{t('tokens.metaCreated', { date: formatDate(token.createdAtUtc, locale) })}</span>
                   <span>
                     {token.expiresAtUtc
-                      ? t('tokens.metaExpires', { date: formatDate(token.expiresAtUtc) })
+                      ? t('tokens.metaExpires', { date: formatDate(token.expiresAtUtc, locale) })
                       : t('tokens.metaNeverExpires')}
                   </span>
                   <span>
                     {token.lastUsedAtUtc
-                      ? t('tokens.metaLastUsed', { date: formatDate(token.lastUsedAtUtc) })
+                      ? t('tokens.metaLastUsed', { date: formatDate(token.lastUsedAtUtc, locale) })
                       : t('tokens.metaNeverUsed')}
                   </span>
                 </div>
