@@ -6,6 +6,7 @@ import {
   docToFlatBlocks,
   extractOutlineFromDoc,
   isGuid,
+  serializeDraftForDownload,
   type LocalBlock,
 } from './block-adapter';
 import { diffBlocksToOps, hasBlockChanges } from './block-diff';
@@ -110,6 +111,40 @@ describe('block-adapter round-trip', () => {
 
     expect(flat).toHaveLength(blocks.length);
     expect(ops).toEqual([]);
+  });
+
+  it('keeps the exact saved JSON if conversion would drop an unknown block or mark', () => {
+    const text = { type: 'text', text: 'Keep this text' };
+    for (const block of [
+      { type: 'oldBlock', content: [text] },
+      { type: 'paragraph', content: [{ ...text, marks: [{ type: 'oldMark' }] }] },
+      { type: 'blockquote', content: [{ type: 'oldBlock', content: [text] }] },
+    ]) {
+      const raw = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }, block] }, null, 2);
+      expect(serializeDraftForDownload(raw)).toEqual({ content: raw, extension: 'json' });
+    }
+  });
+
+  it('keeps unfinished media from the live editor instead of downloading an older draft', () => {
+    const editor = new Editor({
+      extensions: createEditorExtensions({
+        getPlaceholder: () => '',
+        getExpandLabel: () => '',
+        getCollapseLabel: () => '',
+      }),
+      content: {
+        type: 'doc',
+        content: [{ type: 'imageBlock', attrs: { url: '', caption: 'Work in progress' } }],
+      },
+    });
+    try {
+      const doc = editor.getJSON();
+      const result = serializeDraftForDownload('{}', doc, editor.schema);
+      expect(result?.extension).toBe('json');
+      expect(JSON.parse(result!.content)).toEqual(doc);
+    } finally {
+      editor.destroy();
+    }
   });
 
   it('extracts outline headings in server-returned order', () => {

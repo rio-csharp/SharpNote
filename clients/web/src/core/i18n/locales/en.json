@@ -314,7 +314,7 @@
   "problem.blockParentCannotHaveChildren": "This block type cannot contain child blocks.",
   "editor.draft.available": "You have an unsaved draft on this device.",
   "editor.draft.restore": "Restore draft",
-  "editor.draft.download": "Download draft JSON",
+  "editor.draft.download": "Download draft",
   "editor.draft.discard": "Discard draft",
   "editor.draft.conflict": "The page has changed since you started this draft. Download a copy before discarding it.",
   "editor.draft.invalid": "This draft could not be restored.",

@@ -66,15 +66,18 @@ function renderEditor(props?: {
   );
 }
 
-async function downloadDraft(user: ReturnType<typeof userEvent.setup>): Promise<string> {
+async function downloadDraft(
+  user: ReturnType<typeof userEvent.setup>,
+  expectedDownload = 'getting-started.draft.sharpnote',
+): Promise<string> {
   const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:draft');
   const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
 
-  await user.click(screen.getByRole('button', { name: 'Download draft JSON' }));
+  await user.click(screen.getByRole('button', { name: 'Download draft' }));
   expect(click).toHaveBeenCalledOnce();
   const link = click.mock.contexts[0];
-  expect(link).toMatchObject({ download: 'getting-started.draft.json', href: 'blob:draft' });
+  expect(link).toMatchObject({ download: expectedDownload, href: 'blob:draft' });
   expect(link).not.toBeInTheDocument();
   await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:draft'));
   const blob = create.mock.calls[0]?.[0];
@@ -243,7 +246,7 @@ describe('PageEditor', () => {
     renderEditor();
     expect(await screen.findByText(/page has changed/)).toBeInTheDocument();
     expect(screen.queryByText('Restore draft')).toBeNull();
-    expect(await downloadDraft(user)).toBe('{}');
+    expect(await downloadDraft(user, 'getting-started.draft.json')).toBe('{}');
     await user.click(screen.getByText('Discard draft'));
     expect(remove).not.toHaveBeenCalled();
     await user.click(screen.getByText('Discard changes'));
@@ -408,6 +411,9 @@ describe('PageEditor', () => {
       editor.view.dispatch(editor.state.tr.insertText('Newest edit: ', 1));
     });
     const draft = await downloadDraft(user);
+    const parsedDraft = JSON.parse(draft) as { schemaVersion: number; blocks: unknown[] };
+    expect(parsedDraft.schemaVersion).toBe(1);
+    expect(parsedDraft.blocks).toHaveLength(501);
     expect(draft).toContain('Newest edit: Line 1');
     expect(draft).toContain('Line 501');
     expect(save).not.toHaveBeenCalled();
@@ -474,7 +480,9 @@ describe('PageEditor', () => {
 
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('button', { name: 'Reload latest' })).toBeInTheDocument();
-    expect(await downloadDraft(user)).toContain('typescript');
+    const conflictDraft = await downloadDraft(user);
+    expect(JSON.parse(conflictDraft)).toMatchObject({ schemaVersion: 1 });
+    expect(conflictDraft).toContain('typescript');
 
     await user.click(screen.getByRole('button', { name: 'Reload latest' }));
     expect(screen.getByText('Reload latest version?')).toBeInTheDocument();
@@ -491,7 +499,7 @@ describe('PageEditor', () => {
     });
     expect(screen.getByLabelText('Language')).toHaveValue('typescript');
     expect(screen.getByRole('button', { name: 'Reload latest' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Download draft JSON' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download draft' })).toBeInTheDocument();
   });
 
   it('locks editing and saving while conflict reload is in flight', async () => {

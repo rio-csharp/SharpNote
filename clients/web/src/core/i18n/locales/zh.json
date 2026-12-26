@@ -314,7 +314,7 @@
   "problem.blockParentCannotHaveChildren": "该类型的内容块不支持包含子块。",
   "editor.draft.available": "此设备上有未保存的草稿。",
   "editor.draft.restore": "恢复草稿",
-  "editor.draft.download": "下载草稿 JSON",
+  "editor.draft.download": "下载草稿",
   "editor.draft.discard": "丢弃草稿",
   "editor.draft.conflict": "创建草稿后页面已更改。请在丢弃草稿前下载副本。",
   "editor.draft.invalid": "无法恢复此草稿。",

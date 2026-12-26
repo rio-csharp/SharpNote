@@ -36,6 +36,7 @@ import {
   docToFlatBlocks,
   extractOutlineFromDoc,
   isGuid,
+  serializeDraftForDownload,
   type OutlineItem,
 } from './block-adapter';
 import { diffBlocksToOps, hasBlockChanges, MaxBlockDepthError } from './block-diff';
@@ -702,15 +703,16 @@ function PageEditorCanvas({
   }
 
   function handleDownloadLocalDraft(): void {
-    let content = draft?.content;
+    let liveDoc = null;
     if (isEditing && editor && !editor.isDestroyed) {
       flushPendingEdits();
-      content = JSON.stringify(editor.getJSON(), null, 2);
+      liveDoc = editor.getJSON();
     }
-    if (content === undefined) return;
-    const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+    const serialized = serializeDraftForDownload(draft?.content, liveDoc, editor?.schema);
+    if (!serialized) return;
+    const blob = new Blob([serialized.content], { type: 'application/json;charset=utf-8' });
     const slug = page.slug.replace(/[/\\:?*"<>|]/g, '-') || 'page';
-    downloadBlob(blob, `${slug}.draft.json`);
+    downloadBlob(blob, `${slug}.draft.${serialized.extension}`);
   }
 
   async function handleReloadLatest(): Promise<void> {
