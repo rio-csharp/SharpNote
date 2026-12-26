@@ -293,6 +293,41 @@ public sealed class UploadMediaHandlerTests
     }
 
     [Fact]
+    public async Task Upload_rejects_notebook_permanently_deleted_during_storage_upload()
+    {
+        var user = User.Create("alice", "alice@example.com", "Alice", "hash", DateTimeOffset.UtcNow);
+        var notebook = SharpNote.Domain.Notebooks.Notebook.Create(user.Id, "Notes", null, null, "notes", DateTimeOffset.UtcNow);
+        var notebookRepo = new FakeNotebookRepository();
+        notebookRepo.Notebooks.Add(notebook);
+        var repo = new InMemoryMediaAssetRepository();
+        var storage = new InMemoryMediaStorage { OnSave = () => notebookRepo.Notebooks.Remove(notebook) };
+
+        var handler = new UploadMediaCommandHandler(
+            new FakeCurrentUserService(user),
+            new FakeUserRepository(user),
+            notebookRepo,
+            notebookRepo,
+            repo,
+            storage,
+            new FakeUnitOfWork(),
+            CreateOptions(),
+            TimeProvider.System
+        );
+
+        var bytes = new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 };
+        await using var png = new MemoryStream(bytes);
+        var result = await handler.Handle(
+            new UploadMediaCommand("img.png", "image/png", bytes.Length, png, MediaKind.Image, NotebookId: notebook.Id),
+            default
+        );
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(SharpNote.Application.Notebooks.NotebookErrors.NotFound.Code, result.Error!.Code);
+        Assert.Empty(storage.Files);
+        Assert.Equal(0, await repo.GetTotalStorageBytesAsync(default));
+    }
+
+    [Fact]
     public async Task Upload_releases_db_failure_by_cleaning_up_and_handles_storage_timeout()
     {
         var user = User.Create("alice", "alice@example.com", "Alice", "hash", DateTimeOffset.UtcNow);
