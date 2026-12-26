@@ -19,10 +19,12 @@ function TestCodeEditor({
   editable,
   language,
   code,
+  caption = null,
 }: {
   editable: boolean;
   language: string;
   code: string;
+  caption?: string | null;
 }) {
   const editor = useEditor({
     editable,
@@ -32,7 +34,7 @@ function TestCodeEditor({
       content: [
         {
           type: 'codeBlock',
-          attrs: { language, caption: null },
+          attrs: { language, caption },
           content: code ? [{ type: 'text', text: code }] : [],
         },
       ],
@@ -126,5 +128,58 @@ describe('CodeBlockNodeView Mermaid support', () => {
 
     await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('centers captions for mermaid blocks while keeping code block captions left-aligned', async () => {
+    const first = render(
+      <TestCodeEditor
+        editable={false}
+        language="mermaid"
+        code={'flowchart LR\n  A --> B'}
+        caption="Flowchart caption"
+      />,
+    );
+
+    const mermaidCaption = await screen.findByText('Flowchart caption');
+    expect(mermaidCaption.parentElement).toHaveClass('text-center');
+    first.unmount();
+
+    const second = render(
+      <TestCodeEditor
+        editable={false}
+        language="typescript"
+        code={'const x = 1;'}
+        caption="Code caption"
+      />,
+    );
+
+    const codeCaption = await screen.findByText('Code caption');
+    expect(codeCaption.parentElement).not.toHaveClass('text-center');
+    second.unmount();
+
+    const third = render(
+      <TestCodeEditor
+        editable
+        language="mermaid"
+        code={'flowchart LR\n  A --> B'}
+        caption="Editable mermaid caption"
+      />,
+    );
+
+    const mermaidInput = await screen.findByDisplayValue('Editable mermaid caption');
+    expect(mermaidInput).toHaveClass('text-center');
+    third.unmount();
+
+    render(
+      <TestCodeEditor
+        editable
+        language="typescript"
+        code={'const x = 1;'}
+        caption="Editable code caption"
+      />,
+    );
+
+    const codeInput = await screen.findByDisplayValue('Editable code caption');
+    expect(codeInput).not.toHaveClass('text-center');
   });
 });
