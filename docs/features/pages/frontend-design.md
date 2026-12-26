@@ -21,8 +21,11 @@ See [requirements](requirements.md) and [backend contracts](backend-design.md). 
 | `PageTrashModal.tsx` | List trash entries, restore and confirm permanent deletion. |
 | `PageSlugDialog.tsx` | Edit the address and explain link changes. |
 | `use-page-navigation.ts` | Resolve entry, current page, previous/next navigation and route changes. |
+| `use-page-prefetch.ts` | Hydrate cached pages from IndexedDB and run delayed, strictly serial background prefetching. |
 | `use-page-mutations.ts` | Coordinate writes, optimistic cache changes, reconciliation and rollback. |
 | `page-tree-utils.ts` | Pure tree transforms and placement calculations. |
+| `core/pages/page-cache.ts` | IndexedDB page + blocks cache with per-user isolation, 100-entry LRU eviction, and 7-day TTL. |
+| `core/query/notebook-cache.ts` | Centralize targeted TanStack Query invalidation for page edits and AI workspace mutations. |
 
 ## Navigation and filtering
 
@@ -41,12 +44,14 @@ See [requirements](requirements.md) and [backend contracts](backend-design.md). 
 
 | Decision | Contract |
 | --- | --- |
-| P-T112 | Scope cache changes to the affected notebook and operation. Refresh the tree on create, trash and restore; refresh trash entries on trash, restore and permanent deletion. Permanent deletion alone does not change the active tree. Reconcile moves in the background. Invalidate notebook activity and search results only when affected. |
+| P-T112 | Scope cache changes to the affected notebook and operation via `core/query/notebook-cache.ts` (`pageKeys`). Refresh the tree on create, trash and restore; refresh trash entries on trash, restore and permanent deletion (permanent deletion alone does not change the active tree); reconcile moves in the background. After a page save or import, invalidate the tree, active `by-id` metadata, notebook search, and global search (`['notes-search', null]`) without re-invalidating the already-refreshed blocks query. On AI workspace mutations, invalidate tree, `by-id`, `blocks`, and `trash` prefixes for the notebook alongside notebook and global search caches. |
 | P-T113 | Patch the affected tree node on title or icon changes without reloading the whole tree. Reconcile with the saved field without overwriting unrelated edits. |
 | P-T114 | After a successful slug change, update the tree node and replace the URL if that page is still active. Do not navigate away from another page. |
 | P-T115 | When a successful trash operation removes the current page or an ancestor, open the first page after the removed subtree in the full pre-order traversal. Otherwise use the preceding page if no successor exists. Show the empty notebook state if none remain. Keep the current page when trashing an unrelated branch. |
 | P-T116 | Restore without navigating away from the current page. |
 | P-T117 | Isolate tree and trash state by notebook and access context. Cancel or disregard obsolete requests and clear inaccessible state after account or access changes. Never use an access code in a query key. |
+| P-T118 | Clicking the notebook title in `WorkspaceSidebar` or the centered page title in `WorkspaceHeader` copies the title text to the clipboard with transient confirmation feedback instead of navigating. Keep the header breadcrumb notebook link for navigating to the notebook entry point. |
+| P-T119 | Persist read page metadata and blocks in IndexedDB (`sharpnote-page-cache`, keyed by `userId:notebookId:pageId`, 100-entry LRU with throttled access updates, 7-day TTL) to hydrate TanStack Query immediately on revisit (SWR) while background refetching verifies freshness; exclude access-code-only notebooks from persistent IndexedDB storage (memory cache only). Never hydrate cached content over an already rejected query. When reading (not editing), wait 5 seconds on the current page before running a strictly serial (one request at a time) prefetch queue in `+1 → -1 → +2` order (or pages 1 and 2 on initial notebook open), immediately aborting in-flight unshared prefetch requests on navigation or edit entry. Clear affected IndexedDB entries on page save/import/refresh/trash, AI workspace mutation, notebook trash/leave/delete, access-code forget/invalidation, explicit sign-out, and automatic session invalidation. |
 
 **Acceptance:** With roots A, B and C, open a child of B and trash B. Show C, not a child of B. Restore B without leaving C. Verify fallback when deleting the last branch, no navigation on failed trash and no late response or rollback from a previous account changing the current tree.
 
