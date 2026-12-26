@@ -159,7 +159,17 @@ public class BlockHandlerTests
         Assert.Equal(BlockErrors.VersionConflict.Code, staleUpdate.Error!.Code);
 
         var deleteQuote = await batchHandler.Handle(
-            new ApplyBlockOpsCommand(doc.Id, [new BlockOpRequest(BlockOpNames.Delete, BlockId: quoteId.ToString(), BaseVersion: 1)]),
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Delete,
+                        BlockId: quoteId.ToString(),
+                        BaseVersion: 1,
+                        ExpectedDescendants: [new BlockVersionExpectation(childId, 1)]
+                    ),
+                ]
+            ),
             default
         );
         Assert.True(deleteQuote.IsSuccess);
@@ -478,7 +488,12 @@ public class BlockHandlerTests
             new ApplyBlockOpsCommand(
                 doc.Id,
                 [
-                    new BlockOpRequest(BlockOpNames.Delete, BlockId: parent.Id.ToString(), BaseVersion: 1),
+                    new BlockOpRequest(
+                        BlockOpNames.Delete,
+                        BlockId: parent.Id.ToString(),
+                        BaseVersion: 1,
+                        ExpectedDescendants: [new BlockVersionExpectation(child.Id, 1)]
+                    ),
                     new BlockOpRequest(BlockOpNames.Delete, BlockId: child.Id.ToString(), BaseVersion: 1),
                 ]
             ),
@@ -522,5 +537,379 @@ public class BlockHandlerTests
         Assert.Equal(2, childA.Version);
         Assert.True(string.CompareOrdinal(childB.SortKey, childA.SortKey) < 0);
         Assert.Equal(1, childB.Version);
+    }
+
+    [Fact]
+    public async Task ApplyBatch_delete_parent_conflicts_when_child_was_modified()
+    {
+        var (s, _, blocks, access, doc, _) = Setup();
+        var parent = Block.Create(doc.Id, null, BlockTypes.Toggle, """{"spans":[{"text":"Parent"}]}""", "Parent", SortKeys.First());
+        var child = Block.Create(doc.Id, parent.Id, BlockTypes.Paragraph, """{"spans":[{"text":"Child"}]}""", "Child", SortKeys.First());
+        blocks.Blocks.AddRange([parent, child]);
+
+        var handler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
+        var updateChild = await handler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Update,
+                        BlockId: child.Id.ToString(),
+                        Content: Json("""{"spans":[{"text":"Updated"}]}"""),
+                        BaseVersion: 1
+                    ),
+                ]
+            ),
+            default
+        );
+        Assert.True(updateChild.IsSuccess);
+
+        var staleDelete = await handler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Delete,
+                        BlockId: parent.Id.ToString(),
+                        BaseVersion: 1,
+                        ExpectedDescendants: [new BlockVersionExpectation(child.Id, 1)]
+                    ),
+                ]
+            ),
+            default
+        );
+
+        Assert.False(staleDelete.IsSuccess);
+        Assert.Equal(BlockErrors.VersionConflict.Code, staleDelete.Error!.Code);
+        Assert.Equal(2, blocks.Blocks.Count);
+    }
+
+    [Fact]
+    public async Task ApplyBatch_delete_parent_conflicts_when_child_was_inserted()
+    {
+        var (s, _, blocks, access, doc, _) = Setup();
+        var parent = Block.Create(doc.Id, null, BlockTypes.Toggle, """{"spans":[{"text":"Parent"}]}""", "Parent", SortKeys.First());
+        var child = Block.Create(doc.Id, parent.Id, BlockTypes.Paragraph, """{"spans":[{"text":"Child"}]}""", "Child", SortKeys.First());
+        blocks.Blocks.AddRange([parent, child]);
+
+        var handler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
+        var insertChild = await handler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Insert,
+                        Type: BlockTypes.Paragraph,
+                        ParentBlockId: parent.Id.ToString(),
+                        AfterBlockId: child.Id.ToString(),
+                        Content: Json("""{"spans":[{"text":"New child"}]}""")
+                    ),
+                ]
+            ),
+            default
+        );
+        Assert.True(insertChild.IsSuccess);
+
+        var staleDelete = await handler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Delete,
+                        BlockId: parent.Id.ToString(),
+                        BaseVersion: 1,
+                        ExpectedDescendants: [new BlockVersionExpectation(child.Id, 1)]
+                    ),
+                ]
+            ),
+            default
+        );
+
+        Assert.False(staleDelete.IsSuccess);
+        Assert.Equal(BlockErrors.VersionConflict.Code, staleDelete.Error!.Code);
+        Assert.Equal(3, blocks.Blocks.Count);
+    }
+
+    [Fact]
+    public async Task ApplyBatch_delete_parent_conflicts_when_child_was_moved_in_or_out()
+    {
+        var (s, _, blocks, access, doc, _) = Setup();
+        var parent = Block.Create(
+            doc.Id,
+            null,
+            BlockTypes.Toggle,
+            """{"spans":[{"text":"Parent"}]}""",
+            "Parent",
+            SortKeys.Between(null, "m")
+        );
+        var child = Block.Create(doc.Id, parent.Id, BlockTypes.Paragraph, """{"spans":[{"text":"Child"}]}""", "Child", SortKeys.First());
+        var outsider = Block.Create(
+            doc.Id,
+            null,
+            BlockTypes.Paragraph,
+            """{"spans":[{"text":"Outsider"}]}""",
+            "Outsider",
+            SortKeys.Between("m", null)
+        );
+        blocks.Blocks.AddRange([parent, child, outsider]);
+
+        var handler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
+        var moveIn = await handler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Move,
+                        BlockId: outsider.Id.ToString(),
+                        ParentBlockId: parent.Id.ToString(),
+                        AfterBlockId: child.Id.ToString(),
+                        BaseVersion: 1
+                    ),
+                ]
+            ),
+            default
+        );
+        Assert.True(moveIn.IsSuccess);
+
+        var staleAfterMoveIn = await handler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Delete,
+                        BlockId: parent.Id.ToString(),
+                        BaseVersion: 1,
+                        ExpectedDescendants: [new BlockVersionExpectation(child.Id, 1)]
+                    ),
+                ]
+            ),
+            default
+        );
+        Assert.False(staleAfterMoveIn.IsSuccess);
+        Assert.Equal(BlockErrors.VersionConflict.Code, staleAfterMoveIn.Error!.Code);
+
+        var moveOut = await handler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Move,
+                        BlockId: outsider.Id.ToString(),
+                        ParentBlockId: null,
+                        AfterBlockId: parent.Id.ToString(),
+                        BaseVersion: 2
+                    ),
+                    new BlockOpRequest(
+                        BlockOpNames.Move,
+                        BlockId: child.Id.ToString(),
+                        ParentBlockId: null,
+                        AfterBlockId: parent.Id.ToString(),
+                        BaseVersion: 1
+                    ),
+                ]
+            ),
+            default
+        );
+        Assert.True(moveOut.IsSuccess, $"{moveOut.Error?.Code}: {moveOut.Error?.Message}");
+
+        var staleAfterMoveOut = await handler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Delete,
+                        BlockId: parent.Id.ToString(),
+                        BaseVersion: 1,
+                        ExpectedDescendants: [new BlockVersionExpectation(child.Id, 1)]
+                    ),
+                ]
+            ),
+            default
+        );
+        Assert.False(staleAfterMoveOut.IsSuccess);
+        Assert.Equal(BlockErrors.VersionConflict.Code, staleAfterMoveOut.Error!.Code);
+    }
+
+    [Fact]
+    public async Task ApplyBatch_allows_moving_child_out_then_deleting_parent_in_same_batch()
+    {
+        var (s, _, blocks, access, doc, _) = Setup();
+        var parent = Block.Create(doc.Id, null, BlockTypes.Toggle, """{"spans":[{"text":"Parent"}]}""", "Parent", SortKeys.First());
+        var survivingChild = Block.Create(
+            doc.Id,
+            parent.Id,
+            BlockTypes.Paragraph,
+            """{"spans":[{"text":"Keep"}]}""",
+            "Keep",
+            SortKeys.Between(null, "m")
+        );
+        var deletedChild = Block.Create(
+            doc.Id,
+            parent.Id,
+            BlockTypes.Paragraph,
+            """{"spans":[{"text":"Drop"}]}""",
+            "Drop",
+            SortKeys.Between("m", null)
+        );
+        blocks.Blocks.AddRange([parent, survivingChild, deletedChild]);
+
+        var handler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
+        var result = await handler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Move,
+                        BlockId: survivingChild.Id.ToString(),
+                        ParentBlockId: null,
+                        AfterBlockId: parent.Id.ToString(),
+                        BaseVersion: 1
+                    ),
+                    new BlockOpRequest(
+                        BlockOpNames.Delete,
+                        BlockId: parent.Id.ToString(),
+                        BaseVersion: 1,
+                        ExpectedDescendants: [new BlockVersionExpectation(deletedChild.Id, 1)]
+                    ),
+                ]
+            ),
+            default
+        );
+
+        Assert.True(result.IsSuccess);
+        var remaining = Assert.Single(blocks.Blocks);
+        Assert.Equal(survivingChild.Id, remaining.Id);
+        Assert.Null(remaining.ParentBlockId);
+    }
+
+    [Fact]
+    public async Task ApplyBatch_still_allows_independent_edits_on_unrelated_blocks()
+    {
+        var (s, _, blocks, access, doc, _) = Setup();
+        var blockA = Block.Create(doc.Id, null, BlockTypes.Paragraph, """{"spans":[{"text":"A"}]}""", "A", SortKeys.Between(null, "m"));
+        var blockB = Block.Create(doc.Id, null, BlockTypes.Paragraph, """{"spans":[{"text":"B"}]}""", "B", SortKeys.Between("m", null));
+        blocks.Blocks.AddRange([blockA, blockB]);
+
+        var handler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
+        var editA = await handler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Update,
+                        BlockId: blockA.Id.ToString(),
+                        Content: Json("""{"spans":[{"text":"A2"}]}"""),
+                        BaseVersion: 1
+                    ),
+                ]
+            ),
+            default
+        );
+        var editB = await handler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Update,
+                        BlockId: blockB.Id.ToString(),
+                        Content: Json("""{"spans":[{"text":"B2"}]}"""),
+                        BaseVersion: 1
+                    ),
+                ]
+            ),
+            default
+        );
+
+        Assert.True(editA.IsSuccess);
+        Assert.True(editB.IsSuccess);
+    }
+
+    [Fact]
+    public async Task ApplyBatch_rejects_duplicate_insert_when_client_block_id_already_exists()
+    {
+        var (s, _, blocks, access, doc, _) = Setup();
+        var handler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
+        var clientId = Guid.CreateVersion7();
+
+        var first = await handler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Insert,
+                        BlockId: clientId.ToString(),
+                        Type: BlockTypes.Paragraph,
+                        Content: Json("""{"spans":[{"text":"Hello"}]}""")
+                    ),
+                ]
+            ),
+            default
+        );
+        Assert.True(first.IsSuccess);
+        Assert.Equal(clientId, Assert.Single(blocks.Blocks).Id);
+
+        var retry = await handler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Insert,
+                        BlockId: clientId.ToString(),
+                        Type: BlockTypes.Paragraph,
+                        Content: Json("""{"spans":[{"text":"Hello"}]}""")
+                    ),
+                ]
+            ),
+            default
+        );
+        Assert.False(retry.IsSuccess);
+        Assert.Equal(BlockErrors.VersionConflict.Code, retry.Error!.Code);
+        Assert.Single(blocks.Blocks);
+    }
+
+    [Fact]
+    public void Validator_rejects_null_item_in_expected_descendants_without_throwing()
+    {
+        var validator = new ApplyBlockOpsCommandValidator();
+        var command = new ApplyBlockOpsCommand(
+            Guid.CreateVersion7(),
+            [
+                new BlockOpRequest(
+                    BlockOpNames.Delete,
+                    BlockId: Guid.CreateVersion7().ToString(),
+                    BaseVersion: 1,
+                    ExpectedDescendants: [null!]
+                ),
+            ]
+        );
+
+        var result = validator.Validate(command);
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
+    public async Task ApplyBatch_translates_cross_page_duplicate_pk_to_version_conflict()
+    {
+        var (s, _, blocks, access, doc, _) = Setup();
+        s.UnitOfWork.SaveFailure = new UniqueConstraintViolationException(new InvalidOperationException(), "PK_Blocks");
+        var handler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
+
+        var result = await handler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Insert,
+                        BlockId: Guid.CreateVersion7().ToString(),
+                        Type: BlockTypes.Paragraph,
+                        Content: Json("""{"spans":[{"text":"Hello"}]}""")
+                    ),
+                ]
+            ),
+            default
+        );
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(BlockErrors.VersionConflict.Code, result.Error!.Code);
     }
 }

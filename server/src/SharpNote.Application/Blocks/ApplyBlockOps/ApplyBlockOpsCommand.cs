@@ -13,6 +13,8 @@ public static class BlockOpNames
     public const string Delete = "delete";
 }
 
+public sealed record BlockVersionExpectation(Guid BlockId, long BaseVersion);
+
 public sealed record BlockOpRequest(
     string Op,
     string? BlockId = null,
@@ -24,7 +26,11 @@ public sealed record BlockOpRequest(
     )]
         string? AfterBlockId = null,
     JsonElement? Content = null,
-    long? BaseVersion = null
+    long? BaseVersion = null,
+    [property: Description(
+        "For delete operations, the expected descendant blocks and their base versions. Omit or pass empty when deleting a block with no children; must match all current descendants when deleting a container."
+    )]
+        IReadOnlyList<BlockVersionExpectation>? ExpectedDescendants = null
 );
 
 public sealed record ApplyBlockOpsRequest(IReadOnlyList<BlockOpRequest> Ops);

@@ -39,7 +39,15 @@ public sealed class Block : Entity, ISortable
 
     public long Version { get; private set; }
 
-    public static Block Create(Guid pageId, Guid? parentBlockId, string type, string contentJson, string plainText, string sortKey)
+    public static Block Create(
+        Guid pageId,
+        Guid? parentBlockId,
+        string type,
+        string contentJson,
+        string plainText,
+        string sortKey,
+        Guid? id = null
+    )
     {
         if (pageId == Guid.Empty)
         {
@@ -51,8 +59,13 @@ public sealed class Block : Entity, ISortable
             throw new ArgumentException("A parent block id cannot be empty.", nameof(parentBlockId));
         }
 
+        if (id == Guid.Empty)
+        {
+            throw new ArgumentException("A block id cannot be empty.", nameof(id));
+        }
+
         return new Block(
-            Guid.CreateVersion7(),
+            id ?? Guid.CreateVersion7(),
             pageId,
             parentBlockId,
             ValidateType(type),

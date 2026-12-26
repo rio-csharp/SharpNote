@@ -1,3 +1,4 @@
+import type { BlockVersionExpectation } from '@core/api';
 import {
   CONTAINER_BLOCK_TYPES,
   type BlockContent,
@@ -62,6 +63,8 @@ export function diffBlocksToOps(
 
   const effectiveIdMap = new Map<string, string>();
   const usedTempIds = new Set<string>();
+  const clientInsertIdByTempId = new Map<string, string>();
+  const usedClientInsertIds = new Set<string>();
 
   for (const block of effectiveCurrent) {
     if (baselineById.has(block.id)) {
@@ -73,6 +76,10 @@ export function diffBlocksToOps(
       }
       usedTempIds.add(tempId);
       effectiveIdMap.set(block.id, tempId);
+      if (isGuid(block.id) && !usedClientInsertIds.has(block.id)) {
+        usedClientInsertIds.add(block.id);
+        clientInsertIdByTempId.set(tempId, block.id);
+      }
     }
   }
 
@@ -216,6 +223,33 @@ export function diffBlocksToOps(
     }
   }
 
+  const baselineChildrenByParent = new Map<string | null, BlockResponse[]>();
+  for (const block of baseline) {
+    const parent = serverParent.get(block.id) ?? null;
+    let list = baselineChildrenByParent.get(parent);
+    if (!list) {
+      list = [];
+      baselineChildrenByParent.set(parent, list);
+    }
+    list.push(block);
+  }
+
+  const collectExpectedDeletedDescendants = (rootId: string): BlockVersionExpectation[] => {
+    const descendants: BlockVersionExpectation[] = [];
+    const queue = [...(baselineChildrenByParent.get(rootId) ?? [])];
+    for (const child of queue) {
+      if (!deletedIds.has(child.id)) {
+        continue;
+      }
+      descendants.push({ blockId: child.id, baseVersion: child.version });
+      const grandchildren = baselineChildrenByParent.get(child.id);
+      if (grandchildren) {
+        queue.push(...grandchildren);
+      }
+    }
+    return descendants;
+  };
+
   const earlyDeleteOps: BlockOpRequest[] = [];
   for (const block of baseline) {
     if (!deletedIds.has(block.id) || deletedWithSurvivingDescendant.has(block.id)) {
@@ -225,10 +259,12 @@ export function diffBlocksToOps(
     if (parentDeleted) {
       continue;
     }
+    const expectedDescendants = collectExpectedDeletedDescendants(block.id);
     const op: BlockOpRequest = {
       op: 'delete',
       blockId: block.id,
       baseVersion: block.version,
+      ...(expectedDescendants.length > 0 ? { expectedDescendants } : {}),
     };
     earlyDeleteOps.push(op);
     ops.push(op);
@@ -258,8 +294,10 @@ export function diffBlocksToOps(
     for (const block of children) {
       const isNew = !baselineById.has(block.id);
       if (isNew) {
+        const clientBlockId = clientInsertIdByTempId.get(block.id);
         structOps.push({
           op: 'insert',
+          ...(clientBlockId ? { blockId: clientBlockId } : {}),
           tempId: block.id,
           type: block.type,
           parentBlockId: targetParentId,
@@ -291,10 +329,12 @@ export function diffBlocksToOps(
     if (parentDeleted) {
       continue;
     }
+    const expectedDescendants = collectExpectedDeletedDescendants(block.id);
     lateDeleteOps.push({
       op: 'delete',
       blockId: block.id,
       baseVersion: block.version,
+      ...(expectedDescendants.length > 0 ? { expectedDescendants } : {}),
     });
   }
 

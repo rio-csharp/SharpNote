@@ -3,6 +3,7 @@ using SharpNote.Application.Blocks.Payloads;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Errors;
+using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Pages;
 using SharpNote.Application.Pages.Abstractions;
@@ -79,11 +80,19 @@ public sealed class ApplyBlockOpsCommandHandler(
             page.MarkContentChanged(now);
         }
 
-        var saveResult = await unitOfWork.TrySaveAsync(cancellationToken);
-        if (!saveResult.IsSuccess)
+        try
+        {
+            var saveResult = await unitOfWork.TrySaveAsync(cancellationToken);
+            if (!saveResult.IsSuccess)
+            {
+                unitOfWork.DiscardChanges();
+                return saveResult.Error;
+            }
+        }
+        catch (UniqueConstraintViolationException ex) when (string.Equals(ex.ConstraintName, "PK_Blocks", StringComparison.Ordinal))
         {
             unitOfWork.DiscardChanges();
-            return saveResult.Error;
+            return BlockErrors.VersionConflict;
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -140,8 +149,24 @@ public sealed class ApplyBlockOpsCommandHandler(
             }
         }
 
+        Guid? requestedId = null;
+        if (op.BlockId is not null)
+        {
+            if (!Guid.TryParse(op.BlockId.Trim(), out var parsedId) || parsedId == Guid.Empty)
+            {
+                return BlockErrors.InvalidPayload("BlockId for insert must be a non-empty GUID.");
+            }
+
+            if (blocksById.ContainsKey(parsedId))
+            {
+                return BlockErrors.VersionConflict;
+            }
+
+            requestedId = parsedId;
+        }
+
         var sortKey = SortKeys.KeyForInsert(siblings, insertIndex);
-        var block = Block.Create(pageId, parentId, op.Type!, normalized!.ContentJson, normalized.PlainText, sortKey);
+        var block = Block.Create(pageId, parentId, op.Type!, normalized!.ContentJson, normalized.PlainText, sortKey, requestedId);
 
         blocksById[block.Id] = block;
         siblings.Insert(insertIndex, block);
@@ -274,23 +299,7 @@ public sealed class ApplyBlockOpsCommandHandler(
         var target = ResolveExistingBlock(op.BlockId!, blocksById, tempIdMap, BlockErrors.NotFound);
         if (!target.IsSuccess)
         {
-            var trimmed = op.BlockId!.Trim();
-            Guid? resolvedRemovedId =
-                Guid.TryParse(trimmed, out var parsedId) ? parsedId
-                : tempIdMap.TryGetValue(trimmed, out var mappedId) ? mappedId
-                : null;
-
-            if (resolvedRemovedId is { } alreadyRemovedId && removedVersions.TryGetValue(alreadyRemovedId, out var removedVersion))
-            {
-                if (removedVersion != op.BaseVersion!.Value)
-                {
-                    return BlockErrors.VersionConflict;
-                }
-
-                return Result.Success((new BlockOpResultResponse(BlockOpNames.Delete, alreadyRemovedId, null, null), false));
-            }
-
-            return target.Error;
+            return ExecuteAlreadyRemovedDelete(op, removedVersions, tempIdMap, target.Error!);
         }
 
         var block = target.Value!;
@@ -300,6 +309,11 @@ public sealed class ApplyBlockOpsCommandHandler(
         }
 
         var toDelete = CollectSubtree(block, childrenByParent);
+        if (!MatchesExpectedDescendants(toDelete, op.ExpectedDescendants))
+        {
+            return BlockErrors.VersionConflict;
+        }
+
         foreach (var item in toDelete)
         {
             blocksById.Remove(item.Id);
@@ -314,6 +328,76 @@ public sealed class ApplyBlockOpsCommandHandler(
         blockRepository.RemoveRange(toDelete);
 
         return Result.Success((new BlockOpResultResponse(BlockOpNames.Delete, block.Id, null, null), true));
+    }
+
+    private static Result<(BlockOpResultResponse Response, bool Mutated)> ExecuteAlreadyRemovedDelete(
+        BlockOpRequest op,
+        Dictionary<Guid, long> removedVersions,
+        Dictionary<string, Guid> tempIdMap,
+        Error fallbackError
+    )
+    {
+        var trimmed = op.BlockId!.Trim();
+        Guid? resolvedRemovedId =
+            Guid.TryParse(trimmed, out var parsedId) ? parsedId
+            : tempIdMap.TryGetValue(trimmed, out var mappedId) ? mappedId
+            : null;
+
+        if (resolvedRemovedId is not { } alreadyRemovedId || !removedVersions.TryGetValue(alreadyRemovedId, out var removedVersion))
+        {
+            return fallbackError;
+        }
+
+        if (removedVersion != op.BaseVersion!.Value)
+        {
+            return BlockErrors.VersionConflict;
+        }
+
+        if (
+            op.ExpectedDescendants is { Count: > 0 } expectedRemoved
+            && expectedRemoved.Any(item =>
+                !removedVersions.TryGetValue(item.BlockId, out var removedDescVersion) || removedDescVersion != item.BaseVersion
+            )
+        )
+        {
+            return BlockErrors.VersionConflict;
+        }
+
+        return Result.Success((new BlockOpResultResponse(BlockOpNames.Delete, alreadyRemovedId, null, null), false));
+    }
+
+    private static bool MatchesExpectedDescendants(List<Block> subtree, IReadOnlyList<BlockVersionExpectation>? expectedDescendants)
+    {
+        var expectedCount = expectedDescendants?.Count ?? 0;
+        if (subtree.Count - 1 != expectedCount)
+        {
+            return false;
+        }
+
+        if (expectedCount == 0)
+        {
+            return true;
+        }
+
+        var expectedById = new Dictionary<Guid, long>(expectedCount);
+        foreach (var item in expectedDescendants!)
+        {
+            if (!expectedById.TryAdd(item.BlockId, item.BaseVersion))
+            {
+                return false;
+            }
+        }
+
+        for (var i = 1; i < subtree.Count; i++)
+        {
+            var descendant = subtree[i];
+            if (!expectedById.TryGetValue(descendant.Id, out var expectedVersion) || descendant.Version != expectedVersion)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static Result<(Guid? ParentId, int InsertIndex, List<Block> Siblings)> ResolvePlacement(

@@ -36,6 +36,10 @@ public sealed class ApplyBlockOpsCommandValidator : AbstractValidator<ApplyBlock
                 {
                     RuleFor(op => op.Type).NotEmpty();
                     RuleFor(op => op.Content).NotNull();
+                    RuleFor(op => op.BlockId)
+                        .Must(id => Guid.TryParse(id?.Trim(), out var parsed) && parsed != Guid.Empty)
+                        .WithMessage("BlockId for insert must be a non-empty GUID when provided.")
+                        .When(op => op.BlockId is not null);
                     RuleFor(op => op.TempId)
                         .MaximumLength(MaxTempIdLength)
                         .Must(tempId => !Guid.TryParse(tempId, out _))
@@ -85,6 +89,34 @@ public sealed class ApplyBlockOpsCommandValidator : AbstractValidator<ApplyBlock
                 {
                     RuleFor(op => op.BlockId).NotEmpty();
                     RuleFor(op => op.BaseVersion).NotNull().GreaterThanOrEqualTo(1);
+                    When(
+                        op => op.ExpectedDescendants is not null,
+                        () =>
+                        {
+                            RuleForEach(op => op.ExpectedDescendants)
+                                .NotNull()
+                                .ChildRules(item =>
+                                {
+                                    item.RuleFor(x => x.BlockId).NotEmpty();
+                                    item.RuleFor(x => x.BaseVersion).GreaterThanOrEqualTo(1);
+                                });
+                            When(
+                                op => op.ExpectedDescendants!.All(x => x is not null),
+                                () =>
+                                {
+                                    RuleFor(op => op.ExpectedDescendants)
+                                        .Must(list => list is null || list.Select(x => x.BlockId).Distinct().Count() == list.Count)
+                                        .WithMessage("ExpectedDescendants cannot contain duplicate block IDs.");
+                                    RuleFor(op => op)
+                                        .Must(op =>
+                                            !Guid.TryParse(op.BlockId?.Trim(), out var targetId)
+                                            || !op.ExpectedDescendants!.Any(x => x.BlockId == targetId)
+                                        )
+                                        .WithMessage("ExpectedDescendants cannot contain the target block itself.");
+                                }
+                            );
+                        }
+                    );
                 }
             );
         }

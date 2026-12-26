@@ -136,13 +136,32 @@ public class BlockEndpointTests(NotebookSharingDatabase database) : IClassFixtur
             .First(block => block.GetProperty("parentBlockId").ValueKind == JsonValueKind.Null)
             .GetProperty("id")
             .GetGuid();
+        var descendantExpectations = nestedImportDoc
+            .RootElement.EnumerateArray()
+            .Where(block => block.GetProperty("id").GetGuid() != rootListId)
+            .Select(block => new { blockId = block.GetProperty("id").GetGuid(), baseVersion = block.GetProperty("version").GetInt64() })
+            .ToArray();
 
         using var deleteParentRes = await SendAsync(
             client,
             HttpMethod.Post,
             $"/api/pages/{pageId}/blocks/batch",
             token,
-            $$"""{"ops":[{"op":"delete","blockId":"{{rootListId}}","baseVersion":1}]}"""
+            JsonSerializer.Serialize(
+                new
+                {
+                    ops = new[]
+                    {
+                        new
+                        {
+                            op = "delete",
+                            blockId = rootListId.ToString(),
+                            baseVersion = 1,
+                            expectedDescendants = descendantExpectations,
+                        },
+                    },
+                }
+            )
         );
         Assert.Equal(HttpStatusCode.OK, deleteParentRes.StatusCode);
 
