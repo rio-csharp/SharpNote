@@ -275,6 +275,144 @@ public sealed class AiChatServiceTests
     }
 
     [Fact]
+    public async Task Persists_tool_result_before_yielding_tool_finished_even_when_sse_consumer_stops_immediately()
+    {
+        var repo = new InMemoryAiSessionRepository();
+        var executions = 0;
+        var writeTool = AIFunctionFactory.Create(
+            () =>
+            {
+                executions++;
+                return """{"pageId":"p-1","created":true}""";
+            },
+            "create_page"
+        );
+        var client = new FakeChatClient([
+            [
+                new ChatResponseUpdate
+                {
+                    Role = ChatRole.Assistant,
+                    Contents = [new FunctionCallContent("call-write", "create_page", new Dictionary<string, object?>())],
+                },
+            ],
+            [new ChatResponseUpdate(ChatRole.Assistant, "Should not be requested")],
+        ]);
+        var service = CreateService(client, new FakeToolProvider("Instructions", [writeTool]), repo);
+
+        Guid sessionId = Guid.Empty;
+        await foreach (
+            var item in service.StreamMessageAsync(NotebookId, null, "Create a page", null, AiPermissionMode.Write, CancellationToken.None)
+        )
+        {
+            if (item.Type == "session.ready")
+                sessionId = GetGuidProperty(item.Data, "sessionId");
+            if (item.Type == "tool.finished")
+                break;
+        }
+
+        Assert.Equal(1, executions);
+        Assert.Single(client.RecordedRequests);
+        var messages = await repo.ListMessagesAsync(sessionId, CancellationToken.None);
+        Assert.Contains(messages, m => m.Role == "assistant" && m.ToolCallsJson is not null);
+        Assert.Contains(messages, m =>
+            m.Role == "tool" && m.ToolCallId == "call-write" && m.ToolName == "create_page" && m.Content.Contains("p-1")
+        );
+    }
+
+    [Fact]
+    public async Task Cancelling_midway_through_multiple_tools_persists_completed_tool_and_recovers_session_without_reexecuting_writes()
+    {
+        var repo = new InMemoryAiSessionRepository();
+        var firstRuns = 0;
+        var secondRuns = 0;
+        var firstTool = AIFunctionFactory.Create(
+            () =>
+            {
+                firstRuns++;
+                return """{"status":"written-1"}""";
+            },
+            "write_first"
+        );
+        var secondTool = AIFunctionFactory.Create(
+            (CancellationToken ct) =>
+            {
+                ct.ThrowIfCancellationRequested();
+                secondRuns++;
+                return """{"status":"written-2"}""";
+            },
+            "write_second"
+        );
+
+        var client = new FakeChatClient([
+            [
+                new ChatResponseUpdate
+                {
+                    Role = ChatRole.Assistant,
+                    Contents =
+                    [
+                        new FunctionCallContent("call-1", "write_first", new Dictionary<string, object?>()),
+                        new FunctionCallContent("call-2", "write_second", new Dictionary<string, object?>()),
+                    ],
+                },
+            ],
+            [new ChatResponseUpdate(ChatRole.Assistant, "Recovered safely without re-running writes.")],
+        ]);
+        var service = CreateService(client, new FakeToolProvider("Instructions", [firstTool, secondTool]), repo);
+
+        using var cts = new CancellationTokenSource();
+        Guid sessionId = Guid.Empty;
+
+        await Assert.ThrowsAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (
+                var item in service.StreamMessageAsync(NotebookId, null, "Run two write tools", null, AiPermissionMode.Write, cts.Token)
+            )
+            {
+                if (item.Type == "session.ready")
+                    sessionId = GetGuidProperty(item.Data, "sessionId");
+                if (item.Type == "tool.finished")
+                    cts.Cancel();
+            }
+        });
+
+        Assert.Equal(1, firstRuns);
+        Assert.Equal(0, secondRuns);
+
+        var messagesAfterCancel = await repo.ListMessagesAsync(sessionId, CancellationToken.None);
+        Assert.Contains(messagesAfterCancel, m => m.Role == "tool" && m.ToolCallId == "call-1" && m.Content.Contains("written-1"));
+        Assert.DoesNotContain(messagesAfterCancel, m => m.Role == "tool" && m.ToolCallId == "call-2");
+
+        var resumedEvents = new List<AiStreamEvent>();
+        await foreach (
+            var item in service.StreamMessageAsync(
+                NotebookId,
+                sessionId,
+                "Continue after disconnect",
+                null,
+                AiPermissionMode.Write,
+                CancellationToken.None
+            )
+        )
+        {
+            resumedEvents.Add(item);
+        }
+
+        Assert.Equal(1, firstRuns);
+        Assert.Equal(0, secondRuns);
+        Assert.Contains(resumedEvents, e => e.Type == "run.completed");
+
+        var resumedRequest = client.RecordedRequests[1];
+        var toolResults = resumedRequest
+            .Where(m => m.Role == ChatRole.Tool)
+            .SelectMany(m => m.Contents.OfType<FunctionResultContent>())
+            .ToList();
+        Assert.Contains(toolResults, r => r.CallId == "call-1" && (r.Result?.ToString() ?? "").Contains("written-1"));
+        Assert.Contains(toolResults, r =>
+            r.CallId == "call-2" && (r.Result?.ToString() ?? "").Contains("Tool execution did not record a result.")
+        );
+    }
+
+    [Fact]
     public async Task Reaching_max_tool_iterations_completes_gracefully_with_continuation_notice()
     {
         var repo = new InMemoryAiSessionRepository();
