@@ -34,3 +34,7 @@ if (typeof HTMLDialogElement !== 'undefined') {
     };
   }
 }
+
+if (typeof document !== 'undefined' && !document.elementFromPoint) {
+  document.elementFromPoint = () => null;
+}

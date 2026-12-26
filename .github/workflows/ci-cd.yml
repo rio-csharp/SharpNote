@@ -93,14 +93,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.30.1
+
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: clients/web/package-lock.json
+          cache: pnpm
+          cache-dependency-path: clients/web/pnpm-lock.yaml
 
-      - run: npm ci
-      - run: npm run ci
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run ci
 
   validate-helm:
     name: Validate Helm chart
@@ -250,6 +254,7 @@ jobs:
       MEDIA_REGION: ${{ vars.MEDIA_REGION || 'auto' }}
       MEDIA_ACCESS_KEY_ID: ${{ secrets.MEDIA_ACCESS_KEY_ID }}
       MEDIA_SECRET_ACCESS_KEY: ${{ secrets.MEDIA_SECRET_ACCESS_KEY }}
+      MEDIA_MAX_TOTAL_STORAGE_BYTES: ${{ vars.MEDIA_MAX_TOTAL_STORAGE_BYTES || '107374182400' }}
       MEDIA_DAILY_UPLOAD_LIMIT_BYTES: ${{ vars.MEDIA_DAILY_UPLOAD_LIMIT_BYTES || '0' }}
       AI_API_KEY: ${{ secrets.AI_API_KEY }}
       PRONUNCIATION_ENABLED: ${{ vars.PRONUNCIATION_ENABLED || 'false' }}
@@ -335,6 +340,7 @@ jobs:
                       "region": os.environ.get("MEDIA_REGION", "auto"),
                       "accessKeyId": os.environ["MEDIA_ACCESS_KEY_ID"],
                       "secretAccessKey": os.environ["MEDIA_SECRET_ACCESS_KEY"],
+                      "maxTotalStorageBytes": int(os.environ.get("MEDIA_MAX_TOTAL_STORAGE_BYTES", "107374182400")),
                       "dailyUploadLimitBytes": int(os.environ.get("MEDIA_DAILY_UPLOAD_LIMIT_BYTES", "0")),
                   },
                   "pronunciation": {

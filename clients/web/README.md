@@ -15,8 +15,8 @@ editing the committed config, give it the same port it is documented under:
 Without a backend on 5080 the app still loads, but every request fails with "Cannot reach the server".
 
 ```bash
-npm install
-npm start      # http://localhost:4200
+pnpm install
+pnpm start      # http://localhost:4200
 ```
 
 From the repository root, start the local PostgreSQL container, set the backend connection string,
@@ -43,7 +43,7 @@ Before running the backend, configure `Jwt__SigningKey` and `AccessCodeEncryptio
 
 ## Checks
 
-`npm run ci` runs lint, build (`tsc -b --noEmit && vite build`) and tests (`vitest run`) in that order;
+`pnpm run ci` runs lint, build (`tsc -b --noEmit && vite build`) and tests (`vitest run`) in that order;
 all three must pass before a commit.
 
 ## Layout
@@ -76,7 +76,7 @@ token only; access tokens stay in memory), `sharpnote.theme`, and `sharpnote.loc
 ## Generated API types
 
 ```bash
-npm run api:types   # the backend must be running in Development
+pnpm api:types   # the backend must be running in Development
 ```
 
 Reads `http://localhost:5080/openapi/v1.json` (the document is only served in Development) and writes

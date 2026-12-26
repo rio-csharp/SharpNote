@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "packageManager": "npm@11.20.0",
+  "packageManager": "pnpm@12.30.1",
   "scripts": {
     "dev": "vite",
     "start": "vite",
@@ -11,7 +11,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "lint": "eslint .",
-    "ci": "npm run lint && npm run build && npm run test",
+    "ci": "pnpm lint && pnpm build && pnpm test",
     "api:types": "openapi-ts"
   },
   "dependencies": {
