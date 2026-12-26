@@ -179,7 +179,7 @@ jobs:
           helm template sharpnote deploy/helm/sharpnote \
             --set ingress.appHost=note.example.com \
             --set ingress.apiHost=api.note.example.com \
-            --set config.allowedHosts=api.note.example.com \
+            --set 'config.allowedHosts=note.example.com;api.note.example.com' \
             --set config.connectionString="Host=db;Database=sharpnote;Username=u;Password=p" \
             --set config.jwt.signingKey="0123456789abcdef0123456789abcdef" \
             --set config.accessCodeEncryption.key="qxyCpllCGjdGSsXYl79eq3cDUMTIraYgJe0IkF9xGwk=" \
@@ -342,7 +342,7 @@ jobs:
             'rm -rf /tmp/sharpnote && mkdir -p /tmp/sharpnote && tar -xzf - -C /tmp/sharpnote'
 
           python3 - <<'PY' | ssh "${SSH_OPTS[@]}" "$SSH_USER@$SSH_HOST" \
-            'helm upgrade --install sharpnote /tmp/sharpnote/deploy/helm/sharpnote -f - --atomic --timeout 300s'
+            'helm upgrade --install sharpnote /tmp/sharpnote/deploy/helm/sharpnote -f - --atomic --timeout 900s'
           import json, os
 
           def parse_bool(name):
