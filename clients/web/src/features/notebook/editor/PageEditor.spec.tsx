@@ -7,6 +7,7 @@ import { blockApi, type BlockResponse } from '@core/blocks/block-api';
 import { resetEditorFontSizeStoreForTest } from '@core/editor/editor-font-size-store';
 import { HttpError } from '@core/http/http-error';
 import { resetI18nStoreForTest, useI18nStore } from '@core/i18n/translator';
+import { mediaApi } from '@core/media/media-api';
 import { resetRevokedAccessForTest } from '@core/query/notebook-cache';
 import type { PageDetail } from '@core/pages/page-api';
 import * as auth from '@core/auth/auth-store';
@@ -51,6 +52,7 @@ function renderEditor(props?: {
   canWrite?: boolean;
   onPageUpdated?: () => void;
   onOutlineChange?: (items: { id: string; level: number; text: string }[]) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -61,6 +63,7 @@ function renderEditor(props?: {
         canWrite={props?.canWrite ?? true}
         onPageUpdated={props?.onPageUpdated ?? vi.fn()}
         onOutlineChange={props?.onOutlineChange ?? vi.fn()}
+        onDirtyChange={props?.onDirtyChange}
       />
     </QueryClientProvider>,
   );
@@ -748,5 +751,230 @@ describe('PageEditor', () => {
     await user.click(screen.getByRole('button', { name: 'Font size' }));
     await user.click(screen.getByRole('menuitemradio', { name: 'Extra large' }));
     expect(editorEl).toHaveAttribute('data-font-size', 'xl');
+  });
+
+  it('blocks saving while a media upload is in flight and saves after it completes', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(blockApi, 'list').mockResolvedValue([
+      {
+        id: '00000000-0000-0000-0000-000000000020',
+        parentBlockId: null,
+        type: 'image',
+        content: { url: 'https://example.com/old.png', alt: 'Old', caption: null },
+        version: 1,
+      },
+      {
+        id: '00000000-0000-0000-0000-000000000029',
+        parentBlockId: null,
+        type: 'paragraph',
+        content: { spans: [{ text: 'End' }] },
+        version: 1,
+      },
+    ]);
+    const applyBatchSpy = vi.spyOn(blockApi, 'applyBatch').mockResolvedValue({
+      results: [],
+      pageUpdatedAtUtc: '2026-01-02T00:00:00Z',
+    });
+
+    let resolveUpload!: (value: Awaited<ReturnType<typeof mediaApi.upload>>) => void;
+    const uploadSpy = vi.spyOn(mediaApi, 'upload').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveUpload = resolve;
+        }),
+    );
+
+    const { container } = renderEditor();
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: 'Edit image' }));
+
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]');
+    expect(fileInput).not.toBeNull();
+    const file = new File(['png-bytes'], 'fresh.png', { type: 'image/png' });
+    fireEvent.change(fileInput!, { target: { files: [file] } });
+
+    await waitFor(() => {
+      expect(uploadSpy).toHaveBeenCalledWith(file, 'image', 'nb-1');
+    });
+
+    const savingBtn = screen.getByRole('button', { name: 'Saving…' });
+    expect(savingBtn).toBeDisabled();
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    expect(applyBatchSpy).not.toHaveBeenCalled();
+
+    act(() => {
+      resolveUpload({
+        id: 'media-1',
+        kind: 'image',
+        url: '/api/media/media-1',
+        fileName: 'fresh.png',
+        contentType: 'image/png',
+        sizeBytes: 9,
+        createdAtUtc: '2026-01-02T00:00:00Z',
+      });
+    });
+
+    const saveBtn = await screen.findByRole('button', { name: 'Save' });
+    expect(saveBtn).toBeEnabled();
+    await user.click(saveBtn);
+
+    await waitFor(() => {
+      expect(applyBatchSpy).toHaveBeenCalledWith('page-1', {
+        ops: [
+          {
+            op: 'update',
+            blockId: '00000000-0000-0000-0000-000000000020',
+            content: { url: '/api/media/media-1', alt: 'Old' },
+            baseVersion: 1,
+          },
+        ],
+      });
+    });
+  });
+
+  it('tracks uncommitted image caption edits as dirty and prompts before discarding or leaving', async () => {
+    const user = userEvent.setup();
+    const onDirtyChange = vi.fn();
+    vi.spyOn(blockApi, 'list').mockResolvedValue([
+      {
+        id: '00000000-0000-0000-0000-000000000021',
+        parentBlockId: null,
+        type: 'image',
+        content: { url: 'https://example.com/pic.png', alt: 'Pic', caption: 'Initial' },
+        version: 1,
+      },
+    ]);
+
+    renderEditor({ onDirtyChange });
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: 'Edit image' }));
+
+    const captionInput = screen.getByLabelText('Caption (optional)');
+    await user.clear(captionInput);
+    await user.type(captionInput, 'Updated caption');
+
+    await waitFor(() => {
+      expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    });
+
+    const unloadEvent = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unloadEvent);
+    expect(unloadEvent.defaultPrevented).toBe(true);
+
+    const cancelButtons = screen.getAllByRole('button', { name: 'Cancel' });
+    await user.click(cancelButtons[0]!);
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('surfaces subtitle upload errors without corrupting audio state and allows retrying', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(blockApi, 'list').mockResolvedValue([
+      {
+        id: '00000000-0000-0000-0000-000000000022',
+        parentBlockId: null,
+        type: 'audio',
+        content: {
+          url: 'https://example.com/lesson.mp3',
+          title: 'Lesson 1',
+          subtitleUrl: null,
+          caption: null,
+        },
+        version: 2,
+      },
+    ]);
+
+    const uploadSpy = vi
+      .spyOn(mediaApi, 'upload')
+      .mockRejectedValueOnce(new HttpError(503, 'Service Unavailable', '/api/media', null))
+      .mockResolvedValueOnce({
+        id: 'sub-1',
+        kind: 'subtitle',
+        url: '/api/media/sub-1',
+        fileName: 'lesson.vtt',
+        contentType: 'text/vtt',
+        sizeBytes: 32,
+        createdAtUtc: '2026-01-02T00:00:00Z',
+      });
+
+    const { container } = renderEditor();
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+    const fileInputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
+    const subtitleInput = fileInputs[1];
+    expect(subtitleInput).toBeDefined();
+
+    const vtt = new File(['WEBVTT\n\n00:00.000 --> 00:01.000\nHi'], 'lesson.vtt', {
+      type: 'text/vtt',
+    });
+    fireEvent.change(subtitleInput!, { target: { files: [vtt] } });
+
+    await waitFor(() => {
+      expect(uploadSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByRole('button', { name: 'Upload subtitle (.srt / .vtt)' })).toBeEnabled();
+    expect(screen.getByLabelText('Subtitle URL (optional)')).toHaveValue('');
+    expect(screen.getByLabelText('Audio URL')).toHaveValue('https://example.com/lesson.mp3');
+    expect(container.querySelector('.text-danger')).not.toBeNull();
+
+    fireEvent.change(subtitleInput!, { target: { files: [vtt] } });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Subtitle URL (optional)')).toHaveValue('/api/media/sub-1');
+    });
+    expect(container.querySelector('.text-danger')).toBeNull();
+  });
+
+  it('closes the slash command menu on blur and does not intercept keyboard input while unfocused', async () => {
+    const user = userEvent.setup();
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(blockApi, 'list').mockResolvedValue([
+      {
+        id: '00000000-0000-0000-0000-000000000023',
+        parentBlockId: null,
+        type: 'paragraph',
+        content: { spans: [{ text: '' }] },
+        version: 1,
+      },
+    ]);
+
+    const { container } = renderEditor();
+
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const proseMirror = container.querySelector<HTMLElement>('.ProseMirror');
+    expect(proseMirror).not.toBeNull();
+
+    const editor = (proseMirror as unknown as { editor?: Editor }).editor;
+    expect(editor).toBeDefined();
+    vi.spyOn(editor!.view, 'coordsAtPos').mockReturnValue({
+      top: 10,
+      bottom: 30,
+      left: 10,
+      right: 20,
+    });
+
+    act(() => {
+      editor!.commands.focus('end');
+      editor!.commands.insertContent('/');
+    });
+
+    expect(await screen.findByRole('listbox')).toBeInTheDocument();
+
+    act(() => {
+      proseMirror!.dispatchEvent(new FocusEvent('blur', { bubbles: false }));
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    });
+
+    const enterEvent = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
+    window.dispatchEvent(enterEvent);
+    expect(enterEvent.defaultPrevented).toBe(false);
+    expect(editor!.getText()).toContain('/');
   });
 });
