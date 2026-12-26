@@ -1,6 +1,4 @@
 using SharpNote.Application.Blocks.Abstractions;
-using SharpNote.Application.Blocks.ImportPageMarkdown;
-using SharpNote.Application.Blocks.Markdown;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Pages;
@@ -19,11 +17,11 @@ internal static class PageBlockImporter
         TimeProvider timeProvider,
         Guid pageId,
         string mode,
-        Func<Result<IReadOnlyList<ParsedMarkdownBlock>>> parse,
+        Func<Result<IReadOnlyList<ImportedBlock>>> parse,
         CancellationToken cancellationToken
     )
     {
-        if (mode is not (MarkdownImportModes.Append or MarkdownImportModes.Replace))
+        if (mode is not (BlockImportModes.Append or BlockImportModes.Replace))
             return BlockErrors.InvalidPayload("Invalid import mode.");
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
         var grant = await accessResolver.RequireWritePageAsync(pageId, cancellationToken, lockForUpdate: true);
@@ -48,7 +46,7 @@ internal static class PageBlockImporter
         var parsedCount = CountNodes(parsed);
 
         var existing = await blockRepository.ListByPageAsync(page.Id, cancellationToken);
-        var isReplace = mode == MarkdownImportModes.Replace;
+        var isReplace = mode == BlockImportModes.Replace;
 
         var totalCount = isReplace ? parsedCount : existing.Count + parsedCount;
         if (totalCount > Block.MaxBlocksPerPage)
@@ -117,7 +115,7 @@ internal static class PageBlockImporter
         return Result.Success<IReadOnlyList<BlockResponse>>(ordered);
     }
 
-    private static List<Block> MaterializeRoots(Guid pageId, IReadOnlyList<ParsedMarkdownBlock> parsedRoots, List<Block> existingRoots)
+    private static List<Block> MaterializeRoots(Guid pageId, IReadOnlyList<ImportedBlock> parsedRoots, List<Block> existingRoots)
     {
         var created = new List<Block>();
         if (parsedRoots.Count == 0)
@@ -163,7 +161,7 @@ internal static class PageBlockImporter
         return created;
     }
 
-    private static void MaterializeChildren(Guid pageId, Guid parentId, IReadOnlyList<ParsedMarkdownBlock> children, List<Block> output)
+    private static void MaterializeChildren(Guid pageId, Guid parentId, IReadOnlyList<ImportedBlock> children, List<Block> output)
     {
         if (children.Count == 0)
         {
@@ -180,7 +178,7 @@ internal static class PageBlockImporter
         }
     }
 
-    private static int CountNodes(IReadOnlyList<ParsedMarkdownBlock> nodes)
+    private static int CountNodes(IReadOnlyList<ImportedBlock> nodes)
     {
         var total = 0;
         foreach (var node in nodes)

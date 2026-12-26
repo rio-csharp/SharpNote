@@ -7,6 +7,7 @@ using SharpNote.Application.Blocks.ImportPageMarkdown;
 using SharpNote.Application.Blocks.ImportPageNative;
 using SharpNote.Application.Blocks.ListPageBlocks;
 using SharpNote.Application.Blocks.Native;
+using SharpNote.Application.Blocks.Shared;
 using SharpNote.Application.Common.Messaging;
 
 namespace SharpNote.Application.Tools;
@@ -27,12 +28,12 @@ public sealed class BlockAndMarkdownTools(ISender sender, IToolScopeAccessor sco
     public async Task<string> ImportPageMarkdown(
         Guid pageId,
         [Description("Markdown text to import.")] string markdown,
-        [Description("Import mode: 'replace' (overwrite all blocks) or 'append' (add to end).")] string mode = MarkdownImportModes.Replace,
+        [Description("Import mode: 'replace' (overwrite all blocks) or 'append' (add to end).")] string mode = BlockImportModes.Replace,
         CancellationToken cancellationToken = default
     )
     {
         ToolExecution.RequireWriteScope(scopeAccessor);
-        var normalizedMode = string.IsNullOrWhiteSpace(mode) ? MarkdownImportModes.Replace : mode.Trim().ToLowerInvariant();
+        var normalizedMode = string.IsNullOrWhiteSpace(mode) ? BlockImportModes.Replace : mode.Trim().ToLowerInvariant();
         return ToolExecution.UnwrapToJson(
             await sender.Send(new ImportPageMarkdownCommand(pageId, markdown, normalizedMode), cancellationToken)
         );
@@ -58,12 +59,12 @@ public sealed class BlockAndMarkdownTools(ISender sender, IToolScopeAccessor sco
     public async Task<string> ImportPageNative(
         Guid pageId,
         [Description("SharpNote native JSON document to import.")] string document,
-        [Description("Import mode: 'replace' (overwrite all blocks) or 'append' (add to end).")] string mode = MarkdownImportModes.Replace,
+        [Description("Import mode: 'replace' (overwrite all blocks) or 'append' (add to end).")] string mode = BlockImportModes.Replace,
         CancellationToken cancellationToken = default
     )
     {
         ToolExecution.RequireWriteScope(scopeAccessor);
-        var normalizedMode = string.IsNullOrWhiteSpace(mode) ? MarkdownImportModes.Replace : mode.Trim().ToLowerInvariant();
+        var normalizedMode = string.IsNullOrWhiteSpace(mode) ? BlockImportModes.Replace : mode.Trim().ToLowerInvariant();
         return ToolExecution.UnwrapToJson(
             await sender.Send(new ImportPageNativeCommand(pageId, document, normalizedMode), cancellationToken)
         );

@@ -5,6 +5,7 @@ using SharpNote.Application.Blocks.ExportPageMarkdown;
 using SharpNote.Application.Blocks.ExportPageNative;
 using SharpNote.Application.Blocks.ImportPageMarkdown;
 using SharpNote.Application.Blocks.ListPageBlocks;
+using SharpNote.Application.Blocks.Shared;
 using SharpNote.Application.Common.Errors;
 using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Pages;
@@ -342,13 +343,13 @@ public class BlockHandlerTests
 
         var originalUpdated = doc.UpdatedAtUtc;
         s.Clock.Advance(TimeSpan.FromMinutes(2));
-        var emptyReplace = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, "", MarkdownImportModes.Replace), default);
+        var emptyReplace = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, "", BlockImportModes.Replace), default);
         Assert.True(emptyReplace.IsSuccess);
         Assert.Empty(emptyReplace.Value!);
         Assert.Equal(originalUpdated, doc.UpdatedAtUtc);
 
         var first = await importHandler.Handle(
-            new ImportPageMarkdownCommand(doc.Id, "# Intro\n\nParagraph one", MarkdownImportModes.Replace),
+            new ImportPageMarkdownCommand(doc.Id, "# Intro\n\nParagraph one", BlockImportModes.Replace),
             default
         );
         Assert.True(first.IsSuccess);
@@ -359,7 +360,7 @@ public class BlockHandlerTests
         Assert.DoesNotContain("\"marks\":[]", native.Value!);
 
         var appended = await importHandler.Handle(
-            new ImportPageMarkdownCommand(doc.Id, "## Next\n\nParagraph two", MarkdownImportModes.Append),
+            new ImportPageMarkdownCommand(doc.Id, "## Next\n\nParagraph two", BlockImportModes.Append),
             default
         );
         Assert.True(appended.IsSuccess);
@@ -370,10 +371,7 @@ public class BlockHandlerTests
         Assert.Contains("# Intro", exported.Value!.Markdown);
         Assert.Contains("## Next", exported.Value.Markdown);
 
-        var replaced = await importHandler.Handle(
-            new ImportPageMarkdownCommand(doc.Id, "Fresh start", MarkdownImportModes.Replace),
-            default
-        );
+        var replaced = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, "Fresh start", BlockImportModes.Replace), default);
         Assert.True(replaced.IsSuccess);
         Assert.Single(replaced.Value!);
     }
@@ -440,11 +438,11 @@ public class BlockHandlerTests
         var (s, _, blocks, access, doc, _) = Setup();
         var importHandler = new ImportPageMarkdownCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
 
-        var seed = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, "Keep me", MarkdownImportModes.Replace), default);
+        var seed = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, "Keep me", BlockImportModes.Replace), default);
         Assert.True(seed.IsSuccess);
 
         var hugeMarkdown = "```txt\n" + new string('x', Block.MaxContentJsonLength + 1024) + "\n```";
-        var failed = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, hugeMarkdown, MarkdownImportModes.Replace), default);
+        var failed = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, hugeMarkdown, BlockImportModes.Replace), default);
         Assert.False(failed.IsSuccess);
         Assert.Equal("block_payload_invalid", failed.Error!.Code);
 
@@ -470,7 +468,7 @@ public class BlockHandlerTests
         Assert.Equal(CommonErrors.ConcurrencyConflict.Code, batchResult.Error!.Code);
 
         var importHandler = new ImportPageMarkdownCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
-        var importResult = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, "Hello", MarkdownImportModes.Replace), default);
+        var importResult = await importHandler.Handle(new ImportPageMarkdownCommand(doc.Id, "Hello", BlockImportModes.Replace), default);
         Assert.False(importResult.IsSuccess);
         Assert.Equal(CommonErrors.ConcurrencyConflict.Code, importResult.Error!.Code);
     }

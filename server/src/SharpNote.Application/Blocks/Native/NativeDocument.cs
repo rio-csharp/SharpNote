@@ -1,8 +1,8 @@
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using SharpNote.Application.Blocks.Markdown;
 using SharpNote.Application.Blocks.Payloads;
+using SharpNote.Application.Blocks.Shared;
 using SharpNote.Application.Common;
 using SharpNote.Domain.Blocks;
 
@@ -79,19 +79,19 @@ public static class NativeDocument
         writer.WriteEndArray();
     }
 
-    public static Result<IReadOnlyList<ParsedMarkdownBlock>> Parse(string document)
+    public static Result<IReadOnlyList<ImportedBlock>> Parse(string document)
     {
         if (string.IsNullOrWhiteSpace(document))
             return BlockErrors.InvalidPayload("Select a SharpNote document.");
         var count = 0;
-        Result<IReadOnlyList<ParsedMarkdownBlock>> Convert(Node[] nodes, int depth)
+        Result<IReadOnlyList<ImportedBlock>> Convert(Node[] nodes, int depth)
         {
             if (nodes.Length > 0 && depth > Block.MaxDepth)
                 return BlockErrors.InvalidPayload("Too many nested blocks.");
             count += nodes.Length;
             if (count > Block.MaxBlocksPerPage)
                 return BlockErrors.MaxBlocksExceeded;
-            var result = new List<ParsedMarkdownBlock>(nodes.Length);
+            var result = new List<ImportedBlock>(nodes.Length);
             foreach (var node in nodes)
             {
                 if (
@@ -107,7 +107,7 @@ public static class NativeDocument
                     return nested.Error;
                 result.Add(new(node.Type, payload!.ContentJson, payload.PlainText, nested.Value!));
             }
-            return Result.Success<IReadOnlyList<ParsedMarkdownBlock>>(result);
+            return Result.Success<IReadOnlyList<ImportedBlock>>(result);
         }
         try
         {

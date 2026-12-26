@@ -9,6 +9,7 @@ using Markdig.Extensions.TaskLists;
 using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using SharpNote.Application.Blocks.Payloads;
+using SharpNote.Application.Blocks.Shared;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Errors;
 using SharpNote.Domain.Blocks;
@@ -29,11 +30,11 @@ public static partial class MarkdownBlockImporter
         .UseAutoLinks()
         .Build();
 
-    public static Result<IReadOnlyList<ParsedMarkdownBlock>> Parse(string markdown)
+    public static Result<IReadOnlyList<ImportedBlock>> Parse(string markdown)
     {
         if (string.IsNullOrWhiteSpace(markdown))
         {
-            return Result.Success<IReadOnlyList<ParsedMarkdownBlock>>([]);
+            return Result.Success<IReadOnlyList<ImportedBlock>>([]);
         }
 
         var normalized = markdown.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
@@ -50,10 +51,10 @@ public static partial class MarkdownBlockImporter
             return sizeError;
         }
 
-        return Result.Success<IReadOnlyList<ParsedMarkdownBlock>>(parsed);
+        return Result.Success<IReadOnlyList<ImportedBlock>>(parsed);
     }
 
-    private static Error? FindContentSizeError(IReadOnlyList<ParsedMarkdownBlock> blocks)
+    private static Error? FindContentSizeError(IReadOnlyList<ImportedBlock> blocks)
     {
         foreach (var block in blocks)
         {
@@ -71,11 +72,11 @@ public static partial class MarkdownBlockImporter
         return null;
     }
 
-    private static List<ParsedMarkdownBlock> ConvertBlockSequence(IEnumerable<MdBlock> blocks, int depth, ref Error? validationError)
+    private static List<ImportedBlock> ConvertBlockSequence(IEnumerable<MdBlock> blocks, int depth, ref Error? validationError)
     {
         var list = blocks.ToList();
         var detailsMatches = BuildDetailsMatchMap(list);
-        var result = new List<ParsedMarkdownBlock>();
+        var result = new List<ImportedBlock>();
 
         for (var i = 0; i < list.Count && validationError is null; i++)
         {
@@ -124,7 +125,7 @@ public static partial class MarkdownBlockImporter
         return matches;
     }
 
-    private static void ConvertBlock(MdBlock block, int depth, List<ParsedMarkdownBlock> output, ref Error? validationError)
+    private static void ConvertBlock(MdBlock block, int depth, List<ImportedBlock> output, ref Error? validationError)
     {
         switch (block)
         {
@@ -257,8 +258,8 @@ public static partial class MarkdownBlockImporter
     private static void ConvertContainerWithFirstParagraph(
         ContainerBlock container,
         int depth,
-        Func<Spans, ParsedMarkdownBlock> createParent,
-        List<ParsedMarkdownBlock> output,
+        Func<Spans, ImportedBlock> createParent,
+        List<ImportedBlock> output,
         ref Error? validationError
     )
     {
@@ -285,7 +286,7 @@ public static partial class MarkdownBlockImporter
         output.Add(parent with { Children = children });
     }
 
-    private static void ConvertList(ListBlock listBlock, int depth, List<ParsedMarkdownBlock> output, ref Error? validationError)
+    private static void ConvertList(ListBlock listBlock, int depth, List<ImportedBlock> output, ref Error? validationError)
     {
         int? orderedStart = null;
         if (listBlock.IsOrdered && int.TryParse(listBlock.OrderedStart, out var parsedStart) && parsedStart > 1)
@@ -318,7 +319,7 @@ public static partial class MarkdownBlockImporter
                 startIndex = 1;
             }
 
-            ParsedMarkdownBlock created;
+            ImportedBlock created;
             if (isTodo)
             {
                 created = Make(BlockTypes.Todo, new TodoPayload(todoChecked, itemSpans));
@@ -348,7 +349,7 @@ public static partial class MarkdownBlockImporter
         }
     }
 
-    private static void ConvertFootnote(Footnote footnote, int depth, List<ParsedMarkdownBlock> output, ref Error? validationError)
+    private static void ConvertFootnote(Footnote footnote, int depth, List<ImportedBlock> output, ref Error? validationError)
     {
         var rawLabel = footnote.Label?.TrimStart('^');
         var label = string.IsNullOrWhiteSpace(rawLabel) ? footnote.Order.ToString() : rawLabel;
@@ -372,7 +373,7 @@ public static partial class MarkdownBlockImporter
         ref int index,
         int depth,
         ref Error? validationError,
-        out List<ParsedMarkdownBlock> output
+        out List<ImportedBlock> output
     )
     {
         output = [];
@@ -404,7 +405,7 @@ public static partial class MarkdownBlockImporter
         return true;
     }
 
-    private static List<ParsedMarkdownBlock> BuildToggleFromInnerHtml(
+    private static List<ImportedBlock> BuildToggleFromInnerHtml(
         string headerHtml,
         List<MdBlock> innerBlocks,
         int depth,
@@ -423,7 +424,7 @@ public static partial class MarkdownBlockImporter
 
         var summarySpans = string.IsNullOrEmpty(summaryText) ? Spans.Empty : ParseInlineMarkdown(summaryText);
 
-        var children = new List<ParsedMarkdownBlock>();
+        var children = new List<ImportedBlock>();
         var nextDepth = Math.Min(depth + 1, DomainBlock.MaxDepth);
 
         if (!string.IsNullOrWhiteSpace(extraMarkdown))
@@ -440,7 +441,7 @@ public static partial class MarkdownBlockImporter
         var toggle = Make(BlockTypes.Toggle, new TogglePayload(summarySpans));
         if (depth >= DomainBlock.MaxDepth)
         {
-            var flat = new List<ParsedMarkdownBlock> { toggle };
+            var flat = new List<ImportedBlock> { toggle };
             flat.AddRange(children);
             return flat;
         }
@@ -448,7 +449,7 @@ public static partial class MarkdownBlockImporter
         return [toggle with { Children = children }];
     }
 
-    private static bool TryConvertTable(Table table, out ParsedMarkdownBlock? result, out Error? error)
+    private static bool TryConvertTable(Table table, out ImportedBlock? result, out Error? error)
     {
         result = null;
         error = null;
@@ -989,10 +990,10 @@ public static partial class MarkdownBlockImporter
         return builder.ToString();
     }
 
-    private static ParsedMarkdownBlock Make(string type, object payload)
+    private static ImportedBlock Make(string type, object payload)
     {
         var normalized = BlockPayloadSerializer.Serialize(type, payload);
-        return new ParsedMarkdownBlock(type, normalized.ContentJson, normalized.PlainText, []);
+        return new ImportedBlock(type, normalized.ContentJson, normalized.PlainText, []);
     }
 
     [GeneratedRegex(@"^<details\b[^>]*>", RegexOptions.IgnoreCase)]

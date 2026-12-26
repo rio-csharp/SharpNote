@@ -1,4 +1,5 @@
 using FluentValidation;
+using SharpNote.Application.Blocks.Shared;
 using SharpNote.Application.Common;
 
 namespace SharpNote.Application.Blocks.ImportPageMarkdown;
@@ -15,7 +16,7 @@ public sealed class ImportPageMarkdownCommandValidator : AbstractValidator<Impor
 
         RuleFor(command => command.Mode)
             .NotEmpty()
-            .Must(mode => mode is MarkdownImportModes.Replace or MarkdownImportModes.Append)
+            .Must(mode => mode is BlockImportModes.Replace or BlockImportModes.Append)
             .WithMessage("Import mode must be either 'replace' or 'append'.");
     }
 }
