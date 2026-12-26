@@ -7,6 +7,7 @@ import {
   clearUserPageCache,
   deleteCachedPage,
   getCachedPage,
+  PAGE_CACHE_MAX_ENTRY_BYTES,
   PAGE_CACHE_TTL_MS,
   putCachedPage,
 } from './page-cache';
@@ -78,6 +79,56 @@ describe('page-cache', () => {
 
     await deleteCachedPage('u-1', 'nb-1', 'p-1');
     expect(await getCachedPage('u-1', 'nb-1', 'p-1')).toBeNull();
+  });
+
+  it('budgets UTF-8 payload bytes, replacing entries without double counting or reading all pages', async () => {
+    const blocks: BlockResponse[] = [
+      { ...sampleBlocks[0]!, content: { spans: [{ text: '页面内容'.repeat(200) }] } },
+    ];
+    const size = new TextEncoder().encode(JSON.stringify({ page: makePage('p-1'), blocks })).length;
+    let now = 123000;
+    vi.spyOn(Date, 'now').mockImplementation(() => ++now);
+    const getAll = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+    const save = (id: string) => putCachedPage('u-1', 'nb-1', makePage(id), blocks, 100, 2 * size);
+    await save('p-1');
+    await save('p-2');
+    await save('p-1');
+    expect((await getCachedPage('u-1', 'nb-1', 'p-2'))?.blocks).toEqual(blocks);
+    await save('p-3');
+    expect(await getCachedPage('u-1', 'nb-1', 'p-2')).toBeNull();
+    expect((await getCachedPage('u-1', 'nb-1', 'p-1'))?.blocks).toEqual(blocks);
+    expect((await getCachedPage('u-1', 'nb-1', 'p-3'))?.blocks).toEqual(blocks);
+    expect(getAll).not.toHaveBeenCalled();
+  });
+
+  it('drops a stale copy when a page grows beyond 2 MiB without evicting other pages', async () => {
+    await putCachedPage('u-1', 'nb-1', makePage('p-1'), sampleBlocks);
+    await putCachedPage('u-1', 'nb-1', makePage('p-2'), sampleBlocks);
+    const bigText = '文'.repeat(Math.ceil(PAGE_CACHE_MAX_ENTRY_BYTES / 3));
+    await putCachedPage('u-1', 'nb-1', makePage('p-1'), [
+      { ...sampleBlocks[0]!, content: { spans: [{ text: bigText }] } },
+    ]);
+    expect(await getCachedPage('u-1', 'nb-1', 'p-1')).toBeNull();
+    expect((await getCachedPage('u-1', 'nb-1', 'p-2'))?.blocks).toEqual(sampleBlocks);
+  });
+
+  it('keeps page metadata and content consistent during concurrent writes and LRU touches', async () => {
+    let now = 10000;
+    vi.spyOn(Date, 'now').mockImplementation(() => ++now);
+    const size = new TextEncoder().encode(
+      JSON.stringify({ page: makePage('p-1'), blocks: sampleBlocks }),
+    ).length;
+    const save = (id: string) =>
+      putCachedPage('u-1', 'nb-1', makePage(id), sampleBlocks, 100, size * 2);
+    await Promise.all(['p-1', 'p-2', 'p-3'].map(save));
+    expect(await getCachedPage('u-1', 'nb-1', 'p-1')).toBeNull();
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put');
+    expect((await getCachedPage('u-1', 'nb-1', 'p-2', 0))?.blocks).toEqual(sampleBlocks);
+    expect(put).toHaveBeenCalledOnce();
+    expect(put.mock.calls[0]![0]).not.toHaveProperty('blocks');
+    await save('p-4');
+    expect(await getCachedPage('u-1', 'nb-1', 'p-3')).toBeNull();
+    expect((await getCachedPage('u-1', 'nb-1', 'p-2'))?.blocks).toEqual(sampleBlocks);
   });
 
   it('expires cached entries after TTL', async () => {
