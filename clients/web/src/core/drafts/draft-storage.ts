@@ -1,3 +1,5 @@
+import { clearAllPageCache } from '@core/pages/page-cache';
+
 // Local drafts intentionally use a single `${userId}:${pageId}` key.
 // Known multi-tab overwrite limitations are accepted and we do not plan to expand draft complexity further.
 const DB = 'sharpnote-drafts';
@@ -16,6 +18,7 @@ export function draftKey(userId: string, pageId: string) {
   return `${userId}:${pageId}`;
 }
 
+const pendingWrites = new Map<string, { userId: string }>();
 let connection: Promise<IDBDatabase> | undefined;
 
 function openDb(): Promise<IDBDatabase> {
@@ -67,15 +70,38 @@ export async function getDraft(userId: string, pageId: string): Promise<Draft | 
   return result;
 }
 
-export function putDraft(draft: Draft): Promise<void> {
-  return transact((store) => store.put({ key: draftKey(draft.userId, draft.pageId), draft }));
+export async function putDraft(draft: Draft, isCurrentSession = () => true): Promise<void> {
+  const key = draftKey(draft.userId, draft.pageId);
+  const write = { userId: draft.userId };
+  pendingWrites.set(key, write);
+  const current = () => pendingWrites.get(key) === write && isCurrentSession();
+  const save = () =>
+    transact((store) => {
+      if (current()) store.put({ key, draft });
+    });
+
+  try {
+    await save();
+  } catch (error) {
+    if (!(error instanceof DOMException) || error.name !== 'QuotaExceededError') throw error;
+    if (!current()) return;
+    await clearAllPageCache();
+    if (current()) await save();
+  } finally {
+    if (pendingWrites.get(key) === write) pendingWrites.delete(key);
+  }
 }
 
 export function deleteDraft(userId: string, pageId: string): Promise<void> {
-  return transact((store) => store.delete(draftKey(userId, pageId)));
+  const key = draftKey(userId, pageId);
+  pendingWrites.delete(key);
+  return transact((store) => store.delete(key));
 }
 
 export function clearUserDrafts(userId: string): Promise<void> {
+  for (const [key, write] of pendingWrites) {
+    if (write.userId === userId) pendingWrites.delete(key);
+  }
   return transact((store) => {
     const request = store.openCursor();
     request.onsuccess = () => {
