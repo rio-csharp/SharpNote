@@ -245,17 +245,26 @@ public static class MarkdownBlockExporter
 
     private static string RenderCode(CodePayload payload)
     {
-        var fenceChar = payload.Language.Contains('`', StringComparison.Ordinal) ? '~' : '`';
+        var hasBacktickInHeader =
+            payload.Language.Contains('`', StringComparison.Ordinal) || (payload.Caption?.Contains('`', StringComparison.Ordinal) ?? false);
+        var fenceChar = hasBacktickInHeader ? '~' : '`';
         var fenceLength = Math.Max(3, MaxConsecutiveChar(payload.Code, fenceChar) + 1);
         var fence = new string(fenceChar, fenceLength);
 
         var language = payload.Language;
         var header = payload.Caption is not null
-            ? $"{fence}{language} title=\"{payload.Caption.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)}\""
+            ? $"{fence}{language} title=\"{EscapeCodeCaption(payload.Caption)}\""
             : $"{fence}{language}";
 
         return $"{header}\n{payload.Code}\n{fence}";
     }
+
+    private static string EscapeCodeCaption(string caption) =>
+        caption
+            .Replace("\\", "\\\\\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\\\\\"", StringComparison.Ordinal)
+            .Replace("\r", "\\r", StringComparison.Ordinal)
+            .Replace("\n", "\\n", StringComparison.Ordinal);
 
     private static string RenderTable(TablePayload payload)
     {

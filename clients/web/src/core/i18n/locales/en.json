@@ -345,6 +345,7 @@
   "editor.importNativeFile": "Choose a .sharpnote file",
   "editor.nativeDescription": "Imports the saved blocks, formatting and hierarchy. The current page title and URL stay unchanged.",
   "editor.importReadFailed": "Could not read the selected file.",
+  "editor.importTooLarge": "The selected file exceeds the 64 MB import size limit.",
   "editor.exportFailed": "Could not export the page.",
   "editor.importModalTitle": "Import Markdown",
   "editor.importModeLabel": "Import mode",

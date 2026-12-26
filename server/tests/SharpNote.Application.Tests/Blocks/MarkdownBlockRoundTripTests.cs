@@ -384,6 +384,41 @@ public class MarkdownBlockRoundTripTests
         return Block.Create(pageId, parentId, type, normalized.ContentJson, normalized.PlainText, sortKey);
     }
 
+    [Fact]
+    public void Export_and_reimport_preserves_empty_language_caption_and_multiline_caption()
+    {
+        var pageId = Guid.CreateVersion7();
+        var cases = new (string Language, string Caption)[]
+        {
+            ("", "hello"),
+            ("", "hello world"),
+            ("cs", "hello world"),
+            ("cs", @"C:\temp\file"),
+            ("", @"C:\temp\file"),
+            ("cs", @"a\nb"),
+            ("cs", "hello\nthere"),
+            ("", "use `a` here"),
+        };
+
+        var keys = SortKeys.EvenlySpaced(cases.Length);
+        var blocks = cases
+            .Select((c, i) => MakeBlock(pageId, null, BlockTypes.Code, new CodePayload("data", c.Language, c.Caption), keys[i]))
+            .ToList();
+
+        var exported = MarkdownBlockExporter.Export(blocks);
+        var parsed = MarkdownBlockImporter.Parse(exported);
+        Assert.True(parsed.IsSuccess);
+        Assert.Equal(cases.Length, parsed.Value!.Count);
+
+        for (var i = 0; i < cases.Length; i++)
+        {
+            var payload = (CodePayload)BlockPayloadSerializer.Deserialize(parsed.Value[i].Type, parsed.Value[i].ContentJson);
+            Assert.Equal(cases[i].Language, payload.Language);
+            Assert.Equal(cases[i].Caption, payload.Caption);
+            Assert.Equal("data", payload.Code);
+        }
+    }
+
     private static List<Block> Materialize(IReadOnlyList<ParsedMarkdownBlock> nodes, Guid? parentId = null)
     {
         var pageId = Guid.CreateVersion7();

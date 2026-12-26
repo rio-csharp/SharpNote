@@ -12,7 +12,7 @@ public sealed record ImportPageNativeRequest(string Document, string Mode);
 
 public static class NativeDocument
 {
-    public const long MaxRequestSizeBytes = 32L * 1024 * 1024;
+    public const long MaxRequestSizeBytes = 64L * 1024 * 1024;
 
     private sealed record Document(int SchemaVersion, Node[] Blocks);
 

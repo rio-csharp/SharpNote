@@ -174,12 +174,25 @@ public static partial class MarkdownBlockImporter
                 break;
 
             case FencedCodeBlock fencedCode:
-                var language = (fencedCode.Info ?? string.Empty).Trim();
+                var rawInfo = (fencedCode.Info ?? string.Empty).Trim();
+                var rawArgs = fencedCode.Arguments;
+                var fullHeader = string.IsNullOrWhiteSpace(rawArgs) ? rawInfo : $"{rawInfo} {rawArgs}".Trim();
+                string language;
+                string? caption;
+                if (fullHeader.StartsWith("title=\"", StringComparison.OrdinalIgnoreCase))
+                {
+                    language = string.Empty;
+                    caption = ExtractCodeCaption(fullHeader);
+                }
+                else
+                {
+                    language = rawInfo;
+                    caption = ExtractCodeCaption(rawArgs);
+                }
                 if (language.Length > BlockPayloadSerializer.MaxLanguageLength)
                 {
                     language = language[..BlockPayloadSerializer.MaxLanguageLength];
                 }
-                var caption = ExtractCodeCaption(fencedCode.Arguments);
                 if (caption is null && string.Equals(language, "math", StringComparison.OrdinalIgnoreCase))
                 {
                     output.Add(Make(BlockTypes.Math, new MathPayload(ExtractLines(fencedCode))));
@@ -911,13 +924,48 @@ public static partial class MarkdownBlockImporter
             return null;
         }
 
-        var value = match.Groups["title"].Value.Replace("\\\"", "\"", StringComparison.Ordinal).Trim();
+        var value = UnescapeCodeCaption(match.Groups["title"].Value).Trim();
         if (value.Length == 0)
         {
             return null;
         }
 
         return value.Length > BlockPayloadSerializer.MaxCaptionLength ? value[..BlockPayloadSerializer.MaxCaptionLength] : value;
+    }
+
+    private static string UnescapeCodeCaption(string escaped)
+    {
+        var sb = new StringBuilder(escaped.Length);
+        for (var i = 0; i < escaped.Length; i++)
+        {
+            if (escaped[i] == '\\' && i + 1 < escaped.Length)
+            {
+                i++;
+                switch (escaped[i])
+                {
+                    case 'n':
+                        sb.Append('\n');
+                        break;
+                    case 'r':
+                        sb.Append('\r');
+                        break;
+                    case '"':
+                        sb.Append('"');
+                        break;
+                    case '\\':
+                        sb.Append('\\');
+                        break;
+                    default:
+                        sb.Append('\\').Append(escaped[i]);
+                        break;
+                }
+            }
+            else
+            {
+                sb.Append(escaped[i]);
+            }
+        }
+        return sb.ToString();
     }
 
     private static string ExtractLines(LeafBlock leaf)

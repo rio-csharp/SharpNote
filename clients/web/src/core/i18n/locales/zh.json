@@ -345,6 +345,7 @@
   "editor.importNativeFile": "选择 .sharpnote 文件",
   "editor.nativeDescription": "导入文件中的内容块、格式和层级，保留当前页面标题与地址。",
   "editor.importReadFailed": "无法读取所选文件。",
+  "editor.importTooLarge": "所选文件超出 64 MB 的导入大小限制。",
   "editor.exportFailed": "导出页面失败。",
   "editor.importModalTitle": "导入 Markdown",
   "editor.importModeLabel": "导入方式",

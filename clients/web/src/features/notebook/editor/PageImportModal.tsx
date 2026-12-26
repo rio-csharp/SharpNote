@@ -13,6 +13,8 @@ interface PageImportModalProps {
   onSubmit: (text: string, mode: MarkdownImportMode) => void;
 }
 
+const MAX_NATIVE_IMPORT_BYTES = 64 * 1024 * 1024;
+
 export function PageImportModal({
   format,
   pending,
@@ -32,6 +34,10 @@ export function PageImportModal({
     setContent('');
     setValidationError(null);
     if (!file) return;
+    if (native && file.size > MAX_NATIVE_IMPORT_BYTES) {
+      setValidationError(t('editor.importTooLarge'));
+      return;
+    }
     setReading(true);
     try {
       setContent(await file.text());
@@ -48,6 +54,13 @@ export function PageImportModal({
     if (!content.trim()) {
       setValidationError(t(native ? 'editor.importNativeFile' : 'editor.importEmpty'));
       return;
+    }
+    if (native) {
+      const payloadBytes = new Blob([JSON.stringify({ document: content, mode })]).size;
+      if (payloadBytes > MAX_NATIVE_IMPORT_BYTES) {
+        setValidationError(t('editor.importTooLarge'));
+        return;
+      }
     }
     setValidationError(null);
     onSubmit(content, mode);
