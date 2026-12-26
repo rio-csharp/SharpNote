@@ -9,7 +9,6 @@ using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Notebooks.Abstractions;
-using SharpNote.Application.Notebooks.Shared;
 using SharpNote.Domain.Ai;
 using SharpNote.Domain.Identity;
 using SharpNote.Domain.Notebooks;

@@ -2,14 +2,11 @@ using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.Abstractions;
-using SharpNote.Application.Notebooks.Shared;
 using SharpNote.Application.Pages.Abstractions;
 using SharpNote.Domain.Notebooks;
 using SharpNote.Domain.Pages;
 
 namespace SharpNote.Application.Pages.Shared;
-
-public sealed record PageWriteGrant(NotebookGrant NotebookGrant, Page Page);
 
 internal sealed class PageAccessResolver(
     ICurrentUserService currentUser,

@@ -18,7 +18,6 @@ using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Notebooks.Abstractions;
-using SharpNote.Application.Notebooks.Shared;
 using SharpNote.Application.Tools;
 using SharpNote.Domain.Ai;
 using SharpNote.Domain.Blocks;
