@@ -65,16 +65,33 @@ export function useEditorLocalDirty(dirty: boolean): void {
 }
 
 const MAX_OBJECT_URLS = 200;
+const MAX_MEDIA_CACHE_BYTES = 64 * 1024 * 1024;
+const MAX_IDLE_MEDIA_BYTES = 8 * 1024 * 1024;
+
+interface MediaEntry {
+  result: Promise<MediaAccessState>;
+  references: number;
+  url: string;
+  size: number;
+}
+
+interface MediaLease {
+  result: Promise<MediaAccessState>;
+  release: () => void;
+}
+
 let cachedGeneration = sessionManager.sessionGeneration();
-const objectUrlCache = new Map<string, string>();
-const inFlightCache = new Map<string, Promise<MediaAccessState>>();
+const mediaCache = new Map<string, MediaEntry>();
+const idleKeys = new Set<string>();
+let cachedBytes = 0;
 
 function revokeAllObjectUrls(): void {
-  for (const url of objectUrlCache.values()) {
-    URL.revokeObjectURL(url);
+  for (const entry of mediaCache.values()) {
+    if (entry.url) URL.revokeObjectURL(entry.url);
   }
-  objectUrlCache.clear();
-  inFlightCache.clear();
+  mediaCache.clear();
+  idleKeys.clear();
+  cachedBytes = 0;
 }
 
 function syncSessionGeneration(): number {
@@ -90,22 +107,17 @@ useAuthStore.subscribe(() => {
   syncSessionGeneration();
 });
 
-function setCachedObjectUrl(key: string, objectUrl: string): void {
-  const existing = objectUrlCache.get(key);
-  if (existing && existing !== objectUrl) {
-    URL.revokeObjectURL(existing);
-    objectUrlCache.delete(key);
-  }
+function evict(key: string, entry: MediaEntry): void {
+  idleKeys.delete(key);
+  mediaCache.delete(key);
+  cachedBytes -= entry.size;
+  URL.revokeObjectURL(entry.url);
+}
 
-  objectUrlCache.set(key, objectUrl);
-  while (objectUrlCache.size > MAX_OBJECT_URLS) {
-    const oldestKey = objectUrlCache.keys().next().value;
-    if (oldestKey === undefined) break;
-    const oldestUrl = objectUrlCache.get(oldestKey);
-    objectUrlCache.delete(oldestKey);
-    if (oldestUrl) {
-      URL.revokeObjectURL(oldestUrl);
-    }
+function trimCache(): void {
+  for (const key of idleKeys) {
+    if (mediaCache.size <= MAX_OBJECT_URLS && cachedBytes <= MAX_MEDIA_CACHE_BYTES) break;
+    evict(key, mediaCache.get(key)!);
   }
 }
 
@@ -115,70 +127,74 @@ export interface MediaAccessState {
   failed?: boolean;
 }
 
-function resolveMediaObjectUrl(
-  rawUrl: string,
+function fetchEntry(
+  key: string,
+  mediaId: string,
+  generation: number,
   accessCode?: string | null,
-): Promise<MediaAccessState> {
+): MediaEntry {
+  const result = mediaApi
+    .fetchMediaBlob(mediaId, accessCode)
+    .then((blob): MediaAccessState => {
+      if (mediaCache.get(key) !== entry || sessionManager.sessionGeneration() !== generation) {
+        return { url: '', restricted: false };
+      }
+      if (!entry.references) {
+        mediaCache.delete(key);
+        return { url: '', restricted: false };
+      }
+      entry.url = URL.createObjectURL(blob);
+      entry.size = blob.size;
+      cachedBytes += blob.size;
+      trimCache();
+      return { url: entry.url, restricted: false };
+    })
+    .catch((error): MediaAccessState => {
+      if (mediaCache.get(key) === entry) mediaCache.delete(key);
+      const isAccessDenied =
+        error instanceof HttpError &&
+        (error.status === 401 || error.status === 403 || error.status === 404);
+      return isAccessDenied
+        ? { url: '', restricted: true }
+        : { url: '', restricted: false, failed: true };
+    });
+  const entry: MediaEntry = { result, references: 0, url: '', size: 0 };
+  mediaCache.set(key, entry);
+  return entry;
+}
+
+export function acquireMediaUrl(rawUrl: string, accessCode?: string | null): MediaLease {
   const trimmed = rawUrl.trim();
   const mediaId = extractMediaId(trimmed);
   if (!mediaId) {
-    return Promise.resolve({ url: trimmed, restricted: false });
+    return {
+      result: Promise.resolve({ url: trimmed, restricted: false }),
+      release: () => undefined,
+    };
   }
 
   const generation = syncSessionGeneration();
   const codeKey = accessCode ? `c${getAccessCodeRevision()}` : 'n';
-  const cacheKey = `${generation}:${codeKey}:${mediaId}`;
-  const cached = objectUrlCache.get(cacheKey);
-  if (cached) {
-    objectUrlCache.delete(cacheKey);
-    objectUrlCache.set(cacheKey, cached);
-    return Promise.resolve({ url: cached, restricted: false });
-  }
-
-  const pending = inFlightCache.get(cacheKey);
-  if (pending) {
-    return pending;
-  }
-
-  const promise = mediaApi
-    .fetchMediaBlob(mediaId, accessCode)
-    .then(
-      (blob): MediaAccessState => {
-        if (sessionManager.sessionGeneration() !== generation) {
-          return { url: '', restricted: false };
-        }
-        const objectUrl = URL.createObjectURL(blob);
-        setCachedObjectUrl(cacheKey, objectUrl);
-        return { url: objectUrl, restricted: false };
-      },
-      (error): MediaAccessState => {
-        const isAccessDenied =
-          error instanceof HttpError &&
-          (error.status === 401 || error.status === 403 || error.status === 404);
-        return isAccessDenied
-          ? { url: '', restricted: true }
-          : { url: '', restricted: false, failed: true };
-      },
-    )
-    .finally(() => {
-      if (inFlightCache.get(cacheKey) === promise) {
-        inFlightCache.delete(cacheKey);
+  const key = `${generation}:${codeKey}:${mediaId}`;
+  const entry = mediaCache.get(key) ?? fetchEntry(key, mediaId, generation, accessCode);
+  idleKeys.delete(key);
+  entry.references += 1;
+  let released = false;
+  return {
+    result: entry.result,
+    release() {
+      if (released || mediaCache.get(key) !== entry) return;
+      released = true;
+      entry.references -= 1;
+      if (entry.references || !entry.url) return;
+      if (entry.size > MAX_IDLE_MEDIA_BYTES) {
+        evict(key, entry);
+      } else {
+        idleKeys.add(key);
+        trimCache();
       }
-    });
-
-  inFlightCache.set(cacheKey, promise);
-  return promise;
-}
-
-export async function resolvePlayableMediaUrl(
-  url: string,
-  accessCode?: string | null,
-): Promise<string> {
-  const result = await resolveMediaObjectUrl(url, accessCode);
-  if (result.restricted || !result.url) {
-    throw new Error('Restricted media');
-  }
-  return result.url;
+    },
+  };
 }
 
 export function resetMediaUrlCacheForTest(): void {
@@ -209,7 +225,8 @@ export function useMediaAccess(rawUrl: string): MediaAccessState {
     }
 
     let cancelled = false;
-    void resolveMediaObjectUrl(rawUrl, accessCode).then((result) => {
+    const media = acquireMediaUrl(rawUrl, accessCode);
+    void media.result.then((result) => {
       if (!cancelled && sessionManager.sessionGeneration() === generation) {
         setResolved({
           raw: rawUrl,
@@ -225,23 +242,23 @@ export function useMediaAccess(rawUrl: string): MediaAccessState {
 
     return () => {
       cancelled = true;
+      media.release();
     };
   }, [rawUrl, accessCode, needsFetch, generation, codeRevision]);
 
-  if (!needsFetch) {
-    return { url: rawUrl, restricted: false };
-  }
-
   if (
-    resolved?.raw === rawUrl &&
-    resolved.generation === generation &&
-    resolved.codeRevision === codeRevision &&
-    resolved.accessCode === accessCode
+    resolved &&
+    (resolved.raw !== rawUrl ||
+      resolved.generation !== generation ||
+      resolved.codeRevision !== codeRevision ||
+      resolved.accessCode !== accessCode)
   ) {
-    return { url: resolved.url, restricted: resolved.restricted, failed: resolved.failed };
+    setResolved(null);
   }
 
-  return { url: '', restricted: false };
+  if (!needsFetch) return { url: rawUrl, restricted: false };
+  if (!resolved) return { url: '', restricted: false };
+  return { url: resolved.url, restricted: resolved.restricted, failed: resolved.failed };
 }
 
 export function useMediaUrl(rawUrl: string): string {

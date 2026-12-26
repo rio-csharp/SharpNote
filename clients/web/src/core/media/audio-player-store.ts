@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { MessageKey } from '@core/i18n/translator';
-import { resolvePlayableMediaUrl } from './use-media-url';
+import { acquireMediaUrl } from './use-media-url';
 
 interface AudioPlayerState {
   activeId: string | null;
@@ -17,6 +17,7 @@ interface AudioPlayerState {
 let sharedAudio: HTMLAudioElement | null = null;
 let activeExternalStop: (() => void) | null = null;
 let playbackSeq = 0;
+let releaseInline: (() => void) | null = null;
 
 function stopInlineElement(): void {
   if (sharedAudio) {
@@ -28,6 +29,8 @@ function stopInlineElement(): void {
     sharedAudio.removeAttribute('src');
     sharedAudio.load();
   }
+  releaseInline?.();
+  releaseInline = null;
 }
 
 export const useAudioPlayerStore = create<AudioPlayerState>((set, get) => ({
@@ -67,48 +70,37 @@ export const useAudioPlayerStore = create<AudioPlayerState>((set, get) => ({
     const audio = sharedAudio;
     set({ activeId: id, loadingId: id, errorId: null, errorKey: null });
 
-    void resolvePlayableMediaUrl(url, accessCode)
-      .then((playableUrl) => {
-        if (seq !== playbackSeq) {
-          return;
-        }
+    const media = acquireMediaUrl(url, accessCode);
+    releaseInline = media.release;
+    const fail = () => {
+      if (seq !== playbackSeq) return;
+      stopInlineElement();
+      set({
+        activeId: null,
+        loadingId: null,
+        errorId: id,
+        errorKey: 'editor.audioPlayError',
+      });
+    };
+
+    void media.result
+      .then(({ url: playableUrl }) => {
+        if (seq !== playbackSeq) return;
+        if (!playableUrl) return fail();
 
         audio.onplaying = () => {
-          if (seq === playbackSeq) {
-            set({ loadingId: null });
-          }
+          if (seq === playbackSeq) set({ loadingId: null });
         };
-
         audio.onended = () => {
-          if (seq === playbackSeq) {
-            set({ activeId: null, loadingId: null });
-          }
+          if (seq !== playbackSeq) return;
+          stopInlineElement();
+          set({ activeId: null, loadingId: null });
         };
-
-        audio.onerror = () => {
-          if (seq === playbackSeq) {
-            set({
-              activeId: null,
-              loadingId: null,
-              errorId: id,
-              errorKey: 'editor.audioPlayError',
-            });
-          }
-        };
-
+        audio.onerror = fail;
         audio.src = playableUrl;
         return audio.play();
       })
-      .catch(() => {
-        if (seq === playbackSeq) {
-          set({
-            activeId: null,
-            loadingId: null,
-            errorId: id,
-            errorKey: 'editor.audioPlayError',
-          });
-        }
-      });
+      .catch(fail);
   },
 
   claimExternal(id: string, onStop: () => void) {
