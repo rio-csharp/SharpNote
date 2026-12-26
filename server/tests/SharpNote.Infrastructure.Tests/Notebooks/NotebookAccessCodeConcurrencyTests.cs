@@ -5,6 +5,7 @@ using SharpNote.Application.Auth.Abstractions;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
 using SharpNote.Application.Common.Messaging;
+using SharpNote.Application.Media.Abstractions;
 using SharpNote.Application.Notebooks;
 using SharpNote.Application.Notebooks.Abstractions;
 using SharpNote.Application.Notebooks.ChangeNotebookVisibility;
@@ -163,6 +164,7 @@ public class NotebookAccessCodeConcurrencyTests(LocalDatabase database) : IClass
             .AddSingleton<INotebookRepository>(new NotebookRepository(context))
             .AddSingleton<INotebookShareRepository>(new NotebookShareRepository(context))
             .AddSingleton<INotebookAccessRepository>(new NotebookAccessRepository(context))
+            .AddSingleton<IMediaAssetRepository>(new MediaAssetRepository(context))
             .AddSingleton<IAccessCodeGenerator>(new AccessCodeGenerator())
             .AddSingleton(protector)
             .AddSingleton<IUnitOfWork>(new UnitOfWork(context, new PostgreSqlDbExceptionTranslator()))
