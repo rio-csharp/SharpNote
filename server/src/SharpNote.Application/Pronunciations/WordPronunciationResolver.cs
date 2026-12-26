@@ -21,7 +21,6 @@ public sealed class WordPronunciationResolver(
         .Range(0, LockStripeCount)
         .Select(_ => new SemaphoreSlim(1, 1))
         .ToArray();
-    private static readonly SemaphoreSlim DailyUsageLock = new(1, 1);
 
     private static SemaphoreSlim GetWordLock(string normalizedWord)
     {
@@ -70,29 +69,9 @@ public sealed class WordPronunciationResolver(
             }
 
             var todayUtc = DateOnly.FromDateTime(now.UtcDateTime);
-            await DailyUsageLock.WaitAsync(cancellationToken);
-            try
+            if (!await repository.TryConsumeDailyQuotaAsync(todayUtc, options.DailyLimit, cancellationToken))
             {
-                var usage = await repository.FindDailyUsageAsync(todayUtc, cancellationToken);
-                if (usage is not null && usage.RequestCount >= options.DailyLimit)
-                {
-                    return PronunciationErrors.DailyLimitReached();
-                }
-
-                if (usage is null)
-                {
-                    repository.AddDailyUsage(PronunciationDailyUsage.Create(todayUtc, 1));
-                }
-                else
-                {
-                    usage.Increment();
-                }
-
-                await unitOfWork.SaveChangesAsync(cancellationToken);
-            }
-            finally
-            {
-                DailyUsageLock.Release();
+                return PronunciationErrors.DailyLimitReached();
             }
 
             var lookup = await provider.LookupAsync(normalized, cancellationToken);

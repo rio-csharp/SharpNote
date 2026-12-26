@@ -9,10 +9,26 @@ internal sealed class WordPronunciationRepository(SharpNoteDbContext dbContext) 
     public Task<WordPronunciation?> FindByNormalizedWordAsync(string normalizedWord, CancellationToken cancellationToken) =>
         dbContext.WordPronunciations.SingleOrDefaultAsync(entry => entry.NormalizedWord == normalizedWord, cancellationToken);
 
-    public Task<PronunciationDailyUsage?> FindDailyUsageAsync(DateOnly dateUtc, CancellationToken cancellationToken) =>
-        dbContext.PronunciationDailyUsages.SingleOrDefaultAsync(entry => entry.DateUtc == dateUtc, cancellationToken);
+    public async Task<bool> TryConsumeDailyQuotaAsync(DateOnly dateUtc, int dailyLimit, CancellationToken cancellationToken)
+    {
+        if (dailyLimit <= 0)
+        {
+            return false;
+        }
+
+        var rows = await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""
+            INSERT INTO "PronunciationDailyUsages" ("DateUtc", "RequestCount")
+            VALUES ({dateUtc}, 1)
+            ON CONFLICT ("DateUtc") DO UPDATE
+            SET "RequestCount" = "PronunciationDailyUsages"."RequestCount" + 1
+            WHERE "PronunciationDailyUsages"."RequestCount" < {dailyLimit}
+            """,
+            cancellationToken
+        );
+
+        return rows > 0;
+    }
 
     public void Add(WordPronunciation entry) => dbContext.WordPronunciations.Add(entry);
-
-    public void AddDailyUsage(PronunciationDailyUsage usage) => dbContext.PronunciationDailyUsages.Add(usage);
 }

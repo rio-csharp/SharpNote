@@ -6,9 +6,7 @@ public interface IWordPronunciationRepository
 {
     Task<WordPronunciation?> FindByNormalizedWordAsync(string normalizedWord, CancellationToken cancellationToken);
 
-    Task<PronunciationDailyUsage?> FindDailyUsageAsync(DateOnly dateUtc, CancellationToken cancellationToken);
+    Task<bool> TryConsumeDailyQuotaAsync(DateOnly dateUtc, int dailyLimit, CancellationToken cancellationToken);
 
     void Add(WordPronunciation entry);
-
-    void AddDailyUsage(PronunciationDailyUsage usage);
 }

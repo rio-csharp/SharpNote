@@ -432,6 +432,16 @@ public sealed class AiChatService(
                     );
 
                     (result, isError) = await toolInvoker.ExecuteAsync(toolsByName, toolName, call.Arguments, mode, cancellationToken);
+                }
+
+                chatMessages.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(id, result)]));
+                sessionRepository.AddMessage(
+                    AiMessage.CreateTool(session.Id, nextSequence++, id, toolName, result, timeProvider.GetUtcNow())
+                );
+                await SaveOrThrowConflictAsync(CancellationToken.None);
+
+                if (index < MaxToolCallsPerTurn)
+                {
                     yield return new(
                         "tool.finished",
                         new
@@ -442,12 +452,6 @@ public sealed class AiChatService(
                         }
                     );
                 }
-
-                chatMessages.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(id, result)]));
-                sessionRepository.AddMessage(
-                    AiMessage.CreateTool(session.Id, nextSequence++, id, toolName, result, timeProvider.GetUtcNow())
-                );
-                await SaveOrThrowConflictAsync(cancellationToken);
             }
         }
 

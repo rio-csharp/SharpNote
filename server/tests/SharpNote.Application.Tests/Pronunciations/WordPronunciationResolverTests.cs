@@ -176,16 +176,28 @@ public sealed class WordPronunciationResolverTests
     private sealed class InMemoryWordPronunciationRepository : IWordPronunciationRepository
     {
         private readonly Dictionary<string, WordPronunciation> _words = new(StringComparer.Ordinal);
-        private readonly Dictionary<DateOnly, PronunciationDailyUsage> _usage = [];
+        private readonly Dictionary<DateOnly, int> _usage = [];
 
         public Task<WordPronunciation?> FindByNormalizedWordAsync(string normalizedWord, CancellationToken cancellationToken) =>
             Task.FromResult(_words.GetValueOrDefault(normalizedWord));
 
-        public Task<PronunciationDailyUsage?> FindDailyUsageAsync(DateOnly dateUtc, CancellationToken cancellationToken) =>
-            Task.FromResult(_usage.GetValueOrDefault(dateUtc));
+        public Task<bool> TryConsumeDailyQuotaAsync(DateOnly dateUtc, int dailyLimit, CancellationToken cancellationToken)
+        {
+            if (dailyLimit <= 0)
+            {
+                return Task.FromResult(false);
+            }
+
+            var current = _usage.GetValueOrDefault(dateUtc);
+            if (current >= dailyLimit)
+            {
+                return Task.FromResult(false);
+            }
+
+            _usage[dateUtc] = current + 1;
+            return Task.FromResult(true);
+        }
 
         public void Add(WordPronunciation entry) => _words[entry.NormalizedWord] = entry;
-
-        public void AddDailyUsage(PronunciationDailyUsage usage) => _usage[usage.DateUtc] = usage;
     }
 }

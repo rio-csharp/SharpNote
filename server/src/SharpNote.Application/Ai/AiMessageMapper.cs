@@ -12,9 +12,40 @@ internal static class AiMessageMapper
     public static List<ChatMessage> BuildChatMessages(string instructions, IReadOnlyList<AiMessage> rows)
     {
         var list = new List<ChatMessage>(rows.Count + 1) { new(ChatRole.System, BuildImmutableSystemPrompt(instructions)) };
+        var pendingToolCallIds = new List<string>();
+
+        void FlushPendingToolCalls()
+        {
+            if (pendingToolCallIds.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var missingId in pendingToolCallIds)
+            {
+                list.Add(
+                    new ChatMessage(
+                        ChatRole.Tool,
+                        [new FunctionResultContent(missingId, """{"error":"Tool execution did not record a result."}""")]
+                    )
+                );
+            }
+
+            pendingToolCallIds.Clear();
+        }
 
         foreach (var row in rows)
         {
+            if (row.Role == AiMessageRoles.Tool)
+            {
+                var toolCallId = row.ToolCallId ?? "";
+                pendingToolCallIds.Remove(toolCallId);
+                list.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(toolCallId, row.Content)]));
+                continue;
+            }
+
+            FlushPendingToolCalls();
+
             if (row.Role == AiMessageRoles.User)
             {
                 var content = string.IsNullOrWhiteSpace(row.ContextPreamble) ? row.Content : $"{row.ContextPreamble}\n\n{row.Content}";
@@ -30,16 +61,14 @@ internal static class AiMessageMapper
                     {
                         var args = JsonSerializer.Deserialize<Dictionary<string, object?>>(call.ArgumentsJson) ?? [];
                         msg.Contents.Add(new FunctionCallContent(call.Id, call.Name, args));
+                        pendingToolCallIds.Add(call.Id);
                     }
                 }
                 list.Add(msg);
             }
-            else if (row.Role == AiMessageRoles.Tool)
-            {
-                list.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(row.ToolCallId ?? "", row.Content)]));
-            }
         }
 
+        FlushPendingToolCalls();
         return list;
     }
 
