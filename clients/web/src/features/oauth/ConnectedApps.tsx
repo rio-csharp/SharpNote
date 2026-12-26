@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { OAuthGrantResponse } from '@core/api';
 import { useAuth } from '@core/auth/auth-store';
 import { describeProblem } from '@core/http/api-problem';
+import { formatDate } from '@core/i18n/format-date';
 import { useI18nStore, useTranslator } from '@core/i18n/translator';
 import { oauthApi } from '@core/oauth/oauth-api';
 import { getGrantedTier, MCP_PERMISSIONS } from '@core/permissions/mcp-permissions';
@@ -29,14 +30,6 @@ export function ConnectedApps() {
       void queryClient.invalidateQueries({ queryKey });
     },
   });
-
-  function formatDate(iso: string): string {
-    return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    }).format(new Date(iso));
-  }
 
   const grants = grantsQuery.data ?? [];
 
@@ -88,7 +81,7 @@ export function ConnectedApps() {
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                     <code className="font-mono break-all text-ink/70">{grant.clientId}</code>
                     <span className="break-all">{grant.resource}</span>
-                    <span>{t('tokens.metaCreated', { date: formatDate(grant.createdAtUtc) })}</span>
+                    <span>{t('tokens.metaCreated', { date: formatDate(grant.createdAtUtc, locale) })}</span>
                   </div>
                 </div>
 
