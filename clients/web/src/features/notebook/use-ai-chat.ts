@@ -224,7 +224,7 @@ export function useAiChat({
   const dropTrailingEmptyAssistant = useCallback(() => {
     setMessages((current) => {
       const last = current[current.length - 1];
-      if (last?.role === 'assistant' && !last.content) {
+      if (last?.role === 'assistant' && !last.content.trim()) {
         return current.slice(0, -1);
       }
       return current;
@@ -459,15 +459,24 @@ export function useAiChat({
           flushPendingDelta();
           setStatus({ kind: 'idle' });
           if (item.data?.limitReached) {
-            setMessages((current) => [
-              ...current,
-              {
-                id: `limit-${Date.now()}`,
-                role: 'assistant',
-                kind: 'message',
-                content: t('pages.aiLimitReached'),
-              },
-            ]);
+            setMessages((current) => {
+              const last = current[current.length - 1];
+              const trimmed =
+                last?.role === 'assistant' && !last.content.trim()
+                  ? current.slice(0, -1)
+                  : current;
+              return [
+                ...trimmed,
+                {
+                  id: `limit-${Date.now()}`,
+                  role: 'assistant',
+                  kind: 'message',
+                  content: t('pages.aiLimitReached'),
+                },
+              ];
+            });
+          } else {
+            dropTrailingEmptyAssistant();
           }
           void refreshSessions().catch(() => undefined);
           return true;
@@ -529,10 +538,12 @@ export function useAiChat({
       }
       if (mountedRef.current && !receivedTerminalEvent) {
         flushPendingDelta();
+        dropTrailingEmptyAssistant();
         setError(t('pages.aiIncomplete'));
       }
     } catch (reason) {
       if (!mountedRef.current) return;
+      flushPendingDelta();
       if (!isAbortError(reason)) {
         setError(reason instanceof Error ? reason.message : t('pages.aiError'));
       }
