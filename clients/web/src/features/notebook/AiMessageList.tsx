@@ -2,6 +2,33 @@ import { memo, type RefObject } from 'react';
 import { useTranslator } from '@core/i18n/translator';
 import type { AiMarkdown as Markdown } from './AiMarkdown';
 
+function CompactionMessage({ content }: { content: string }) {
+  const t = useTranslator();
+
+  return (
+    <details className="group rounded-xl border border-line-strong/40 bg-ink/3 text-xs leading-relaxed text-muted">
+      <summary className="flex w-full cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[11px] font-medium text-ink/70 select-none transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary group-open:rounded-b-none [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1">{t('pages.aiCompactedContextLabel')}</span>
+        <svg
+          className="h-3.5 w-3.5 shrink-0 text-muted transition-transform duration-150 group-open:rotate-180"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </summary>
+      <div className="border-t border-line-strong/25 px-2.5 py-2">
+        <p className="whitespace-pre-wrap">{content}</p>
+      </div>
+    </details>
+  );
+}
+
 export type AiRunStatus =
   | { kind: 'idle' }
   | { kind: 'thinking' }
@@ -52,17 +79,7 @@ export const AiMessageList = memo(function AiMessageList({
       )}
       {messages.map((message, index) => {
         if (message.kind === 'compaction') {
-          return (
-            <div
-              key={message.id}
-              className="rounded-xl border border-line-strong/40 bg-ink/3 p-2.5 text-xs leading-relaxed text-muted"
-            >
-              <p className="mb-1 text-[11px] font-medium text-ink/70">
-                {t('pages.aiCompactedContextLabel')}
-              </p>
-              <p className="whitespace-pre-wrap">{message.content}</p>
-            </div>
-          );
+          return <CompactionMessage key={message.id} content={message.content} />;
         }
         if (message.role === 'user') {
           return (

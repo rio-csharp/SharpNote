@@ -56,8 +56,13 @@ describe('AiChatPanel', () => {
     await user.type(textarea, 'Update this page');
     await user.click(screen.getByRole('button', { name: 'Send' }));
 
-    expect(await screen.findByText('Prior summary')).toBeInTheDocument();
     expect(await screen.findByText('Done in new session.')).toBeInTheDocument();
+    const compactionSummary = screen.getByText('Compacted context from previous session');
+    expect(screen.getByText('Prior summary')).not.toBeVisible();
+
+    await user.click(compactionSummary);
+    expect(screen.getByText('Prior summary')).toBeVisible();
+
     expect(streamSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         notebookId: 'nb-1',
@@ -66,6 +71,81 @@ describe('AiChatPanel', () => {
         mode: 'write',
       }),
     );
+  });
+
+  it('collapses compacted context by default after manual compaction and toggles on click', async () => {
+    const user = userEvent.setup();
+    const initialSession = {
+      id: 's-1',
+      notebookId: 'nb-1',
+      title: 'Long Session',
+      isCompacted: false,
+      compactedFromSessionId: null,
+      lastInputTokens: 5000,
+      createdAtUtc: '2026-12-15T00:00:00Z',
+      updatedAtUtc: '2026-12-15T00:00:00Z',
+    };
+    const compactedSession = {
+      id: 's-2',
+      notebookId: 'nb-1',
+      title: 'Long Session',
+      isCompacted: false,
+      compactedFromSessionId: 's-1',
+      lastInputTokens: 200,
+      createdAtUtc: '2026-12-15T00:05:00Z',
+      updatedAtUtc: '2026-12-15T00:05:00Z',
+    };
+    let currentSessions: aiApiModule.AiSessionSummaryResponse[] = [initialSession];
+    vi.spyOn(aiApiModule.aiApi, 'listSessions').mockImplementation(() =>
+      Promise.resolve(currentSessions),
+    );
+    vi.spyOn(aiApiModule.aiApi, 'getSession').mockResolvedValue({
+      ...initialSession,
+      messages: [
+        {
+          id: 'm-1',
+          sequence: 1,
+          role: 'user',
+          kind: 'message',
+          content: 'Original prompt',
+          pageId: null,
+          toolNames: [],
+          createdAtUtc: '2026-12-15T00:00:00Z',
+        },
+      ],
+    });
+    vi.spyOn(aiApiModule.aiApi, 'compactSession').mockImplementation(() => {
+      currentSessions = [compactedSession, { ...initialSession, isCompacted: true }];
+      return Promise.resolve({
+        ...compactedSession,
+        messages: [
+          {
+            id: 'm-compact',
+            sequence: 1,
+            role: 'user',
+            kind: 'compaction',
+            content: 'Compacted summary body',
+            pageId: null,
+            toolNames: [],
+            createdAtUtc: '2026-12-15T00:05:00Z',
+          },
+        ],
+      });
+    });
+
+    render(<AiChatPanel notebookId="nb-1" />);
+
+    expect(await screen.findByText('Original prompt')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Compact' }));
+
+    const summary = await screen.findByText('Compacted context from previous session');
+    expect(screen.getByText('Compacted summary body')).not.toBeVisible();
+
+    await user.click(summary);
+    expect(screen.getByText('Compacted summary body')).toBeVisible();
+
+    await user.click(summary);
+    expect(screen.getByText('Compacted summary body')).not.toBeVisible();
   });
 
   it('disables input when viewing a compacted archived session', async () => {
