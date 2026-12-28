@@ -37,6 +37,7 @@ public sealed class AiSessionCompactor(
             ModelId = options.Model,
             Tools = tools.AllTools.Cast<AITool>().ToList(),
             ToolMode = ChatToolMode.None,
+            MaxOutputTokens = options.MaxOutputTokens > 0 ? options.MaxOutputTokens : null,
         };
         var summaryBuilder = new StringBuilder();
         await foreach (var update in client.GetStreamingResponseAsync(compactMessages, compactOptions, cancellationToken))

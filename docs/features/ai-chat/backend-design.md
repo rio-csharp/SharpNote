@@ -12,7 +12,7 @@ See [requirements](requirements.md) and [architecture](../../architecture.md).
 | AI-T04 | Return a clean continuation notice/event when `MaxToolIterations` is reached instead of throwing an unhandled error after persisting the final tool results. |
 | AI-T05 | Expose `PUT /api/ai/sessions/{sessionId}/title` to rename a session (owner only, trimmed non-empty title) and `DELETE /api/ai/sessions/{sessionId}` to permanently delete a session (owner only; clear or handle `CompactedFromSessionId` foreign key references safely without deleting continuation sessions). |
 | AI-T06 | Keep `SharpNoteToolRegistry.ToolInstructions` strictly synchronized with the active tool catalog and block/storage contracts (no references to removed tools such as `sign_media_urls`; reflect required `notebookId` on `create_media_upload_ticket` and omitted empty `marks`). |
-| AI-T07 | Retain `RateLimiterExtensions.AiPolicy`, `MaxToolIterations = 8`, `CompactThresholdTokens = 64_000`, and `MaxToolResultLength = 64_000`. |
+| AI-T07 | Retain `RateLimiterExtensions.AiPolicy`; default `MaxToolIterations = 64`, `MaxToolCallsPerTurn = 64`, `CompactThresholdTokens = 750_000`, `MaxOutputTokens = 0` (provider default), `MaxToolResultLength = 512_000`, and `MaxMessageLength = 200_000`. |
 | AI-T08 | Execute every AI tool invocation inside its own `AsyncServiceScope` via `IServiceScopeFactory` (`AiToolInvoker`, passing `scope.ServiceProvider` in `AIFunctionArguments.Services`) so each tool call gets an isolated `DbContext` and `UnitOfWork`, preventing failed tool mutations from leaking into subsequent `AiChatService` message saves. |
 
 ## REST surface

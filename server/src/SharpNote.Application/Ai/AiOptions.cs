@@ -8,7 +8,8 @@ public sealed class AiOptions
     public string BaseUrl { get; set; } = "";
     public string ApiKey { get; set; } = "";
     public string Model { get; set; } = "";
-    public int MaxToolIterations { get; set; } = 8;
-    public int CompactThresholdTokens { get; set; } = 64_000;
+    public int MaxToolIterations { get; set; } = 64;
+    public int CompactThresholdTokens { get; set; } = 750_000;
+    public int MaxOutputTokens { get; set; }
     public string CompactPrompt { get; set; } = "";
 }

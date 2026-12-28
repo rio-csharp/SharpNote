@@ -401,4 +401,50 @@ describe('AiChatPanel', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('does not render an empty assistant bubble when limitReached arrives without prior text', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(aiApiModule, 'streamAiChat').mockImplementation(async function* () {
+      await Promise.resolve();
+      yield { type: 'session.ready', data: { sessionId: 's-1', title: 'Tool only' } };
+      yield { type: 'tool.started', data: { id: 'call-1', name: 'get_page', arguments: '{}' } };
+      yield { type: 'tool.finished', data: { id: 'call-1', name: 'get_page', isError: false } };
+      yield { type: 'run.completed', data: { sessionId: 's-1', limitReached: true } };
+    });
+
+    render(<AiChatPanel notebookId="nb-1" />);
+    const textarea = screen.getByLabelText('Ask SharpNote AI…');
+    await waitFor(() => expect(textarea).not.toBeDisabled());
+    await user.type(textarea, 'Run tools{Enter}');
+
+    const notice = await screen.findByText(
+      'Reached the maximum number of tool steps for this turn. Send another message to continue.',
+    );
+    const userBubble = screen.getByText('Run tools');
+    const listContainer = userBubble.parentElement!;
+    const renderedBubbles = Array.from(listContainer.children).slice(0, -1);
+    expect(renderedBubbles).toHaveLength(2);
+    expect(renderedBubbles[0]).toBe(userBubble);
+    expect(renderedBubbles[1]).toContainElement(notice);
+  });
+
+  it('flushes buffered assistant text before cleanup when the stream fails', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    vi.spyOn(aiApiModule, 'streamAiChat').mockImplementation(async function* () {
+      await Promise.resolve();
+      yield { type: 'text.delta', data: { text: 'Partial answer' } };
+      throw new Error('Network dropped');
+    });
+
+    render(<AiChatPanel notebookId="nb-1" />);
+    const textarea = screen.getByLabelText('Ask SharpNote AI…');
+    await waitFor(() => expect(textarea).not.toBeDisabled());
+    await user.type(textarea, 'Ask something{Enter}');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Network dropped');
+    expect(screen.getByText('Ask something')).toHaveTextContent(/^Ask something$/);
+    expect(screen.getByText('Partial answer')).toBeInTheDocument();
+  });
 });

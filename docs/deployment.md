@@ -231,6 +231,7 @@ systemctl restart postgresql-19
 | `REGISTRATION_ENABLED` | `true` |
 | `AI_ENABLED` | `false` |
 | `AI_BASE_URL` / `AI_MODEL` | Empty or as needed |
+| `AI_MAX_TOOL_ITERATIONS` / `AI_COMPACT_THRESHOLD_TOKENS` / `AI_MAX_OUTPUT_TOKENS` | Defaults: `64` / `750000` / `0` (`0` uses provider default) |
 | `BACKEND_REPLICAS` / `FRONTEND_REPLICAS` | Defaults: 1 in test and 2 in production |
 | `MEDIA_ENDPOINT` | `https://<account>.r2.cloudflarestorage.com` |
 | `MEDIA_BUCKET` / `MEDIA_REGION` | `sharpnote-test` / `auto` |

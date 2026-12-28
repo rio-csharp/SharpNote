@@ -92,7 +92,7 @@ export const AiMessageList = memo(function AiMessageList({
           );
         }
         const isLast = index === messages.length - 1;
-        if (!message.content && isLast) {
+        if (!message.content.trim()) {
           return null;
         }
         return (
