@@ -46,8 +46,8 @@ public sealed class AiChatService(
     AiSessionCompactor compactor
 )
 {
-    public const int MaxMessageLength = 16_000;
-    public const int MaxToolCallsPerTurn = 8;
+    public const int MaxMessageLength = 200_000;
+    public const int MaxToolCallsPerTurn = 64;
     public const int MaxToolResultLength = AiToolInvoker.MaxToolResultLength;
 
     public bool IsConfigured => options.Enabled && !string.IsNullOrWhiteSpace(options.ApiKey) && !string.IsNullOrWhiteSpace(options.Model);
@@ -323,7 +323,12 @@ public sealed class AiChatService(
         var client = clientFactory.Create(options.Model);
         var allTools = tools.AllTools;
         var toolsByName = allTools.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
-        var chatOptions = new ChatOptions { ModelId = options.Model, Tools = allTools.Cast<AITool>().ToList() };
+        var chatOptions = new ChatOptions
+        {
+            ModelId = options.Model,
+            Tools = allTools.Cast<AITool>().ToList(),
+            MaxOutputTokens = options.MaxOutputTokens > 0 ? options.MaxOutputTokens : null,
+        };
 
         for (var turn = 0; turn < options.MaxToolIterations; turn++)
         {

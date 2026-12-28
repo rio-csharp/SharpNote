@@ -40,6 +40,22 @@ public sealed class AiOptionsValidatorTests
     }
 
     [Fact]
+    public void Negative_max_output_tokens_fails()
+    {
+        var result = _validator.Validate(null, new AiOptions { MaxOutputTokens = -1 });
+
+        Assert.True(result.Failed);
+    }
+
+    [Fact]
+    public void Zero_max_output_tokens_succeeds()
+    {
+        var result = _validator.Validate(null, new AiOptions { MaxOutputTokens = 0 });
+
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
     public void Invalid_base_url_fails()
     {
         var result = _validator.Validate(null, new AiOptions { BaseUrl = "not-a-uri" });

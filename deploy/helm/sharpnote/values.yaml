@@ -85,8 +85,9 @@ config:
     baseUrl: ""
     apiKey: ""
     model: ""
-    maxToolIterations: 8
-    compactThresholdTokens: 64000
+    maxToolIterations: 64
+    compactThresholdTokens: 750000
+    maxOutputTokens: 0
     compactPrompt: ""
   media:
     endpoint: ""

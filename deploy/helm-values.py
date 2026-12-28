@@ -103,6 +103,9 @@ values = {
             "baseUrl": os.environ.get("AI_BASE_URL", ""),
             "apiKey": os.environ.get("AI_API_KEY", ""),
             "model": os.environ.get("AI_MODEL", ""),
+            "maxToolIterations": int(os.environ.get("AI_MAX_TOOL_ITERATIONS") or "64"),
+            "compactThresholdTokens": int(os.environ.get("AI_COMPACT_THRESHOLD_TOKENS") or "750000"),
+            "maxOutputTokens": int(os.environ.get("AI_MAX_OUTPUT_TOKENS") or "0"),
         },
         "media": {
             "endpoint": os.environ["MEDIA_ENDPOINT"],

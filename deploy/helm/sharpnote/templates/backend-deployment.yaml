@@ -146,6 +146,8 @@ spec:
               value: {{ .Values.config.ai.maxToolIterations | quote }}
             - name: AI__CompactThresholdTokens
               value: {{ .Values.config.ai.compactThresholdTokens | int64 | quote }}
+            - name: AI__MaxOutputTokens
+              value: {{ .Values.config.ai.maxOutputTokens | int64 | quote }}
             - name: AI__CompactPrompt
               value: {{ .Values.config.ai.compactPrompt | quote }}
             - name: Media__Endpoint

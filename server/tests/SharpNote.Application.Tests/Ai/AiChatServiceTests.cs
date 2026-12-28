@@ -638,11 +638,56 @@ public sealed class AiChatServiceTests
         Assert.Equal(2, disposedCount);
     }
 
+    [Fact]
+    public async Task Chat_and_compaction_forward_max_output_tokens_only_when_positive()
+    {
+        var configuredClient = new FakeChatClient([
+            [new ChatResponseUpdate(ChatRole.Assistant, "Hello")],
+            [new ChatResponseUpdate(ChatRole.Assistant, "Summary")],
+        ]);
+        var configuredRepo = new InMemoryAiSessionRepository();
+        var configuredService = CreateService(configuredClient, new FakeToolProvider("sys", []), configuredRepo, maxOutputTokens: 16_384);
+
+        var sessionId = Guid.Empty;
+        await foreach (var evt in configuredService.StreamMessageAsync(NotebookId, null, "Hi"))
+        {
+            if (evt.Type == "session.ready")
+                sessionId = GetGuidProperty(evt.Data, "sessionId");
+        }
+        var compactResult = await configuredService.CompactSessionAsync(NotebookId, sessionId);
+
+        Assert.True(compactResult.IsSuccess);
+        Assert.Equal(2, configuredClient.RecordedOptions.Count);
+        Assert.Equal(16_384, configuredClient.RecordedOptions[0]?.MaxOutputTokens);
+        Assert.Equal(16_384, configuredClient.RecordedOptions[1]?.MaxOutputTokens);
+
+        var unsetClient = new FakeChatClient([
+            [new ChatResponseUpdate(ChatRole.Assistant, "Hello")],
+            [new ChatResponseUpdate(ChatRole.Assistant, "Summary")],
+        ]);
+        var unsetRepo = new InMemoryAiSessionRepository();
+        var unsetService = CreateService(unsetClient, new FakeToolProvider("sys", []), unsetRepo, maxOutputTokens: 0);
+
+        var unsetSessionId = Guid.Empty;
+        await foreach (var evt in unsetService.StreamMessageAsync(NotebookId, null, "Hi"))
+        {
+            if (evt.Type == "session.ready")
+                unsetSessionId = GetGuidProperty(evt.Data, "sessionId");
+        }
+        var unsetCompactResult = await unsetService.CompactSessionAsync(NotebookId, unsetSessionId);
+
+        Assert.True(unsetCompactResult.IsSuccess);
+        Assert.Equal(2, unsetClient.RecordedOptions.Count);
+        Assert.Null(unsetClient.RecordedOptions[0]?.MaxOutputTokens);
+        Assert.Null(unsetClient.RecordedOptions[1]?.MaxOutputTokens);
+    }
+
     private static AiChatService CreateService(
         IChatClient client,
         IAiToolProvider tools,
         IAiSessionRepository repository,
-        int compactThresholdTokens = 64_000
+        int compactThresholdTokens = 64_000,
+        int maxOutputTokens = 0
     )
     {
         var clientFactory = new FakeClientFactory(client);
@@ -653,6 +698,7 @@ public sealed class AiChatServiceTests
             Model = "test-model",
             MaxToolIterations = 4,
             CompactThresholdTokens = compactThresholdTokens,
+            MaxOutputTokens = maxOutputTokens,
         };
         var unitOfWork = new CountingUnitOfWork(repository as InMemoryAiSessionRepository);
         var toolInvoker = new AiToolInvoker(tools, new TrackingServiceScopeFactory(), NullLogger<AiToolInvoker>.Instance);

@@ -8,7 +8,7 @@ namespace SharpNote.Application.Ai;
 
 public sealed class AiToolInvoker(IAiToolProvider tools, IServiceScopeFactory scopeFactory, ILogger<AiToolInvoker> logger)
 {
-    public const int MaxToolResultLength = 64_000;
+    public const int MaxToolResultLength = 512_000;
 
     public async Task<(string Result, bool IsError)> ExecuteAsync(
         IReadOnlyDictionary<string, AIFunction> toolsByName,
