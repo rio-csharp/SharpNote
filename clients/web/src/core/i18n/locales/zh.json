@@ -433,8 +433,6 @@
   "editor.treeCollapseAll": "全部折叠",
   "editor.treeExpandAll": "全部展开",
   "editor.treeCopyPath": "复制路径",
-  "editor.treeExpandFolder": "展开文件夹",
-  "editor.treeCollapseFolder": "折叠文件夹",
   "editor.imageUrlLabel": "图片链接",
   "editor.imageAltLabel": "替代文本（可选）",
   "editor.imageCaptionLabel": "图片说明（可选）",

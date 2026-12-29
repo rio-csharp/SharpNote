@@ -433,8 +433,6 @@
   "editor.treeCollapseAll": "Collapse all",
   "editor.treeExpandAll": "Expand all",
   "editor.treeCopyPath": "Copy path",
-  "editor.treeExpandFolder": "Expand folder",
-  "editor.treeCollapseFolder": "Collapse folder",
   "editor.imageUrlLabel": "Image URL",
   "editor.imageAltLabel": "Alt text (optional)",
   "editor.imageCaptionLabel": "Caption (optional)",
