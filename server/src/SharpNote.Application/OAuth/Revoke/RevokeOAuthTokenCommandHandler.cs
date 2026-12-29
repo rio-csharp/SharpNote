@@ -5,8 +5,6 @@ using SharpNote.Domain.Identity;
 
 namespace SharpNote.Application.OAuth.Revoke;
 
-public sealed record RevokeOAuthTokenCommand(string? Token) : ICommand<Result>;
-
 public sealed class RevokeOAuthTokenCommandHandler(ISessionService sessions) : ICommandHandler<RevokeOAuthTokenCommand, Result>
 {
     public async Task<Result> Handle(RevokeOAuthTokenCommand command, CancellationToken cancellationToken)
