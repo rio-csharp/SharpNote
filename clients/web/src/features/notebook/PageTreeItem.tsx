@@ -584,9 +584,15 @@ function IconPickerPopover({
     }
 
     updatePosition();
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined' && popoverRef.current) {
+      resizeObserver = new ResizeObserver(updatePosition);
+      resizeObserver.observe(popoverRef.current);
+    }
     window.addEventListener('resize', updatePosition);
     window.addEventListener('scroll', handleScroll, true);
     return () => {
+      resizeObserver?.disconnect();
       window.removeEventListener('resize', updatePosition);
       window.removeEventListener('scroll', handleScroll, true);
     };
@@ -616,6 +622,7 @@ function IconPickerPopover({
       event.preventDefault();
       event.stopPropagation();
       onCancelRef.current();
+      anchorRef.current?.focus();
     }
 
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -626,11 +633,21 @@ function IconPickerPopover({
     };
   }, [anchorRef]);
 
+  function handleCancel(): void {
+    onCancel();
+    anchorRef.current?.focus();
+  }
+
+  function handleSave(icon: string | null): void {
+    onSave(icon);
+    anchorRef.current?.focus();
+  }
+
   function submit(): void {
     if (composingRef.current) {
       return;
     }
-    onSave(iconDraft.trim() || null);
+    handleSave(iconDraft.trim() || null);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
@@ -643,7 +660,7 @@ function IconPickerPopover({
     } else if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      onCancel();
+      handleCancel();
     }
   }
 
@@ -682,6 +699,13 @@ function IconPickerPopover({
           onKeyDown={handleKeyDown}
           className="h-8 min-w-0 flex-1 rounded-xl border border-line-strong/45 bg-surface-soft px-2.5 text-sm text-ink transition-colors outline-none placeholder:text-muted hover:border-primary/50 focus:border-primary focus:bg-card focus:ring-2 focus:ring-primary/20"
         />
+        <button
+          type="button"
+          onClick={handleCancel}
+          className="btn btn--text h-8 shrink-0 px-2 text-xs"
+        >
+          {t('notebooks.cancel')}
+        </button>
         <button type="submit" className="btn btn--filled h-8 shrink-0 px-3 text-xs">
           {t('pages.iconSave')}
         </button>
@@ -689,13 +713,13 @@ function IconPickerPopover({
       <EmojiPicker
         embedded
         selected={iconDraft}
-        onSelect={(emoji) => onSave(emoji)}
+        onSelect={(emoji) => handleSave(emoji)}
       />
       {initialIcon && (
         <div className="border-t border-ink/8 pt-2">
           <button
             type="button"
-            onClick={() => onSave(null)}
+            onClick={() => handleSave(null)}
             className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-ink/4 px-2.5 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-error-soft hover:text-on-error-soft"
           >
             <svg
