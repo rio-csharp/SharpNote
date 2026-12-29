@@ -18,6 +18,7 @@ export type AiMessageResponse = {
     role: string;
     kind: string;
     content: string;
+    reasoningContent: null | string;
     pageId: null | string;
     toolNames: Array<string>;
     createdAtUtc: string;

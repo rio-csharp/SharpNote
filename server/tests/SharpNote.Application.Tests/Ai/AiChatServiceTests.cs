@@ -682,6 +682,167 @@ public sealed class AiChatServiceTests
         Assert.Null(unsetClient.RecordedOptions[1]?.MaxOutputTokens);
     }
 
+    [Fact]
+    public async Task Coalesces_persists_streams_and_replays_reasoning_across_tool_loop_and_subsequent_turns()
+    {
+        var repo = new InMemoryAiSessionRepository();
+        var echoTool = AIFunctionFactory.Create(() => "tool-ok", "echo");
+        var client = new FakeChatClient([
+            [
+                new ChatResponseUpdate { Role = ChatRole.Assistant, Contents = [new TextReasoningContent("Step 1: ")] },
+                new ChatResponseUpdate { Role = ChatRole.Assistant, Contents = [new TextReasoningContent("call tool.")] },
+                new ChatResponseUpdate
+                {
+                    Role = ChatRole.Assistant,
+                    Contents = [new TextReasoningContent("") { ProtectedData = "sig-turn1-a" }],
+                },
+                new ChatResponseUpdate
+                {
+                    Role = ChatRole.Assistant,
+                    Contents = [new FunctionCallContent("call-1", "echo", new Dictionary<string, object?>())],
+                },
+            ],
+            [
+                new ChatResponseUpdate { Role = ChatRole.Assistant, Contents = [new TextReasoningContent("Step 2: ")] },
+                new ChatResponseUpdate { Role = ChatRole.Assistant, Contents = [new TextReasoningContent("answer.")] },
+                new ChatResponseUpdate
+                {
+                    Role = ChatRole.Assistant,
+                    Contents = [new TextReasoningContent("") { ProtectedData = "sig-turn1-b" }],
+                },
+                new ChatResponseUpdate(ChatRole.Assistant, "Final answer"),
+            ],
+            [new ChatResponseUpdate(ChatRole.Assistant, "Follow-up answer")],
+        ]);
+        var service = CreateService(client, new FakeToolProvider("Instructions", [echoTool]), repo);
+
+        Guid sessionId = Guid.Empty;
+        var reasoningDeltas = new List<string>();
+        await foreach (
+            var item in service.StreamMessageAsync(NotebookId, null, "First question", null, AiPermissionMode.Read, CancellationToken.None)
+        )
+        {
+            if (item.Type == "session.ready")
+                sessionId = GetGuidProperty(item.Data, "sessionId");
+            else if (item.Type == "reasoning.delta")
+            {
+                using var doc = JsonDocument.Parse(JsonSerializer.Serialize(item.Data));
+                reasoningDeltas.Add(doc.RootElement.GetProperty("text").GetString()!);
+            }
+        }
+
+        Assert.Equal(["Step 1: ", "call tool.", "Step 2: ", "answer."], reasoningDeltas);
+
+        var inLoopAssistant = Assert.Single(client.RecordedRequests[1], m => m.Role == ChatRole.Assistant);
+        var inLoopReasoning = Assert.Single(inLoopAssistant.Contents.OfType<TextReasoningContent>());
+        Assert.Equal("Step 1: call tool.", inLoopReasoning.Text);
+        Assert.Equal("sig-turn1-a", inLoopReasoning.ProtectedData);
+
+        await foreach (
+            var _ in service.StreamMessageAsync(
+                NotebookId,
+                sessionId,
+                "Second question",
+                null,
+                AiPermissionMode.Read,
+                CancellationToken.None
+            )
+        ) { }
+
+        var replayedAssistants = client.RecordedRequests[2].Where(m => m.Role == ChatRole.Assistant).ToList();
+        Assert.Equal(2, replayedAssistants.Count);
+
+        var replayedFirst = Assert.Single(replayedAssistants[0].Contents.OfType<TextReasoningContent>());
+        Assert.Equal("Step 1: call tool.", replayedFirst.Text);
+        Assert.Equal("sig-turn1-a", replayedFirst.ProtectedData);
+
+        var replayedSecond = Assert.Single(replayedAssistants[1].Contents.OfType<TextReasoningContent>());
+        Assert.Equal("Step 2: answer.", replayedSecond.Text);
+        Assert.Equal("sig-turn1-b", replayedSecond.ProtectedData);
+
+        var detail = await service.GetSessionAsync(sessionId, CancellationToken.None);
+        Assert.True(detail.IsSuccess);
+        var assistantResponses = detail.Value!.Messages.Where(m => m.Role == "assistant").ToList();
+        Assert.Equal(3, assistantResponses.Count);
+        Assert.Equal("Step 1: call tool.", assistantResponses[0].ReasoningContent);
+        Assert.Equal("", assistantResponses[0].Content);
+        Assert.Equal("Step 2: answer.", assistantResponses[1].ReasoningContent);
+        Assert.Equal("Final answer", assistantResponses[1].Content);
+        Assert.Null(assistantResponses[2].ReasoningContent);
+        Assert.Equal("Follow-up answer", assistantResponses[2].Content);
+    }
+
+    [Fact]
+    public async Task Preserves_reasoning_item_ids_and_multiple_reasoning_items_across_tool_loop_and_history_replay()
+    {
+        var repo = new InMemoryAiSessionRepository();
+        var echoTool = AIFunctionFactory.Create(() => "tool-ok", "echo");
+        var client = new FakeChatClient([
+            [
+                new ChatResponseUpdate
+                {
+                    Role = ChatRole.Assistant,
+                    Contents =
+                    [
+                        new TextReasoningContent("Thought A")
+                        {
+                            ProtectedData = "enc-a",
+                            AdditionalProperties = new AdditionalPropertiesDictionary { ["reasoningItemId"] = "rs_001" },
+                        },
+                        new TextReasoningContent("Thought B")
+                        {
+                            ProtectedData = "enc-b",
+                            AdditionalProperties = new AdditionalPropertiesDictionary { ["reasoningItemId"] = "rs_002" },
+                        },
+                        new FunctionCallContent("call-1", "echo", new Dictionary<string, object?>()),
+                    ],
+                },
+            ],
+            [new ChatResponseUpdate(ChatRole.Assistant, "Done")],
+            [new ChatResponseUpdate(ChatRole.Assistant, "Follow-up")],
+        ]);
+        var service = CreateService(client, new FakeToolProvider("Instructions", [echoTool]), repo);
+
+        Guid sessionId = Guid.Empty;
+        await foreach (
+            var item in service.StreamMessageAsync(NotebookId, null, "Start", null, AiPermissionMode.Read, CancellationToken.None)
+        )
+        {
+            if (item.Type == "session.ready")
+                sessionId = GetGuidProperty(item.Data, "sessionId");
+        }
+
+        var inLoopAssistant = Assert.Single(client.RecordedRequests[1], m => m.Role == ChatRole.Assistant);
+        var inLoopReasonings = inLoopAssistant.Contents.OfType<TextReasoningContent>().ToList();
+        Assert.Equal(2, inLoopReasonings.Count);
+        Assert.Equal("Thought A", inLoopReasonings[0].Text);
+        Assert.Equal("enc-a", inLoopReasonings[0].ProtectedData);
+        Assert.Equal("rs_001", inLoopReasonings[0].AdditionalProperties?["reasoningItemId"]);
+        Assert.Equal("Thought B", inLoopReasonings[1].Text);
+        Assert.Equal("enc-b", inLoopReasonings[1].ProtectedData);
+        Assert.Equal("rs_002", inLoopReasonings[1].AdditionalProperties?["reasoningItemId"]);
+
+        await foreach (
+            var _ in service.StreamMessageAsync(NotebookId, sessionId, "Next", null, AiPermissionMode.Read, CancellationToken.None)
+        ) { }
+
+        var replayedAssistant = client.RecordedRequests[2].First(m => m.Role == ChatRole.Assistant);
+        var replayedReasonings = replayedAssistant.Contents.OfType<TextReasoningContent>().ToList();
+        Assert.Equal(2, replayedReasonings.Count);
+        Assert.Equal("Thought A", replayedReasonings[0].Text);
+        Assert.Equal("enc-a", replayedReasonings[0].ProtectedData);
+        Assert.Equal("rs_001", replayedReasonings[0].AdditionalProperties?["reasoningItemId"]);
+        Assert.Equal("Thought B", replayedReasonings[1].Text);
+        Assert.Equal("enc-b", replayedReasonings[1].ProtectedData);
+        Assert.Equal("rs_002", replayedReasonings[1].AdditionalProperties?["reasoningItemId"]);
+
+        var tokensWithReasoning = AiMessageMapper.EstimateTokens([
+            new ChatMessage(ChatRole.Assistant, [new TextReasoningContent(new string('x', 300)), new TextContent("ok")]),
+        ]);
+        var tokensWithoutReasoning = AiMessageMapper.EstimateTokens([new ChatMessage(ChatRole.Assistant, [new TextContent("ok")])]);
+        Assert.True(tokensWithReasoning > tokensWithoutReasoning + 90);
+    }
+
     private static AiChatService CreateService(
         IChatClient client,
         IAiToolProvider tools,

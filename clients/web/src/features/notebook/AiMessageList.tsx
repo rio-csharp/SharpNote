@@ -29,6 +29,43 @@ function CompactionMessage({ content }: { content: string }) {
   );
 }
 
+function ReasoningBlock({ content, streaming }: { content: string; streaming: boolean }) {
+  const t = useTranslator();
+
+  return (
+    <details className="group rounded-lg border border-line-strong/30 bg-ink/3 text-xs leading-relaxed text-muted">
+      <summary className="flex w-full cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11px] font-medium text-ink/70 select-none transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary group-open:rounded-b-none [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          {streaming && (
+            <span
+              className="h-2.5 w-2.5 shrink-0 animate-spin rounded-full border-2 border-primary/25 border-t-primary"
+              aria-hidden="true"
+            />
+          )}
+          <span className="truncate">
+            {streaming ? t('pages.aiThinking') : t('pages.aiReasoningLabel')}
+          </span>
+        </span>
+        <svg
+          className="h-3.5 w-3.5 shrink-0 text-muted transition-transform duration-150 group-open:rotate-180"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </summary>
+      <div className="max-h-60 overflow-y-auto border-t border-line-strong/20 px-2 py-1.5">
+        <p className="break-words whitespace-pre-wrap">{content}</p>
+      </div>
+    </details>
+  );
+}
+
 export type AiRunStatus =
   | { kind: 'idle' }
   | { kind: 'thinking' }
@@ -40,6 +77,7 @@ export interface DisplayMessage {
   role: 'user' | 'assistant';
   kind: 'message' | 'compaction';
   content: string;
+  reasoning?: string;
 }
 
 interface AiMessageListProps {
@@ -66,6 +104,13 @@ export const AiMessageList = memo(function AiMessageList({
   onScroll,
 }: AiMessageListProps) {
   const t = useTranslator();
+  const lastMessage = messages[messages.length - 1];
+  const lastHasStreamingReasoning =
+    status.kind === 'thinking' &&
+    lastMessage?.role === 'assistant' &&
+    lastMessage.kind === 'message' &&
+    Boolean(lastMessage.reasoning?.trim()) &&
+    !lastMessage.content.trim();
   return (
     <div
       ref={listRef}
@@ -92,19 +137,29 @@ export const AiMessageList = memo(function AiMessageList({
           );
         }
         const isLast = index === messages.length - 1;
-        if (!message.content.trim()) {
+        const hasContent = Boolean(message.content.trim());
+        const hasReasoning = Boolean(message.reasoning?.trim());
+        if (!hasContent && !hasReasoning) {
           return null;
         }
+        const streamingReasoning = isLast && status.kind === 'thinking' && !hasContent;
         return (
           <div
             key={message.id}
-            className="rounded-xl bg-ink/5 p-2.5 text-xs leading-relaxed text-ink"
+            className="space-y-2 rounded-xl bg-ink/5 p-2.5 text-xs leading-relaxed text-ink"
           >
-            {AiMarkdown ? (
-              <AiMarkdown content={message.content} streaming={isLast && status.kind !== 'idle'} />
-            ) : (
-              <div className="break-words whitespace-pre-wrap">{message.content}</div>
+            {hasReasoning && (
+              <ReasoningBlock content={message.reasoning!} streaming={streamingReasoning} />
             )}
+            {hasContent &&
+              (AiMarkdown ? (
+                <AiMarkdown
+                  content={message.content}
+                  streaming={isLast && status.kind !== 'idle'}
+                />
+              ) : (
+                <div className="break-words whitespace-pre-wrap">{message.content}</div>
+              ))}
           </div>
         );
       })}
@@ -120,7 +175,7 @@ export const AiMessageList = memo(function AiMessageList({
           {t('pages.aiUsingTool', { name: status.name })}
         </p>
       )}
-      {status.kind === 'thinking' && (
+      {status.kind === 'thinking' && !lastHasStreamingReasoning && (
         <p className="flex items-center gap-1.5 text-xs text-muted" role="status" aria-live="polite">
           <span
             className="h-3 w-3 animate-spin rounded-full border-2 border-primary/25 border-t-primary"

@@ -287,6 +287,7 @@
   "pages.aiStop": "Stop",
   "pages.aiUsingTool": "Using {name}…",
   "pages.aiThinking": "Thinking…",
+  "pages.aiReasoningLabel": "Thought process",
   "pages.aiError": "The AI request failed.",
   "problem.aiSessionNotFound": "The AI session no longer exists.",
   "problem.aiSessionTitleInvalid": "Session title must be between 1 and 120 characters.",

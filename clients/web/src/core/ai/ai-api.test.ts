@@ -29,6 +29,7 @@ describe('streamAiChat', () => {
       .mockResolvedValue(
         sseResponse([
           'event: session.ready\ndata: {"sessionId":"s-1","title":"Chat"}\n\n',
+          'event: reasoning.delta\ndata: {"text":"Think..."}\n\n',
           'event: text.delta\ndata: {"text":"Hello"}\n\n',
           'event: run.completed\ndata: {"sessionId":"s-1","inputTokens":42,"limitReached":true}',
         ]),
@@ -58,6 +59,7 @@ describe('streamAiChat', () => {
     );
     expect(events).toEqual([
       { type: 'session.ready', data: { sessionId: 's-1', title: 'Chat' } },
+      { type: 'reasoning.delta', data: { text: 'Think...' } },
       { type: 'text.delta', data: { text: 'Hello' } },
       { type: 'run.completed', data: { sessionId: 's-1', inputTokens: 42, limitReached: true } },
     ]);

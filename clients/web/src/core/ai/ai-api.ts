@@ -23,6 +23,7 @@ export type AiStreamEvent =
         message: AiMessageResponse;
       };
     }
+  | { type: 'reasoning.delta'; data: { text: string } }
   | { type: 'text.delta'; data: { text: string } }
   | { type: 'tool.started'; data: { id: string; name: string; arguments?: string } }
   | { type: 'tool.finished'; data: { id: string; name: string; isError?: boolean } }
@@ -134,6 +135,10 @@ function parseSseEvent(raw: string): AiStreamEvent | null {
         role: readString(msgRecord, 'role') || 'user',
         kind: readString(msgRecord, 'kind') || 'compaction',
         content: readString(msgRecord, 'content'),
+        reasoningContent:
+          typeof msgRecord?.['reasoningContent'] === 'string'
+            ? msgRecord['reasoningContent']
+            : null,
         pageId: typeof msgRecord?.['pageId'] === 'string' ? msgRecord['pageId'] : null,
         toolNames: Array.isArray(msgRecord?.['toolNames'])
           ? msgRecord['toolNames'].filter((v): v is string => typeof v === 'string')
@@ -150,6 +155,8 @@ function parseSseEvent(raw: string): AiStreamEvent | null {
         },
       };
     }
+    case 'reasoning.delta':
+      return { type, data: { text: readString(record, 'text') } };
     case 'text.delta':
       return { type, data: { text: readString(record, 'text') } };
     case 'tool.started':

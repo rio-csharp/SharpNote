@@ -20,12 +20,39 @@ function isReadOnlyTool(name: string): boolean {
 }
 
 function toDisplayMessages(items: readonly AiMessageResponse[]): DisplayMessage[] {
-  return items.map((m) => ({
-    id: m.id,
-    role: m.role === 'assistant' ? 'assistant' : 'user',
-    kind: m.kind === 'compaction' ? 'compaction' : 'message',
-    content: m.content,
-  }));
+  const result: DisplayMessage[] = [];
+  for (const m of items) {
+    const role: DisplayMessage['role'] = m.role === 'assistant' ? 'assistant' : 'user';
+    const kind: DisplayMessage['kind'] = m.kind === 'compaction' ? 'compaction' : 'message';
+    const prev = result[result.length - 1];
+
+    if (
+      role === 'assistant' &&
+      kind === 'message' &&
+      prev?.role === 'assistant' &&
+      prev.kind === 'message'
+    ) {
+      const mergedContent = [prev.content, m.content].filter((part) => part.trim()).join('\n\n');
+      const mergedReasoning = [prev.reasoning, m.reasoningContent]
+        .filter((part): part is string => Boolean(part?.trim()))
+        .join('\n\n');
+      result[result.length - 1] = {
+        ...prev,
+        content: mergedContent,
+        ...(mergedReasoning ? { reasoning: mergedReasoning } : {}),
+      };
+      continue;
+    }
+
+    result.push({
+      id: m.id,
+      role,
+      kind,
+      content: m.content,
+      ...(m.reasoningContent ? { reasoning: m.reasoningContent } : {}),
+    });
+  }
+  return result;
 }
 
 interface UseAiChatOptions {
@@ -72,6 +99,9 @@ export function useAiChat({
   const endRef = useRef<HTMLDivElement | null>(null);
   const stickToBottomRef = useRef(true);
   const pendingDeltaRef = useRef('');
+  const pendingReasoningRef = useRef('');
+  const hasTurnReasoningRef = useRef(false);
+  const reasoningSeparatorRef = useRef(false);
   const deltaFrameRef = useRef<number | null>(null);
 
   const scrollToBottom = useCallback(() => {
@@ -89,35 +119,43 @@ export function useAiChat({
     stickToBottomRef.current = distance <= 32;
   }, []);
 
+  const applyPendingDeltas = useCallback(() => {
+    const textChunk = pendingDeltaRef.current;
+    const reasoningChunk = pendingReasoningRef.current;
+    if (!textChunk && !reasoningChunk) return;
+    pendingDeltaRef.current = '';
+    pendingReasoningRef.current = '';
+    setMessages((current) =>
+      current.map((message, index) =>
+        index === current.length - 1
+          ? {
+              ...message,
+              ...(textChunk ? { content: message.content + textChunk } : {}),
+              ...(reasoningChunk
+                ? { reasoning: (message.reasoning ?? '') + reasoningChunk }
+                : {}),
+            }
+          : message,
+      ),
+    );
+  }, []);
+
   const flushPendingDelta = useCallback(() => {
     if (deltaFrameRef.current !== null) {
       window.cancelAnimationFrame(deltaFrameRef.current);
       deltaFrameRef.current = null;
     }
-    const chunk = pendingDeltaRef.current;
-    if (!chunk) return;
-    pendingDeltaRef.current = '';
-    setMessages((current) =>
-      current.map((message, index) =>
-        index === current.length - 1 ? { ...message, content: message.content + chunk } : message,
-      ),
-    );
-  }, []);
+    applyPendingDeltas();
+  }, [applyPendingDeltas]);
 
   const scheduleDeltaFlush = useCallback(() => {
     if (deltaFrameRef.current !== null) return;
     deltaFrameRef.current = window.requestAnimationFrame(() => {
       deltaFrameRef.current = null;
-      const chunk = pendingDeltaRef.current;
-      if (!chunk || !mountedRef.current) return;
-      pendingDeltaRef.current = '';
-      setMessages((current) =>
-        current.map((message, index) =>
-          index === current.length - 1 ? { ...message, content: message.content + chunk } : message,
-        ),
-      );
+      if (!mountedRef.current) return;
+      applyPendingDeltas();
     });
-  }, []);
+  }, [applyPendingDeltas]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -224,7 +262,7 @@ export function useAiChat({
   const dropTrailingEmptyAssistant = useCallback(() => {
     setMessages((current) => {
       const last = current[current.length - 1];
-      if (last?.role === 'assistant' && !last.content.trim()) {
+      if (last?.role === 'assistant' && !last.content.trim() && !last.reasoning?.trim()) {
         return current.slice(0, -1);
       }
       return current;
@@ -433,6 +471,16 @@ export function useAiChat({
             assistantMsg,
           ]);
           return false;
+        case 'reasoning.delta':
+          setStatus({ kind: 'thinking' });
+          if (reasoningSeparatorRef.current) {
+            pendingReasoningRef.current += '\n\n';
+            reasoningSeparatorRef.current = false;
+          }
+          hasTurnReasoningRef.current = true;
+          pendingReasoningRef.current += item.data.text;
+          scheduleDeltaFlush();
+          return false;
         case 'text.delta':
           setStatus({ kind: 'idle' });
           pendingDeltaRef.current += item.data.text;
@@ -440,6 +488,9 @@ export function useAiChat({
           return false;
         case 'tool.started':
           flushPendingDelta();
+          if (hasTurnReasoningRef.current) {
+            reasoningSeparatorRef.current = true;
+          }
           setStatus({ kind: 'tool', name: item.data.name });
           return false;
         case 'tool.finished':
@@ -462,7 +513,7 @@ export function useAiChat({
             setMessages((current) => {
               const last = current[current.length - 1];
               const trimmed =
-                last?.role === 'assistant' && !last.content.trim()
+                last?.role === 'assistant' && !last.content.trim() && !last.reasoning?.trim()
                   ? current.slice(0, -1)
                   : current;
               return [
@@ -513,6 +564,8 @@ export function useAiChat({
     };
 
     stickToBottomRef.current = true;
+    hasTurnReasoningRef.current = false;
+    reasoningSeparatorRef.current = false;
     setMessages((current) => [...current, userMsg, assistantMsg]);
     setInput('');
     setError(null);

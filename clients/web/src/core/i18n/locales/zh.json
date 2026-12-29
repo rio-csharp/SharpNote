@@ -287,6 +287,7 @@
   "pages.aiStop": "停止",
   "pages.aiUsingTool": "正在使用 {name}…",
   "pages.aiThinking": "思考中…",
+  "pages.aiReasoningLabel": "思考过程",
   "pages.aiError": "AI 请求失败。",
   "problem.aiSessionNotFound": "目标 AI 会话不存在或已被删除。",
   "problem.aiSessionTitleInvalid": "会话标题长度必须在 1 到 120 个字符之间。",

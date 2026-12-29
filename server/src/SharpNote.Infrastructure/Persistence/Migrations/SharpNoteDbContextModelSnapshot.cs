@@ -46,6 +46,12 @@ namespace SharpNote.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("PageId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ReasoningContent")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ReasoningProtectedData")
+                        .HasColumnType("text");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasMaxLength(16)
