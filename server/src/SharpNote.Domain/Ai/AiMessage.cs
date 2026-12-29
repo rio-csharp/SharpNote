@@ -32,6 +32,8 @@ public sealed class AiMessage : Entity
         string? toolCallsJson,
         string? toolCallId,
         string? toolName,
+        string? reasoningContent,
+        string? reasoningProtectedData,
         DateTimeOffset createdAtUtc
     )
         : base(id)
@@ -56,6 +58,8 @@ public sealed class AiMessage : Entity
         ToolCallsJson = toolCallsJson;
         ToolCallId = toolCallId;
         ToolName = toolName;
+        ReasoningContent = reasoningContent;
+        ReasoningProtectedData = reasoningProtectedData;
         CreatedAtUtc = createdAtUtc;
     }
 
@@ -79,6 +83,10 @@ public sealed class AiMessage : Entity
 
     public string? ToolName { get; private set; }
 
+    public string? ReasoningContent { get; private set; }
+
+    public string? ReasoningProtectedData { get; private set; }
+
     public DateTimeOffset CreatedAtUtc { get; private set; }
 
     public static AiMessage CreateUser(
@@ -98,6 +106,8 @@ public sealed class AiMessage : Entity
             content,
             contextPreamble,
             pageId,
+            null,
+            null,
             null,
             null,
             null,
@@ -123,6 +133,8 @@ public sealed class AiMessage : Entity
             null,
             null,
             null,
+            null,
+            null,
             createdAtUtc
         );
 
@@ -131,7 +143,9 @@ public sealed class AiMessage : Entity
         int sequence,
         string content,
         string? toolCallsJson,
-        DateTimeOffset createdAtUtc
+        DateTimeOffset createdAtUtc,
+        string? reasoningContent = null,
+        string? reasoningProtectedData = null
     ) =>
         new(
             Guid.CreateVersion7(),
@@ -145,6 +159,8 @@ public sealed class AiMessage : Entity
             toolCallsJson,
             null,
             null,
+            reasoningContent,
+            reasoningProtectedData,
             createdAtUtc
         );
 
@@ -168,6 +184,8 @@ public sealed class AiMessage : Entity
             null,
             toolCallId,
             toolName,
+            null,
+            null,
             createdAtUtc
         );
 }

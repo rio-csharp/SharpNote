@@ -231,9 +231,10 @@
 }
 
 .sn-editor .ProseMirror code:not(pre code) {
-  border-radius: 0.35rem;
-  background-color: color-mix(in oklab, var(--color-ink) 8%, transparent);
-  padding: 0.12rem 0.35rem;
+  border-radius: 0.375rem;
+  border: 1px solid color-mix(in oklab, var(--color-ink) 10%, transparent);
+  background-color: color-mix(in oklab, var(--color-ink) 5.5%, var(--color-surface-soft));
+  padding: 0.08rem 0.35rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.85em;
 }
@@ -279,82 +280,86 @@
 .sn-hl-primary {
   background-color: color-mix(in oklab, var(--color-primary) 20%, transparent);
   color: inherit;
-  border-radius: 0.2rem;
-  padding: 0 0.15rem;
+  border-radius: 0.25rem;
+  padding: 0.04rem 0.28rem;
 }
 .sn-hl-info {
   background-color: color-mix(in oklab, var(--color-info) 22%, transparent);
   color: inherit;
-  border-radius: 0.2rem;
-  padding: 0 0.15rem;
+  border-radius: 0.25rem;
+  padding: 0.04rem 0.28rem;
 }
 .sn-hl-success {
   background-color: color-mix(in oklab, var(--color-success) 22%, transparent);
   color: inherit;
-  border-radius: 0.2rem;
-  padding: 0 0.15rem;
+  border-radius: 0.25rem;
+  padding: 0.04rem 0.28rem;
 }
 .sn-hl-warning {
   background-color: color-mix(in oklab, var(--color-warning) 26%, transparent);
   color: inherit;
-  border-radius: 0.2rem;
-  padding: 0 0.15rem;
+  border-radius: 0.25rem;
+  padding: 0.04rem 0.28rem;
 }
 .sn-hl-danger {
   background-color: color-mix(in oklab, var(--color-error) 22%, transparent);
   color: inherit;
-  border-radius: 0.2rem;
-  padding: 0 0.15rem;
+  border-radius: 0.25rem;
+  padding: 0.04rem 0.28rem;
 }
 .sn-hl-muted {
   background-color: color-mix(in oklab, var(--color-ink) 12%, transparent);
   color: inherit;
-  border-radius: 0.2rem;
-  padding: 0 0.15rem;
+  border-radius: 0.25rem;
+  padding: 0.04rem 0.28rem;
 }
 
 /* Callout */
 .sn-callout {
+  --callout-accent: var(--color-info);
+  --callout-tint: var(--callout-accent);
+  --callout-tint-strength: 7%;
+  margin-block: 0.9rem;
   border-radius: 0.875rem;
-  border: 1px solid color-mix(in oklab, var(--color-ink) 10%, transparent);
-  border-left-width: 4px;
-  background-color: var(--color-card);
-  padding: 0.75rem 1rem;
+  border: 1px solid color-mix(in oklab, var(--callout-accent) 20%, transparent);
+  border-left: 4px solid var(--callout-accent);
+  background-color: light-dark(
+    color-mix(
+      in oklab,
+      var(--callout-tint) var(--callout-tint-strength),
+      color-mix(in oklab, #ffffff 30%, transparent)
+    ),
+    color-mix(in oklab, var(--callout-accent) 9%, var(--color-card))
+  );
+  padding: 0.78rem 1rem;
+}
+
+.sn-callout__label {
+  color: var(--callout-accent);
 }
 
 .sn-callout--note {
-  border-left-color: var(--color-info);
-}
-.sn-callout--note .sn-callout__label {
-  color: var(--color-info);
+  --callout-accent: var(--color-info);
 }
 
 .sn-callout--tip {
-  border-left-color: var(--color-success);
-}
-.sn-callout--tip .sn-callout__label {
-  color: var(--color-success);
+  --callout-accent: var(--color-success);
 }
 
 .sn-callout--important {
-  border-left-color: var(--color-primary);
-}
-.sn-callout--important .sn-callout__label {
-  color: var(--color-primary);
+  --callout-accent: var(--color-primary);
 }
 
 .sn-callout--warning {
-  border-left-color: var(--color-warning);
-}
-.sn-callout--warning .sn-callout__label {
-  color: var(--color-warning);
+  --callout-accent: var(--color-warning);
+  --callout-tint: light-dark(#f59e0b, var(--color-warning));
+  --callout-tint-strength: 13%;
 }
 
 .sn-callout--caution {
-  border-left-color: var(--color-error);
-}
-.sn-callout--caution .sn-callout__label {
-  color: var(--color-error);
+  --callout-accent: var(--color-error);
+  --callout-tint: light-dark(#ef4444, var(--color-error));
+  --callout-tint-strength: 10%;
 }
 
 .sn-callout__body > * + * {
@@ -417,16 +422,47 @@
 
 /* Code block */
 .sn-code-block {
+  margin-block: 0.9rem;
+}
+
+.sn-code-block__card {
+  position: relative;
   overflow: hidden;
   border-radius: 0.875rem;
   border: 1px solid color-mix(in oklab, var(--color-ink) 10%, transparent);
-  background-color: var(--color-card);
+  background-color: light-dark(
+    color-mix(in oklab, #ffffff 28%, transparent),
+    var(--color-card)
+  );
+}
+
+.sn-code-block--mermaid .sn-code-block__card {
+  background-color: light-dark(
+    color-mix(in oklab, #ffffff 35%, transparent),
+    var(--color-card)
+  );
+}
+
+.sn-code-block__header {
+  background-color: color-mix(in oklab, var(--color-ink) 2%, transparent);
+}
+
+.sn-code-block__caption {
+  background-color: color-mix(in oklab, var(--color-ink) 1.5%, transparent);
+}
+
+.sn-mermaid-canvas {
+  background-image: radial-gradient(
+    color-mix(in oklab, var(--color-ink) 9%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 16px 16px;
 }
 
 .sn-code-block__pre {
   margin: 0;
   overflow-x: auto;
-  padding: 0.85rem 1rem;
+  padding: 0.75rem 1rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: calc(0.84rem * var(--sn-editor-scale));
   line-height: 1.6;

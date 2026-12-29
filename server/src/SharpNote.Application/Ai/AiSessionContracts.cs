@@ -17,6 +17,7 @@ public sealed record AiMessageResponse(
     string Role,
     string Kind,
     string Content,
+    string? ReasoningContent,
     Guid? PageId,
     IReadOnlyList<string> ToolNames,
     DateTimeOffset CreatedAtUtc

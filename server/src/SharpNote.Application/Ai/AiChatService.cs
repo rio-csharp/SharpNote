@@ -335,6 +335,7 @@ public sealed class AiChatService(
             var calls = new Dictionary<string, FunctionCallContent>(StringComparer.Ordinal);
             var order = new List<string>();
             var text = new StringBuilder();
+            var reasoningItems = new List<ReasoningItemBuffer>();
             long? observedInputTokens = null;
 
             await foreach (var update in client.GetStreamingResponseAsync(chatMessages, chatOptions, cancellationToken))
@@ -346,6 +347,39 @@ public sealed class AiChatService(
                 {
                     if (usage.Details.InputTokenCount is > 0)
                         observedInputTokens = usage.Details.InputTokenCount;
+                }
+
+                foreach (var reasoningContent in update.Contents.OfType<TextReasoningContent>())
+                {
+                    var itemId = AiMessageMapper.ExtractReasoningItemId(reasoningContent);
+                    var hasText = !string.IsNullOrEmpty(reasoningContent.Text);
+                    var hasProtected = !string.IsNullOrEmpty(reasoningContent.ProtectedData);
+                    if (!hasText && !hasProtected && string.IsNullOrEmpty(itemId))
+                        continue;
+
+                    ReasoningItemBuffer current;
+                    if (
+                        reasoningItems.Count == 0
+                        || ShouldStartNewReasoningItem(reasoningItems[^1], itemId, reasoningContent.ProtectedData, hasText)
+                    )
+                    {
+                        current = new ReasoningItemBuffer();
+                        reasoningItems.Add(current);
+                    }
+                    else
+                    {
+                        current = reasoningItems[^1];
+                    }
+
+                    if (hasText)
+                    {
+                        current.Text.Append(reasoningContent.Text);
+                        yield return new("reasoning.delta", new { text = reasoningContent.Text });
+                    }
+                    if (hasProtected)
+                        current.ProtectedData = reasoningContent.ProtectedData;
+                    if (!string.IsNullOrEmpty(itemId))
+                        current.ReasoningItemId = itemId;
                 }
 
                 foreach (var textContent in update.Contents.OfType<TextContent>())
@@ -366,7 +400,26 @@ public sealed class AiChatService(
             }
 
             var assistantText = text.ToString();
-            var assistantMessage = new ChatMessage(ChatRole.Assistant, assistantText);
+            var storedReasoningItems = reasoningItems
+                .Select(item => new StoredReasoningItem(
+                    item.Text.Length > 0 ? item.Text.ToString() : null,
+                    item.ProtectedData,
+                    item.ReasoningItemId
+                ))
+                .ToList();
+            var reasoningTextParts = storedReasoningItems.Where(i => !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!).ToList();
+            var assistantReasoning = reasoningTextParts.Count > 0 ? string.Join("\n\n", reasoningTextParts) : null;
+            var reasoningProtectedData = AiMessageMapper.SerializeReasoningData(storedReasoningItems);
+
+            var assistantMessage = new ChatMessage(ChatRole.Assistant, []);
+            foreach (var item in storedReasoningItems)
+            {
+                assistantMessage.Contents.Add(AiMessageMapper.ToReasoningContent(item));
+            }
+            if (!string.IsNullOrEmpty(assistantText) || (order.Count == 0 && assistantMessage.Contents.Count == 0))
+            {
+                assistantMessage.Contents.Add(new TextContent(assistantText));
+            }
             var storedCalls = new List<StoredToolCall>(order.Count);
             foreach (var id in order)
             {
@@ -384,7 +437,9 @@ public sealed class AiChatService(
                 nextSequence++,
                 assistantText,
                 storedCalls.Count > 0 ? JsonSerializer.Serialize(storedCalls) : null,
-                timeProvider.GetUtcNow()
+                timeProvider.GetUtcNow(),
+                assistantReasoning,
+                reasoningProtectedData
             );
             sessionRepository.AddMessage(assistantRow);
 
@@ -470,6 +525,41 @@ public sealed class AiChatService(
                 limitReached = true,
             }
         );
+    }
+
+    private sealed class ReasoningItemBuffer
+    {
+        public StringBuilder Text { get; } = new();
+        public string? ProtectedData { get; set; }
+        public string? ReasoningItemId { get; set; }
+    }
+
+    private static bool ShouldStartNewReasoningItem(
+        ReasoningItemBuffer current,
+        string? incomingItemId,
+        string? incomingProtectedData,
+        bool hasIncomingText
+    )
+    {
+        if (
+            !string.IsNullOrEmpty(incomingItemId)
+            && !string.IsNullOrEmpty(current.ReasoningItemId)
+            && !string.Equals(incomingItemId, current.ReasoningItemId, StringComparison.Ordinal)
+        )
+        {
+            return true;
+        }
+
+        if (
+            !string.IsNullOrEmpty(incomingProtectedData)
+            && !string.IsNullOrEmpty(current.ProtectedData)
+            && !string.Equals(incomingProtectedData, current.ProtectedData, StringComparison.Ordinal)
+        )
+        {
+            return true;
+        }
+
+        return hasIncomingText && !string.IsNullOrEmpty(current.ProtectedData) && string.IsNullOrEmpty(incomingItemId);
     }
 
     private async Task SaveOrThrowConflictAsync(CancellationToken cancellationToken)

@@ -14,6 +14,9 @@ import { MathBlockView } from './MathViews';
 
 const lowlight = createLowlight(common);
 lowlight.register('mermaid', () => ({ contains: [] }));
+lowlight.register('tree', () => ({ contains: [] }));
+lowlight.register('filetree', () => ({ contains: [] }));
+lowlight.register('directory-tree', () => ({ contains: [] }));
 
 export const CalloutNode = Node.create({
   name: 'callout',

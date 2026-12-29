@@ -7,8 +7,83 @@ namespace SharpNote.Application.Ai;
 
 internal sealed record StoredToolCall(string Id, string Name, string ArgumentsJson);
 
+internal sealed record StoredReasoningItem(string? Text, string? ProtectedData, string? ReasoningItemId);
+
+internal sealed record StoredReasoningEnvelope(int V, List<StoredReasoningItem> Items);
+
 internal static class AiMessageMapper
 {
+    public const string ReasoningItemIdProperty = "reasoningItemId";
+    private const string ReasoningEnvelopePrefix = "{\"v\":1,";
+
+    private static readonly JsonSerializerOptions ReasoningJsonOptions = new(JsonSerializerDefaults.Web);
+
+    public static string? ExtractReasoningItemId(TextReasoningContent content) =>
+        content.AdditionalProperties is not null
+        && content.AdditionalProperties.TryGetValue(ReasoningItemIdProperty, out var value)
+        && value is not null
+            ? value.ToString()
+            : null;
+
+    public static TextReasoningContent ToReasoningContent(StoredReasoningItem item)
+    {
+        var content = new TextReasoningContent(item.Text) { ProtectedData = item.ProtectedData };
+        if (!string.IsNullOrEmpty(item.ReasoningItemId))
+        {
+            content.AdditionalProperties = new AdditionalPropertiesDictionary { [ReasoningItemIdProperty] = item.ReasoningItemId };
+        }
+
+        return content;
+    }
+
+    public static string? SerializeReasoningData(IReadOnlyList<StoredReasoningItem> items)
+    {
+        if (items.Count == 0)
+        {
+            return null;
+        }
+
+        if (
+            items.Count == 1
+            && string.IsNullOrEmpty(items[0].ReasoningItemId)
+            && (items[0].ProtectedData is null || !items[0].ProtectedData!.StartsWith(ReasoningEnvelopePrefix, StringComparison.Ordinal))
+        )
+        {
+            return string.IsNullOrWhiteSpace(items[0].ProtectedData) ? null : items[0].ProtectedData;
+        }
+
+        return JsonSerializer.Serialize(new StoredReasoningEnvelope(1, [.. items]), ReasoningJsonOptions);
+    }
+
+    public static IReadOnlyList<TextReasoningContent> DeserializeReasoningContents(string? reasoningContent, string? reasoningProtectedData)
+    {
+        if (
+            !string.IsNullOrWhiteSpace(reasoningProtectedData)
+            && reasoningProtectedData.StartsWith(ReasoningEnvelopePrefix, StringComparison.Ordinal)
+        )
+        {
+            try
+            {
+                var envelope = JsonSerializer.Deserialize<StoredReasoningEnvelope>(reasoningProtectedData, ReasoningJsonOptions);
+                if (envelope is { V: 1, Items.Count: > 0 })
+                {
+                    return envelope.Items.Select(ToReasoningContent).ToArray();
+                }
+            }
+            catch (JsonException)
+            {
+                // Fall back to treating the stored string as legacy raw ProtectedData.
+            }
+        }
+
+        if (!string.IsNullOrEmpty(reasoningContent) || !string.IsNullOrWhiteSpace(reasoningProtectedData))
+        {
+            return [new TextReasoningContent(reasoningContent) { ProtectedData = reasoningProtectedData }];
+        }
+
+        return [];
+    }
+
     public static List<ChatMessage> BuildChatMessages(string instructions, IReadOnlyList<AiMessage> rows)
     {
         var list = new List<ChatMessage>(rows.Count + 1) { new(ChatRole.System, BuildImmutableSystemPrompt(instructions)) };
@@ -53,10 +128,21 @@ internal static class AiMessageMapper
             }
             else if (row.Role == AiMessageRoles.Assistant)
             {
-                var msg = new ChatMessage(ChatRole.Assistant, row.Content);
-                if (!string.IsNullOrWhiteSpace(row.ToolCallsJson))
+                var msg = new ChatMessage(ChatRole.Assistant, []);
+                foreach (var reasoningItem in DeserializeReasoningContents(row.ReasoningContent, row.ReasoningProtectedData))
                 {
-                    var calls = JsonSerializer.Deserialize<List<StoredToolCall>>(row.ToolCallsJson) ?? [];
+                    msg.Contents.Add(reasoningItem);
+                }
+
+                var hasToolCalls = !string.IsNullOrWhiteSpace(row.ToolCallsJson);
+                if (!string.IsNullOrEmpty(row.Content) || (!hasToolCalls && msg.Contents.Count == 0))
+                {
+                    msg.Contents.Add(new TextContent(row.Content));
+                }
+
+                if (hasToolCalls)
+                {
+                    var calls = JsonSerializer.Deserialize<List<StoredToolCall>>(row.ToolCallsJson!) ?? [];
                     foreach (var call in calls)
                     {
                         var args = JsonSerializer.Deserialize<Dictionary<string, object?>>(call.ArgumentsJson) ?? [];
@@ -120,6 +206,7 @@ internal static class AiMessageMapper
                 chars += content switch
                 {
                     TextContent text => text.Text?.Length ?? 0,
+                    TextReasoningContent reasoning => reasoning.Text?.Length ?? 0,
                     FunctionResultContent result => result.Result?.ToString()?.Length ?? 0,
                     FunctionCallContent call => (call.Name?.Length ?? 0) + 32,
                     _ => 0,
@@ -152,7 +239,13 @@ internal static class AiMessageMapper
             session.CreatedAtUtc,
             session.UpdatedAtUtc,
             messages
-                .Where(m => m.Role == AiMessageRoles.User || (m.Role == AiMessageRoles.Assistant && !string.IsNullOrWhiteSpace(m.Content)))
+                .Where(m =>
+                    m.Role == AiMessageRoles.User
+                    || (
+                        m.Role == AiMessageRoles.Assistant
+                        && (!string.IsNullOrWhiteSpace(m.Content) || !string.IsNullOrWhiteSpace(m.ReasoningContent))
+                    )
+                )
                 .Select(ToMessageResponse)
                 .ToArray()
         );
@@ -173,6 +266,7 @@ internal static class AiMessageMapper
             message.Role,
             message.Kind,
             message.Content,
+            message.ReasoningContent,
             message.PageId,
             toolNames,
             message.CreatedAtUtc

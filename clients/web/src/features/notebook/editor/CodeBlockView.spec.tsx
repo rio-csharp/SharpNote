@@ -130,7 +130,7 @@ describe('CodeBlockNodeView Mermaid support', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('centers captions for mermaid blocks while keeping code block captions left-aligned', async () => {
+  it('centers captions for mermaid blocks and code block headers while keeping editable code inputs left-aligned', async () => {
     const first = render(
       <TestCodeEditor
         editable={false}
@@ -154,7 +154,7 @@ describe('CodeBlockNodeView Mermaid support', () => {
     );
 
     const codeCaption = await screen.findByText('Code caption');
-    expect(codeCaption.parentElement).not.toHaveClass('text-center');
+    expect(codeCaption).toHaveClass('text-center');
     second.unmount();
 
     const third = render(
@@ -181,5 +181,37 @@ describe('CodeBlockNodeView Mermaid support', () => {
 
     const codeInput = await screen.findByDisplayValue('Editable code caption');
     expect(codeInput).not.toHaveClass('text-center');
+  });
+});
+
+describe('CodeBlockNodeView Directory tree support', () => {
+  const sampleTree = ['project/', '├── src/  # source', '│   └── App.tsx', '└── README.md'].join('\n');
+
+  it('shows only source code when editable', async () => {
+    render(<TestCodeEditor editable language="tree" code={sampleTree} />);
+
+    expect(await screen.findByLabelText('Language')).toHaveValue('tree');
+    expect(screen.getByText(/├── src\//)).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Directory tree' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Code' })).not.toBeInTheDocument();
+  });
+
+  it('renders interactive tree in read-only mode and toggles back to source', async () => {
+    const user = userEvent.setup();
+    render(<TestCodeEditor editable={false} language="tree" code={sampleTree} />);
+
+    expect(await screen.findByRole('list', { name: 'Directory tree' })).toBeInTheDocument();
+    expect(screen.getByText('project/')).toBeInTheDocument();
+    expect(screen.getByText('source')).toBeInTheDocument();
+    expect(screen.getByText('App.tsx')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /src\// }));
+    expect(screen.queryByText('App.tsx')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Code' }));
+    expect(screen.queryByRole('list', { name: 'Directory tree' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Tree' }));
+    expect(screen.getByRole('list', { name: 'Directory tree' })).toBeInTheDocument();
   });
 });

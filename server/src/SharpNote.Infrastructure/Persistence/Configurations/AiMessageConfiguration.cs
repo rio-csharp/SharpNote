@@ -28,6 +28,10 @@ internal sealed class AiMessageConfiguration : IEntityTypeConfiguration<AiMessag
 
         builder.Property(message => message.ToolName).HasMaxLength(128);
 
+        builder.Property(message => message.ReasoningContent);
+
+        builder.Property(message => message.ReasoningProtectedData);
+
         builder.Property(message => message.CreatedAtUtc).IsRequired();
 
         builder

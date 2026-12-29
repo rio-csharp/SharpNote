@@ -33,6 +33,7 @@ describe('AiChatPanel', () => {
             role: 'user',
             kind: 'compaction',
             content: 'Prior summary',
+            reasoningContent: null,
             pageId: null,
             toolNames: [],
             createdAtUtc: '2026-12-15T00:00:00Z',
@@ -108,6 +109,7 @@ describe('AiChatPanel', () => {
           role: 'user',
           kind: 'message',
           content: 'Original prompt',
+          reasoningContent: null,
           pageId: null,
           toolNames: [],
           createdAtUtc: '2026-12-15T00:00:00Z',
@@ -125,6 +127,7 @@ describe('AiChatPanel', () => {
             role: 'user',
             kind: 'compaction',
             content: 'Compacted summary body',
+            reasoningContent: null,
             pageId: null,
             toolNames: [],
             createdAtUtc: '2026-12-15T00:05:00Z',
@@ -178,6 +181,7 @@ describe('AiChatPanel', () => {
           role: 'user',
           kind: 'message',
           content: 'Archived question',
+          reasoningContent: null,
           pageId: null,
           toolNames: [],
           createdAtUtc: '2026-12-15T00:00:00Z',
@@ -446,5 +450,115 @@ describe('AiChatPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Network dropped');
     expect(screen.getByText('Ask something')).toHaveTextContent(/^Ask something$/);
     expect(screen.getByText('Partial answer')).toBeInTheDocument();
+  });
+
+  it('renders streamed and persisted reasoning inside a collapsible thought process block', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(aiApiModule, 'streamAiChat').mockImplementation(async function* () {
+      await Promise.resolve();
+      yield { type: 'session.ready', data: { sessionId: 's-1', title: 'Math' } };
+      yield { type: 'reasoning.delta', data: { text: 'Compare 9.90 and 9.11.' } };
+      yield { type: 'text.delta', data: { text: '9.9 is larger.' } };
+      yield { type: 'run.completed', data: { sessionId: 's-1', inputTokens: 50 } };
+    });
+
+    render(<AiChatPanel notebookId="nb-1" />);
+    const textarea = screen.getByLabelText('Ask SharpNote AI…');
+    await waitFor(() => expect(textarea).not.toBeDisabled());
+    await user.type(textarea, '9.11 or 9.9?{Enter}');
+
+    expect(await screen.findByText('9.9 is larger.')).toBeInTheDocument();
+    const summary = screen.getByText('Thought process');
+    expect(screen.getByText('Compare 9.90 and 9.11.')).not.toBeVisible();
+
+    await user.click(summary);
+    expect(screen.getByText('Compare 9.90 and 9.11.')).toBeVisible();
+  });
+
+  it('merges consecutive assistant messages with reasoning when loading history', async () => {
+    const session = {
+      id: 's-merged',
+      notebookId: 'nb-1',
+      title: 'Tool loop history',
+      isCompacted: false,
+      compactedFromSessionId: null,
+      lastInputTokens: 42,
+      createdAtUtc: '2026-12-15T00:00:00Z',
+      updatedAtUtc: '2026-12-15T00:00:00Z',
+    };
+    vi.spyOn(aiApiModule.aiApi, 'listSessions').mockResolvedValue([session]);
+    vi.spyOn(aiApiModule.aiApi, 'getSession').mockResolvedValue({
+      ...session,
+      messages: [
+        {
+          id: 'm-1',
+          sequence: 1,
+          role: 'user',
+          kind: 'message',
+          content: 'Check page',
+          reasoningContent: null,
+          pageId: null,
+          toolNames: [],
+          createdAtUtc: '2026-12-15T00:00:00Z',
+        },
+        {
+          id: 'm-2',
+          sequence: 2,
+          role: 'assistant',
+          kind: 'message',
+          content: '',
+          reasoningContent: 'Step 1: call tool',
+          pageId: null,
+          toolNames: ['get_page'],
+          createdAtUtc: '2026-12-15T00:00:01Z',
+        },
+        {
+          id: 'm-3',
+          sequence: 3,
+          role: 'assistant',
+          kind: 'message',
+          content: 'Final answer',
+          reasoningContent: 'Step 2: summarize',
+          pageId: null,
+          toolNames: [],
+          createdAtUtc: '2026-12-15T00:00:02Z',
+        },
+      ],
+    });
+
+    render(<AiChatPanel notebookId="nb-1" />);
+
+    expect(await screen.findByText('Final answer')).toBeInTheDocument();
+    expect(screen.getAllByText('Thought process')).toHaveLength(1);
+    expect(screen.getByText(/Step 1: call tool[\s\S]*Step 2: summarize/)).toBeInTheDocument();
+  });
+
+  it('does not render duplicate Thinking status lines while reasoning is streaming', async () => {
+    const user = userEvent.setup();
+    let releaseStream!: () => void;
+    const hold = new Promise<void>((resolve) => {
+      releaseStream = resolve;
+    });
+
+    vi.spyOn(aiApiModule, 'streamAiChat').mockImplementation(async function* () {
+      yield { type: 'session.ready', data: { sessionId: 's-think', title: 'Thinking' } };
+      yield { type: 'reasoning.delta', data: { text: 'Analyzing the request...' } };
+      await hold;
+      yield { type: 'text.delta', data: { text: 'Done!' } };
+      yield { type: 'run.completed', data: { sessionId: 's-think' } };
+    });
+
+    render(<AiChatPanel notebookId="nb-1" />);
+    const textarea = screen.getByLabelText('Ask SharpNote AI…');
+    await waitFor(() => expect(textarea).not.toBeDisabled());
+    await user.type(textarea, 'Think hard{Enter}');
+
+    await waitFor(() => {
+      expect(screen.getByText('Analyzing the request...')).toBeInTheDocument();
+    });
+    expect(screen.getAllByText('Thinking…')).toHaveLength(1);
+
+    releaseStream();
+    expect(await screen.findByText('Done!')).toBeInTheDocument();
   });
 });

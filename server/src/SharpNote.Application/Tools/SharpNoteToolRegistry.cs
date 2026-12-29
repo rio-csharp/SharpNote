@@ -35,6 +35,7 @@ public sealed class SharpNoteToolRegistry : IAiToolProvider
         - Standard Markdown: headings, bold **x**, italic *x*, strike ~~x~~, links [text](url), images, pipe tables, blockquotes, bulleted/numbered/task lists, and fenced code blocks.
         - Subscript ~x~, superscript ^x^, inline math $x$, block math $$...$$ or ```math.
         - Mermaid diagrams: ```mermaid fenced code blocks (stored as standard `code` blocks with `language: "mermaid"`, rendered as diagrams in the page editor and AI chat, and supporting optional `title="Caption"`).
+        - Directory trees: ```tree fenced code blocks (stored as standard `code` blocks with `language: "tree"`, rendered as interactive collapsible file trees in read mode and AI chat, supporting trailing `#` or `//` inline comments and optional `title="Caption"`). Use ```tree whenever showing project or folder structures.
         - Callouts: > [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], or [!CAUTION] followed by quoted content.
         - Toggles: <details><summary>Title</summary>...</details>.
         - Footnotes: reference [^id] and definition [^id]: text.

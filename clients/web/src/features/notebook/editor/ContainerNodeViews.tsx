@@ -11,6 +11,62 @@ const CALLOUT_VARIANTS: readonly CalloutVariant[] = [
   'caution',
 ];
 
+function CalloutIcon({ variant }: { variant: CalloutVariant }) {
+  const shared = {
+    viewBox: '0 0 16 16',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: '1.5',
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+    className: 'h-3.5 w-3.5 shrink-0',
+  };
+
+  switch (variant) {
+    case 'tip':
+      return (
+        <svg {...shared}>
+          <path d="M6 12.25h4" />
+          <path d="M6.75 14h2.5" />
+          <path d="M5.75 10.25c0-1-.75-1.55-1.35-2.35a4.25 4.25 0 1 1 7.2 0c-.6.8-1.35 1.35-1.35 2.35" />
+        </svg>
+      );
+    case 'important':
+      return (
+        <svg {...shared}>
+          <path d="M8 2.25 13.75 8 8 13.75 2.25 8 8 2.25Z" />
+          <path d="M8 5.5v3" />
+          <circle cx="8" cy="10.75" r="0.5" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case 'warning':
+      return (
+        <svg {...shared}>
+          <path d="M7.15 2.85a1 1 0 0 1 1.7 0l4.9 8.5A1 1 0 0 1 12.9 12.85H3.1a1 1 0 0 1-.85-1.5l4.9-8.5Z" />
+          <path d="M8 6v2.75" />
+          <circle cx="8" cy="10.75" r="0.5" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    case 'caution':
+      return (
+        <svg {...shared}>
+          <path d="M5.4 2.25h5.2l3.15 3.15v5.2l-3.15 3.15H5.4L2.25 10.6V5.4L5.4 2.25Z" />
+          <path d="M8 5.25v3.25" />
+          <circle cx="8" cy="10.75" r="0.5" fill="currentColor" stroke="none" />
+        </svg>
+      );
+    default:
+      return (
+        <svg {...shared}>
+          <circle cx="8" cy="8" r="5.75" />
+          <path d="M8 7.5v3.25" />
+          <circle cx="8" cy="5.25" r="0.5" fill="currentColor" stroke="none" />
+        </svg>
+      );
+  }
+}
+
 export function CalloutNodeView({ node, editor, updateAttributes }: NodeViewProps) {
   const t = useTranslator();
   const variant = (node.attrs['variant'] as CalloutVariant | undefined) ?? 'note';
@@ -36,8 +92,9 @@ export function CalloutNodeView({ node, editor, updateAttributes }: NodeViewProp
         className="mb-1.5 flex items-center justify-between gap-2 select-none"
         contentEditable={false}
       >
-        <span className="sn-callout__label text-xs font-semibold tracking-wide uppercase">
-          {labelMap[variant]}
+        <span className="sn-callout__label inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase">
+          <CalloutIcon variant={variant} />
+          <span>{labelMap[variant]}</span>
         </span>
         {editable && (
           <select

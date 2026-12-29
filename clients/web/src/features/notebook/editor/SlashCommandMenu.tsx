@@ -116,6 +116,16 @@ const SLASH_ITEMS: readonly SlashCommandItem[] = [
         : editor.chain().focus().toggleCodeBlock({ language: 'mermaid' }).run(),
   },
   {
+    id: 'tree',
+    labelKey: 'editor.blockTree',
+    keywords: 'tree directory folder filetree structure 目录树 文件树 结构',
+    badge: '├─',
+    run: (editor) =>
+      editor.isActive('codeBlock')
+        ? editor.chain().focus().updateAttributes('codeBlock', { language: 'tree' }).run()
+        : editor.chain().focus().toggleCodeBlock({ language: 'tree' }).run(),
+  },
+  {
     id: 'table',
     labelKey: 'editor.blockTable',
     keywords: 'table grid 表格',
