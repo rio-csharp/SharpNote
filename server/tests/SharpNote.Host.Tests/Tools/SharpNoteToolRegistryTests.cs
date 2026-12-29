@@ -37,8 +37,8 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
 
         Assert.NotEmpty(registry.Instructions);
         Assert.DoesNotContain("sign_media_urls", registry.Instructions);
-        Assert.Contains("required notebookId", registry.Instructions);
-        Assert.Contains("Omit \"marks\"", registry.Instructions);
+        Assert.Contains("notebookId", registry.Instructions);
+        Assert.Contains("mode='append'", registry.Instructions);
         Assert.Contains("```mermaid", registry.Instructions);
         Assert.Contains("```tree", registry.Instructions);
 
@@ -64,6 +64,7 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         Assert.True(batchPronunciationProps.TryGetProperty("includeDefinitions", out _));
 
         var schemaText = NativeDocument.DescribeSchema();
+        Assert.Contains("Omit \"marks\"", schemaText);
         foreach (var blockType in BlockTypes.All)
         {
             Assert.Contains(blockType, schemaText);

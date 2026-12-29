@@ -78,7 +78,7 @@ public sealed class NotebookTools(ISender sender, IToolScopeAccessor scopeAccess
     ) => ToolExecution.UnwrapToJson(await sender.Send(new GetNotebookByUrlQuery(userName, slug, accessCode), cancellationToken));
 
     [SharpNoteTool(Name = "create_notebook", RequiredMode = AiPermissionMode.Write)]
-    [Description("Create a new private notebook. Publishing requires a separate call to change_notebook_visibility.")]
+    [Description("Create a new private notebook.")]
     public async Task<string> CreateNotebook(
         [Description("Notebook title.")] string title,
         [Description("Optional description.")] string? description = null,
@@ -109,7 +109,7 @@ public sealed class NotebookTools(ISender sender, IToolScopeAccessor scopeAccess
     }
 
     [SharpNoteTool(Name = "change_notebook_slug")]
-    [Description("Change a notebook's URL slug. Use update_notebook to edit its title, description, or icon.")]
+    [Description("Change a notebook's URL slug.")]
     public async Task<string> ChangeNotebookSlug(
         Guid notebookId,
         [Description("New URL slug (lowercase letters, digits, single dashes).")] string slug,
@@ -121,7 +121,7 @@ public sealed class NotebookTools(ISender sender, IToolScopeAccessor scopeAccess
     }
 
     [SharpNoteTool(Name = "change_notebook_visibility")]
-    [Description("Change a notebook's visibility ('private' or 'public'). Publishing removes any active access code.")]
+    [Description("Set a notebook's visibility ('private' or 'public'; publishing clears any access code).")]
     public async Task<string> ChangeNotebookVisibility(Guid notebookId, string visibility, CancellationToken cancellationToken = default)
     {
         ToolExecution.RequireManageScope(scopeAccessor);

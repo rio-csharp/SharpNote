@@ -67,6 +67,7 @@ public sealed class AiChatServiceTests
         // Turn 1 user message includes initial context.
         var turn1User = client.RecordedRequests[0][1].Text;
         Assert.Contains("active permission mode is 'read'", turn1User);
+        Assert.Contains($"notebook '{NotebookId:D}'", turn1User);
         Assert.Contains(page1.ToString("D"), turn1User);
 
         // Turn 2 user message has NO context update; prefix matches turn 1 byte-for-byte.

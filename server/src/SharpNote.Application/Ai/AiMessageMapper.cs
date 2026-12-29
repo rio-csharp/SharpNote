@@ -224,14 +224,9 @@ internal static class AiMessageMapper
         if (!string.IsNullOrWhiteSpace(instructions))
             sb.AppendLine(instructions.Trim());
         sb.AppendLine(
-            "Every tool description begins with its required permission tier: [Permission: read], [Permission: write], or [Permission: manage]."
+            "Tools are prefixed with [Permission: read|write|manage]. Respect the active permission mode in context notes (read <= write <= manage); if a request needs a higher mode, ask the user to switch instead of calling the tool."
         );
-        sb.AppendLine(
-            "Follow the active permission mode reported in user context notes: in 'read' mode only invoke 'read' tools; in 'write' mode invoke 'read' or 'write' tools; in 'manage' mode all tools are permitted. If a user request requires a higher permission mode, briefly tell them which mode to switch to instead of calling a disallowed tool."
-        );
-        sb.Append(
-            "User context notes may include the ID of the page the user is currently viewing, without its content. Only fetch page content via tools when needed to answer the request."
-        );
+        sb.Append("Context notes may include the currently viewed page ID without its content; fetch page content only when needed.");
         return sb.ToString();
     }
 
@@ -240,7 +235,7 @@ internal static class AiMessageMapper
         if (!session.HasReportedContext)
         {
             var pagePart = pageId is { } id ? $"user is currently viewing page '{id:D}'" : "user is not viewing a specific page";
-            return $"[Context: active permission mode is '{modeName}'; {pagePart}.]";
+            return $"[Context: active permission mode is '{modeName}'; notebook '{session.NotebookId:D}'; {pagePart}.]";
         }
 
         var updates = new List<string>(2);

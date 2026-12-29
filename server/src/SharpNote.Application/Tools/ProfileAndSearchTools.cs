@@ -26,7 +26,7 @@ public sealed class ProfileAndSearchTools(ISender sender)
     ) => ToolExecution.UnwrapToJson(await sender.Send(new SearchNotesQuery(query, notebookId, accessCode, limit), cancellationToken));
 
     [SharpNoteTool(Name = "lookup_word_pronunciation", ReadOnly = true, Idempotent = true)]
-    [Description("Look up an English word's phonetic transcription and persistent pronunciation audio URL.")]
+    [Description("Look up an English word's phonetic transcription, definitions, and persistent audio URL.")]
     public async Task<string> LookupWordPronunciation(
         [Description("English word to look up.")] string word,
         CancellationToken cancellationToken = default
@@ -34,14 +34,11 @@ public sealed class ProfileAndSearchTools(ISender sender)
 
     [SharpNoteTool(Name = "lookup_word_pronunciations", ReadOnly = true, Idempotent = true)]
     [Description(
-        "Look up phonetic transcriptions, definitions, and persistent pronunciation audio URLs for multiple English words in a single call (up to 50 unique words; deduplicated, partial failures do not abort the batch; each uncached word consumes 1 daily dictionary quota unit). Set includeDefinitions to false when you only need phonetics and audio URLs."
+        "Batch look up English word phonetics, definitions, and audio URLs (up to 50 unique words; partial failures isolated; uncached words each use 1 daily quota unit)."
     )]
     public async Task<string> LookupWordPronunciations(
-        [Description("English words to look up (1 to 50 unique words).")] string[] words,
-        [Description(
-            "Whether to include dictionary definitions in each result (default true; set false to omit definitions and reduce output size)."
-        )]
-            bool includeDefinitions = true,
+        [Description("English words to look up (1-50 unique words).")] string[] words,
+        [Description("Include definitions (default true; set false for phonetics and audio URLs only).")] bool includeDefinitions = true,
         CancellationToken cancellationToken = default
     ) => ToolExecution.UnwrapToJson(await sender.Send(new GetWordPronunciationsQuery(words, includeDefinitions), cancellationToken));
 }
