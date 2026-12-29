@@ -268,7 +268,7 @@ export function DirectoryTreeActionButtons({
         </svg>
       </button>
 
-      {controller.parsed.folderIds.length > 0 && (
+      {controller.parsed.folderPaths.length > 0 && (
         <button
           type="button"
           aria-label={
@@ -361,9 +361,9 @@ interface TreeRowProps {
   compact: boolean;
   isFiltering: boolean;
   searchQuery: string;
-  collapsedIds: ReadonlySet<string>;
+  collapsedPaths: ReadonlySet<string>;
   copiedId: string | null;
-  onToggleFolder: (id: string) => void;
+  onToggleFolder: (path: string) => void;
   onCopyPath: (node: DirectoryTreeNode) => void;
 }
 
@@ -373,14 +373,14 @@ function DirectoryTreeRow({
   compact,
   isFiltering,
   searchQuery,
-  collapsedIds,
+  collapsedPaths,
   copiedId,
   onToggleFolder,
   onCopyPath,
 }: TreeRowProps) {
   const t = useTranslator();
   const hasChildren = node.children.length > 0;
-  const isExpanded = hasChildren && (isFiltering || !collapsedIds.has(node.id));
+  const isExpanded = hasChildren && (isFiltering || !collapsedPaths.has(node.path));
   const indentPx = depth * (compact ? 14 : 16) + (compact ? 6 : 8);
   const isCopied = copiedId === node.id;
 
@@ -412,7 +412,7 @@ function DirectoryTreeRow({
           <button
             type="button"
             aria-expanded={isExpanded}
-            onClick={() => onToggleFolder(node.id)}
+            onClick={() => onToggleFolder(node.path)}
             className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
           >
             <span className="flex h-4 w-4 shrink-0 items-center justify-center text-muted transition-colors group-hover:text-ink">
@@ -475,7 +475,7 @@ function DirectoryTreeRow({
               compact={compact}
               isFiltering={isFiltering}
               searchQuery={searchQuery}
-              collapsedIds={collapsedIds}
+              collapsedPaths={collapsedPaths}
               copiedId={copiedId}
               onToggleFolder={onToggleFolder}
               onCopyPath={onCopyPath}
@@ -593,7 +593,7 @@ export function DirectoryTreeView({
                 compact={compact}
                 isFiltering={isFiltering}
                 searchQuery={controller.searchQuery}
-                collapsedIds={controller.collapsedIds}
+                collapsedPaths={controller.collapsedPaths}
                 copiedId={copiedId}
                 onToggleFolder={controller.toggleFolder}
                 onCopyPath={(node) => void handleCopyPath(node)}

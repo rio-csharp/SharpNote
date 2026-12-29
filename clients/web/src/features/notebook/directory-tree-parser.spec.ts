@@ -58,7 +58,12 @@ describe('parseDirectoryTree', () => {
     const reactSvg = root.children[2]!.children[0]!.children[0]!;
     expect(reactSvg.path).toBe('hacker-stories/src/assets/react.svg');
 
-    expect(parsed!.folderIds).toHaveLength(4);
+    expect(parsed!.folderPaths).toEqual([
+      'hacker-stories/',
+      'hacker-stories/public/',
+      'hacker-stories/src/',
+      'hacker-stories/src/assets/',
+    ]);
   });
 
   it('splits trailing # and // comments without affecting filenames or copied paths', () => {

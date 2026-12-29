@@ -10,9 +10,9 @@ export interface DirectoryTreeController {
   closeSearch: () => void;
   searchQuery: string;
   setSearchQuery: (value: string) => void;
-  collapsedIds: ReadonlySet<string>;
+  collapsedPaths: ReadonlySet<string>;
   allCollapsed: boolean;
-  toggleFolder: (id: string) => void;
+  toggleFolder: (path: string) => void;
   toggleCollapseAll: () => void;
 }
 
@@ -21,40 +21,40 @@ export function useDirectoryTreeController(code: string, enabled: boolean): Dire
   const [showSource, setShowSource] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
+  const [collapsedPaths, setCollapsedPaths] = useState<Set<string>>(() => new Set());
 
-  const validFolderIds = useMemo(() => new Set(parsed?.folderIds ?? []), [parsed]);
-  const activeCollapsedIds = useMemo(() => {
+  const validFolderPaths = useMemo(() => new Set(parsed?.folderPaths ?? []), [parsed]);
+  const activeCollapsedPaths = useMemo(() => {
     const next = new Set<string>();
-    for (const id of collapsedIds) {
-      if (validFolderIds.has(id)) {
-        next.add(id);
+    for (const path of collapsedPaths) {
+      if (validFolderPaths.has(path)) {
+        next.add(path);
       }
     }
     return next;
-  }, [collapsedIds, validFolderIds]);
+  }, [collapsedPaths, validFolderPaths]);
 
   const allCollapsed = Boolean(
-    parsed && parsed.folderIds.length > 0 && activeCollapsedIds.size >= parsed.folderIds.length,
+    parsed && parsed.folderPaths.length > 0 && activeCollapsedPaths.size >= parsed.folderPaths.length,
   );
 
-  function toggleFolder(id: string): void {
-    setCollapsedIds((prev) => {
+  function toggleFolder(path: string): void {
+    setCollapsedPaths((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
+      if (next.has(path)) {
+        next.delete(path);
       } else {
-        next.add(id);
+        next.add(path);
       }
       return next;
     });
   }
 
   function toggleCollapseAll(): void {
-    if (!parsed || parsed.folderIds.length === 0) {
+    if (!parsed || parsed.folderPaths.length === 0) {
       return;
     }
-    setCollapsedIds(allCollapsed ? new Set() : new Set(parsed.folderIds));
+    setCollapsedPaths(allCollapsed ? new Set() : new Set(parsed.folderPaths));
   }
 
   function toggleSearch(): void {
@@ -80,7 +80,7 @@ export function useDirectoryTreeController(code: string, enabled: boolean): Dire
     closeSearch,
     searchQuery,
     setSearchQuery,
-    collapsedIds: activeCollapsedIds,
+    collapsedPaths: activeCollapsedPaths,
     allCollapsed,
     toggleFolder,
     toggleCollapseAll,

@@ -10,7 +10,7 @@ export interface DirectoryTreeNode {
 
 export interface ParsedDirectoryTree {
   roots: DirectoryTreeNode[];
-  folderIds: string[];
+  folderPaths: string[];
   totalCount: number;
 }
 
@@ -141,7 +141,7 @@ export function parseDirectoryTree(code: string): ParsedDirectoryTree | null {
     return null;
   }
 
-  const folderIds: string[] = [];
+  const folderPathSet = new Set<string>();
   let totalCount = 0;
 
   function finalize(nodes: DirectoryTreeNode[], parentPath: string): void {
@@ -155,7 +155,7 @@ export function parseDirectoryTree(code: string): ParsedDirectoryTree | null {
       }
 
       if (node.children.length > 0) {
-        folderIds.push(node.id);
+        folderPathSet.add(node.path);
         const childParentPath = node.name === '.' ? parentPath : node.path.replace(/\/$/, '');
         finalize(node.children, childParentPath);
       }
@@ -164,5 +164,5 @@ export function parseDirectoryTree(code: string): ParsedDirectoryTree | null {
 
   finalize(roots, '');
 
-  return { roots, folderIds, totalCount };
+  return { roots, folderPaths: Array.from(folderPathSet), totalCount };
 }

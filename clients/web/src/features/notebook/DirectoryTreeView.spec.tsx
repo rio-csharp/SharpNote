@@ -90,4 +90,30 @@ describe('DirectoryTreeView', () => {
     await user.click(copyButtons[5]!);
     expect(writeText).toHaveBeenCalledWith('hacker-stories/src/App.jsx');
   });
+
+  it('preserves folder collapse state by path when tree text changes', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<Harness code={SAMPLE_TREE} />);
+
+    await user.click(screen.getByText('src/'));
+    expect(screen.queryByText('App.jsx')).not.toBeInTheDocument();
+
+    const updatedTree = [
+      'hacker-stories/',
+      '├── docs/',
+      '│   └── guide.md',
+      '├── node_modules/',
+      '├── public/',
+      '│   └── vite.svg',
+      '├── src/  # source files',
+      '│   ├── App.jsx  // root component',
+      '│   └── main.jsx',
+      '└── package.json',
+    ].join('\n');
+
+    rerender(<Harness code={updatedTree} />);
+
+    expect(screen.getByText('guide.md')).toBeInTheDocument();
+    expect(screen.queryByText('App.jsx')).not.toBeInTheDocument();
+  });
 });
