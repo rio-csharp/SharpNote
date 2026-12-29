@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
 import { useTranslator } from '@core/i18n/translator';
 import type { PageTreeNode } from '@core/pages/page-api';
@@ -124,6 +125,7 @@ export function InlineTitleInput({
       style={{ paddingLeft: `${depth * 14 + 6}px` }}
       className="flex items-center gap-1.5 rounded-xl bg-primary/8 py-1 pr-2"
     >
+      <span className="h-5 w-5 shrink-0" aria-hidden="true" />
       <span className="flex h-5 w-5 shrink-0 items-center justify-center text-muted" aria-hidden="true">
         <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
           <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
@@ -226,6 +228,7 @@ export function PageTreeItem({
 }: PageTreeItemProps) {
   const t = useTranslator();
   const menuRef = useRef<HTMLDivElement>(null);
+  const iconButtonRef = useRef<HTMLButtonElement>(null);
   const [copyFeedback, setCopyFeedback] = useState(0);
   const copied = copyFeedback > 0;
 
@@ -307,7 +310,7 @@ export function PageTreeItem({
         />
       ) : (
         <div style={indentation} className={rowClass}>
-          {hasChildren && (
+          {hasChildren ? (
             <button
               type="button"
               aria-label={isExpanded ? t('pages.collapse') : t('pages.expand')}
@@ -328,7 +331,51 @@ export function PageTreeItem({
                 <path d="m9 18 6-6-6-6" />
               </svg>
             </button>
+          ) : (
+            <span className="h-5 w-5 shrink-0" aria-hidden="true" />
           )}
+
+          {canWrite && (
+            <button
+              ref={iconButtonRef}
+              type="button"
+              aria-label={`${t('pages.icon')}: ${node.title}`}
+              aria-haspopup="dialog"
+              aria-expanded={isEditingIcon}
+              title={t('pages.icon')}
+              onClick={() => {
+                if (isEditingIcon) {
+                  onCancelEditIcon();
+                } else {
+                  onStartEditIcon(node.id);
+                }
+              }}
+              className={`flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary ${
+                isEditingIcon ? 'bg-primary/18 ring-1 ring-primary/40' : 'hover:bg-ink/10'
+              }`}
+            >
+              {node.icon ? (
+                <span className="text-sm leading-none" aria-hidden="true">
+                  {node.icon}
+                </span>
+              ) : (
+                <svg
+                  className={`h-4 w-4 ${isActive ? 'text-primary' : 'text-muted'}`}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
+                  <path d="M14 3v5h5" />
+                </svg>
+              )}
+            </button>
+          )}
+
           <Link
             to={`${baseUrl}/${encodeURIComponent(node.slug)}`}
             onClick={onSelectPage}
@@ -350,7 +397,7 @@ export function PageTreeItem({
             title={node.title}
             className={linkClass}
           >
-            {!hasChildren && (
+            {!canWrite && (
               <span className="flex h-5 w-5 shrink-0 items-center justify-center" aria-hidden="true">
                 {node.icon ? (
                   <span className="text-sm leading-none">{node.icon}</span>
@@ -371,12 +418,6 @@ export function PageTreeItem({
               </span>
             )}
 
-            {hasChildren && node.icon && (
-              <span className="shrink-0 text-sm leading-none" aria-hidden="true">
-                {node.icon}
-              </span>
-            )}
-
             <span className="min-w-0 flex-1 truncate py-0.5">
               {renderHighlightedTitle(node.title, highlightQuery)}
             </span>
@@ -385,8 +426,9 @@ export function PageTreeItem({
       )}
 
       {isEditingIcon && (
-        <InlineIconForm
+        <IconPickerPopover
           key={`${node.id}:${node.icon ?? ''}`}
+          anchorRef={iconButtonRef}
           initialIcon={node.icon ?? ''}
           onSave={(icon) => onCommitIcon(node.id, icon)}
           onCancel={onCancelEditIcon}
@@ -482,18 +524,107 @@ export function PageTreeItem({
   );
 }
 
-function InlineIconForm({
+const ICON_POPOVER_WIDTH = 356;
+const ICON_POPOVER_FALLBACK_HEIGHT = 410;
+const ICON_POPOVER_MARGIN = 8;
+
+function IconPickerPopover({
+  anchorRef,
   initialIcon,
   onSave,
   onCancel,
 }: {
+  anchorRef: RefObject<HTMLButtonElement | null>;
   initialIcon: string;
   onSave: (icon: string | null) => void;
   onCancel: () => void;
 }) {
   const t = useTranslator();
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [iconDraft, setIconDraft] = useState(initialIcon);
+  const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
   const composingRef = useRef(false);
+  const onCancelRef = useRef(onCancel);
+
+  useEffect(() => {
+    onCancelRef.current = onCancel;
+  });
+
+  useLayoutEffect(() => {
+    function updatePosition(): void {
+      const anchor = anchorRef.current;
+      if (!anchor) {
+        return;
+      }
+      const rect = anchor.getBoundingClientRect();
+      const measuredHeight = popoverRef.current?.offsetHeight ?? 0;
+      const popoverHeight = measuredHeight > 0 ? measuredHeight : ICON_POPOVER_FALLBACK_HEIGHT;
+      const popoverWidth = Math.min(ICON_POPOVER_WIDTH, window.innerWidth - ICON_POPOVER_MARGIN * 2);
+
+      const left = Math.min(
+        Math.max(ICON_POPOVER_MARGIN, rect.left),
+        Math.max(ICON_POPOVER_MARGIN, window.innerWidth - popoverWidth - ICON_POPOVER_MARGIN),
+      );
+
+      const spaceBelow = window.innerHeight - rect.bottom - ICON_POPOVER_MARGIN;
+      const top =
+        spaceBelow >= popoverHeight || rect.top < popoverHeight + ICON_POPOVER_MARGIN
+          ? Math.min(rect.bottom + 6, Math.max(ICON_POPOVER_MARGIN, window.innerHeight - popoverHeight - ICON_POPOVER_MARGIN))
+          : Math.max(ICON_POPOVER_MARGIN, rect.top - popoverHeight - 6);
+
+      setPosition((prev) => (prev?.top === top && prev.left === left ? prev : { top, left }));
+    }
+
+    function handleScroll(event: Event): void {
+      if (popoverRef.current?.contains(event.target as Node | null)) {
+        return;
+      }
+      updatePosition();
+    }
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', handleScroll, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', handleScroll, true);
+    };
+  }, [anchorRef]);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    inputRef.current?.select();
+  }, []);
+
+  useEffect(() => {
+    function onPointerDown(event: PointerEvent): void {
+      const target = event.target as Node | null;
+      if (!target) {
+        return;
+      }
+      if (popoverRef.current?.contains(target) || anchorRef.current?.contains(target)) {
+        return;
+      }
+      onCancelRef.current();
+    }
+
+    function onKeyDown(event: globalThis.KeyboardEvent): void {
+      if (event.key !== 'Escape' || event.defaultPrevented) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      onCancelRef.current();
+    }
+
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [anchorRef]);
 
   function submit(): void {
     if (composingRef.current) {
@@ -516,21 +647,31 @@ function InlineIconForm({
     }
   }
 
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
-      }}
-      className="mt-1 flex flex-col gap-1.5 rounded-xl border border-line-strong/40 bg-elevated p-1.5 shadow-md"
+  const content = (
+    <div
+      ref={popoverRef}
+      role="dialog"
+      aria-label={t('pages.icon')}
+      style={
+        position
+          ? { top: `${position.top}px`, left: `${position.left}px` }
+          : { top: '-9999px', left: '-9999px' }
+      }
+      className="menu-pop fixed z-50 flex w-[22.25rem] max-w-[calc(100vw-1rem)] flex-col gap-2.5 rounded-2xl border border-line-strong/40 bg-elevated p-3 shadow-xl backdrop-blur-md"
     >
-      <div className="flex items-center gap-1.5">
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+        className="flex items-center gap-1.5"
+      >
         <input
+          ref={inputRef}
           type="text"
           value={iconDraft}
           placeholder={t('pages.iconPlaceholder')}
           aria-label={t('pages.iconPlaceholder')}
-          autoFocus
           onChange={(event) => setIconDraft(event.target.value)}
           onCompositionStart={() => {
             composingRef.current = true;
@@ -539,29 +680,43 @@ function InlineIconForm({
             composingRef.current = false;
           }}
           onKeyDown={handleKeyDown}
-          className="min-w-0 flex-1 rounded-lg border border-line-strong/30 bg-card px-2 py-1 text-sm outline-none focus:border-primary"
+          className="h-8 min-w-0 flex-1 rounded-xl border border-line-strong/45 bg-surface-soft px-2.5 text-sm text-ink transition-colors outline-none placeholder:text-muted hover:border-primary/50 focus:border-primary focus:bg-card focus:ring-2 focus:ring-primary/20"
         />
-        <button type="submit" className="btn btn--filled h-7 px-2 text-xs">
+        <button type="submit" className="btn btn--filled h-8 shrink-0 px-3 text-xs">
           {t('pages.iconSave')}
         </button>
-        {initialIcon && (
-          <button
-            type="button"
-            className="btn btn--text h-7 px-2 text-xs text-muted"
-            onClick={() => onSave(null)}
-          >
-            {t('pages.iconClear')}
-          </button>
-        )}
-        <button type="button" className="btn btn--text h-7 px-2 text-xs" onClick={onCancel}>
-          {t('notebooks.cancel')}
-        </button>
-      </div>
+      </form>
       <EmojiPicker
-        compact
+        embedded
         selected={iconDraft}
         onSelect={(emoji) => onSave(emoji)}
       />
-    </form>
+      {initialIcon && (
+        <div className="border-t border-ink/8 pt-2">
+          <button
+            type="button"
+            onClick={() => onSave(null)}
+            className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-ink/4 px-2.5 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-error-soft hover:text-on-error-soft"
+          >
+            <svg
+              className="h-3.5 w-3.5 shrink-0"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
+              <path d="M14 3v5h5" />
+            </svg>
+            <span>{t('pages.iconClear')}</span>
+          </button>
+        </div>
+      )}
+    </div>
   );
+
+  return createPortal(content, document.body);
 }

@@ -90,11 +90,24 @@ export function PageMoveDialog({ page, tree, pending, onMove, onClose }: PageMov
                 onClick={() => chooseParent(dest.id)}
                 className="flex w-full cursor-pointer items-center gap-1.5 rounded-lg py-1.5 pr-2.5 text-left text-sm text-ink transition-colors hover:bg-ink/6 disabled:cursor-not-allowed disabled:opacity-45"
               >
-                {dest.icon && (
-                  <span className="shrink-0 text-sm leading-none" aria-hidden="true">
-                    {dest.icon}
-                  </span>
-                )}
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center" aria-hidden="true">
+                  {dest.icon ? (
+                    <span className="text-sm leading-none">{dest.icon}</span>
+                  ) : (
+                    <svg
+                      className="h-4 w-4 text-muted"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={1.8}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
+                      <path d="M14 3v5h5" />
+                    </svg>
+                  )}
+                </span>
                 <span className="min-w-0 flex-1 truncate">{dest.title}</span>
               </button>
             ))

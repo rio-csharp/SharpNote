@@ -145,6 +145,37 @@ describe('NotebookWorkspace', () => {
     expect(await screen.findByRole('heading', { name: 'Roadmap' })).toBeInTheDocument();
   });
 
+  it('edits and clears a page icon directly from the tree icon button without navigating', async () => {
+    vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
+    vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);
+    const getSpy = vi.spyOn(pageApi, 'get').mockResolvedValue(GUIDES_DETAIL);
+    const changeIconSpy = vi
+      .spyOn(pageApi, 'changeIcon')
+      .mockResolvedValueOnce({ ...ROADMAP_DETAIL, icon: '🚀' })
+      .mockResolvedValueOnce({ ...ROADMAP_DETAIL, icon: null });
+
+    const user = userEvent.setup();
+    renderWorkspace('/n/rio/notes/guides');
+    await screen.findByRole('heading', { name: 'Guides' });
+
+    await user.click(screen.getByRole('button', { name: 'Set icon: Roadmap' }));
+    const dialog = screen.getByRole('dialog', { name: 'Set icon' });
+    expect(dialog).toBeInTheDocument();
+    expect(getSpy).not.toHaveBeenCalledWith('p-3', expect.anything(), expect.anything());
+
+    await user.click(screen.getAllByRole('button', { name: '🚀' })[0]!);
+    await waitFor(() => {
+      expect(changeIconSpy).toHaveBeenCalledWith('p-3', '🚀');
+    });
+    expect(screen.queryByRole('dialog', { name: 'Set icon' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Set icon: Roadmap' }));
+    await user.click(screen.getByRole('button', { name: 'Clear icon' }));
+    await waitFor(() => {
+      expect(changeIconSpy).toHaveBeenCalledWith('p-3', null);
+    });
+  });
+
   it('shows a missing page without requesting an unresolved ID', async () => {
     vi.spyOn(notebookApi, 'getByUrl').mockResolvedValue(OWNER_NOTEBOOK);
     vi.spyOn(pageApi, 'tree').mockResolvedValue(TREE);

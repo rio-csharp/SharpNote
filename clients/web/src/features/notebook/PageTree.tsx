@@ -287,7 +287,12 @@ export function PageTree({
               />
 
               {(hasChildren && isExpanded) || showInlineChild ? (
-                <>
+                <div className="relative">
+                  <span
+                    aria-hidden="true"
+                    style={{ left: `${depth * 14 + 16}px` }}
+                    className="pointer-events-none absolute top-0.5 bottom-1 w-px bg-ink/10"
+                  />
                   {hasChildren && isExpanded && renderNodes(node.children, depth + 1)}
                   {showInlineChild && (
                     <div className="mt-0.5">
@@ -300,7 +305,7 @@ export function PageTree({
                       />
                     </div>
                   )}
-                </>
+                </div>
               ) : null}
             </li>
           );
