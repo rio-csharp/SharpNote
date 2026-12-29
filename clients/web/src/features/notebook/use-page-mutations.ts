@@ -8,6 +8,7 @@ import {
   type PageTreeNode,
 } from '@core/pages/page-api';
 import { clearNotebookPageCache } from '@core/pages/page-cache';
+import { recordFrequentEmoji } from '@core/ui/frequent-emojis';
 import {
   findFallbackAfterTrash,
   findNodeById,
@@ -228,7 +229,13 @@ export function usePageMutations({
   const iconMutation = useOptimisticFieldMutation({
     ...sharedFieldArgs,
     field: 'icon',
-    request: (pageId, icon) => pageApi.changeIcon(pageId, icon),
+    request: async (pageId, icon) => {
+      const updated = await pageApi.changeIcon(pageId, icon);
+      if (updated.icon) {
+        recordFrequentEmoji(updated.icon);
+      }
+      return updated;
+    },
   });
 
   const createMutation = useMutation({

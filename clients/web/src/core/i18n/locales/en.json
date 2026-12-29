@@ -433,8 +433,6 @@
   "editor.treeCollapseAll": "Collapse all",
   "editor.treeExpandAll": "Expand all",
   "editor.treeCopyPath": "Copy path",
-  "editor.treeExpandFolder": "Expand folder",
-  "editor.treeCollapseFolder": "Collapse folder",
   "editor.imageUrlLabel": "Image URL",
   "editor.imageAltLabel": "Alt text (optional)",
   "editor.imageCaptionLabel": "Caption (optional)",
@@ -591,10 +589,14 @@
   "pages.aiIncomplete": "The response ended before completion. Refresh the conversation to check the saved reply.",
   "notebooks.iconPick": "Choose emoji icon",
   "emoji.pickerLabel": "Emoji picker",
+  "emoji.frequent": "Frequently used",
   "emoji.notes": "Books & notes",
   "emoji.study": "Study & language",
   "emoji.ideas": "Ideas & goals",
   "emoji.tech": "Code & tech",
-  "emoji.nature": "Nature & life",
-  "emoji.symbols": "Symbols"
+  "emoji.objects": "Work & objects",
+  "emoji.people": "Expressions & people",
+  "emoji.nature": "Nature & animals",
+  "emoji.food": "Food & travel",
+  "emoji.symbols": "Symbols & status"
 }

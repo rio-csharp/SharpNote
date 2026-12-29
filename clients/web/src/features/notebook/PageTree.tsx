@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from 'react';
+import { useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
 import { useTranslator } from '@core/i18n/translator';
 import type { MovePageRequest, PageTreeNode } from '@core/pages/page-api';
 import {
@@ -228,9 +228,26 @@ export function PageTree({
     }
   }
 
-  function renderNodes(list: readonly PageTreeNode[], depth: number) {
+  function renderNodes(
+    list: readonly PageTreeNode[],
+    depth: number,
+    guideLeft?: number,
+    inlineChild?: ReactNode,
+  ) {
     return (
-      <ul role={depth === 0 ? 'tree' : 'group'} className="flex flex-col">
+      <ul
+        role={depth === 0 ? 'tree' : 'group'}
+        style={
+          guideLeft !== undefined
+            ? ({ '--tree-guide-left': `${guideLeft}px` } as CSSProperties)
+            : undefined
+        }
+        className={
+          guideLeft !== undefined
+            ? 'relative flex flex-col before:pointer-events-none before:absolute before:top-0.5 before:bottom-1 before:left-[var(--tree-guide-left)] before:w-px before:bg-ink/10'
+            : 'flex flex-col'
+        }
+      >
         {list.map((node) => {
           const hasChildren = node.children.length > 0;
           const isExpanded = expandedIds.has(node.id);
@@ -286,25 +303,28 @@ export function PageTree({
                 onDrop={handleNodeDrop}
               />
 
-              {(hasChildren && isExpanded) || showInlineChild ? (
-                <>
-                  {hasChildren && isExpanded && renderNodes(node.children, depth + 1)}
-                  {showInlineChild && (
-                    <div className="mt-0.5">
-                      <InlineTitleInput
-                        placeholder={t('pages.inlineTitlePlaceholder')}
-                        depth={depth + 1}
-                        busy={busy}
-                        onConfirm={(title, onError) => onCommitInlineCreate(node.id, title, onError)}
-                        onCancel={onCancelInlineCreate}
-                      />
-                    </div>
-                  )}
-                </>
-              ) : null}
+              {(hasChildren && isExpanded) || showInlineChild
+                ? renderNodes(
+                    hasChildren && isExpanded ? node.children : [],
+                    depth + 1,
+                    depth * 14 + 16,
+                    showInlineChild ? (
+                      <li role="none" className="mt-0.5">
+                        <InlineTitleInput
+                          placeholder={t('pages.inlineTitlePlaceholder')}
+                          depth={depth + 1}
+                          busy={busy}
+                          onConfirm={(title, onError) => onCommitInlineCreate(node.id, title, onError)}
+                          onCancel={onCancelInlineCreate}
+                        />
+                      </li>
+                    ) : null,
+                  )
+                : null}
             </li>
           );
         })}
+        {inlineChild}
       </ul>
     );
   }
