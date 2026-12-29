@@ -28,7 +28,7 @@ public sealed class AiSessionCompactor(
     )
     {
         var prompt = string.IsNullOrWhiteSpace(options.CompactPrompt) ? DefaultCompactPrompt : options.CompactPrompt.Trim();
-        var compactMessages = AiMessageMapper.BuildChatMessages(tools.Instructions, oldMessages);
+        var compactMessages = AiMessageMapper.BuildChatMessages(tools.Instructions, oldMessages, options.Model, options.BaseUrl);
         compactMessages.Add(new ChatMessage(ChatRole.User, prompt));
 
         var client = clientFactory.Create(options.Model);

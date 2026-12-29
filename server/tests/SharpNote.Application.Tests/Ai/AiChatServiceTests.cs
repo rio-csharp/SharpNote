@@ -843,20 +843,210 @@ public sealed class AiChatServiceTests
         Assert.True(tokensWithReasoning > tokensWithoutReasoning + 90);
     }
 
+    [Fact]
+    public async Task Splits_reasoning_item_when_previous_block_has_protected_data_without_item_id_and_next_block_has_item_id()
+    {
+        var repo = new InMemoryAiSessionRepository();
+        var echoTool = AIFunctionFactory.Create(() => "tool-ok", "echo");
+        var client = new FakeChatClient([
+            [
+                new ChatResponseUpdate { Role = ChatRole.Assistant, Contents = [new TextReasoningContent("Block 1")] },
+                new ChatResponseUpdate { Role = ChatRole.Assistant, Contents = [new TextReasoningContent("") { ProtectedData = "sig-1" }] },
+                new ChatResponseUpdate
+                {
+                    Role = ChatRole.Assistant,
+                    Contents =
+                    [
+                        new TextReasoningContent("Block 2")
+                        {
+                            AdditionalProperties = new AdditionalPropertiesDictionary { ["reasoningItemId"] = "rs_002" },
+                        },
+                    ],
+                },
+                new ChatResponseUpdate
+                {
+                    Role = ChatRole.Assistant,
+                    Contents =
+                    [
+                        new TextReasoningContent("")
+                        {
+                            ProtectedData = "sig-2",
+                            AdditionalProperties = new AdditionalPropertiesDictionary { ["reasoningItemId"] = "rs_002" },
+                        },
+                    ],
+                },
+                new ChatResponseUpdate
+                {
+                    Role = ChatRole.Assistant,
+                    Contents = [new FunctionCallContent("call-1", "echo", new Dictionary<string, object?>())],
+                },
+            ],
+            [new ChatResponseUpdate(ChatRole.Assistant, "Done")],
+        ]);
+        var service = CreateService(client, new FakeToolProvider("Instructions", [echoTool]), repo);
+
+        await foreach (var _ in service.StreamMessageAsync(NotebookId, null, "Start", null, AiPermissionMode.Read, CancellationToken.None))
+        { }
+
+        var inLoopAssistant = Assert.Single(client.RecordedRequests[1], m => m.Role == ChatRole.Assistant);
+        var reasonings = inLoopAssistant.Contents.OfType<TextReasoningContent>().ToList();
+        Assert.Equal(2, reasonings.Count);
+        Assert.Equal("Block 1", reasonings[0].Text);
+        Assert.Equal("sig-1", reasonings[0].ProtectedData);
+        Assert.Null(reasonings[0].AdditionalProperties);
+        Assert.Equal("Block 2", reasonings[1].Text);
+        Assert.Equal("sig-2", reasonings[1].ProtectedData);
+        Assert.Equal("rs_002", reasonings[1].AdditionalProperties?["reasoningItemId"]);
+    }
+
+    [Fact]
+    public async Task Merges_split_streaming_function_call_chunks_sharing_call_id()
+    {
+        var receivedQuery = "";
+        var receivedLimit = 0;
+        var searchTool = AIFunctionFactory.Create(
+            (string query, int limit) =>
+            {
+                receivedQuery = query;
+                receivedLimit = limit;
+                return "found";
+            },
+            "search_notes"
+        );
+
+        var repo = new InMemoryAiSessionRepository();
+        var client = new FakeChatClient([
+            [
+                new ChatResponseUpdate { Role = ChatRole.Assistant, Contents = [new FunctionCallContent("call-1", "search_notes", null)] },
+                new ChatResponseUpdate
+                {
+                    Role = ChatRole.Assistant,
+                    Contents = [new FunctionCallContent("call-1", "", new Dictionary<string, object?> { ["query"] = "architecture" })],
+                },
+                new ChatResponseUpdate
+                {
+                    Role = ChatRole.Assistant,
+                    Contents = [new FunctionCallContent("call-1", "", new Dictionary<string, object?> { ["limit"] = 5 })],
+                },
+                new ChatResponseUpdate
+                {
+                    Role = ChatRole.Assistant,
+                    Contents = [new FunctionCallContent("call-1", "", new Dictionary<string, object?>())],
+                },
+            ],
+            [new ChatResponseUpdate(ChatRole.Assistant, "Done")],
+        ]);
+        var service = CreateService(client, new FakeToolProvider("Instructions", [searchTool]), repo);
+
+        await foreach (var _ in service.StreamMessageAsync(NotebookId, null, "Search", null, AiPermissionMode.Read, CancellationToken.None))
+        { }
+
+        Assert.Equal("architecture", receivedQuery);
+        Assert.Equal(5, receivedLimit);
+    }
+
+    [Fact]
+    public async Task Skips_replaying_protected_reasoning_data_when_model_or_endpoint_changes()
+    {
+        var repo = new InMemoryAiSessionRepository();
+        var turn1Client = new FakeChatClient([
+            [
+                new ChatResponseUpdate
+                {
+                    Role = ChatRole.Assistant,
+                    Contents =
+                    [
+                        new TextReasoningContent("Secret thought")
+                        {
+                            ProtectedData = "provider-a-sig",
+                            AdditionalProperties = new AdditionalPropertiesDictionary { ["reasoningItemId"] = "rs_a" },
+                        },
+                    ],
+                },
+                new ChatResponseUpdate(ChatRole.Assistant, "First answer"),
+            ],
+        ]);
+        var serviceModelA = CreateService(
+            turn1Client,
+            new FakeToolProvider("Instructions", []),
+            repo,
+            model: "model-a",
+            baseUrl: "https://provider-a.example/v1"
+        );
+
+        Guid sessionId = Guid.Empty;
+        await foreach (
+            var item in serviceModelA.StreamMessageAsync(NotebookId, null, "Hi", null, AiPermissionMode.Read, CancellationToken.None)
+        )
+        {
+            if (item.Type == "session.ready")
+                sessionId = GetGuidProperty(item.Data, "sessionId");
+        }
+
+        var switchedModelClient = new FakeChatClient([
+            [new ChatResponseUpdate(ChatRole.Assistant, "Second answer")],
+        ]);
+        var serviceModelB = CreateService(
+            switchedModelClient,
+            new FakeToolProvider("Instructions", []),
+            repo,
+            model: "model-b",
+            baseUrl: "https://provider-a.example/v1"
+        );
+
+        await foreach (
+            var _ in serviceModelB.StreamMessageAsync(
+                NotebookId,
+                sessionId,
+                "Follow up",
+                null,
+                AiPermissionMode.Read,
+                CancellationToken.None
+            )
+        ) { }
+
+        var replayedAfterModelSwitch = Assert.Single(switchedModelClient.RecordedRequests[0], m => m.Role == ChatRole.Assistant);
+        Assert.Empty(replayedAfterModelSwitch.Contents.OfType<TextReasoningContent>());
+        Assert.Equal("First answer", replayedAfterModelSwitch.Text);
+
+        var switchedEndpointClient = new FakeChatClient([
+            [new ChatResponseUpdate(ChatRole.Assistant, "Compacted summary")],
+        ]);
+        var serviceEndpointB = CreateService(
+            switchedEndpointClient,
+            new FakeToolProvider("Instructions", []),
+            repo,
+            model: "model-a",
+            baseUrl: "https://provider-b.example/v1"
+        );
+
+        var compacted = await serviceEndpointB.CompactSessionAsync(NotebookId, sessionId, CancellationToken.None);
+        Assert.True(compacted.IsSuccess);
+        var replayedInCompact = switchedEndpointClient.RecordedRequests[0].First(m => m.Role == ChatRole.Assistant);
+        Assert.Empty(replayedInCompact.Contents.OfType<TextReasoningContent>());
+
+        var detail = await serviceModelB.GetSessionAsync(sessionId, CancellationToken.None);
+        Assert.True(detail.IsSuccess);
+        Assert.Equal("Secret thought", detail.Value!.Messages[1].ReasoningContent);
+    }
+
     private static AiChatService CreateService(
         IChatClient client,
         IAiToolProvider tools,
         IAiSessionRepository repository,
         int compactThresholdTokens = 64_000,
-        int maxOutputTokens = 0
+        int maxOutputTokens = 0,
+        string model = "test-model",
+        string baseUrl = ""
     )
     {
         var clientFactory = new FakeClientFactory(client);
         var options = new AiOptions
         {
             Enabled = true,
+            BaseUrl = baseUrl,
             ApiKey = "sk-test",
-            Model = "test-model",
+            Model = model,
             MaxToolIterations = 4,
             CompactThresholdTokens = compactThresholdTokens,
             MaxOutputTokens = maxOutputTokens,

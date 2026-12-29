@@ -319,7 +319,7 @@ public sealed class AiChatService(
         history.AddRange(persistedMessages);
         history.Add(userMessage);
 
-        var chatMessages = AiMessageMapper.BuildChatMessages(tools.Instructions, history);
+        var chatMessages = AiMessageMapper.BuildChatMessages(tools.Instructions, history, options.Model, options.BaseUrl);
         var client = clientFactory.Create(options.Model);
         var allTools = tools.AllTools;
         var toolsByName = allTools.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
@@ -393,9 +393,15 @@ public sealed class AiChatService(
                 foreach (var call in update.Contents.OfType<FunctionCallContent>())
                 {
                     var id = string.IsNullOrWhiteSpace(call.CallId) ? $"call-{order.Count}" : call.CallId;
-                    if (!calls.ContainsKey(id))
+                    if (calls.TryGetValue(id, out var existing))
+                    {
+                        calls[id] = MergeFunctionCall(id, existing, call);
+                    }
+                    else
+                    {
                         order.Add(id);
-                    calls[id] = call;
+                        calls[id] = call;
+                    }
                 }
             }
 
@@ -409,7 +415,7 @@ public sealed class AiChatService(
                 .ToList();
             var reasoningTextParts = storedReasoningItems.Where(i => !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!).ToList();
             var assistantReasoning = reasoningTextParts.Count > 0 ? string.Join("\n\n", reasoningTextParts) : null;
-            var reasoningProtectedData = AiMessageMapper.SerializeReasoningData(storedReasoningItems);
+            var reasoningProtectedData = AiMessageMapper.SerializeReasoningData(storedReasoningItems, options.Model, options.BaseUrl);
 
             var assistantMessage = new ChatMessage(ChatRole.Assistant, []);
             foreach (var item in storedReasoningItems)
@@ -527,6 +533,31 @@ public sealed class AiChatService(
         );
     }
 
+    private static FunctionCallContent MergeFunctionCall(string id, FunctionCallContent existing, FunctionCallContent incoming)
+    {
+        var name = !string.IsNullOrWhiteSpace(incoming.Name) ? incoming.Name : existing.Name;
+        IDictionary<string, object?>? arguments;
+        if (incoming.Arguments is not { Count: > 0 })
+        {
+            arguments = existing.Arguments;
+        }
+        else if (existing.Arguments is not { Count: > 0 })
+        {
+            arguments = incoming.Arguments;
+        }
+        else
+        {
+            var merged = new Dictionary<string, object?>(existing.Arguments, StringComparer.Ordinal);
+            foreach (var entry in incoming.Arguments)
+            {
+                merged[entry.Key] = entry.Value;
+            }
+            arguments = merged;
+        }
+
+        return new FunctionCallContent(id, name, arguments);
+    }
+
     private sealed class ReasoningItemBuffer
     {
         public StringBuilder Text { get; } = new();
@@ -559,9 +590,9 @@ public sealed class AiChatService(
             return true;
         }
 
-        // Providers without distinct item IDs emit the signature at the end of a reasoning block,
-        // so any subsequent text delta without an item ID begins a new reasoning item.
-        return hasIncomingText && !string.IsNullOrEmpty(current.ProtectedData) && string.IsNullOrEmpty(incomingItemId);
+        return hasIncomingText
+            && !string.IsNullOrEmpty(current.ProtectedData)
+            && (string.IsNullOrEmpty(incomingItemId) || !string.Equals(incomingItemId, current.ReasoningItemId, StringComparison.Ordinal));
     }
 
     private async Task SaveOrThrowConflictAsync(CancellationToken cancellationToken)
