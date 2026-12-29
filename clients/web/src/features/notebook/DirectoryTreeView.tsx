@@ -381,15 +381,31 @@ function DirectoryTreeRow({
   const t = useTranslator();
   const hasChildren = node.children.length > 0;
   const isExpanded = hasChildren && (isFiltering || !collapsedIds.has(node.id));
-  const indentPx = depth * (compact ? 14 : 18) + (compact ? 6 : 10);
+  const indentPx = depth * (compact ? 14 : 16) + (compact ? 6 : 8);
   const isCopied = copiedId === node.id;
+
+  const rowLabel = (
+    <span className="flex min-w-0 items-baseline gap-1.5 leading-snug">
+      <span className="truncate font-mono text-ink">
+        {renderHighlightedText(node.displayName, searchQuery)}
+      </span>
+      {node.comment && (
+        <span
+          className={`truncate text-muted/75 ${compact ? 'text-[11px]' : 'text-[13px]'}`}
+          title={node.comment}
+        >
+          {renderHighlightedText(node.comment, searchQuery)}
+        </span>
+      )}
+    </span>
+  );
 
   return (
     <li>
       <div
         style={{ paddingLeft: `${indentPx}px` }}
-        className={`group flex items-center justify-between gap-2 rounded-lg pr-2 transition-colors hover:bg-ink/6 ${
-          compact ? 'py-1 text-[11px]' : 'py-1.5 text-[13px]'
+        className={`group flex items-center justify-between gap-2 rounded-lg pr-2 leading-snug transition-colors hover:bg-ink/6 ${
+          compact ? 'py-0.5 text-xs' : 'py-[3px] text-sm'
         }`}
       >
         {hasChildren ? (
@@ -415,35 +431,13 @@ function DirectoryTreeRow({
             </span>
 
             <NodeIcon kind={getIconKind(node)} />
-
-            <span className="truncate font-mono text-ink">
-              {renderHighlightedText(node.displayName, searchQuery)}
-            </span>
-
-            {node.comment && (
-              <span
-                className={`truncate text-muted/75 ${compact ? 'text-[10px]' : 'text-xs'}`}
-                title={node.comment}
-              >
-                {renderHighlightedText(node.comment, searchQuery)}
-              </span>
-            )}
+            {rowLabel}
           </button>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
             <span className="h-4 w-4 shrink-0" aria-hidden="true" />
             <NodeIcon kind={getIconKind(node)} />
-            <span className="truncate font-mono text-ink">
-              {renderHighlightedText(node.displayName, searchQuery)}
-            </span>
-            {node.comment && (
-              <span
-                className={`truncate text-muted/75 ${compact ? 'text-[10px]' : 'text-xs'}`}
-                title={node.comment}
-              >
-                {renderHighlightedText(node.comment, searchQuery)}
-              </span>
-            )}
+            {rowLabel}
           </div>
         )}
 
@@ -472,7 +466,7 @@ function DirectoryTreeRow({
       </div>
 
       {hasChildren && isExpanded && (
-        <ul className="m-0 list-none p-0">
+        <ul className="sn-directory-tree m-0 list-none p-0">
           {node.children.map((child) => (
             <DirectoryTreeRow
               key={child.id}
@@ -590,7 +584,7 @@ export function DirectoryTreeView({
             {t('editor.treeSearchEmpty')}
           </p>
         ) : (
-          <ul aria-label={t('editor.treeTitle')} className="m-0 list-none p-0">
+          <ul aria-label={t('editor.treeTitle')} className="sn-directory-tree m-0 list-none p-0">
             {visibleRoots.map((root) => (
               <DirectoryTreeRow
                 key={root.id}
