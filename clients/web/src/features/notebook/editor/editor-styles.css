@@ -165,9 +165,19 @@
   margin-top: 0.45rem;
 }
 
-.sn-editor .ProseMirror ul:not([data-type='taskList']) {
+.sn-editor .ProseMirror ul:not([data-type='taskList']):not(.sn-directory-tree) {
   list-style-type: disc;
   padding-left: 1.5rem;
+}
+
+.sn-editor .ProseMirror .sn-directory-tree {
+  list-style-type: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sn-editor .ProseMirror .sn-directory-tree li > * + * {
+  margin-top: 0;
 }
 
 .sn-editor .ProseMirror ol {
