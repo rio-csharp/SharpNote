@@ -559,6 +559,8 @@ public sealed class AiChatService(
             return true;
         }
 
+        // Providers without distinct item IDs emit the signature at the end of a reasoning block,
+        // so any subsequent text delta without an item ID begins a new reasoning item.
         return hasIncomingText && !string.IsNullOrEmpty(current.ProtectedData) && string.IsNullOrEmpty(incomingItemId);
     }
 
