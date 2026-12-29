@@ -5,16 +5,24 @@ import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import { useTranslator } from '@core/i18n/translator';
+import { CopyCodeButton } from './CopyCodeButton';
+import { isDirectoryTreeLanguage } from './directory-tree-language';
+import {
+  DirectoryTreeActionButtons,
+  DirectoryTreeModeSwitch,
+  DirectoryTreeView,
+} from './DirectoryTreeView';
+import { useDirectoryTreeController } from './use-directory-tree-controller';
 import { isMermaidLanguage } from './mermaid-language';
 import { MermaidDiagram } from './MermaidDiagram';
 import { MermaidLightbox } from './MermaidLightbox';
 
 const CALLOUT_STYLES: Record<string, { container: string; label: string }> = {
-  NOTE: { container: 'border-l-info', label: 'text-info' },
-  TIP: { container: 'border-l-success', label: 'text-success' },
-  IMPORTANT: { container: 'border-l-primary', label: 'text-primary' },
-  WARNING: { container: 'border-l-warning', label: 'text-warning' },
-  CAUTION: { container: 'border-l-error', label: 'text-error' },
+  NOTE: { container: 'border-info/25 bg-info/8', label: 'text-info' },
+  TIP: { container: 'border-success/25 bg-success/8', label: 'text-success' },
+  IMPORTANT: { container: 'border-primary/25 bg-primary/8', label: 'text-primary' },
+  WARNING: { container: 'border-warning/25 bg-warning/8', label: 'text-warning' },
+  CAUTION: { container: 'border-error/25 bg-error/8', label: 'text-error' },
 };
 
 const CALLOUT_PATTERN = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\r?\n|[ \t]+)?/i;
@@ -133,6 +141,64 @@ function AiMermaidBlock({ code, title }: { code: string; title?: string }) {
   );
 }
 
+function AiCodeBlock({
+  code,
+  language,
+  title,
+}: {
+  code: string;
+  language: string;
+  title?: string;
+}) {
+  const streaming = useContext(AiMarkdownStreamingContext);
+  return (
+    <div className="overflow-hidden rounded-xl border border-ink/10 bg-ink/5">
+      <div className="flex items-center justify-between gap-2 border-b border-ink/10 px-2.5 py-1 text-[10px] text-muted">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="font-mono">{language || 'text'}</span>
+          {title && <span className="truncate">{title}</span>}
+        </div>
+        {!streaming && <CopyCodeButton code={code} compact />}
+      </div>
+      <pre className="overflow-x-auto p-2.5 font-mono text-[11px] leading-relaxed">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}
+
+function AiDirectoryTreeBlock({ code, title }: { code: string; title?: string }) {
+  const t = useTranslator();
+  const streaming = useContext(AiMarkdownStreamingContext);
+  const treeController = useDirectoryTreeController(code, !streaming);
+  const hasRenderedTree = !streaming && treeController.parsed !== null;
+
+  return (
+    <div className="overflow-hidden rounded-xl border border-ink/10 bg-ink/5">
+      <div className="flex items-center justify-between gap-2 border-b border-ink/10 px-2.5 py-1 text-[10px] text-muted">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="font-mono">{hasRenderedTree ? t('editor.treeTitle') : 'tree'}</span>
+          {title && <span className="truncate">{title}</span>}
+        </div>
+        {!streaming && (
+          <div className="flex shrink-0 items-center gap-1.5">
+            {hasRenderedTree && <DirectoryTreeActionButtons controller={treeController} compact />}
+            <CopyCodeButton code={code} compact />
+            {hasRenderedTree && <DirectoryTreeModeSwitch controller={treeController} compact />}
+          </div>
+        )}
+      </div>
+      {hasRenderedTree && !treeController.showSource ? (
+        <DirectoryTreeView controller={treeController} compact />
+      ) : (
+        <pre className="overflow-x-auto p-2.5 font-mono text-[11px] leading-relaxed">
+          <code>{code}</code>
+        </pre>
+      )}
+    </div>
+  );
+}
+
 const MARKDOWN_COMPONENTS: Components = {
   h1: ({ children }) => <h1 className="text-base font-semibold text-ink">{children}</h1>,
   h2: ({ children }) => <h2 className="text-sm font-semibold text-ink">{children}</h2>,
@@ -181,9 +247,7 @@ const MARKDOWN_COMPONENTS: Components = {
     if (callout) {
       const style = (CALLOUT_STYLES[callout] ?? CALLOUT_STYLES['NOTE'])!;
       return (
-        <div
-          className={`rounded-xl border border-ink/10 border-l-[3px] px-2.5 py-2 ${style.container}`}
-        >
+        <div className={`rounded-xl border px-3 py-2 ${style.container}`}>
           <div className={`mb-1 text-[10px] font-semibold tracking-wide uppercase ${style.label}`}>
             {callout}
           </div>
@@ -223,19 +287,11 @@ const MARKDOWN_COMPONENTS: Components = {
       return <AiMermaidBlock code={codeText} title={titleMatch?.[1]} />;
     }
 
-    return (
-      <div className="overflow-hidden rounded-xl border border-ink/10 bg-ink/5">
-        {(language || titleMatch) && (
-          <div className="flex items-center justify-between gap-2 border-b border-ink/10 px-2.5 py-1 text-[10px] text-muted">
-            <span className="font-mono">{language || 'text'}</span>
-            {titleMatch && <span className="truncate">{titleMatch[1]}</span>}
-          </div>
-        )}
-        <pre className="overflow-x-auto p-2.5 font-mono text-[11px] leading-relaxed">
-          <code>{codeText}</code>
-        </pre>
-      </div>
-    );
+    if (isDirectoryTreeLanguage(language)) {
+      return <AiDirectoryTreeBlock code={codeText} title={titleMatch?.[1]} />;
+    }
+
+    return <AiCodeBlock code={codeText} language={language} title={titleMatch?.[1]} />;
   },
   table: ({ children }) => (
     <div className="overflow-x-auto">

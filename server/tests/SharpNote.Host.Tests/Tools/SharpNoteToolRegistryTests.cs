@@ -40,6 +40,7 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         Assert.Contains("required notebookId", registry.Instructions);
         Assert.Contains("Omit \"marks\"", registry.Instructions);
         Assert.Contains("```mermaid", registry.Instructions);
+        Assert.Contains("```tree", registry.Instructions);
 
         var allTools = registry.AllTools;
         var exportPage = Assert.Single(allTools, tool => tool.Name == "export_page_markdown");
@@ -60,6 +61,7 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
             Assert.Contains(blockType, schemaText);
         }
         Assert.Contains("use \"mermaid\" to render Mermaid diagrams", schemaText);
+        Assert.Contains("use \"tree\" to render interactive directory trees", schemaText);
 
         var exportNative = Assert.Single(allTools, tool => tool.Name == "export_page_native");
         Assert.StartsWith("[Permission: read]", exportNative.Description);

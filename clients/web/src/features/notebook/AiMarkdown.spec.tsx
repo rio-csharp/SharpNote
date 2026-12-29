@@ -55,7 +55,7 @@ describe('AiMarkdown', () => {
     expect(screen.getByText('code').tagName).toBe('CODE');
     expect(screen.getByText(/export_page_native/)).toBeInTheDocument();
     expect(screen.queryByText('page')).toBeNull();
-    expect(screen.getByText('Watch out!').closest('div[class*="border-l-warning"]')).not.toBeNull();
+    expect(screen.getByText('Watch out!').closest('div[class*="border-warning"]')).not.toBeNull();
     expect(screen.getByRole('cell', { name: 'Alice' })).toBeInTheDocument();
     expect(screen.getByText('const n = 42;')).toBeInTheDocument();
     expect(screen.getByText('sample.ts')).toBeInTheDocument();
@@ -103,5 +103,34 @@ describe('AiMarkdown', () => {
     rerender(<AiMarkdown content={content} streaming={false} />);
     expect(await screen.findByTestId('mermaid-svg')).toBeInTheDocument();
     expect(mermaidMock.render).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders tree code fences as interactive directory trees and defers while streaming', async () => {
+    const user = userEvent.setup();
+    const content = [
+      '```tree title="Project layout"',
+      'app/',
+      '├── src/  # source',
+      '│   └── index.ts',
+      '└── package.json',
+      '```',
+    ].join('\n');
+
+    const { rerender } = render(<AiMarkdown content={content} streaming />);
+    expect(screen.queryByRole('list', { name: 'Directory tree' })).not.toBeInTheDocument();
+    expect(screen.getByText(/├── src\//)).toBeInTheDocument();
+
+    rerender(<AiMarkdown content={content} streaming={false} />);
+    expect(screen.getByText('Project layout')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Directory tree' })).toBeInTheDocument();
+    expect(screen.getByText('index.ts')).toBeInTheDocument();
+    expect(screen.getByText('source')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Code' }));
+    expect(screen.queryByRole('list', { name: 'Directory tree' })).not.toBeInTheDocument();
+    expect(screen.getByText(/├── src\//)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Tree' }));
+    expect(screen.getByRole('list', { name: 'Directory tree' })).toBeInTheDocument();
   });
 });
