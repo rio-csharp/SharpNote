@@ -472,7 +472,7 @@ export function useAiChat({
           ]);
           return false;
         case 'reasoning.delta':
-          setStatus({ kind: 'thinking' });
+          setStatus((prev) => (prev.kind === 'thinking' ? prev : { kind: 'thinking' }));
           if (reasoningSeparatorRef.current) {
             pendingReasoningRef.current += '\n\n';
             reasoningSeparatorRef.current = false;
@@ -482,7 +482,7 @@ export function useAiChat({
           scheduleDeltaFlush();
           return false;
         case 'text.delta':
-          setStatus({ kind: 'idle' });
+          setStatus((prev) => (prev.kind === 'idle' ? prev : { kind: 'idle' }));
           pendingDeltaRef.current += item.data.text;
           scheduleDeltaFlush();
           return false;
