@@ -591,10 +591,14 @@
   "pages.aiIncomplete": "回复在完成前中断，请刷新会话查看已保存的内容。",
   "notebooks.iconPick": "选择 Emoji 图标",
   "emoji.pickerLabel": "Emoji 选择器",
+  "emoji.frequent": "常用",
   "emoji.notes": "书籍与笔记",
   "emoji.study": "学习与语言",
   "emoji.ideas": "灵感与目标",
   "emoji.tech": "代码与技术",
-  "emoji.nature": "自然与生活",
-  "emoji.symbols": "符号"
+  "emoji.objects": "办公与物品",
+  "emoji.people": "表情与人物",
+  "emoji.nature": "自然与动物",
+  "emoji.food": "美食与出行",
+  "emoji.symbols": "符号与状态"
 }
