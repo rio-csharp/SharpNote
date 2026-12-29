@@ -9,7 +9,7 @@ internal sealed record StoredToolCall(string Id, string Name, string ArgumentsJs
 
 internal sealed record StoredReasoningItem(string? Text, string? ProtectedData, string? ReasoningItemId);
 
-internal sealed record StoredReasoningEnvelope(int V, List<StoredReasoningItem> Items);
+internal sealed record StoredReasoningEnvelope(int V, List<StoredReasoningItem> Items, string? Model = null, string? Endpoint = null);
 
 internal static class AiMessageMapper
 {
@@ -36,26 +36,41 @@ internal static class AiMessageMapper
         return content;
     }
 
-    public static string? SerializeReasoningData(IReadOnlyList<StoredReasoningItem> items)
+    public static string? NormalizeReasoningEndpoint(string? baseUrl)
+    {
+        var effective = string.IsNullOrWhiteSpace(baseUrl) ? "https://api.openai.com/v1" : baseUrl.Trim();
+        return effective.TrimEnd('/');
+    }
+
+    public static string? SerializeReasoningData(IReadOnlyList<StoredReasoningItem> items, string? model = null, string? baseUrl = null)
     {
         if (items.Count == 0)
         {
             return null;
         }
 
-        if (
-            items.Count == 1
-            && string.IsNullOrEmpty(items[0].ReasoningItemId)
-            && (items[0].ProtectedData is null || !items[0].ProtectedData!.StartsWith(ReasoningEnvelopePrefix, StringComparison.Ordinal))
-        )
+        var normalizedModel = string.IsNullOrWhiteSpace(model) ? null : model.Trim();
+        var hasProtectedOrId = items.Any(item =>
+            !string.IsNullOrWhiteSpace(item.ProtectedData) || !string.IsNullOrEmpty(item.ReasoningItemId)
+        );
+        if (!hasProtectedOrId && items.Count == 1)
         {
-            return string.IsNullOrWhiteSpace(items[0].ProtectedData) ? null : items[0].ProtectedData;
+            return null;
         }
 
-        return JsonSerializer.Serialize(new StoredReasoningEnvelope(1, [.. items]), ReasoningJsonOptions);
+        var normalizedEndpoint = hasProtectedOrId ? NormalizeReasoningEndpoint(baseUrl) : null;
+        return JsonSerializer.Serialize(
+            new StoredReasoningEnvelope(1, [.. items], hasProtectedOrId ? normalizedModel : null, normalizedEndpoint),
+            ReasoningJsonOptions
+        );
     }
 
-    public static IReadOnlyList<TextReasoningContent> DeserializeReasoningContents(string? reasoningContent, string? reasoningProtectedData)
+    public static IReadOnlyList<TextReasoningContent> DeserializeReasoningContents(
+        string? reasoningContent,
+        string? reasoningProtectedData,
+        string? targetModel = null,
+        string? targetBaseUrl = null
+    )
     {
         if (
             !string.IsNullOrWhiteSpace(reasoningProtectedData)
@@ -67,6 +82,16 @@ internal static class AiMessageMapper
                 var envelope = JsonSerializer.Deserialize<StoredReasoningEnvelope>(reasoningProtectedData, ReasoningJsonOptions);
                 if (envelope is { V: 1, Items.Count: > 0 })
                 {
+                    var normalizedTargetModel = string.IsNullOrWhiteSpace(targetModel) ? null : targetModel.Trim();
+                    var normalizedTargetEndpoint =
+                        string.IsNullOrWhiteSpace(targetBaseUrl) && string.IsNullOrWhiteSpace(targetModel)
+                            ? null
+                            : NormalizeReasoningEndpoint(targetBaseUrl);
+                    if (!IsReasoningCompatible(envelope, normalizedTargetModel, normalizedTargetEndpoint))
+                    {
+                        return [];
+                    }
+
                     return envelope.Items.Select(ToReasoningContent).ToArray();
                 }
             }
@@ -84,7 +109,35 @@ internal static class AiMessageMapper
         return [];
     }
 
-    public static List<ChatMessage> BuildChatMessages(string instructions, IReadOnlyList<AiMessage> rows)
+    private static bool IsReasoningCompatible(StoredReasoningEnvelope envelope, string? targetModel, string? targetEndpoint)
+    {
+        if (
+            !string.IsNullOrEmpty(envelope.Model)
+            && !string.IsNullOrEmpty(targetModel)
+            && !string.Equals(envelope.Model, targetModel, StringComparison.Ordinal)
+        )
+        {
+            return false;
+        }
+
+        if (
+            !string.IsNullOrEmpty(envelope.Endpoint)
+            && !string.IsNullOrEmpty(targetEndpoint)
+            && !string.Equals(envelope.Endpoint, targetEndpoint, StringComparison.OrdinalIgnoreCase)
+        )
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    public static List<ChatMessage> BuildChatMessages(
+        string instructions,
+        IReadOnlyList<AiMessage> rows,
+        string? targetModel = null,
+        string? targetBaseUrl = null
+    )
     {
         var list = new List<ChatMessage>(rows.Count + 1) { new(ChatRole.System, BuildImmutableSystemPrompt(instructions)) };
         var pendingToolCallIds = new List<string>();
@@ -129,7 +182,14 @@ internal static class AiMessageMapper
             else if (row.Role == AiMessageRoles.Assistant)
             {
                 var msg = new ChatMessage(ChatRole.Assistant, []);
-                foreach (var reasoningItem in DeserializeReasoningContents(row.ReasoningContent, row.ReasoningProtectedData))
+                foreach (
+                    var reasoningItem in DeserializeReasoningContents(
+                        row.ReasoningContent,
+                        row.ReasoningProtectedData,
+                        targetModel,
+                        targetBaseUrl
+                    )
+                )
                 {
                     msg.Contents.Add(reasoningItem);
                 }
