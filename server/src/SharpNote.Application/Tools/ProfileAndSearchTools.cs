@@ -2,6 +2,7 @@ using System.ComponentModel;
 using SharpNote.Application.Auth.Profile;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Pronunciations.GetWordPronunciation;
+using SharpNote.Application.Pronunciations.GetWordPronunciations;
 using SharpNote.Application.Search;
 
 namespace SharpNote.Application.Tools;
@@ -30,4 +31,17 @@ public sealed class ProfileAndSearchTools(ISender sender)
         [Description("English word to look up.")] string word,
         CancellationToken cancellationToken = default
     ) => ToolExecution.UnwrapToJson(await sender.Send(new GetWordPronunciationQuery(word), cancellationToken));
+
+    [SharpNoteTool(Name = "lookup_word_pronunciations", ReadOnly = true, Idempotent = true)]
+    [Description(
+        "Look up phonetic transcriptions, definitions, and persistent pronunciation audio URLs for multiple English words in a single call (up to 50 unique words; deduplicated, partial failures do not abort the batch; each uncached word consumes 1 daily dictionary quota unit). Set includeDefinitions to false when you only need phonetics and audio URLs."
+    )]
+    public async Task<string> LookupWordPronunciations(
+        [Description("English words to look up (1 to 50 unique words).")] string[] words,
+        [Description(
+            "Whether to include dictionary definitions in each result (default true; set false to omit definitions and reduce output size)."
+        )]
+            bool includeDefinitions = true,
+        CancellationToken cancellationToken = default
+    ) => ToolExecution.UnwrapToJson(await sender.Send(new GetWordPronunciationsQuery(words, includeDefinitions), cancellationToken));
 }

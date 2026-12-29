@@ -55,6 +55,14 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         Assert.StartsWith("[Permission: read]", lookupPronunciation.Description);
         Assert.True(registry.IsToolAllowed("lookup_word_pronunciation", AiPermissionMode.Read));
 
+        var lookupPronunciations = Assert.Single(allTools, tool => tool.Name == "lookup_word_pronunciations");
+        Assert.StartsWith("[Permission: read]", lookupPronunciations.Description);
+        Assert.True(registry.IsToolAllowed("lookup_word_pronunciations", AiPermissionMode.Read));
+        Assert.Contains("lookup_word_pronunciations", registry.Instructions);
+        var batchPronunciationProps = lookupPronunciations.JsonSchema.GetProperty("properties");
+        Assert.Equal("array", batchPronunciationProps.GetProperty("words").GetProperty("type").GetString());
+        Assert.True(batchPronunciationProps.TryGetProperty("includeDefinitions", out _));
+
         var schemaText = NativeDocument.DescribeSchema();
         foreach (var blockType in BlockTypes.All)
         {

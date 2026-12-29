@@ -9,3 +9,7 @@ public sealed record WordPronunciationResponse(
     string Provider,
     IReadOnlyList<WordDefinitionEntry> Entries
 );
+
+public sealed record WordPronunciationBatchItem(string Query, WordPronunciationResponse? Result, string? ErrorCode, string? ErrorMessage);
+
+public sealed record WordPronunciationsBatchResponse(IReadOnlyList<WordPronunciationBatchItem> Items);
