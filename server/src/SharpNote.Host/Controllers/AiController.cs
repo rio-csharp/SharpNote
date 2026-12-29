@@ -8,7 +8,7 @@ using SharpNote.Host.Authentication;
 using SharpNote.Host.ErrorHandling;
 using SharpNote.Host.Hosting;
 
-namespace SharpNote.Host.Ai;
+namespace SharpNote.Host.Controllers;
 
 [ApiController]
 [Route("api")]
