@@ -11,7 +11,7 @@ public sealed class DeleteMediaCommandHandler(
     IMediaAssetRepository mediaAssets,
     IUnitOfWork unitOfWork,
     TimeProvider timeProvider
-) : IRequestHandler<DeleteMediaCommand, Result>
+) : ICommandHandler<DeleteMediaCommand, Result>
 {
     public async Task<Result> Handle(DeleteMediaCommand request, CancellationToken cancellationToken)
     {

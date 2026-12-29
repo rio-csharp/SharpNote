@@ -62,7 +62,7 @@ public sealed class WordPronunciationResolverTests
             options,
             TimeProvider.System
         );
-        var audioHandler = new SharpNote.Application.Pronunciations.GetWordPronunciationAudio.GetWordPronunciationAudioHandler(
+        var audioHandler = new SharpNote.Application.Pronunciations.GetWordPronunciationAudio.GetWordPronunciationAudioQueryHandler(
             resolver,
             storage
         );

@@ -3,8 +3,8 @@ using SharpNote.Application.Common.Messaging;
 
 namespace SharpNote.Application.Pronunciations.GetWordPronunciations;
 
-public sealed class GetWordPronunciationsHandler(WordPronunciationResolver resolver)
-    : IRequestHandler<GetWordPronunciationsQuery, Result<WordPronunciationsBatchResponse>>
+public sealed class GetWordPronunciationsQueryHandler(WordPronunciationResolver resolver)
+    : IQueryHandler<GetWordPronunciationsQuery, Result<WordPronunciationsBatchResponse>>
 {
     public async Task<Result<WordPronunciationsBatchResponse>> Handle(
         GetWordPronunciationsQuery request,

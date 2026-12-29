@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using SharpNote.Application.Common.Messaging;
 using SharpNote.Application.Pronunciations;
+using SharpNote.Application.Pronunciations.AuthorizeWordPronunciationAudio;
 using SharpNote.Application.Pronunciations.GetWordPronunciation;
 using SharpNote.Application.Pronunciations.GetWordPronunciationAudio;
 using SharpNote.Host.ErrorHandling;
@@ -18,11 +19,7 @@ namespace SharpNote.Host.Controllers;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
-public sealed class PronunciationsController(
-    ISender sender,
-    WordPronunciationResolver resolver,
-    IOptions<MediaWorkerOptions> mediaWorkerOptions
-) : ControllerBase
+public sealed class PronunciationsController(ISender sender, IOptions<MediaWorkerOptions> mediaWorkerOptions) : ControllerBase
 {
     [HttpGet("{word}")]
     [AllowAnonymous]
@@ -50,20 +47,15 @@ public sealed class PronunciationsController(
             return NotFound();
         }
 
-        var result = await resolver.ResolveAsync(word, cancellationToken);
+        var result = await sender.Send(new AuthorizeWordPronunciationAudioQuery(word), cancellationToken);
         if (result.Error is { } error)
         {
             return this.ToProblem(error);
         }
 
         var entry = result.Value!;
-        if (string.IsNullOrWhiteSpace(entry.AudioStorageKey) || string.IsNullOrWhiteSpace(entry.Sha256))
-        {
-            return NotFound();
-        }
-
         Response.Headers[HeaderNames.CacheControl] = "private, no-store";
-        return Ok(new MediaAuthorizeResponse(entry.AudioStorageKey, entry.ContentType ?? "audio/mpeg", entry.Sha256, entry.SizeBytes ?? 0));
+        return Ok(new MediaAuthorizeResponse(entry.StorageKey, entry.ContentType, entry.Sha256, entry.SizeBytes));
     }
 
     [HttpGet("{word}/audio")]

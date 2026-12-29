@@ -22,7 +22,7 @@ public sealed class UploadMediaCommandHandler(
     IUnitOfWork unitOfWork,
     MediaOptions options,
     TimeProvider timeProvider
-) : IRequestHandler<UploadMediaCommand, Result<MediaAssetResponse>>
+) : ICommandHandler<UploadMediaCommand, Result<MediaAssetResponse>>
 {
     public async Task<Result<MediaAssetResponse>> Handle(UploadMediaCommand request, CancellationToken cancellationToken)
     {

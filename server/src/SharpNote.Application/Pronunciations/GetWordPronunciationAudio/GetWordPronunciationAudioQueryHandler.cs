@@ -4,8 +4,8 @@ using SharpNote.Application.Media.Abstractions;
 
 namespace SharpNote.Application.Pronunciations.GetWordPronunciationAudio;
 
-public sealed class GetWordPronunciationAudioHandler(WordPronunciationResolver resolver, IMediaStorage mediaStorage)
-    : IRequestHandler<GetWordPronunciationAudioQuery, Result<WordPronunciationAudioResult>>
+public sealed class GetWordPronunciationAudioQueryHandler(WordPronunciationResolver resolver, IMediaStorage mediaStorage)
+    : IQueryHandler<GetWordPronunciationAudioQuery, Result<WordPronunciationAudioResult>>
 {
     public async Task<Result<WordPronunciationAudioResult>> Handle(
         GetWordPronunciationAudioQuery request,

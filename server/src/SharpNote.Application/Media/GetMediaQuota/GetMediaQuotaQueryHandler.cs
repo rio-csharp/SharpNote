@@ -9,7 +9,7 @@ public sealed class GetMediaQuotaQueryHandler(
     ICurrentUserService currentUserService,
     IMediaAssetRepository mediaAssets,
     MediaOptions options
-) : IRequestHandler<GetMediaQuotaQuery, Result<MediaQuotaResponse>>
+) : IQueryHandler<GetMediaQuotaQuery, Result<MediaQuotaResponse>>
 {
     public async Task<Result<MediaQuotaResponse>> Handle(GetMediaQuotaQuery request, CancellationToken cancellationToken)
     {

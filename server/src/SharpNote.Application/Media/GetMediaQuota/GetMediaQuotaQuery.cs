@@ -3,4 +3,4 @@ using SharpNote.Application.Common.Messaging;
 
 namespace SharpNote.Application.Media.GetMediaQuota;
 
-public sealed record GetMediaQuotaQuery : IRequest<Result<MediaQuotaResponse>>;
+public sealed record GetMediaQuotaQuery : IQuery<Result<MediaQuotaResponse>>;

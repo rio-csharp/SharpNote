@@ -4,7 +4,7 @@ using SharpNote.Application.Pronunciations.GetWordPronunciations;
 
 namespace SharpNote.Application.Tests.Pronunciations;
 
-public sealed class GetWordPronunciationsHandlerTests
+public sealed class GetWordPronunciationsQueryHandlerTests
 {
     private const string SampleRawPayload = """
         [
@@ -42,7 +42,7 @@ public sealed class GetWordPronunciationsHandlerTests
             options,
             TimeProvider.System
         );
-        var handler = new GetWordPronunciationsHandler(resolver);
+        var handler = new GetWordPronunciationsQueryHandler(resolver);
 
         var result = await handler.Handle(
             new GetWordPronunciationsQuery(["  Apple ", "apple", "123!", "missingword", "banana"]),
@@ -102,7 +102,7 @@ public sealed class GetWordPronunciationsHandlerTests
             options,
             TimeProvider.System
         );
-        var handler = new GetWordPronunciationsHandler(resolver);
+        var handler = new GetWordPronunciationsQueryHandler(resolver);
 
         var result = await handler.Handle(new GetWordPronunciationsQuery(["apple"], IncludeDefinitions: false), CancellationToken.None);
 
@@ -141,7 +141,7 @@ public sealed class GetWordPronunciationsHandlerTests
             },
             TimeProvider.System
         );
-        var handler = new GetWordPronunciationsHandler(resolver);
+        var handler = new GetWordPronunciationsQueryHandler(resolver);
 
         var inputWithDuplicates = uniqueWords.Concat(["  WORDAA ", uniqueWords[^1].ToUpperInvariant()]).ToArray();
         var result = await handler.Handle(
@@ -171,7 +171,7 @@ public sealed class GetWordPronunciationsHandlerTests
             },
             TimeProvider.System
         );
-        var handler = new GetWordPronunciationsHandler(resolver);
+        var handler = new GetWordPronunciationsQueryHandler(resolver);
 
         var emptyResult = await handler.Handle(new GetWordPronunciationsQuery([]), CancellationToken.None);
         Assert.False(emptyResult.IsSuccess);
