@@ -2,23 +2,32 @@ using Microsoft.Extensions.Options;
 
 namespace SharpNote.Host.Hosting;
 
+internal readonly record struct ConfiguredPrefixList(string? RawValue, bool HasChildren, string[] Values)
+{
+    public static ConfiguredPrefixList Empty { get; } = new(null, false, []);
+
+    public static ConfiguredPrefixList FromSection(IConfigurationSection section)
+    {
+        var rawValue = section.Value;
+        var hasChildren = section.GetChildren().Any();
+        var values = rawValue is { Length: > 0 } && !hasChildren ? rawValue.Split(',', StringSplitOptions.TrimEntries) : [];
+        return new ConfiguredPrefixList(rawValue, hasChildren, values);
+    }
+}
+
 internal sealed class SecurityHeadersOptions
 {
     public const string SectionName = "SecurityHeaders";
 
     public string ContentSecurityPolicy { get; set; } = string.Empty;
 
-    public string[] CspExcludedPrefixes { get; internal set; } = [];
+    internal ConfiguredPrefixList CspExcluded { get; set; } = ConfiguredPrefixList.Empty;
 
-    public string[] NoStorePrefixes { get; internal set; } = [];
+    internal ConfiguredPrefixList NoStore { get; set; } = ConfiguredPrefixList.Empty;
 
-    internal string? CspExcludedPrefixesRaw { get; set; }
+    public string[] CspExcludedPrefixes => CspExcluded.Values;
 
-    internal bool CspExcludedPrefixesHasChildren { get; set; }
-
-    internal string? NoStorePrefixesRaw { get; set; }
-
-    internal bool NoStorePrefixesHasChildren { get; set; }
+    public string[] NoStorePrefixes => NoStore.Values;
 }
 
 internal sealed class SecurityHeadersOptionsValidator : IValidateOptions<SecurityHeadersOptions>
@@ -34,33 +43,29 @@ internal sealed class SecurityHeadersOptionsValidator : IValidateOptions<Securit
 
         ValidatePrefixes(
             $"{SecurityHeadersOptions.SectionName}:{nameof(SecurityHeadersOptions.CspExcludedPrefixes)}",
-            options.CspExcludedPrefixesRaw,
-            options.CspExcludedPrefixesHasChildren,
-            options.CspExcludedPrefixes,
+            options.CspExcluded,
             failures
         );
 
         ValidatePrefixes(
             $"{SecurityHeadersOptions.SectionName}:{nameof(SecurityHeadersOptions.NoStorePrefixes)}",
-            options.NoStorePrefixesRaw,
-            options.NoStorePrefixesHasChildren,
-            options.NoStorePrefixes,
+            options.NoStore,
             failures
         );
 
         return failures.Count > 0 ? ValidateOptionsResult.Fail(failures) : ValidateOptionsResult.Success;
     }
 
-    private static void ValidatePrefixes(string path, string? rawValue, bool hasChildren, string[] parsed, List<string> failures)
+    private static void ValidatePrefixes(string path, ConfiguredPrefixList prefixes, List<string> failures)
     {
-        if (rawValue is null || hasChildren)
+        if (prefixes.RawValue is null || prefixes.HasChildren)
         {
             failures.Add($"'{path}' must be a comma-separated list of path prefixes; use an empty string for none.");
             return;
         }
 
         if (
-            parsed.Any(prefix =>
+            prefixes.Values.Any(prefix =>
                 !prefix.StartsWith('/') || prefix.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c is '?' or '#' or '\\')
             )
         )
@@ -82,16 +87,8 @@ internal static class SecurityHeadersExtensions
                 .Configure(options =>
                 {
                     options.ContentSecurityPolicy = section[nameof(options.ContentSecurityPolicy)] ?? string.Empty;
-
-                    var cspSection = section.GetSection(nameof(options.CspExcludedPrefixes));
-                    options.CspExcludedPrefixesRaw = cspSection.Value;
-                    options.CspExcludedPrefixesHasChildren = cspSection.GetChildren().Any();
-                    options.CspExcludedPrefixes = ParsePrefixes(options.CspExcludedPrefixesRaw, options.CspExcludedPrefixesHasChildren);
-
-                    var noStoreSection = section.GetSection(nameof(options.NoStorePrefixes));
-                    options.NoStorePrefixesRaw = noStoreSection.Value;
-                    options.NoStorePrefixesHasChildren = noStoreSection.GetChildren().Any();
-                    options.NoStorePrefixes = ParsePrefixes(options.NoStorePrefixesRaw, options.NoStorePrefixesHasChildren);
+                    options.CspExcluded = ConfiguredPrefixList.FromSection(section.GetSection(nameof(options.CspExcludedPrefixes)));
+                    options.NoStore = ConfiguredPrefixList.FromSection(section.GetSection(nameof(options.NoStorePrefixes)));
                 })
                 .ValidateOnStart();
 
@@ -100,9 +97,6 @@ internal static class SecurityHeadersExtensions
             return services;
         }
     }
-
-    private static string[] ParsePrefixes(string? rawValue, bool hasChildren) =>
-        rawValue is { Length: > 0 } && !hasChildren ? rawValue.Split(',', StringSplitOptions.TrimEntries) : [];
 
     extension(WebApplication app)
     {

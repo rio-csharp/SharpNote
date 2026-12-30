@@ -23,6 +23,17 @@ internal static class AuthenticationExtensions
     {
         public IServiceCollection AddSharpNoteAuthentication()
         {
+            services.AddBearerSchemes();
+            services.AddMcpAuthorizationPolicies();
+            services.AddHttpContextAccessor();
+            services.AddScoped<ICurrentUserAccessor, HttpCurrentUserAccessor>();
+            services.AddScoped<IToolScopeAccessor, HttpToolScopeAccessor>();
+
+            return services;
+        }
+
+        private void AddBearerSchemes()
+        {
             services
                 .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 .AddJwtBearer()
@@ -32,116 +43,33 @@ internal static class AuthenticationExtensions
                     null
                 )
                 .AddPolicyScheme(McpAuthenticationDefaults.McpBearerScheme, McpAuthenticationDefaults.McpBearerScheme, options =>
-                {
-                    options.ForwardDefaultSelector = context =>
-                    {
-                        if (context.Request.Headers.TryGetValue(HeaderNames.Authorization, out var values))
-                        {
-                            var header = values.ToString();
-                            if (header.StartsWith("Bearer sn_pat_", StringComparison.OrdinalIgnoreCase))
-                            {
-                                return PersonalAccessTokenDefaults.AuthenticationScheme;
-                            }
-                        }
-
-                        return McpAuthenticationDefaults.OAuthJwtScheme;
-                    };
-                })
+                    options.ForwardDefaultSelector = SelectMcpScheme
+                )
                 .AddPolicyScheme(McpAuthenticationDefaults.ApiOrMcpBearerScheme, McpAuthenticationDefaults.ApiOrMcpBearerScheme, options =>
-                {
-                    options.ForwardDefaultSelector = context =>
-                    {
-                        if (context.Request.Headers.TryGetValue(HeaderNames.Authorization, out var values))
-                        {
-                            var header = values.ToString();
-                            if (header.StartsWith("Bearer sn_pat_", StringComparison.OrdinalIgnoreCase))
-                            {
-                                return PersonalAccessTokenDefaults.AuthenticationScheme;
-                            }
-
-                            if (header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-                            {
-                                var token = header["Bearer ".Length..].Trim();
-                                if (JwtTokenHandler.CanReadToken(token))
-                                {
-                                    var jwt = JwtTokenHandler.ReadJsonWebToken(token);
-                                    var oauthSettings = context.RequestServices.GetRequiredService<IOAuthSettings>();
-                                    if (string.Equals(jwt.Issuer, oauthSettings.PublicBaseUrl, StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        return McpAuthenticationDefaults.OAuthJwtScheme;
-                                    }
-                                }
-                            }
-                        }
-
-                        return JwtBearerDefaults.AuthenticationScheme;
-                    };
-                });
+                    options.ForwardDefaultSelector = SelectApiOrMcpScheme
+                );
 
             services
                 .AddOptions<JwtBearerOptions>(McpAuthenticationDefaults.OAuthJwtScheme)
                 .Configure<IOAuthJwtValidationParametersProvider, IOAuthSettings>(
                     (options, validationParameters, oauthSettings) =>
-                    {
-                        options.MapInboundClaims = false;
-                        options.TokenValidationParameters = validationParameters.CreateParameters();
-                        options.Events = new JwtBearerEvents
-                        {
-                            OnChallenge = async context =>
-                            {
-                                context.HandleResponse();
-                                context.HttpContext.Response.Headers[HeaderNames.WWWAuthenticate] =
-                                    $"Bearer resource_metadata=\"{oauthSettings.PublicBaseUrl}/.well-known/oauth-protected-resource\"";
-
-                                var writer = context.HttpContext.RequestServices.GetRequiredService<IProblemResponseWriter>();
-                                await writer.WriteAsync(
-                                    context.HttpContext,
-                                    ApiProblemDetails.ForUnauthorized(UnauthorizedCodeFor(context.AuthenticateFailure), context.HttpContext)
-                                );
-                            },
-                            OnForbidden = async context =>
-                            {
-                                var writer = context.HttpContext.RequestServices.GetRequiredService<IProblemResponseWriter>();
-                                await writer.WriteAsync(
-                                    context.HttpContext,
-                                    ApiProblemDetails.ForStatusCode(StatusCodes.Status403Forbidden, context.HttpContext)
-                                );
-                            },
-                        };
-                    }
+                        ConfigureJwtBearer(
+                            options,
+                            validationParameters.CreateParameters(),
+                            McpAuthenticationDefaults.ProtectedResourceAuthenticateHeader(oauthSettings.PublicBaseUrl)
+                        )
                 );
+
             services
                 .AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
                 .Configure<IJwtValidationParametersProvider>(
                     (options, validationParameters) =>
-                    {
-                        options.MapInboundClaims = false;
-                        options.TokenValidationParameters = validationParameters.CreateParameters();
-                        options.Events = new JwtBearerEvents
-                        {
-                            OnChallenge = async context =>
-                            {
-                                context.HandleResponse();
-                                context.HttpContext.Response.Headers[HeaderNames.WWWAuthenticate] = JwtBearerDefaults.AuthenticationScheme;
-
-                                var writer = context.HttpContext.RequestServices.GetRequiredService<IProblemResponseWriter>();
-                                await writer.WriteAsync(
-                                    context.HttpContext,
-                                    ApiProblemDetails.ForUnauthorized(UnauthorizedCodeFor(context.AuthenticateFailure), context.HttpContext)
-                                );
-                            },
-                            OnForbidden = async context =>
-                            {
-                                var writer = context.HttpContext.RequestServices.GetRequiredService<IProblemResponseWriter>();
-                                await writer.WriteAsync(
-                                    context.HttpContext,
-                                    ApiProblemDetails.ForStatusCode(StatusCodes.Status403Forbidden, context.HttpContext)
-                                );
-                            },
-                        };
-                    }
+                        ConfigureJwtBearer(options, validationParameters.CreateParameters(), JwtBearerDefaults.AuthenticationScheme)
                 );
+        }
 
+        private void AddMcpAuthorizationPolicies()
+        {
             services
                 .AddAuthorizationBuilder()
                 .AddPolicy(McpAuthenticationDefaults.ReadPolicy, policy =>
@@ -168,18 +96,92 @@ internal static class AuthenticationExtensions
                         .RequireAuthenticatedUser()
                         .RequireAssertion(context => HasApiOrMcpScope(context.User, AuthClaims.McpWriteScope))
                 );
-            services.AddHttpContextAccessor();
-            services.AddScoped<ICurrentUserAccessor, HttpCurrentUserAccessor>();
-            services.AddScoped<IToolScopeAccessor, HttpToolScopeAccessor>();
-
-            return services;
         }
+    }
+
+    private static string SelectMcpScheme(HttpContext context) =>
+        TryGetAuthorizationHeader(context, out var header)
+        && header.StartsWith(McpAuthenticationDefaults.PatBearerPrefix, StringComparison.OrdinalIgnoreCase)
+            ? PersonalAccessTokenDefaults.AuthenticationScheme
+            : McpAuthenticationDefaults.OAuthJwtScheme;
+
+    private static string SelectApiOrMcpScheme(HttpContext context)
+    {
+        if (!TryGetAuthorizationHeader(context, out var header))
+        {
+            return JwtBearerDefaults.AuthenticationScheme;
+        }
+
+        if (header.StartsWith(McpAuthenticationDefaults.PatBearerPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return PersonalAccessTokenDefaults.AuthenticationScheme;
+        }
+
+        if (header.StartsWith(McpAuthenticationDefaults.BearerPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            var token = header[McpAuthenticationDefaults.BearerPrefix.Length..].Trim();
+            if (JwtTokenHandler.CanReadToken(token))
+            {
+                var jwt = JwtTokenHandler.ReadJsonWebToken(token);
+                var oauthSettings = context.RequestServices.GetRequiredService<IOAuthSettings>();
+                if (string.Equals(jwt.Issuer, oauthSettings.PublicBaseUrl, StringComparison.OrdinalIgnoreCase))
+                {
+                    return McpAuthenticationDefaults.OAuthJwtScheme;
+                }
+            }
+        }
+
+        return JwtBearerDefaults.AuthenticationScheme;
+    }
+
+    private static bool TryGetAuthorizationHeader(HttpContext context, out string header)
+    {
+        if (context.Request.Headers.TryGetValue(HeaderNames.Authorization, out var values))
+        {
+            header = values.ToString();
+            return true;
+        }
+
+        header = string.Empty;
+        return false;
+    }
+
+    private static void ConfigureJwtBearer(
+        JwtBearerOptions options,
+        TokenValidationParameters tokenValidationParameters,
+        string wwwAuthenticateHeader
+    )
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = tokenValidationParameters;
+        options.Events = new JwtBearerEvents
+        {
+            OnChallenge = async context =>
+            {
+                context.HandleResponse();
+                context.HttpContext.Response.Headers[HeaderNames.WWWAuthenticate] = wwwAuthenticateHeader;
+
+                var writer = context.HttpContext.RequestServices.GetRequiredService<IProblemResponseWriter>();
+                await writer.WriteAsync(
+                    context.HttpContext,
+                    ApiProblemDetails.ForUnauthorized(UnauthorizedCodeFor(context.AuthenticateFailure), context.HttpContext)
+                );
+            },
+            OnForbidden = async context =>
+            {
+                var writer = context.HttpContext.RequestServices.GetRequiredService<IProblemResponseWriter>();
+                await writer.WriteAsync(
+                    context.HttpContext,
+                    ApiProblemDetails.ForStatusCode(StatusCodes.Status403Forbidden, context.HttpContext)
+                );
+            },
+        };
     }
 
     private static bool HasApiOrMcpScope(ClaimsPrincipal user, string requiredScope)
     {
         var isMcpIdentity =
-            user.HasClaim(c => c.Type is AuthClaims.Scope or "client_id")
+            user.HasClaim(c => c.Type is AuthClaims.Scope or McpAuthenticationDefaults.ClientIdClaim)
             || user.Identities.Any(i =>
                 string.Equals(i.AuthenticationType, PersonalAccessTokenDefaults.AuthenticationScheme, StringComparison.Ordinal)
             );

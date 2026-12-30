@@ -11,6 +11,7 @@ using SharpNote.Application.Media.DeleteMedia;
 using SharpNote.Application.Media.GetMediaContent;
 using SharpNote.Application.Media.GetMediaQuota;
 using SharpNote.Application.Media.UploadMedia;
+using SharpNote.Domain.Media;
 using SharpNote.Host.Authentication;
 using SharpNote.Host.ErrorHandling;
 using SharpNote.Host.Hosting;
@@ -39,33 +40,12 @@ public sealed class MediaController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status507InsufficientStorage)]
-    public async Task<ActionResult<MediaAssetResponse>> Upload(
+    public Task<ActionResult<MediaAssetResponse>> Upload(
         IFormFile? file,
         [FromForm] string? kind = null,
         [FromForm] Guid? notebookId = null,
         CancellationToken cancellationToken = default
-    )
-    {
-        if (file is null || file.Length <= 0)
-        {
-            return this.ToProblem(MediaErrors.EmptyFile());
-        }
-
-        if (!MediaFileRules.TryParseKind(kind, out var parsedKind))
-        {
-            return this.ToProblem(MediaErrors.UnsupportedFileType("Media 'kind' must be image, audio, or subtitle."));
-        }
-
-        await using var stream = file.OpenReadStream();
-        var result = await sender.Send(
-            new UploadMediaCommand(file.FileName, file.ContentType, file.Length, stream, parsedKind, notebookId),
-            cancellationToken
-        );
-
-        return result.Error is { } error
-            ? this.ToProblem(error)
-            : CreatedAtAction(nameof(Get), new { id = result.Value!.Id }, result.Value);
-    }
+    ) => ExecuteUploadAsync(file, kind, notebookId, ownerUserId: null, lockedKind: null, lockedNotebookId: null, cancellationToken);
 
     [HttpPost("ticket-upload")]
     [AllowAnonymous]
@@ -77,7 +57,7 @@ public sealed class MediaController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status507InsufficientStorage)]
-    public async Task<ActionResult<MediaAssetResponse>> TicketUpload(
+    public Task<ActionResult<MediaAssetResponse>> TicketUpload(
         [FromHeader(Name = SharpNoteHeaders.UploadTicket)] string? ticket,
         IFormFile? file,
         [FromForm] string? kind = null,
@@ -87,45 +67,10 @@ public sealed class MediaController(
     {
         if (!uploadTicketService.TryValidate(ticket, out var payload) || payload is null)
         {
-            return this.ToProblem(MediaErrors.InvalidUploadTicket());
+            return Task.FromResult<ActionResult<MediaAssetResponse>>(this.ToProblem(MediaErrors.InvalidUploadTicket()));
         }
 
-        if (file is null || file.Length <= 0)
-        {
-            return this.ToProblem(MediaErrors.EmptyFile());
-        }
-
-        if (!MediaFileRules.TryParseKind(kind, out var parsedKind))
-        {
-            return this.ToProblem(MediaErrors.UnsupportedFileType("Media 'kind' must be image, audio, or subtitle."));
-        }
-
-        if (payload.Kind is { } lockedKind)
-        {
-            if (parsedKind is { } formKind && formKind != lockedKind)
-            {
-                return this.ToProblem(
-                    MediaErrors.UnsupportedFileType($"Upload ticket is restricted to '{MediaFileRules.FormatKind(lockedKind)}' media.")
-                );
-            }
-
-            parsedKind = lockedKind;
-        }
-
-        if (notebookId is { } formNotebookId && formNotebookId != payload.NotebookId)
-        {
-            return this.ToProblem(Error.Validation("media.ticket_notebook_mismatch", "Upload ticket is bound to a different notebook."));
-        }
-
-        await using var stream = file.OpenReadStream();
-        var result = await sender.Send(
-            new UploadMediaCommand(file.FileName, file.ContentType, file.Length, stream, parsedKind, payload.NotebookId, payload.UserId),
-            cancellationToken
-        );
-
-        return result.Error is { } error
-            ? this.ToProblem(error)
-            : CreatedAtAction(nameof(Get), new { id = result.Value!.Id }, result.Value);
+        return ExecuteUploadAsync(file, kind, notebookId, payload.UserId, payload.Kind, payload.NotebookId, cancellationToken);
     }
 
     [HttpGet("quota")]
@@ -139,7 +84,7 @@ public sealed class MediaController(
     [ProducesResponseType<MediaAuthorizeResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status304NotModified)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> AuthorizeRead(
+    public Task<IActionResult> AuthorizeRead(
         Guid id,
         [FromHeader(Name = SharpNoteHeaders.NotebookAccessCode)] string? code = null,
         CancellationToken cancellationToken = default
@@ -147,29 +92,17 @@ public sealed class MediaController(
     {
         if (!MediaWorkerAuth.IsAuthorized(Request, mediaWorkerOptions))
         {
-            return NotFound();
+            return Task.FromResult<IActionResult>(NotFound());
         }
 
-        var ifNoneMatch = Request.Headers[HeaderNames.IfNoneMatch].ToString();
-        var result = await sender.Send(
-            new GetMediaContentQuery(id, code, string.IsNullOrWhiteSpace(ifNoneMatch) ? null : ifNoneMatch, MetadataOnly: true),
+        return HandleMediaReadAsync(
+            id,
+            code,
+            metadataOnly: true,
+            cacheControl: "private, no-store",
+            (media, _) => Ok(new MediaAuthorizeResponse(media.StorageKey!, media.ContentType, media.Sha256, media.SizeBytes)),
             cancellationToken
         );
-        if (result.Error is { } error)
-        {
-            return this.ToProblem(error);
-        }
-
-        var media = result.Value!;
-        Response.Headers[HeaderNames.CacheControl] = "private, no-store";
-        var entityTag = new EntityTagHeaderValue($"\"{media.Sha256}\"");
-        if (media.NotModified)
-        {
-            Response.Headers[HeaderNames.ETag] = entityTag.ToString();
-            return StatusCode(StatusCodes.Status304NotModified);
-        }
-
-        return Ok(new MediaAuthorizeResponse(media.StorageKey!, media.ContentType, media.Sha256, media.SizeBytes));
     }
 
     [HttpGet("{id:guid}")]
@@ -179,33 +112,20 @@ public sealed class MediaController(
     [ProducesResponseType(StatusCodes.Status304NotModified)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
-    public async Task<IActionResult> Get(
+    public Task<IActionResult> Get(
         Guid id,
         [FromHeader(Name = SharpNoteHeaders.NotebookAccessCode)] string? code = null,
         CancellationToken cancellationToken = default
-    )
-    {
-        var ifNoneMatch = Request.Headers[HeaderNames.IfNoneMatch].ToString();
-        var result = await sender.Send(
-            new GetMediaContentQuery(id, code, string.IsNullOrWhiteSpace(ifNoneMatch) ? null : ifNoneMatch),
+    ) =>
+        HandleMediaReadAsync(
+            id,
+            code,
+            metadataOnly: false,
+            cacheControl: "private, no-cache",
+            (media, entityTag) =>
+                File(media.Content!, media.ContentType, enableRangeProcessing: true, lastModified: null, entityTag: entityTag),
             cancellationToken
         );
-        if (result.Error is { } error)
-        {
-            return this.ToProblem(error);
-        }
-
-        var media = result.Value!;
-        Response.Headers[HeaderNames.CacheControl] = "private, no-cache";
-        var entityTag = new EntityTagHeaderValue($"\"{media.Sha256}\"");
-        if (media.NotModified)
-        {
-            Response.Headers[HeaderNames.ETag] = entityTag.ToString();
-            return StatusCode(StatusCodes.Status304NotModified);
-        }
-
-        return File(media.Content!, media.ContentType, enableRangeProcessing: true, lastModified: null, entityTag: entityTag);
-    }
 
     [HttpDelete("{id:guid}")]
     [Authorize(Policy = McpAuthenticationDefaults.MediaWritePolicy)]
@@ -214,6 +134,91 @@ public sealed class MediaController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken = default) =>
         sender.Send(new DeleteMediaCommand(id), cancellationToken).ToActionResult(this);
-}
 
-public sealed record MediaAuthorizeResponse(string StorageKey, string ContentType, string Sha256, long SizeBytes);
+    private async Task<ActionResult<MediaAssetResponse>> ExecuteUploadAsync(
+        IFormFile? file,
+        string? kind,
+        Guid? notebookId,
+        Guid? ownerUserId,
+        MediaKind? lockedKind,
+        Guid? lockedNotebookId,
+        CancellationToken cancellationToken
+    )
+    {
+        if (file is null || file.Length <= 0)
+        {
+            return this.ToProblem(MediaErrors.EmptyFile());
+        }
+
+        if (!MediaFileRules.TryParseKind(kind, out var parsedKind))
+        {
+            return this.ToProblem(MediaErrors.UnsupportedFileType("Media 'kind' must be image, audio, or subtitle."));
+        }
+
+        if (lockedKind is { } requiredKind)
+        {
+            if (parsedKind is { } formKind && formKind != requiredKind)
+            {
+                return this.ToProblem(
+                    MediaErrors.UnsupportedFileType($"Upload ticket is restricted to '{MediaFileRules.FormatKind(requiredKind)}' media.")
+                );
+            }
+
+            parsedKind = requiredKind;
+        }
+
+        var targetNotebookId = notebookId;
+        if (lockedNotebookId is { } requiredNotebookId)
+        {
+            if (notebookId is { } formNotebookId && formNotebookId != requiredNotebookId)
+            {
+                return this.ToProblem(
+                    Error.Validation("media.ticket_notebook_mismatch", "Upload ticket is bound to a different notebook.")
+                );
+            }
+
+            targetNotebookId = requiredNotebookId;
+        }
+
+        await using var stream = file.OpenReadStream();
+        var result = await sender.Send(
+            new UploadMediaCommand(file.FileName, file.ContentType, file.Length, stream, parsedKind, targetNotebookId, ownerUserId),
+            cancellationToken
+        );
+
+        return result.Error is { } error
+            ? this.ToProblem(error)
+            : CreatedAtAction(nameof(Get), new { id = result.Value!.Id }, result.Value);
+    }
+
+    private async Task<IActionResult> HandleMediaReadAsync(
+        Guid id,
+        string? code,
+        bool metadataOnly,
+        string cacheControl,
+        Func<MediaContentResult, EntityTagHeaderValue, IActionResult> onModified,
+        CancellationToken cancellationToken
+    )
+    {
+        var ifNoneMatch = Request.Headers[HeaderNames.IfNoneMatch].ToString();
+        var result = await sender.Send(
+            new GetMediaContentQuery(id, code, string.IsNullOrWhiteSpace(ifNoneMatch) ? null : ifNoneMatch, MetadataOnly: metadataOnly),
+            cancellationToken
+        );
+        if (result.Error is { } error)
+        {
+            return this.ToProblem(error);
+        }
+
+        var media = result.Value!;
+        Response.Headers[HeaderNames.CacheControl] = cacheControl;
+        var entityTag = new EntityTagHeaderValue($"\"{media.Sha256}\"");
+        if (media.NotModified)
+        {
+            Response.Headers[HeaderNames.ETag] = entityTag.ToString();
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
+
+        return onModified(media, entityTag);
+    }
+}
