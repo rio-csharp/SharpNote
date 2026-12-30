@@ -41,6 +41,16 @@ Before running the backend, configure `Jwt__SigningKey` and `AccessCodeEncryptio
 `Auth:RegistrationEnabled` is `false` in the backend `appsettings.json`, so the register page gets
 `403 registration_disabled` until you enable it for a local run.
 
+## Production asset cache
+
+Vite embeds two lists in `dist/sw.js`: all files under `/assets/`, and the entry JS with its static
+imports and CSS. The worker caches missing entry files before replacing the offline shell. Online
+navigation uses the network without overwriting that fallback. Lazy chunks such as the editor and AI
+Markdown are cached on demand and may be unavailable offline until first use.
+
+On activation, the worker keeps cached files from the current and previous asset lists. The first
+upgrade from an unversioned cache preserves existing files for one release.
+
 ## Checks
 
 `pnpm run ci` runs lint, build (`tsc -b --noEmit && vite build`) and tests (`vitest run`) in that order;
