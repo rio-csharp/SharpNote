@@ -28,6 +28,32 @@ function makeBlock(
 }
 
 describe('block-adapter round-trip', () => {
+  it('retains explicit numbering restarts without copying them to split items', () => {
+    const blocks = [
+      makeBlock(crypto.randomUUID(), 'numbered-list', { spans: [{ text: 'First' }] }),
+      makeBlock(crypto.randomUUID(), 'numbered-list', { spans: [{ text: 'Restart' }], start: 1 }),
+    ];
+    const editor = new Editor({
+      extensions: createEditorExtensions({
+        getPlaceholder: () => '',
+        getExpandLabel: () => '',
+        getCollapseLabel: () => '',
+      }),
+      content: blocksToDoc(blocks),
+    });
+    try {
+      expect(diffBlocksToOps(blocks, docToFlatBlocks(editor.getJSON()))).toEqual([]);
+      editor.commands.setTextSelection(editor.state.doc.content.size);
+      expect(editor.commands.splitListItem('listItem')).toBe(true);
+      const flat = docToFlatBlocks(editor.getJSON());
+      expect(flat[1]?.content).toMatchObject({ start: 1 });
+      expect(flat[2]?.type).toBe('numbered-list');
+      expect(flat[2]?.content).not.toHaveProperty('start');
+    } finally {
+      editor.destroy();
+    }
+  });
+
   it('preserves adjacent inline formulas and audio buttons as separate nodes', () => {
     const audio = { kind: 'audioButton', href: '/api/media/example' } as const;
     const block = makeBlock(crypto.randomUUID(), 'paragraph', {
