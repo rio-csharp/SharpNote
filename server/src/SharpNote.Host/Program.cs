@@ -6,6 +6,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.AddHostLogging();
 
+builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(170));
 builder.Services.AddSharpNote(builder.Configuration, builder.Environment);
 
 if (builder.Environment.IsDevelopment())
