@@ -43,6 +43,11 @@ public sealed class SharpNoteToolRegistry : IAiToolProvider
         StringComparer.Ordinal
     );
 
+    private static readonly IReadOnlySet<string> ReadOnlyTools = Descriptors
+        .Where(d => d.ReadOnly)
+        .Select(d => d.Name)
+        .ToHashSet(StringComparer.Ordinal);
+
     public SharpNoteToolRegistry(IServiceProvider scopedServices)
     {
         AllTools = Descriptors
@@ -67,6 +72,8 @@ public sealed class SharpNoteToolRegistry : IAiToolProvider
 
     public bool IsToolAllowed(string toolName, AiPermissionMode mode) =>
         RequiredModes.TryGetValue(toolName, out var required) && required <= mode;
+
+    public bool IsToolReadOnly(string toolName) => ReadOnlyTools.Contains(toolName);
 
     private static SharpNoteToolDescriptor[] DiscoverTools() =>
         typeof(SharpNoteToolRegistry)

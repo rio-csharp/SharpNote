@@ -1155,16 +1155,162 @@ public sealed class AiChatServiceTests
         public void AddMessage(AiMessage message) => _messages.Add(message);
     }
 
+    [Fact]
+    public async Task Executes_consecutive_read_only_tools_in_parallel_preserving_order_and_keeps_writes_sequential()
+    {
+        var activeReads = 0;
+        var maxConcurrentReads = 0;
+        var writeObservedActiveReads = -1;
+        var batchBarriers = new[]
+        {
+            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        var batchEntered = new int[2];
+
+        var readTool = AIFunctionFactory.Create(
+            async (string id, int batch) =>
+            {
+                var current = Interlocked.Increment(ref activeReads);
+                while (true)
+                {
+                    var snapshot = Volatile.Read(ref maxConcurrentReads);
+                    if (current <= snapshot || Interlocked.CompareExchange(ref maxConcurrentReads, current, snapshot) == snapshot)
+                        break;
+                }
+
+                if (Interlocked.Increment(ref batchEntered[batch]) >= 2)
+                {
+                    batchBarriers[batch].TrySetResult();
+                }
+
+                try
+                {
+                    await batchBarriers[batch].Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    return $"read:{id}";
+                }
+                finally
+                {
+                    Interlocked.Decrement(ref activeReads);
+                }
+            },
+            "read_note"
+        );
+
+        var writeTool = AIFunctionFactory.Create(
+            (string id) =>
+            {
+                writeObservedActiveReads = Volatile.Read(ref activeReads);
+                return $"write:{id}";
+            },
+            "write_note"
+        );
+
+        var repo = new InMemoryAiSessionRepository();
+        var client = new FakeChatClient([
+            [
+                new ChatResponseUpdate
+                {
+                    Role = ChatRole.Assistant,
+                    Contents =
+                    [
+                        new FunctionCallContent("c1", "read_note", new Dictionary<string, object?> { ["id"] = "1", ["batch"] = 0 }),
+                        new FunctionCallContent("c2", "read_note", new Dictionary<string, object?> { ["id"] = "2", ["batch"] = 0 }),
+                        new FunctionCallContent("c3", "write_note", new Dictionary<string, object?> { ["id"] = "3" }),
+                        new FunctionCallContent("c4", "read_note", new Dictionary<string, object?> { ["id"] = "4", ["batch"] = 1 }),
+                        new FunctionCallContent("c5", "read_note", new Dictionary<string, object?> { ["id"] = "5", ["batch"] = 1 }),
+                    ],
+                },
+            ],
+            [new ChatResponseUpdate(ChatRole.Assistant, "All done")],
+        ]);
+        var provider = new FakeToolProvider("Use tools.", [readTool, writeTool], readOnly: name => name == "read_note");
+        var service = CreateService(client, provider, repo);
+
+        var finishedIds = new List<string>();
+        await foreach (
+            var item in service.StreamMessageAsync(NotebookId, null, "Read and write", null, AiPermissionMode.Write, CancellationToken.None)
+        )
+        {
+            if (item.Type == "tool.finished")
+            {
+                finishedIds.Add(JsonSerializer.SerializeToElement(item.Data).GetProperty("id").GetString()!);
+            }
+        }
+
+        Assert.InRange(maxConcurrentReads, 2, AiChatService.MaxConcurrentReadOnlyToolCalls);
+        Assert.Equal(0, writeObservedActiveReads);
+        Assert.Equal(["c1", "c2", "c3", "c4", "c5"], finishedIds);
+        Assert.Equal(2, batchEntered[0]);
+        Assert.Equal(2, batchEntered[1]);
+    }
+
+    [Fact]
+    public async Task Parallel_read_only_batch_stops_at_max_tool_calls_per_turn_and_reports_overflow_error()
+    {
+        var executedCount = 0;
+        var readTool = AIFunctionFactory.Create(
+            (string id) =>
+            {
+                Interlocked.Increment(ref executedCount);
+                return $"ok:{id}";
+            },
+            "read_note"
+        );
+
+        var totalCalls = AiChatService.MaxToolCallsPerTurn + 2;
+        var calls = Enumerable
+            .Range(0, totalCalls)
+            .Select(i => (AIContent)new FunctionCallContent($"c{i}", "read_note", new Dictionary<string, object?> { ["id"] = $"{i}" }))
+            .ToArray();
+
+        var repo = new InMemoryAiSessionRepository();
+        var client = new FakeChatClient([
+            [new ChatResponseUpdate { Role = ChatRole.Assistant, Contents = calls }],
+            [new ChatResponseUpdate(ChatRole.Assistant, "Done")],
+        ]);
+        var provider = new FakeToolProvider("Use tools.", [readTool], readOnly: name => name == "read_note");
+        var service = CreateService(client, provider, repo);
+
+        var sessionId = Guid.Empty;
+        var finishedCount = 0;
+        await foreach (
+            var item in service.StreamMessageAsync(NotebookId, null, "Read many", null, AiPermissionMode.Read, CancellationToken.None)
+        )
+        {
+            if (item.Type == "session.ready")
+            {
+                sessionId = GetGuidProperty(item.Data, "sessionId");
+            }
+            else if (item.Type == "tool.finished")
+            {
+                finishedCount++;
+            }
+        }
+
+        Assert.Equal(AiChatService.MaxToolCallsPerTurn, executedCount);
+        Assert.Equal(AiChatService.MaxToolCallsPerTurn, finishedCount);
+
+        var messages = await repo.ListMessagesAsync(sessionId, CancellationToken.None);
+        var toolMessages = messages.Where(m => m.Role == "tool").ToArray();
+        Assert.Equal(totalCalls, toolMessages.Length);
+        Assert.Contains("Maximum of", toolMessages[AiChatService.MaxToolCallsPerTurn].Content);
+        Assert.Contains("Maximum of", toolMessages[AiChatService.MaxToolCallsPerTurn + 1].Content);
+    }
+
     private sealed class FakeToolProvider(
         string instructions,
         IReadOnlyList<AIFunction> tools,
-        Func<string, AiPermissionMode, bool>? allowed = null
+        Func<string, AiPermissionMode, bool>? allowed = null,
+        Func<string, bool>? readOnly = null
     ) : IAiToolProvider
     {
         public string Instructions => instructions;
         public IReadOnlyList<AIFunction> AllTools => tools;
 
         public bool IsToolAllowed(string toolName, AiPermissionMode mode) => allowed?.Invoke(toolName, mode) ?? true;
+
+        public bool IsToolReadOnly(string toolName) => readOnly?.Invoke(toolName) ?? false;
     }
 
     private sealed class FakeClientFactory(IChatClient client) : IAiChatClientFactory

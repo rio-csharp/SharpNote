@@ -28,6 +28,7 @@ public sealed class AiChatService(
 {
     public const int MaxMessageLength = 200_000;
     public const int MaxToolCallsPerTurn = 64;
+    public const int MaxConcurrentReadOnlyToolCalls = 4;
     public const int MaxToolResultLength = AiToolInvoker.MaxToolResultLength;
 
     public bool IsConfigured => options.Enabled && !string.IsNullOrWhiteSpace(options.ApiKey) && !string.IsNullOrWhiteSpace(options.Model);
@@ -451,38 +452,127 @@ public sealed class AiChatService(
 
             await SaveOrThrowConflictAsync(cancellationToken);
 
-            for (var index = 0; index < order.Count; index++)
+            var index = 0;
+            while (index < order.Count)
             {
-                var id = order[index];
-                var call = calls[id];
-                var toolName = call.Name ?? "";
-                string result;
-                bool isError;
+                if (IsEligibleParallelReadOnlyCall(index, order, calls, mode))
+                {
+                    var batchEnd = index + 1;
+                    while (batchEnd < order.Count && IsEligibleParallelReadOnlyCall(batchEnd, order, calls, mode))
+                    {
+                        batchEnd++;
+                    }
+
+                    if (batchEnd - index > 1)
+                    {
+                        var batchCount = batchEnd - index;
+                        for (var i = index; i < batchEnd; i++)
+                        {
+                            var id = order[i];
+                            var call = calls[id];
+                            var toolName = call.Name ?? "";
+                            var args = call.Arguments is { Count: > 0 } ? JsonSerializer.Serialize(call.Arguments) : "{}";
+                            yield return new(
+                                "tool.started",
+                                new
+                                {
+                                    id,
+                                    name = toolName,
+                                    arguments = args,
+                                }
+                            );
+                        }
+
+                        var batchResults = new (string Result, bool IsError)[batchCount];
+                        await Parallel.ForEachAsync(
+                            Enumerable.Range(0, batchCount),
+                            new ParallelOptions
+                            {
+                                MaxDegreeOfParallelism = MaxConcurrentReadOnlyToolCalls,
+                                CancellationToken = cancellationToken,
+                            },
+                            async (offset, ct) =>
+                            {
+                                var call = calls[order[index + offset]];
+                                var toolName = call.Name ?? "";
+                                batchResults[offset] = await toolInvoker.ExecuteAsync(toolsByName, toolName, call.Arguments, mode, ct);
+                            }
+                        );
+
+                        for (var offset = 0; offset < batchCount; offset++)
+                        {
+                            var id = order[index + offset];
+                            var toolName = calls[id].Name ?? "";
+                            var (result, _) = batchResults[offset];
+
+                            chatMessages.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(id, result)]));
+                            sessionRepository.AddMessage(
+                                AiMessage.CreateTool(session.Id, nextSequence++, id, toolName, result, timeProvider.GetUtcNow())
+                            );
+                        }
+
+                        await SaveOrThrowConflictAsync(CancellationToken.None);
+
+                        for (var offset = 0; offset < batchCount; offset++)
+                        {
+                            var id = order[index + offset];
+                            var toolName = calls[id].Name ?? "";
+                            var (_, isError) = batchResults[offset];
+
+                            yield return new(
+                                "tool.finished",
+                                new
+                                {
+                                    id,
+                                    name = toolName,
+                                    isError,
+                                }
+                            );
+                        }
+
+                        index = batchEnd;
+                        continue;
+                    }
+                }
+
+                var singleId = order[index];
+                var singleCall = calls[singleId];
+                var singleToolName = singleCall.Name ?? "";
+                string singleResult;
+                bool singleIsError;
 
                 if (index >= MaxToolCallsPerTurn)
                 {
-                    result = JsonSerializer.Serialize(new { error = $"Maximum of {MaxToolCallsPerTurn} tool calls per turn exceeded." });
-                    isError = true;
+                    singleResult = JsonSerializer.Serialize(
+                        new { error = $"Maximum of {MaxToolCallsPerTurn} tool calls per turn exceeded." }
+                    );
+                    singleIsError = true;
                 }
                 else
                 {
-                    var args = call.Arguments is { Count: > 0 } ? JsonSerializer.Serialize(call.Arguments) : "{}";
+                    var args = singleCall.Arguments is { Count: > 0 } ? JsonSerializer.Serialize(singleCall.Arguments) : "{}";
                     yield return new(
                         "tool.started",
                         new
                         {
-                            id,
-                            name = toolName,
+                            id = singleId,
+                            name = singleToolName,
                             arguments = args,
                         }
                     );
 
-                    (result, isError) = await toolInvoker.ExecuteAsync(toolsByName, toolName, call.Arguments, mode, cancellationToken);
+                    (singleResult, singleIsError) = await toolInvoker.ExecuteAsync(
+                        toolsByName,
+                        singleToolName,
+                        singleCall.Arguments,
+                        mode,
+                        cancellationToken
+                    );
                 }
 
-                chatMessages.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(id, result)]));
+                chatMessages.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(singleId, singleResult)]));
                 sessionRepository.AddMessage(
-                    AiMessage.CreateTool(session.Id, nextSequence++, id, toolName, result, timeProvider.GetUtcNow())
+                    AiMessage.CreateTool(session.Id, nextSequence++, singleId, singleToolName, singleResult, timeProvider.GetUtcNow())
                 );
                 await SaveOrThrowConflictAsync(CancellationToken.None);
 
@@ -492,12 +582,14 @@ public sealed class AiChatService(
                         "tool.finished",
                         new
                         {
-                            id,
-                            name = toolName,
-                            isError,
+                            id = singleId,
+                            name = singleToolName,
+                            isError = singleIsError,
                         }
                     );
                 }
+
+                index++;
             }
         }
 
@@ -511,6 +603,20 @@ public sealed class AiChatService(
                 limitReached = true,
             }
         );
+    }
+
+    private bool IsEligibleParallelReadOnlyCall(
+        int index,
+        List<string> order,
+        Dictionary<string, FunctionCallContent> calls,
+        AiPermissionMode mode
+    )
+    {
+        if (index >= MaxToolCallsPerTurn)
+            return false;
+
+        var toolName = calls[order[index]].Name ?? "";
+        return tools.IsToolReadOnly(toolName) && tools.IsToolAllowed(toolName, mode);
     }
 
     private static FunctionCallContent MergeFunctionCall(string id, FunctionCallContent existing, FunctionCallContent incoming)
