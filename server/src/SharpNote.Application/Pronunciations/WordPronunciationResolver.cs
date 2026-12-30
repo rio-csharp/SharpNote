@@ -47,7 +47,7 @@ public sealed class WordPronunciationResolver(
 
         var now = timeProvider.GetUtcNow();
         var existing = await repository.FindByNormalizedWordAsync(normalized, cancellationToken);
-        if (!bypassAvailableCache && TryReturnExisting(existing, normalized, now) is { } fastResult)
+        if (!bypassAvailableCache && TryResolveCached(existing, normalized, now) is { } fastResult)
         {
             return fastResult;
         }
@@ -58,7 +58,7 @@ public sealed class WordPronunciationResolver(
         {
             now = timeProvider.GetUtcNow();
             existing = await repository.FindByNormalizedWordAsync(normalized, cancellationToken);
-            if (!bypassAvailableCache && TryReturnExisting(existing, normalized, now) is { } lockedResult)
+            if (!bypassAvailableCache && TryResolveCached(existing, normalized, now) is { } lockedResult)
             {
                 return lockedResult;
             }
@@ -158,7 +158,7 @@ public sealed class WordPronunciationResolver(
         }
     }
 
-    private Result<WordPronunciation>? TryReturnExisting(WordPronunciation? existing, string normalized, DateTimeOffset now)
+    internal Result<WordPronunciation>? TryResolveCached(WordPronunciation? existing, string normalized, DateTimeOffset now)
     {
         if (existing is null)
         {
