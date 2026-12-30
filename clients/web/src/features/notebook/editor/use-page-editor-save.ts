@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
+import { history } from '@tiptap/pm/history';
 import type { Editor } from '@tiptap/react';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { blockApi, type BlockResponse } from '@core/blocks/block-api';
@@ -19,6 +20,17 @@ import { diffBlocksToOps, hasBlockChanges, MaxBlockDepthError } from './block-di
 import { draftBaseline, type usePageDraft } from './use-page-draft';
 
 const MAX_OPS_PER_BATCH = 500;
+const historyKey = history().spec.key;
+
+function resetEditHistory(editor: Editor): void {
+  const state = editor.state;
+  const undoRedo = historyKey?.get(state);
+  if (!undoRedo) return;
+  const withoutHistory = state.reconfigure({
+    plugins: state.plugins.filter((plugin) => plugin !== undoRedo),
+  });
+  editor.view.updateState(withoutHistory.reconfigure({ plugins: state.plugins }));
+}
 
 export class BatchLimitError extends Error {
   readonly count: number;
@@ -318,6 +330,7 @@ export function usePageEditorSave({
         return;
       }
     } else if (!canEdit) return;
+    resetEditHistory(editor);
     baselineRef.current = blocks;
     isDirtyRef.current = restore;
     onDirtyChangeRef.current?.(restore);
