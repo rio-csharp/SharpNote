@@ -447,6 +447,27 @@ describe('PageEditor', () => {
     expect(screen.getByText('Hello SharpNote')).toBeInTheDocument();
   });
 
+  it.each(['block_not_found', 'block_parent_not_found', 'block_after_not_found'])(
+    'offers draft recovery when a save target disappeared: %s',
+    async (code) => {
+      const user = userEvent.setup();
+      vi.spyOn(blockApi, 'list').mockResolvedValue(makeBlocks());
+      vi.spyOn(blockApi, 'applyBatch').mockRejectedValueOnce(
+        new HttpError(404, 'Not Found', '/api/pages/page-1/blocks/batch', { code }),
+      );
+      const { container } = renderEditor();
+      await user.click(await screen.findByRole('button', { name: 'Edit' }));
+      const { editor } = container.querySelector<HTMLElement & { editor: Editor }>('.ProseMirror')!;
+      act(() => {
+        editor.commands.insertContent('local edit');
+      });
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByRole('button', { name: 'Reload latest' })).toBeEnabled();
+      expect(await downloadDraft(user)).toContain('local edit');
+      expect(editor.isEditable).toBe(true);
+    },
+  );
+
   it('keeps the editor mounted and preserves draft when conflict reload fails', async () => {
     const user = userEvent.setup();
     const listSpy = vi

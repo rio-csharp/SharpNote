@@ -2,7 +2,7 @@ import { useMutation } from '@tanstack/react-query';
 import type { Editor } from '@tiptap/react';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { blockApi, type BlockResponse } from '@core/blocks/block-api';
-import { describeProblem } from '@core/http/api-problem';
+import { describeProblem, readProblemCode } from '@core/http/api-problem';
 import { HttpError } from '@core/http/http-error';
 import type { TranslateFn } from '@core/i18n/translator';
 import { useAudioPlayerStore } from '@core/media/audio-player-store';
@@ -39,7 +39,11 @@ export function describeSaveError(error: unknown, t: TranslateFn): string | null
 }
 
 function isConflictError(error: unknown): boolean {
-  return error instanceof HttpError && error.status === 409;
+  if (!(error instanceof HttpError)) return false;
+  if (error.status === 409) return true;
+  if (error.status !== 404) return false;
+  const code = readProblemCode(error);
+  return code === 'block_not_found' || code === 'block_parent_not_found' || code === 'block_after_not_found';
 }
 
 function showReadOnlyDocument(
