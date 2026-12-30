@@ -22,7 +22,9 @@ internal static class PageBlockImporter
     )
     {
         if (mode is not (BlockImportModes.Append or BlockImportModes.Replace))
+        {
             return BlockErrors.InvalidPayload("Invalid import mode.");
+        }
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
         var grant = await accessResolver.RequireWritePageAsync(pageId, cancellationToken, lockForUpdate: true);
         if (!grant.IsSuccess)
@@ -76,11 +78,7 @@ internal static class PageBlockImporter
         }
         else
         {
-            var existingRoots = existing
-                .Where(block => block.ParentBlockId is null)
-                .OrderBy(block => block.SortKey, StringComparer.Ordinal)
-                .ThenBy(block => block.Id)
-                .ToList();
+            var existingRoots = existing.Where(block => block.ParentBlockId is null).Order(Block.OrderComparer).ToList();
 
             var created = MaterializeRoots(page.Id, parsed, existingRoots);
             if (created.Count > 0)
@@ -106,11 +104,7 @@ internal static class PageBlockImporter
 
         await transaction.CommitAsync(cancellationToken);
 
-        var ordered = resultingBlocks
-            .OrderBy(block => block.SortKey, StringComparer.Ordinal)
-            .ThenBy(block => block.Id)
-            .Select(BlockResponse.From)
-            .ToList();
+        var ordered = resultingBlocks.Order(Block.OrderComparer).Select(BlockResponse.From).ToList();
 
         return Result.Success<IReadOnlyList<BlockResponse>>(ordered);
     }

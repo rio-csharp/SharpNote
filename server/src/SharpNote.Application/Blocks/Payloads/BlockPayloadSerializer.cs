@@ -10,7 +10,6 @@ public static class BlockPayloadSerializer
 {
     public const int MaxTableColumns = 50;
     public const int MaxTableRows = 500;
-    public const int MaxImageUrlLength = 2048;
     public const int MaxLanguageLength = 64;
     public const int MaxCaptionLength = 500;
     public const int MaxAltLength = 500;
@@ -64,137 +63,31 @@ public static class BlockPayloadSerializer
 
     public static NormalizedBlockPayload Serialize(string type, object payload)
     {
+        if (payload is not BlockPayload typedPayload)
+        {
+            throw new ArgumentException($"Unsupported payload instance for block type '{type}'.", nameof(payload));
+        }
+
+        return Serialize(type, typedPayload);
+    }
+
+    public static NormalizedBlockPayload Serialize(string type, BlockPayload payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream, WriterOptions))
         {
             writer.WriteStartObject();
-            switch (type)
-            {
-                case BlockTypes.Paragraph:
-                    WriteSpansProperty(writer, ((ParagraphPayload)payload).Spans);
-                    break;
-                case BlockTypes.Heading:
-                    var heading = (HeadingPayload)payload;
-                    writer.WriteNumber("level", heading.Level);
-                    WriteSpansProperty(writer, heading.Spans);
-                    break;
-                case BlockTypes.Quote:
-                    WriteSpansProperty(writer, ((QuotePayload)payload).Spans);
-                    break;
-                case BlockTypes.Callout:
-                    var callout = (CalloutPayload)payload;
-                    writer.WriteString("variant", FormatCalloutVariant(callout.Variant));
-                    WriteSpansProperty(writer, callout.Spans);
-                    break;
-                case BlockTypes.Toggle:
-                    WriteSpansProperty(writer, ((TogglePayload)payload).Spans);
-                    break;
-                case BlockTypes.BulletedList:
-                    WriteSpansProperty(writer, ((BulletedListPayload)payload).Spans);
-                    break;
-                case BlockTypes.NumberedList:
-                    var numbered = (NumberedListPayload)payload;
-                    if (numbered.Start is { } start)
-                    {
-                        writer.WriteNumber("start", start);
-                    }
-                    WriteSpansProperty(writer, numbered.Spans);
-                    break;
-                case BlockTypes.Todo:
-                    var todo = (TodoPayload)payload;
-                    writer.WriteBoolean("checked", todo.Checked);
-                    WriteSpansProperty(writer, todo.Spans);
-                    break;
-                case BlockTypes.Code:
-                    var code = (CodePayload)payload;
-                    writer.WriteString("code", code.Code);
-                    writer.WriteString("language", code.Language);
-                    if (code.Caption is not null)
-                    {
-                        writer.WriteString("caption", code.Caption);
-                    }
-                    break;
-                case BlockTypes.Divider:
-                    break;
-                case BlockTypes.Table:
-                    var table = (TablePayload)payload;
-                    writer.WritePropertyName("alignments");
-                    writer.WriteStartArray();
-                    foreach (var alignment in table.Alignments)
-                    {
-                        writer.WriteStringValue(FormatAlignment(alignment));
-                    }
-                    writer.WriteEndArray();
-                    if (table.Header is not null)
-                    {
-                        writer.WritePropertyName("header");
-                        writer.WriteStartArray();
-                        foreach (var cell in table.Header)
-                        {
-                            WriteSpansArray(writer, cell);
-                        }
-                        writer.WriteEndArray();
-                    }
-                    writer.WritePropertyName("rows");
-                    writer.WriteStartArray();
-                    foreach (var row in table.Rows)
-                    {
-                        writer.WriteStartArray();
-                        foreach (var cell in row)
-                        {
-                            WriteSpansArray(writer, cell);
-                        }
-                        writer.WriteEndArray();
-                    }
-                    writer.WriteEndArray();
-                    break;
-                case BlockTypes.Image:
-                    var image = (ImagePayload)payload;
-                    writer.WriteString("url", image.Url);
-                    if (image.Alt is not null)
-                    {
-                        writer.WriteString("alt", image.Alt);
-                    }
-                    if (image.Caption is not null)
-                    {
-                        writer.WriteString("caption", image.Caption);
-                    }
-                    break;
-                case BlockTypes.Audio:
-                    var audio = (AudioPayload)payload;
-                    writer.WriteString("url", audio.Url);
-                    if (audio.Title is not null)
-                    {
-                        writer.WriteString("title", audio.Title);
-                    }
-                    if (audio.SubtitleUrl is not null)
-                    {
-                        writer.WriteString("subtitleUrl", audio.SubtitleUrl);
-                    }
-                    if (audio.Caption is not null)
-                    {
-                        writer.WriteString("caption", audio.Caption);
-                    }
-                    break;
-                case BlockTypes.Math:
-                    writer.WriteString("expression", ((MathPayload)payload).Expression);
-                    break;
-                case BlockTypes.Footnote:
-                    var footnote = (FootnotePayload)payload;
-                    writer.WriteString("identifier", footnote.Identifier);
-                    WriteSpansProperty(writer, footnote.Spans);
-                    break;
-                default:
-                    throw new ArgumentException($"Unknown block type '{type}'.", nameof(type));
-            }
+            WritePayload(writer, type, payload);
             writer.WriteEndObject();
         }
 
         var json = Encoding.UTF8.GetString(stream.ToArray());
-        return new NormalizedBlockPayload(json, ExtractPlainText(type, payload));
+        return new NormalizedBlockPayload(json, ExtractPlainText(payload));
     }
 
-    public static object Deserialize(string type, string contentJson)
+    public static BlockPayload Deserialize(string type, string contentJson)
     {
         using var document = JsonDocument.Parse(contentJson);
         if (!TryParsePayload(type, document.RootElement, out var payload, out var error))
@@ -205,44 +98,100 @@ public static class BlockPayloadSerializer
         return payload!;
     }
 
-    public static bool IsValidImageUrl(string? url, out string normalized)
+    private static void WritePayload(Utf8JsonWriter writer, string type, BlockPayload payload)
     {
-        normalized = string.Empty;
-        if (string.IsNullOrWhiteSpace(url))
+        switch (type, payload)
         {
-            return false;
-        }
+            case (BlockTypes.Paragraph, ParagraphPayload paragraph):
+                BlockMarkSerializer.WriteSpansProperty(writer, paragraph.Spans);
+                break;
+            case (BlockTypes.Heading, HeadingPayload heading):
+                writer.WriteNumber("level", heading.Level);
+                BlockMarkSerializer.WriteSpansProperty(writer, heading.Spans);
+                break;
+            case (BlockTypes.Quote, QuotePayload quote):
+                BlockMarkSerializer.WriteSpansProperty(writer, quote.Spans);
+                break;
+            case (BlockTypes.Callout, CalloutPayload callout):
+                writer.WriteString("variant", FormatCalloutVariant(callout.Variant));
+                BlockMarkSerializer.WriteSpansProperty(writer, callout.Spans);
+                break;
+            case (BlockTypes.Toggle, TogglePayload toggle):
+                BlockMarkSerializer.WriteSpansProperty(writer, toggle.Spans);
+                break;
+            case (BlockTypes.BulletedList, BulletedListPayload bullet):
+                BlockMarkSerializer.WriteSpansProperty(writer, bullet.Spans);
+                break;
+            case (BlockTypes.NumberedList, NumberedListPayload numbered):
+                if (numbered.Start is { } start)
+                {
+                    writer.WriteNumber("start", start);
+                }
 
-        var trimmed = url.Trim();
-        if (trimmed.Length > MaxImageUrlLength || trimmed.Any(char.IsControl))
-        {
-            return false;
-        }
+                BlockMarkSerializer.WriteSpansProperty(writer, numbered.Spans);
+                break;
+            case (BlockTypes.Todo, TodoPayload todo):
+                writer.WriteBoolean("checked", todo.Checked);
+                BlockMarkSerializer.WriteSpansProperty(writer, todo.Spans);
+                break;
+            case (BlockTypes.Code, CodePayload code):
+                writer.WriteString("code", code.Code);
+                writer.WriteString("language", code.Language);
+                if (code.Caption is not null)
+                {
+                    writer.WriteString("caption", code.Caption);
+                }
 
-        if (trimmed.StartsWith('/') && !trimmed.StartsWith("//", StringComparison.Ordinal))
-        {
-            normalized = trimmed;
-            return true;
-        }
+                break;
+            case (BlockTypes.Divider, DividerPayload):
+                break;
+            case (BlockTypes.Table, TablePayload table):
+                BlockTableSerializer.Write(writer, table);
+                break;
+            case (BlockTypes.Image, ImagePayload image):
+                writer.WriteString("url", image.Url);
+                if (image.Alt is not null)
+                {
+                    writer.WriteString("alt", image.Alt);
+                }
 
-        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
-        {
-            return false;
-        }
+                if (image.Caption is not null)
+                {
+                    writer.WriteString("caption", image.Caption);
+                }
 
-        if (
-            !string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-        )
-        {
-            return false;
-        }
+                break;
+            case (BlockTypes.Audio, AudioPayload audio):
+                writer.WriteString("url", audio.Url);
+                if (audio.Title is not null)
+                {
+                    writer.WriteString("title", audio.Title);
+                }
 
-        normalized = trimmed;
-        return true;
+                if (audio.SubtitleUrl is not null)
+                {
+                    writer.WriteString("subtitleUrl", audio.SubtitleUrl);
+                }
+
+                if (audio.Caption is not null)
+                {
+                    writer.WriteString("caption", audio.Caption);
+                }
+
+                break;
+            case (BlockTypes.Math, MathPayload math):
+                writer.WriteString("expression", math.Expression);
+                break;
+            case (BlockTypes.Footnote, FootnotePayload footnote):
+                writer.WriteString("identifier", footnote.Identifier);
+                BlockMarkSerializer.WriteSpansProperty(writer, footnote.Spans);
+                break;
+            default:
+                throw new ArgumentException($"Unknown block type '{type}' or mismatched payload '{payload.GetType().Name}'.", nameof(type));
+        }
     }
 
-    private static bool TryParsePayload(string type, JsonElement root, out object? payload, out Error? error)
+    private static bool TryParsePayload(string type, JsonElement root, out BlockPayload? payload, out Error? error)
     {
         payload = null;
         error = null;
@@ -250,10 +199,11 @@ public static class BlockPayloadSerializer
         switch (type)
         {
             case BlockTypes.Paragraph:
-                if (!TryReadSpansProperty(root, out var paragraphSpans, out error))
+                if (!BlockMarkSerializer.TryReadSpansProperty(root, out var paragraphSpans, out error))
                 {
                     return false;
                 }
+
                 payload = new ParagraphPayload(paragraphSpans);
                 return true;
 
@@ -269,18 +219,21 @@ public static class BlockPayloadSerializer
                     error = BlockErrors.InvalidPayload("Heading level must be an integer between 1 and 6.");
                     return false;
                 }
-                if (!TryReadSpansProperty(root, out var headingSpans, out error))
+
+                if (!BlockMarkSerializer.TryReadSpansProperty(root, out var headingSpans, out error))
                 {
                     return false;
                 }
+
                 payload = new HeadingPayload(level, headingSpans);
                 return true;
 
             case BlockTypes.Quote:
-                if (!TryReadSpansProperty(root, out var quoteSpans, out error))
+                if (!BlockMarkSerializer.TryReadSpansProperty(root, out var quoteSpans, out error))
                 {
                     return false;
                 }
+
                 payload = new QuotePayload(quoteSpans);
                 return true;
 
@@ -294,26 +247,30 @@ public static class BlockPayloadSerializer
                     error = BlockErrors.InvalidPayload("Callout variant must be one of: note, tip, important, warning, caution.");
                     return false;
                 }
-                if (!TryReadSpansProperty(root, out var calloutSpans, out error))
+
+                if (!BlockMarkSerializer.TryReadSpansProperty(root, out var calloutSpans, out error))
                 {
                     return false;
                 }
+
                 payload = new CalloutPayload(variant, calloutSpans);
                 return true;
 
             case BlockTypes.Toggle:
-                if (!TryReadSpansProperty(root, out var toggleSpans, out error))
+                if (!BlockMarkSerializer.TryReadSpansProperty(root, out var toggleSpans, out error))
                 {
                     return false;
                 }
+
                 payload = new TogglePayload(toggleSpans);
                 return true;
 
             case BlockTypes.BulletedList:
-                if (!TryReadSpansProperty(root, out var bulletSpans, out error))
+                if (!BlockMarkSerializer.TryReadSpansProperty(root, out var bulletSpans, out error))
                 {
                     return false;
                 }
+
                 payload = new BulletedListPayload(bulletSpans);
                 return true;
 
@@ -326,12 +283,15 @@ public static class BlockPayloadSerializer
                         error = BlockErrors.InvalidPayload("Numbered list start must be an integer >= 1.");
                         return false;
                     }
+
                     start = startVal;
                 }
-                if (!TryReadSpansProperty(root, out var numberedSpans, out error))
+
+                if (!BlockMarkSerializer.TryReadSpansProperty(root, out var numberedSpans, out error))
                 {
                     return false;
                 }
+
                 payload = new NumberedListPayload(numberedSpans, start);
                 return true;
 
@@ -344,10 +304,12 @@ public static class BlockPayloadSerializer
                     error = BlockErrors.InvalidPayload("Todo 'checked' must be a boolean.");
                     return false;
                 }
-                if (!TryReadSpansProperty(root, out var todoSpans, out error))
+
+                if (!BlockMarkSerializer.TryReadSpansProperty(root, out var todoSpans, out error))
                 {
                     return false;
                 }
+
                 payload = new TodoPayload(checkedEl.GetBoolean(), todoSpans);
                 return true;
 
@@ -357,6 +319,7 @@ public static class BlockPayloadSerializer
                     error = BlockErrors.InvalidPayload("Code block 'code' must be a string.");
                     return false;
                 }
+
                 var language = string.Empty;
                 if (root.TryGetProperty("language", out var langEl) && langEl.ValueKind != JsonValueKind.Null)
                 {
@@ -365,6 +328,7 @@ public static class BlockPayloadSerializer
                         error = BlockErrors.InvalidPayload("Code block 'language' must be a string.");
                         return false;
                     }
+
                     language = langEl.GetString()!.Trim();
                     if (language.Length > MaxLanguageLength)
                     {
@@ -372,10 +336,12 @@ public static class BlockPayloadSerializer
                         return false;
                     }
                 }
+
                 if (!TryReadOptionalString(root, "caption", MaxCaptionLength, out var codeCaption, out error))
                 {
                     return false;
                 }
+
                 var normalizedCode = codeEl.GetString()!.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
                 payload = new CodePayload(normalizedCode, language, codeCaption);
                 return true;
@@ -385,26 +351,35 @@ public static class BlockPayloadSerializer
                 return true;
 
             case BlockTypes.Table:
-                return TryParseTable(root, out payload, out error);
+                if (!BlockTableSerializer.TryParse(root, out var tablePayload, out error))
+                {
+                    return false;
+                }
+
+                payload = tablePayload;
+                return true;
 
             case BlockTypes.Image:
                 if (
                     !root.TryGetProperty("url", out var urlEl)
                     || urlEl.ValueKind != JsonValueKind.String
-                    || !IsValidImageUrl(urlEl.GetString(), out var normalizedUrl)
+                    || !Mark.IsValidMediaUrl(urlEl.GetString(), out var normalizedUrl)
                 )
                 {
                     error = BlockErrors.InvalidPayload("Image 'url' must be an http(s) URL or site-relative path.");
                     return false;
                 }
+
                 if (!TryReadOptionalString(root, "alt", MaxAltLength, out var alt, out error))
                 {
                     return false;
                 }
+
                 if (!TryReadOptionalString(root, "caption", MaxCaptionLength, out var imageCaption, out error))
                 {
                     return false;
                 }
+
                 payload = new ImagePayload(normalizedUrl, alt, imageCaption);
                 return true;
 
@@ -418,10 +393,12 @@ public static class BlockPayloadSerializer
                     error = BlockErrors.InvalidPayload("Audio 'url' must be an http(s) URL or site-relative path.");
                     return false;
                 }
+
                 if (!TryReadOptionalString(root, "title", MaxAltLength, out var audioTitle, out error))
                 {
                     return false;
                 }
+
                 string? normalizedSubtitleUrl = null;
                 if (root.TryGetProperty("subtitleUrl", out var subUrlEl) && subUrlEl.ValueKind != JsonValueKind.Null)
                 {
@@ -439,13 +416,16 @@ public static class BlockPayloadSerializer
                             error = BlockErrors.InvalidPayload("Audio 'subtitleUrl' must be an http(s) URL or site-relative path.");
                             return false;
                         }
+
                         normalizedSubtitleUrl = parsedSubUrl;
                     }
                 }
+
                 if (!TryReadOptionalString(root, "caption", MaxCaptionLength, out var audioCaption, out error))
                 {
                     return false;
                 }
+
                 payload = new AudioPayload(normalizedAudioUrl, audioTitle, normalizedSubtitleUrl, audioCaption);
                 return true;
 
@@ -455,6 +435,7 @@ public static class BlockPayloadSerializer
                     error = BlockErrors.InvalidPayload("Math block 'expression' must be a string.");
                     return false;
                 }
+
                 var normalizedExpr = exprEl.GetString()!.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
                 payload = new MathPayload(normalizedExpr);
                 return true;
@@ -469,305 +450,17 @@ public static class BlockPayloadSerializer
                     error = BlockErrors.InvalidPayload("Footnote 'identifier' must be a non-empty token without whitespace.");
                     return false;
                 }
-                if (!TryReadSpansProperty(root, out var footnoteSpans, out error))
+
+                if (!BlockMarkSerializer.TryReadSpansProperty(root, out var footnoteSpans, out error))
                 {
                     return false;
                 }
+
                 payload = new FootnotePayload(normalizedId, footnoteSpans);
                 return true;
 
             default:
                 error = BlockErrors.InvalidType(type);
-                return false;
-        }
-    }
-
-    private static bool TryParseTable(JsonElement root, out object? payload, out Error? error)
-    {
-        payload = null;
-        error = null;
-
-        if (!root.TryGetProperty("alignments", out var alignmentsEl) || alignmentsEl.ValueKind != JsonValueKind.Array)
-        {
-            error = BlockErrors.InvalidPayload("Table 'alignments' must be an array.");
-            return false;
-        }
-
-        var alignments = new List<TableColumnAlignment>();
-        foreach (var item in alignmentsEl.EnumerateArray())
-        {
-            if (item.ValueKind != JsonValueKind.String || !TryParseAlignment(item.GetString(), out var alignment))
-            {
-                error = BlockErrors.InvalidPayload("Table alignment must be one of: none, left, center, right.");
-                return false;
-            }
-            alignments.Add(alignment);
-        }
-
-        if (alignments.Count == 0 || alignments.Count > MaxTableColumns)
-        {
-            error = BlockErrors.InvalidPayload($"Table must have between 1 and {MaxTableColumns} columns.");
-            return false;
-        }
-
-        IReadOnlyList<Spans>? header = null;
-        if (root.TryGetProperty("header", out var headerEl) && headerEl.ValueKind != JsonValueKind.Null)
-        {
-            if (headerEl.ValueKind != JsonValueKind.Array)
-            {
-                error = BlockErrors.InvalidPayload("Table 'header' must be an array of cells or null.");
-                return false;
-            }
-
-            if (!TryReadTableRow(headerEl, alignments.Count, out var parsedHeader, out error))
-            {
-                return false;
-            }
-
-            header = parsedHeader;
-        }
-
-        if (!root.TryGetProperty("rows", out var rowsEl) || rowsEl.ValueKind != JsonValueKind.Array)
-        {
-            error = BlockErrors.InvalidPayload("Table 'rows' must be an array.");
-            return false;
-        }
-
-        var rows = new List<IReadOnlyList<Spans>>();
-        foreach (var rowEl in rowsEl.EnumerateArray())
-        {
-            if (rows.Count >= MaxTableRows)
-            {
-                error = BlockErrors.InvalidPayload($"Table cannot have more than {MaxTableRows} rows.");
-                return false;
-            }
-
-            if (rowEl.ValueKind != JsonValueKind.Array || !TryReadTableRow(rowEl, alignments.Count, out var parsedRow, out error))
-            {
-                error ??= BlockErrors.InvalidPayload("Each table row must be an array of cells.");
-                return false;
-            }
-
-            rows.Add(parsedRow!);
-        }
-
-        payload = new TablePayload(alignments, header, rows);
-        return true;
-    }
-
-    private static bool TryReadTableRow(JsonElement rowEl, int expectedColumns, out IReadOnlyList<Spans>? cells, out Error? error)
-    {
-        cells = null;
-        error = null;
-
-        var list = new List<Spans>(expectedColumns);
-        foreach (var cellEl in rowEl.EnumerateArray())
-        {
-            if (!TryReadSpansArray(cellEl, out var cellSpans, out error))
-            {
-                return false;
-            }
-            list.Add(cellSpans);
-        }
-
-        if (list.Count != expectedColumns)
-        {
-            error = BlockErrors.InvalidPayload($"Each table row must contain exactly {expectedColumns} cells.");
-            return false;
-        }
-
-        cells = list;
-        return true;
-    }
-
-    private static bool TryReadSpansProperty(JsonElement root, out Spans spans, out Error? error)
-    {
-        spans = Spans.Empty;
-        error = null;
-
-        if (!root.TryGetProperty("spans", out var spansEl))
-        {
-            error = BlockErrors.InvalidPayload("Block content must include a 'spans' array.");
-            return false;
-        }
-
-        return TryReadSpansArray(spansEl, out spans, out error);
-    }
-
-    private static bool TryReadSpansArray(JsonElement spansEl, out Spans spans, out Error? error)
-    {
-        spans = Spans.Empty;
-        error = null;
-
-        if (spansEl.ValueKind != JsonValueKind.Array)
-        {
-            error = BlockErrors.InvalidPayload("'spans' must be an array.");
-            return false;
-        }
-
-        var list = new List<TextSpan>();
-        foreach (var item in spansEl.EnumerateArray())
-        {
-            if (item.ValueKind != JsonValueKind.Object)
-            {
-                error = BlockErrors.InvalidPayload("Each span must be an object.");
-                return false;
-            }
-
-            if (!item.TryGetProperty("text", out var textEl) || textEl.ValueKind != JsonValueKind.String)
-            {
-                error = BlockErrors.InvalidPayload("Each span must have a string 'text' property.");
-                return false;
-            }
-
-            var marks = new List<Mark>();
-            if (item.TryGetProperty("marks", out var marksEl) && marksEl.ValueKind != JsonValueKind.Null)
-            {
-                if (marksEl.ValueKind != JsonValueKind.Array)
-                {
-                    error = BlockErrors.InvalidPayload("Span 'marks' must be an array.");
-                    return false;
-                }
-
-                foreach (var markEl in marksEl.EnumerateArray())
-                {
-                    if (!TryParseMark(markEl, out var mark, out error))
-                    {
-                        return false;
-                    }
-                    marks.Add(mark!);
-                }
-            }
-
-            list.Add(new TextSpan(textEl.GetString()!, marks));
-        }
-
-        spans = Spans.Create(list);
-        return true;
-    }
-
-    private static bool TryParseMark(JsonElement markEl, out Mark? mark, out Error? error)
-    {
-        mark = null;
-        error = null;
-
-        if (
-            markEl.ValueKind != JsonValueKind.Object
-            || !markEl.TryGetProperty("kind", out var kindEl)
-            || kindEl.ValueKind != JsonValueKind.String
-        )
-        {
-            error = BlockErrors.InvalidPayload("Each mark must be an object with a string 'kind'.");
-            return false;
-        }
-
-        var kind = kindEl.GetString()!;
-        switch (kind)
-        {
-            case MarkKinds.Bold:
-                mark = Mark.Bold;
-                return true;
-            case MarkKinds.Italic:
-                mark = Mark.Italic;
-                return true;
-            case MarkKinds.Underline:
-                mark = Mark.Underline;
-                return true;
-            case MarkKinds.Strike:
-                mark = Mark.Strike;
-                return true;
-            case MarkKinds.Code:
-                mark = Mark.Code;
-                return true;
-            case MarkKinds.Kbd:
-                mark = Mark.Kbd;
-                return true;
-            case MarkKinds.Sup:
-                mark = Mark.Sup;
-                return true;
-            case MarkKinds.Sub:
-                mark = Mark.Sub;
-                return true;
-            case MarkKinds.Math:
-                mark = Mark.Math;
-                return true;
-            case MarkKinds.Link:
-                if (
-                    !markEl.TryGetProperty("href", out var hrefEl)
-                    || hrefEl.ValueKind != JsonValueKind.String
-                    || !Mark.IsValidLinkHref(hrefEl.GetString(), out var normalizedHref)
-                )
-                {
-                    error = BlockErrors.InvalidPayload("Link mark 'href' must be an http(s), mailto, or #anchor URL.");
-                    return false;
-                }
-                mark = Mark.CreateLink(normalizedHref);
-                return true;
-            case MarkKinds.Color:
-                if (
-                    !markEl.TryGetProperty("name", out var colorEl)
-                    || colorEl.ValueKind != JsonValueKind.String
-                    || !TryParsePaletteColor(colorEl.GetString(), out var color)
-                )
-                {
-                    error = BlockErrors.InvalidPayload("Color mark 'name' is invalid.");
-                    return false;
-                }
-                mark = Mark.CreateColor(color);
-                return true;
-            case MarkKinds.Highlight:
-                if (
-                    !markEl.TryGetProperty("name", out var highlightEl)
-                    || highlightEl.ValueKind != JsonValueKind.String
-                    || !TryParsePaletteColor(highlightEl.GetString(), out var highlight)
-                )
-                {
-                    error = BlockErrors.InvalidPayload("Highlight mark 'name' is invalid.");
-                    return false;
-                }
-                mark = Mark.CreateHighlight(highlight);
-                return true;
-            case MarkKinds.FootnoteRef:
-                if (
-                    !markEl.TryGetProperty("id", out var fnIdEl)
-                    || fnIdEl.ValueKind != JsonValueKind.String
-                    || !Mark.IsValidFootnoteId(fnIdEl.GetString(), out var normalizedFnId)
-                )
-                {
-                    error = BlockErrors.InvalidPayload("FootnoteRef mark 'id' is invalid.");
-                    return false;
-                }
-                mark = Mark.CreateFootnoteRef(normalizedFnId);
-                return true;
-            case MarkKinds.Pronunciation:
-                mark = Mark.Pronunciation;
-                return true;
-            case MarkKinds.Audio:
-                if (
-                    !markEl.TryGetProperty("href", out var audioHrefEl)
-                    || audioHrefEl.ValueKind != JsonValueKind.String
-                    || !Mark.IsValidMediaUrl(audioHrefEl.GetString(), out var normalizedAudioHref)
-                )
-                {
-                    error = BlockErrors.InvalidPayload("Audio mark 'href' must be an http(s) URL or site-relative path.");
-                    return false;
-                }
-                mark = Mark.CreateAudio(normalizedAudioHref);
-                return true;
-            case MarkKinds.AudioButton:
-                if (
-                    !markEl.TryGetProperty("href", out var audioBtnHrefEl)
-                    || audioBtnHrefEl.ValueKind != JsonValueKind.String
-                    || !Mark.IsValidMediaUrl(audioBtnHrefEl.GetString(), out var normalizedAudioBtnHref)
-                )
-                {
-                    error = BlockErrors.InvalidPayload("AudioButton mark 'href' must be an http(s) URL or site-relative path.");
-                    return false;
-                }
-                mark = Mark.CreateAudioButton(normalizedAudioBtnHref);
-                return true;
-            default:
-                error = BlockErrors.InvalidPayload($"Unknown mark kind '{kind}'.");
                 return false;
         }
     }
@@ -810,98 +503,41 @@ public static class BlockPayloadSerializer
         return true;
     }
 
-    private static void WriteSpansProperty(Utf8JsonWriter writer, Spans spans)
-    {
-        writer.WritePropertyName("spans");
-        WriteSpansArray(writer, spans);
-    }
-
-    private static void WriteSpansArray(Utf8JsonWriter writer, Spans spans)
-    {
-        writer.WriteStartArray();
-        foreach (var item in spans.Items)
+    private static string ExtractPlainText(BlockPayload payload) =>
+        payload switch
         {
-            writer.WriteStartObject();
-            writer.WriteString("text", item.Text);
-            if (item.Marks.Count > 0)
-            {
-                writer.WritePropertyName("marks");
-                writer.WriteStartArray();
-                foreach (var mark in item.Marks)
-                {
-                    writer.WriteStartObject();
-                    writer.WriteString("kind", mark.Kind);
-                    if (mark.Href is not null)
-                    {
-                        writer.WriteString("href", mark.Href);
-                    }
-                    if (mark.Color is { } color)
-                    {
-                        writer.WriteString("name", FormatPaletteColor(color));
-                    }
-                    if (mark.FootnoteId is not null)
-                    {
-                        writer.WriteString("id", mark.FootnoteId);
-                    }
-                    writer.WriteEndObject();
-                }
-                writer.WriteEndArray();
-            }
-            writer.WriteEndObject();
-        }
-        writer.WriteEndArray();
-    }
-
-    private static string ExtractPlainText(string type, object payload) =>
-        type switch
-        {
-            BlockTypes.Paragraph => ((ParagraphPayload)payload).Spans.ToPlainText(),
-            BlockTypes.Heading => ((HeadingPayload)payload).Spans.ToPlainText(),
-            BlockTypes.Quote => ((QuotePayload)payload).Spans.ToPlainText(),
-            BlockTypes.Callout => ((CalloutPayload)payload).Spans.ToPlainText(),
-            BlockTypes.Toggle => ((TogglePayload)payload).Spans.ToPlainText(),
-            BlockTypes.BulletedList => ((BulletedListPayload)payload).Spans.ToPlainText(),
-            BlockTypes.NumberedList => ((NumberedListPayload)payload).Spans.ToPlainText(),
-            BlockTypes.Todo => ((TodoPayload)payload).Spans.ToPlainText(),
-            BlockTypes.Code => ((CodePayload)payload).Code,
-            BlockTypes.Divider => string.Empty,
-            BlockTypes.Table => ExtractTablePlainText((TablePayload)payload),
-            BlockTypes.Image => ((ImagePayload)payload).Caption ?? ((ImagePayload)payload).Alt ?? string.Empty,
-            BlockTypes.Audio => ((AudioPayload)payload).Title ?? ((AudioPayload)payload).Caption ?? string.Empty,
-            BlockTypes.Math => ((MathPayload)payload).Expression,
-            BlockTypes.Footnote => ((FootnotePayload)payload).Spans.ToPlainText(),
+            ParagraphPayload p => p.Spans.ToPlainText(),
+            HeadingPayload h => h.Spans.ToPlainText(),
+            QuotePayload q => q.Spans.ToPlainText(),
+            CalloutPayload c => c.Spans.ToPlainText(),
+            TogglePayload t => t.Spans.ToPlainText(),
+            BulletedListPayload b => b.Spans.ToPlainText(),
+            NumberedListPayload n => n.Spans.ToPlainText(),
+            TodoPayload todo => todo.Spans.ToPlainText(),
+            CodePayload code => code.Code,
+            DividerPayload => string.Empty,
+            TablePayload table => BlockTableSerializer.ExtractPlainText(table),
+            ImagePayload image => image.Caption ?? image.Alt ?? string.Empty,
+            AudioPayload audio => audio.Title ?? audio.Caption ?? string.Empty,
+            MathPayload math => math.Expression,
+            FootnotePayload footnote => footnote.Spans.ToPlainText(),
             _ => string.Empty,
         };
 
-    private static string ExtractTablePlainText(TablePayload table)
-    {
-        var lines = new List<string>();
-        if (table.Header is not null)
-        {
-            lines.Add(string.Join('\t', table.Header.Select(cell => cell.ToPlainText())));
-        }
-
-        foreach (var row in table.Rows)
-        {
-            lines.Add(string.Join('\t', row.Select(cell => cell.ToPlainText())));
-        }
-
-        return string.Join('\n', lines);
-    }
-
     private static bool TryParseCalloutVariant(string? value, out CalloutVariant variant)
     {
-        variant = value switch
+        var parsed = value switch
         {
             "note" => CalloutVariant.Note,
             "tip" => CalloutVariant.Tip,
             "important" => CalloutVariant.Important,
             "warning" => CalloutVariant.Warning,
             "caution" => CalloutVariant.Caution,
-            _ => default,
+            _ => (CalloutVariant?)null,
         };
 
-        return value is "note" or "tip" or "important" or "warning" or "caution";
+        variant = parsed ?? default;
+        return parsed.HasValue;
     }
 
     private static string FormatCalloutVariant(CalloutVariant variant) =>
@@ -913,57 +549,5 @@ public static class BlockPayloadSerializer
             CalloutVariant.Warning => "warning",
             CalloutVariant.Caution => "caution",
             _ => throw new ArgumentOutOfRangeException(nameof(variant)),
-        };
-
-    private static bool TryParsePaletteColor(string? value, out PaletteColor color)
-    {
-        color = value switch
-        {
-            "primary" => PaletteColor.Primary,
-            "info" => PaletteColor.Info,
-            "success" => PaletteColor.Success,
-            "warning" => PaletteColor.Warning,
-            "danger" => PaletteColor.Danger,
-            "muted" => PaletteColor.Muted,
-            _ => default,
-        };
-
-        return value is "primary" or "info" or "success" or "warning" or "danger" or "muted";
-    }
-
-    private static string FormatPaletteColor(PaletteColor color) =>
-        color switch
-        {
-            PaletteColor.Primary => "primary",
-            PaletteColor.Info => "info",
-            PaletteColor.Success => "success",
-            PaletteColor.Warning => "warning",
-            PaletteColor.Danger => "danger",
-            PaletteColor.Muted => "muted",
-            _ => throw new ArgumentOutOfRangeException(nameof(color)),
-        };
-
-    private static bool TryParseAlignment(string? value, out TableColumnAlignment alignment)
-    {
-        alignment = value switch
-        {
-            "none" => TableColumnAlignment.None,
-            "left" => TableColumnAlignment.Left,
-            "center" => TableColumnAlignment.Center,
-            "right" => TableColumnAlignment.Right,
-            _ => default,
-        };
-
-        return value is "none" or "left" or "center" or "right";
-    }
-
-    private static string FormatAlignment(TableColumnAlignment alignment) =>
-        alignment switch
-        {
-            TableColumnAlignment.None => "none",
-            TableColumnAlignment.Left => "left",
-            TableColumnAlignment.Center => "center",
-            TableColumnAlignment.Right => "right",
-            _ => throw new ArgumentOutOfRangeException(nameof(alignment)),
         };
 }
