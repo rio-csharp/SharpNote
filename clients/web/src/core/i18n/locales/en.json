@@ -291,6 +291,7 @@
   "pages.aiError": "The AI request failed.",
   "problem.aiSessionNotFound": "The AI session no longer exists.",
   "problem.aiSessionTitleInvalid": "Session title must be between 1 and 120 characters.",
+  "problem.aiSessionBusy": "This chat is busy. Wait for the current reply to finish, then try again.",
   "problem.aiSessionConflict": "This session was modified concurrently. Please try again.",
   "pages.refreshTree": "Refresh page tree",
   "pages.refreshPage": "Refresh page",

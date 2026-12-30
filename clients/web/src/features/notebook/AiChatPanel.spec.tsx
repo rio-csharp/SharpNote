@@ -15,6 +15,21 @@ describe('AiChatPanel', () => {
     vi.restoreAllMocks();
   });
 
+  it('restores unsent text instead of showing a message rejected by a busy session', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(aiApiModule, 'streamAiChat').mockImplementation(() => {
+      throw new HttpError(409, 'Conflict', '/api/ai/chat/stream', { code: 'ai_session_busy' });
+    });
+    render(<AiChatPanel notebookId="nb-1" />);
+    const textarea = screen.getByLabelText('Ask SharpNote AI…');
+    await waitFor(() => expect(textarea).toBeEnabled());
+    await user.type(textarea, 'Keep this draft');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText(/This chat is busy/)).toBeInTheDocument();
+    expect(textarea).toHaveValue('Keep this draft');
+    expect(screen.queryByText('Keep this draft', { selector: ':not(textarea)' })).toBeNull();
+  });
+
   it('defaults to read mode, sends notebookId/pageId/mode, and handles auto-compaction into a new session', async () => {
     const user = userEvent.setup();
     const streamSpy = vi.spyOn(aiApiModule, 'streamAiChat').mockImplementation(async function* () {

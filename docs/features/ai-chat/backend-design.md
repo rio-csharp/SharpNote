@@ -14,6 +14,7 @@ See [requirements](requirements.md) and [architecture](../../architecture.md).
 | AI-T06 | Keep `SharpNoteToolRegistry.ToolInstructions` strictly synchronized with the active tool catalog and block/storage contracts (no references to removed tools such as `sign_media_urls`; reflect required `notebookId` on `create_media_upload_ticket` and omitted empty `marks`). |
 | AI-T07 | Retain `RateLimiterExtensions.AiPolicy`; default `MaxToolIterations = 64`, `MaxToolCallsPerTurn = 64`, `CompactThresholdTokens = 750_000`, `MaxOutputTokens = 0` (provider default), `MaxToolResultLength = 512_000`, and `MaxMessageLength = 200_000`. |
 | AI-T08 | Execute every AI tool invocation inside its own `AsyncServiceScope` via `IServiceScopeFactory` (`AiToolInvoker`, passing `scope.ServiceProvider` in `AIFunctionArguments.Services`) so each tool call gets an isolated `DbContext` and `UnitOfWork`, preventing failed tool mutations from leaking into subsequent `AiChatService` message saves. |
+| AI-T09 | Serialize writes to a session across API replicas using a nonblocking PostgreSQL advisory lock keyed by user and session. Acquire before reading history or publishing a new session, including automatic continuations. A run holds one connection but no long transaction until request disposal. Competing writes return HTTP 409 (`ai_session_busy`) before streaming; reads stay available. Deleting a compacted session also locks its direct continuations because `ON DELETE SET NULL` updates their row versions. |
 
 ## REST surface
 

@@ -5,6 +5,7 @@ import {
   type AiSessionSummaryResponse,
   type AiStreamEvent,
 } from '@core/ai/ai-api';
+import { describeProblem, readProblemCode } from '@core/http/api-problem';
 import { isAbortError } from '@core/http/http-client';
 import { useTranslator } from '@core/i18n/translator';
 import type { AiRunStatus, DisplayMessage } from './AiMessageList';
@@ -31,6 +32,7 @@ export interface UseAiStreamOptions {
   setStatus: Dispatch<SetStateAction<AiRunStatus>>;
   setError: Dispatch<SetStateAction<string | null>>;
   cancelSessionLoad: () => void;
+  onMissingSession: (id: string) => void;
   refreshSessions: (signal?: AbortSignal) => Promise<AiSessionSummaryResponse[]>;
   pinToBottom: () => void;
   onWorkspaceMutated?: () => void;
@@ -54,6 +56,7 @@ export function useAiStream({
   setStatus,
   setError,
   cancelSessionLoad,
+  onMissingSession,
   refreshSessions,
   pinToBottom,
   onWorkspaceMutated,
@@ -282,6 +285,16 @@ export function useAiStream({
     } catch (reason) {
       if (!mountedRef.current) return;
       flushPendingDelta();
+      const code = readProblemCode(reason);
+      if (code === 'ai_session_busy' || code === 'ai_session_not_found' || code === 'ai_session_compacted') {
+        setMessages((current) =>
+          current.filter((message) => message.id !== userMsg.id && message.id !== assistantMsg.id),
+        );
+        if (code === 'ai_session_not_found' && activeSessionId) onMissingSession(activeSessionId);
+        setInput(input);
+        setError(code === 'ai_session_compacted' ? t('pages.aiCompactedReadOnly') : describeProblem(reason, t).message);
+        return;
+      }
       if (!isAbortError(reason)) {
         setError(reason instanceof Error ? reason.message : t('pages.aiError'));
       }
@@ -307,6 +320,7 @@ export function useAiStream({
     mode,
     mountedRef,
     notebookId,
+    onMissingSession,
     pageId,
     pinToBottom,
     running,

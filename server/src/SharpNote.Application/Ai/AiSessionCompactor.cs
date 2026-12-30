@@ -61,6 +61,8 @@ public sealed class AiSessionCompactor(
         var newSession = AiSession.Create(oldSession.UserId, oldSession.NotebookId, oldSession.Title, now, oldSession.Id);
         var compactionMessage = AiMessage.CreateCompaction(newSession.Id, 1, summary, CompactionPreamble, now);
 
+        if (!await sessionRepository.TryLockForRequestAsync(newSession.UserId, newSession.Id, cancellationToken))
+            throw new AiChatException(AiChatService.SessionBusy.Message);
         sessionRepository.AddSession(newSession);
         sessionRepository.AddMessage(compactionMessage);
         await unitOfWork.SaveChangesAsync(cancellationToken);

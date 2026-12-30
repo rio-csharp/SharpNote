@@ -45,6 +45,7 @@ public sealed class AiController(AiChatService chat, ILogger<AiController> logge
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public Task<IActionResult> DeleteSession(Guid sessionId, CancellationToken cancellationToken) =>
         chat.DeleteSessionAsync(sessionId, cancellationToken).ToActionResult(this);
 

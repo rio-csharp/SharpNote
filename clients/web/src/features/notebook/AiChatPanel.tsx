@@ -51,10 +51,6 @@ export function AiChatPanel({
     [t],
   );
 
-  const activeSession = useMemo(
-    () => chat.sessions.find((session) => session.id === chat.activeSessionId) ?? null,
-    [chat.sessions, chat.activeSessionId],
-  );
   const inputDisabled =
     chat.running || chat.loadingSessions || chat.compacting || chat.activeCompacted;
 
@@ -267,10 +263,10 @@ export function AiChatPanel({
         </div>
       </form>
 
-      {chat.confirmDeleteOpen && chat.activeSessionId && (
+      {chat.deleteTarget && (
         <ConfirmModal
           title={t('pages.aiDeleteSessionTitle')}
-          body={t('pages.aiDeleteSessionBody', { title: activeSession?.title ?? '' })}
+          body={t('pages.aiDeleteSessionBody', { title: chat.deleteTarget.title })}
           cancelLabel={t('pages.aiRenameCancel')}
           confirmLabel={t('pages.aiDeleteSession')}
           confirmTone="danger"
