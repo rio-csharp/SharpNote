@@ -13,7 +13,7 @@ public sealed class MediaTools(ISender sender, IToolScopeAccessor scopeAccessor)
 {
     [SharpNoteTool(Name = "create_media_upload_ticket", RequiredMode = AiPermissionMode.Write)]
     [Description(
-        "Create a short-lived (15-minute), reusable stateless HTTP upload URL bound to a required notebookId for uploading any number of image, audio, or subtitle files via multipart/form-data (form field 'file') without needing an Authorization header. Rejects .md files (use import_page_markdown for Markdown). Neither success nor failure consumes the ticket or extends its expiry."
+        "Issue a 15-minute reusable HTTP upload ticket bound to notebookId for image, audio, or subtitle uploads (multipart/form-data, field 'file'; rejects .md)."
     )]
     public async Task<string> CreateMediaUploadTicket(
         [Description("Required notebook ID to bind uploaded media assets to.")] Guid notebookId,
@@ -31,7 +31,7 @@ public sealed class MediaTools(ISender sender, IToolScopeAccessor scopeAccessor)
     }
 
     [SharpNoteTool(Name = "get_media_quota", ReadOnly = true, Idempotent = true)]
-    [Description("Get the current user's media storage quota (usedBytes, maxTotalBytes, remainingBytes, maxFileSizeBytes).")]
+    [Description("Get the current user's media storage quota.")]
     public async Task<string> GetMediaQuota(CancellationToken cancellationToken = default) =>
         ToolExecution.UnwrapToJson(await sender.Send(new GetMediaQuotaQuery(), cancellationToken));
 

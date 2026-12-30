@@ -1,6 +1,9 @@
 import type { MovePageRequest, PageTreeNode } from '@core/pages/page-api';
 
 export const MAX_PAGE_DEPTH = 10;
+export const TREE_INDENT_PX = 14;
+export const TREE_ROW_BASE_PADDING_PX = 6;
+export const TREE_GUIDE_BASE_OFFSET_PX = 16;
 
 export type DropPosition = 'before' | 'inside' | 'after';
 

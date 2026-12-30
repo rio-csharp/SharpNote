@@ -1,13 +1,14 @@
 import type { Editor } from '@tiptap/react';
-import { useEffect, useRef, useState } from 'react';
-import type { PaletteColor } from '@core/blocks/block-api';
-import { describeProblem } from '@core/http/api-problem';
-import { useTranslator } from '@core/i18n/translator';
-import { mediaApi } from '@core/media/media-api';
-import { useEditorActiveUpload, useEditorNotebookId } from '@core/media/use-media-url';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslator, type MessageKey } from '@core/i18n/translator';
 import { handleToolbarKeyDown } from '@core/ui/roving-focus';
-import { PALETTE_COLORS } from './custom-marks';
+import {
+  AudioSubPanel,
+  ColorPaletteSubPanel,
+  LinkSubPanel,
+} from './FormattingBubbleSubPanels';
 import { TableToolbar } from './TableToolbar';
+import { useEditorMediaUpload } from './use-editor-media-upload';
 
 interface BubblePos {
   top: number;
@@ -19,41 +20,112 @@ export interface FormattingBubbleMenuProps {
   containerRef: React.RefObject<HTMLDivElement | null>;
 }
 
-const COLOR_DOT: Record<PaletteColor, string> = {
-  primary: 'bg-primary',
-  info: 'bg-info',
-  success: 'bg-success',
-  warning: 'bg-warning',
-  danger: 'bg-error',
-  muted: 'bg-muted',
-};
+interface TextMarkButtonConfig {
+  id: string;
+  labelKey: MessageKey;
+  markName: string;
+  toggle: (editor: Editor) => void;
+  content: ReactNode;
+}
+
+const TEXT_MARK_BUTTONS: readonly TextMarkButtonConfig[] = [
+  {
+    id: 'bold',
+    labelKey: 'editor.markBold',
+    markName: 'bold',
+    toggle: (ed) => ed.chain().focus().toggleBold().run(),
+    content: <strong aria-hidden="true">B</strong>,
+  },
+  {
+    id: 'italic',
+    labelKey: 'editor.markItalic',
+    markName: 'italic',
+    toggle: (ed) => ed.chain().focus().toggleItalic().run(),
+    content: <em aria-hidden="true">I</em>,
+  },
+  {
+    id: 'underline',
+    labelKey: 'editor.markUnderline',
+    markName: 'underline',
+    toggle: (ed) => ed.chain().focus().toggleUnderline().run(),
+    content: (
+      <span className="underline" aria-hidden="true">
+        U
+      </span>
+    ),
+  },
+  {
+    id: 'strike',
+    labelKey: 'editor.markStrike',
+    markName: 'strike',
+    toggle: (ed) => ed.chain().focus().toggleStrike().run(),
+    content: (
+      <span className="line-through" aria-hidden="true">
+        S
+      </span>
+    ),
+  },
+  {
+    id: 'code',
+    labelKey: 'editor.markCode',
+    markName: 'code',
+    toggle: (ed) => ed.chain().focus().toggleCode().run(),
+    content: <code aria-hidden="true">&lt;/&gt;</code>,
+  },
+  {
+    id: 'kbd',
+    labelKey: 'editor.markKbd',
+    markName: 'kbd',
+    toggle: (ed) => ed.chain().focus().toggleMark('kbd').run(),
+    content: <span aria-hidden="true">Kbd</span>,
+  },
+  {
+    id: 'superscript',
+    labelKey: 'editor.markSup',
+    markName: 'superscript',
+    toggle: (ed) => ed.chain().focus().toggleSuperscript().run(),
+    content: (
+      <span aria-hidden="true">
+        x<sup>2</sup>
+      </span>
+    ),
+  },
+  {
+    id: 'subscript',
+    labelKey: 'editor.markSub',
+    markName: 'subscript',
+    toggle: (ed) => ed.chain().focus().toggleSubscript().run(),
+    content: (
+      <span aria-hidden="true">
+        x<sub>2</sub>
+      </span>
+    ),
+  },
+];
 
 export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleMenuProps) {
   const t = useTranslator();
   const [pos, setPos] = useState<BubblePos | null>(null);
   const [inTable, setInTable] = useState(false);
-  const [subPanel, setSubPanel] = useState<'none' | 'link' | 'color' | 'highlight' | 'fn' | 'audio'>('none');
+  const [subPanel, setSubPanel] = useState<'none' | 'link' | 'color' | 'highlight' | 'fn' | 'audio'>(
+    'none',
+  );
   const [inputDraft, setInputDraft] = useState('');
-  const [audioUploading, setAudioUploading] = useState(false);
-  const [audioUploadError, setAudioUploadError] = useState<string | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const subPanelInputRef = useRef<HTMLInputElement>(null);
-  const audioFileInputRef = useRef<HTMLInputElement>(null);
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+  const {
+    inputRef: audioFileInputRef,
+    uploading: audioUploading,
+    error: audioUploadError,
+    clearError: clearAudioUploadError,
+    upload: uploadAudio,
+  } = useEditorMediaUpload({ editor, kind: 'audio' });
 
   useEffect(() => {
     if (subPanel === 'link' || subPanel === 'fn' || subPanel === 'audio') {
       subPanelInputRef.current?.focus();
     }
   }, [subPanel]);
-  const notebookId = useEditorNotebookId();
-  useEditorActiveUpload(audioUploading);
 
   useEffect(() => {
     const sync = () => {
@@ -133,43 +205,24 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
     } else {
       chain.extendMarkRange('audioMark').setMark('audioMark', { href: trimmed }).run();
     }
-    setAudioUploadError(null);
+    clearAudioUploadError();
     setSubPanel('none');
   }
 
-  async function handleAudioFileUpload(file: File | undefined): Promise<void> {
+  function handleAudioFileSelected(file: File | undefined): void {
     if (!file || editor.isDestroyed || !editor.isEditable) {
       return;
     }
     const docBeforeUpload = editor.state.doc;
     const { from, to } = editor.state.selection;
     const capturedRange = { from, to };
-    setAudioUploading(true);
-    setAudioUploadError(null);
-    try {
-      const uploaded = await mediaApi.upload(file, 'audio', notebookId);
-      if (
-        !mountedRef.current ||
-        editor.isDestroyed ||
-        !editor.isEditable ||
-        !editor.state.doc.eq(docBeforeUpload)
-      ) {
+    void uploadAudio(file, (uploaded) => {
+      if (!editor.state.doc.eq(docBeforeUpload)) {
         return;
       }
       setInputDraft(uploaded.url);
       applyAudioMark(uploaded.url, capturedRange);
-    } catch (error) {
-      if (mountedRef.current) {
-        setAudioUploadError(describeProblem(error, t).message);
-      }
-    } finally {
-      if (mountedRef.current) {
-        setAudioUploading(false);
-      }
-      if (audioFileInputRef.current) {
-        audioFileInputRef.current.value = '';
-      }
-    }
+    });
   }
 
   function insertInlineMathFromSelection(): void {
@@ -219,94 +272,23 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
               aria-label={t('editor.formattingTextGroup')}
               className="flex flex-wrap items-center gap-0.5"
             >
-            <button
-              type="button"
-              aria-label={t('editor.markBold')}
-              aria-pressed={editor.isActive('bold')}
-              title={t('editor.markBold')}
-              className={btnClass(editor.isActive('bold'))}
-              onClick={() => editor.chain().focus().toggleBold().run()}
-            >
-              <strong aria-hidden="true">B</strong>
-            </button>
-            <button
-              type="button"
-              aria-label={t('editor.markItalic')}
-              aria-pressed={editor.isActive('italic')}
-              title={t('editor.markItalic')}
-              className={btnClass(editor.isActive('italic'))}
-              onClick={() => editor.chain().focus().toggleItalic().run()}
-            >
-              <em aria-hidden="true">I</em>
-            </button>
-            <button
-              type="button"
-              aria-label={t('editor.markUnderline')}
-              aria-pressed={editor.isActive('underline')}
-              title={t('editor.markUnderline')}
-              className={btnClass(editor.isActive('underline'))}
-              onClick={() => editor.chain().focus().toggleUnderline().run()}
-            >
-              <span className="underline" aria-hidden="true">
-                U
-              </span>
-            </button>
-            <button
-              type="button"
-              aria-label={t('editor.markStrike')}
-              aria-pressed={editor.isActive('strike')}
-              title={t('editor.markStrike')}
-              className={btnClass(editor.isActive('strike'))}
-              onClick={() => editor.chain().focus().toggleStrike().run()}
-            >
-              <span className="line-through" aria-hidden="true">
-                S
-              </span>
-            </button>
-            <button
-              type="button"
-              aria-label={t('editor.markCode')}
-              aria-pressed={editor.isActive('code')}
-              title={t('editor.markCode')}
-              className={btnClass(editor.isActive('code'))}
-              onClick={() => editor.chain().focus().toggleCode().run()}
-            >
-              <code aria-hidden="true">&lt;/&gt;</code>
-            </button>
-            <button
-              type="button"
-              aria-label={t('editor.markKbd')}
-              aria-pressed={editor.isActive('kbd')}
-              title={t('editor.markKbd')}
-              className={btnClass(editor.isActive('kbd'))}
-              onClick={() => editor.chain().focus().toggleMark('kbd').run()}
-            >
-              <span aria-hidden="true">Kbd</span>
-            </button>
-            <button
-              type="button"
-              aria-label={t('editor.markSup')}
-              aria-pressed={editor.isActive('superscript')}
-              title={t('editor.markSup')}
-              className={btnClass(editor.isActive('superscript'))}
-              onClick={() => editor.chain().focus().toggleSuperscript().run()}
-            >
-              <span aria-hidden="true">
-                x<sup>2</sup>
-              </span>
-            </button>
-            <button
-              type="button"
-              aria-label={t('editor.markSub')}
-              aria-pressed={editor.isActive('subscript')}
-              title={t('editor.markSub')}
-              className={btnClass(editor.isActive('subscript'))}
-              onClick={() => editor.chain().focus().toggleSubscript().run()}
-            >
-              <span aria-hidden="true">
-                x<sub>2</sub>
-              </span>
-            </button>
+              {TEXT_MARK_BUTTONS.map((btn) => {
+                const label = t(btn.labelKey);
+                const active = editor.isActive(btn.markName);
+                return (
+                  <button
+                    key={btn.id}
+                    type="button"
+                    aria-label={label}
+                    aria-pressed={active}
+                    title={label}
+                    className={btnClass(active)}
+                    onClick={() => btn.toggle(editor)}
+                  >
+                    {btn.content}
+                  </button>
+                );
+              })}
             </div>
             <span
               role="separator"
@@ -318,226 +300,153 @@ export function FormattingBubbleMenu({ editor, containerRef }: FormattingBubbleM
               aria-label={t('editor.formattingInsertGroup')}
               className="flex flex-wrap items-center gap-0.5"
             >
-            <button
-              type="button"
-              aria-label={t('editor.markMath')}
-              title={t('editor.markMath')}
-              className={btnClass(false)}
-              onClick={insertInlineMathFromSelection}
-            >
-              <span aria-hidden="true">∑</span>
-            </button>
-            <button
-              type="button"
-              aria-label={t('editor.markLink')}
-              aria-pressed={editor.isActive('link') || subPanel === 'link'}
-              aria-expanded={subPanel === 'link'}
-              title={t('editor.markLink')}
-              className={btnClass(editor.isActive('link') || subPanel === 'link')}
-              onClick={() => {
-                const attrs = editor.getAttributes('link') as { href?: string };
-                setInputDraft(attrs.href ?? '');
-                setSubPanel((p) => (p === 'link' ? 'none' : 'link'));
-              }}
-            >
-              <span aria-hidden="true">🔗</span>
-            </button>
-            <button
-              type="button"
-              aria-label={t('editor.markColor')}
-              aria-pressed={editor.isActive('textColor') || subPanel === 'color'}
-              aria-expanded={subPanel === 'color'}
-              title={t('editor.markColor')}
-              className={btnClass(editor.isActive('textColor') || subPanel === 'color')}
-              onClick={() => setSubPanel((p) => (p === 'color' ? 'none' : 'color'))}
-            >
-              <span aria-hidden="true">A</span>
-            </button>
-            <button
-              type="button"
-              aria-label={t('editor.markHighlight')}
-              aria-pressed={editor.isActive('textHighlight') || subPanel === 'highlight'}
-              aria-expanded={subPanel === 'highlight'}
-              title={t('editor.markHighlight')}
-              className={btnClass(editor.isActive('textHighlight') || subPanel === 'highlight')}
-              onClick={() => setSubPanel((p) => (p === 'highlight' ? 'none' : 'highlight'))}
-            >
-              <span className="rounded bg-warning/35 px-1" aria-hidden="true">
-                H
-              </span>
-            </button>
-            <button
-              type="button"
-              aria-label={t('editor.markFootnoteRef')}
-              aria-pressed={editor.isActive('footnoteRef') || subPanel === 'fn'}
-              aria-expanded={subPanel === 'fn'}
-              title={t('editor.markFootnoteRef')}
-              className={btnClass(editor.isActive('footnoteRef') || subPanel === 'fn')}
-              onClick={() => {
-                const attrs = editor.getAttributes('footnoteRef') as { id?: string };
-                setInputDraft(attrs.id ?? '1');
-                setSubPanel((p) => (p === 'fn' ? 'none' : 'fn'));
-              }}
-            >
-              <span aria-hidden="true">[^]</span>
-            </button>
-            <button
-              type="button"
-              aria-label={t('editor.markPronunciation')}
-              aria-pressed={editor.isActive('wordPronunciation')}
-              title={t('editor.markPronunciation')}
-              className={btnClass(editor.isActive('wordPronunciation'))}
-              onClick={() => editor.chain().focus().toggleMark('wordPronunciation').run()}
-            >
-              <span aria-hidden="true">Aa🔊</span>
-            </button>
-            <button
-              type="button"
-              aria-label={t('editor.markAudio')}
-              aria-pressed={editor.isActive('audioMark') || subPanel === 'audio'}
-              aria-expanded={subPanel === 'audio'}
-              title={t('editor.markAudio')}
-              className={btnClass(editor.isActive('audioMark') || subPanel === 'audio')}
-              onClick={() => {
-                const attrs = editor.getAttributes('audioMark') as { href?: string };
-                setInputDraft(attrs.href ?? '');
-                setAudioUploadError(null);
-                setSubPanel((p) => (p === 'audio' ? 'none' : 'audio'));
-              }}
-            >
-              <span aria-hidden="true">♪</span>
-            </button>
+              <button
+                type="button"
+                aria-label={t('editor.markMath')}
+                title={t('editor.markMath')}
+                className={btnClass(false)}
+                onClick={insertInlineMathFromSelection}
+              >
+                <span aria-hidden="true">∑</span>
+              </button>
+              <button
+                type="button"
+                aria-label={t('editor.markLink')}
+                aria-pressed={editor.isActive('link') || subPanel === 'link'}
+                aria-expanded={subPanel === 'link'}
+                title={t('editor.markLink')}
+                className={btnClass(editor.isActive('link') || subPanel === 'link')}
+                onClick={() => {
+                  const attrs = editor.getAttributes('link') as { href?: string };
+                  setInputDraft(attrs.href ?? '');
+                  setSubPanel((p) => (p === 'link' ? 'none' : 'link'));
+                }}
+              >
+                <span aria-hidden="true">🔗</span>
+              </button>
+              <button
+                type="button"
+                aria-label={t('editor.markColor')}
+                aria-pressed={editor.isActive('textColor') || subPanel === 'color'}
+                aria-expanded={subPanel === 'color'}
+                title={t('editor.markColor')}
+                className={btnClass(editor.isActive('textColor') || subPanel === 'color')}
+                onClick={() => setSubPanel((p) => (p === 'color' ? 'none' : 'color'))}
+              >
+                <span aria-hidden="true">A</span>
+              </button>
+              <button
+                type="button"
+                aria-label={t('editor.markHighlight')}
+                aria-pressed={editor.isActive('textHighlight') || subPanel === 'highlight'}
+                aria-expanded={subPanel === 'highlight'}
+                title={t('editor.markHighlight')}
+                className={btnClass(editor.isActive('textHighlight') || subPanel === 'highlight')}
+                onClick={() => setSubPanel((p) => (p === 'highlight' ? 'none' : 'highlight'))}
+              >
+                <span className="rounded bg-warning/35 px-1" aria-hidden="true">
+                  H
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label={t('editor.markFootnoteRef')}
+                aria-pressed={editor.isActive('footnoteRef') || subPanel === 'fn'}
+                aria-expanded={subPanel === 'fn'}
+                title={t('editor.markFootnoteRef')}
+                className={btnClass(editor.isActive('footnoteRef') || subPanel === 'fn')}
+                onClick={() => {
+                  const attrs = editor.getAttributes('footnoteRef') as { id?: string };
+                  setInputDraft(attrs.id ?? '1');
+                  setSubPanel((p) => (p === 'fn' ? 'none' : 'fn'));
+                }}
+              >
+                <span aria-hidden="true">[^]</span>
+              </button>
+              <button
+                type="button"
+                aria-label={t('editor.markPronunciation')}
+                aria-pressed={editor.isActive('wordPronunciation')}
+                title={t('editor.markPronunciation')}
+                className={btnClass(editor.isActive('wordPronunciation'))}
+                onClick={() => editor.chain().focus().toggleMark('wordPronunciation').run()}
+              >
+                <span aria-hidden="true">Aa🔊</span>
+              </button>
+              <button
+                type="button"
+                aria-label={t('editor.markAudio')}
+                aria-pressed={editor.isActive('audioMark') || subPanel === 'audio'}
+                aria-expanded={subPanel === 'audio'}
+                title={t('editor.markAudio')}
+                className={btnClass(editor.isActive('audioMark') || subPanel === 'audio')}
+                onClick={() => {
+                  const attrs = editor.getAttributes('audioMark') as { href?: string };
+                  setInputDraft(attrs.href ?? '');
+                  clearAudioUploadError();
+                  setSubPanel((p) => (p === 'audio' ? 'none' : 'audio'));
+                }}
+              >
+                <span aria-hidden="true">♪</span>
+              </button>
             </div>
           </div>
 
           {subPanel === 'link' && (
-            <div className="flex items-center gap-1.5 border-t border-ink/8 pt-1.5">
-              <input
-                ref={subPanelInputRef}
-                type="url"
-                value={inputDraft}
-                onChange={(e) => setInputDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                    e.preventDefault();
-                    applyLink();
-                  }
-                }}
-                placeholder={t('editor.linkPrompt')}
-                aria-label={t('editor.linkPrompt')}
-                className="h-7 flex-1 rounded-lg border border-ink/14 bg-surface-soft px-2 text-xs text-ink focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
-              />
-              <button type="button" className="btn btn--filled h-7 px-2 text-xs" onClick={applyLink}>
-                {t('notebooks.confirm')}
-              </button>
-            </div>
+            <LinkSubPanel
+              inputRef={subPanelInputRef}
+              type="url"
+              value={inputDraft}
+              placeholder={t('editor.linkPrompt')}
+              onChange={setInputDraft}
+              onApply={applyLink}
+            />
           )}
 
           {subPanel === 'fn' && (
-            <div className="flex items-center gap-1.5 border-t border-ink/8 pt-1.5">
-              <input
-                ref={subPanelInputRef}
-                type="text"
-                value={inputDraft}
-                onChange={(e) => setInputDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                    e.preventDefault();
-                    applyFootnoteRef();
-                  }
-                }}
-                placeholder={t('editor.footnoteRefPrompt')}
-                aria-label={t('editor.footnoteRefPrompt')}
-                className="h-7 flex-1 rounded-lg border border-ink/14 bg-surface-soft px-2 text-xs text-ink focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
-              />
-              <button
-                type="button"
-                className="btn btn--filled h-7 px-2 text-xs"
-                onClick={applyFootnoteRef}
-              >
-                {t('notebooks.confirm')}
-              </button>
-            </div>
+            <LinkSubPanel
+              inputRef={subPanelInputRef}
+              type="text"
+              value={inputDraft}
+              placeholder={t('editor.footnoteRefPrompt')}
+              onChange={setInputDraft}
+              onApply={applyFootnoteRef}
+            />
           )}
 
           {subPanel === 'audio' && (
-            <div className="flex flex-col gap-1.5 border-t border-ink/8 pt-1.5">
-              <div className="flex items-center gap-1.5">
-                <input
-                  ref={audioFileInputRef}
-                  type="file"
-                  accept="audio/*"
-                  className="hidden"
-                  onChange={(e) => void handleAudioFileUpload(e.target.files?.[0])}
-                />
-                <button
-                  type="button"
-                  disabled={audioUploading}
-                  className="btn btn--tonal h-7 px-2 text-xs"
-                  onClick={() => audioFileInputRef.current?.click()}
-                >
-                  {audioUploading ? t('editor.audioUploading') : t('editor.audioUpload')}
-                </button>
-                <input
-                  ref={subPanelInputRef}
-                  type="url"
-                  value={inputDraft}
-                  onChange={(e) => setInputDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-                      e.preventDefault();
-                      applyAudioMark();
-                    }
-                  }}
-                  placeholder={t('editor.audioMarkPrompt')}
-                  aria-label={t('editor.audioMarkPrompt')}
-                  className="h-7 flex-1 rounded-lg border border-ink/14 bg-surface-soft px-2 text-xs text-ink focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
-                />
-                <button
-                  type="button"
-                  className="btn btn--filled h-7 px-2 text-xs"
-                  onClick={() => applyAudioMark()}
-                >
-                  {t('notebooks.confirm')}
-                </button>
-              </div>
-              {audioUploadError && <p className="text-xs text-danger">{audioUploadError}</p>}
-            </div>
+            <AudioSubPanel
+              inputRef={subPanelInputRef}
+              fileInputRef={audioFileInputRef}
+              value={inputDraft}
+              uploading={audioUploading}
+              error={audioUploadError}
+              onChange={setInputDraft}
+              onFileSelected={handleAudioFileSelected}
+              onApply={() => applyAudioMark()}
+            />
           )}
 
           {(subPanel === 'color' || subPanel === 'highlight') && (
-            <div className="flex items-center gap-1.5 border-t border-ink/8 pt-1.5">
-              <button
-                type="button"
-                className="cursor-pointer rounded-md px-1.5 py-0.5 text-xs text-muted hover:bg-ink/8 hover:text-ink"
-                onClick={() => {
-                  editor
-                    .chain()
-                    .focus()
-                    .unsetMark(subPanel === 'color' ? 'textColor' : 'textHighlight')
-                    .run();
-                  setSubPanel('none');
-                }}
-              >
-                {t('editor.colorDefault')}
-              </button>
-              {PALETTE_COLORS.map((name) => (
-                <button
-                  key={name}
-                  type="button"
-                  aria-label={`${subPanel === 'color' ? t('editor.markColor') : t('editor.markHighlight')}: ${name}`}
-                  onClick={() => {
-                    editor
-                      .chain()
-                      .focus()
-                      .setMark(subPanel === 'color' ? 'textColor' : 'textHighlight', { name })
-                      .run();
-                    setSubPanel('none');
-                  }}
-                  className={`h-5 w-5 cursor-pointer rounded-full border border-ink/20 ${COLOR_DOT[name]}`}
-                />
-              ))}
-            </div>
+            <ColorPaletteSubPanel
+              kind={subPanel}
+              onReset={() => {
+                editor
+                  .chain()
+                  .focus()
+                  .unsetMark(subPanel === 'color' ? 'textColor' : 'textHighlight')
+                  .run();
+                setSubPanel('none');
+              }}
+              onSelect={(name) => {
+                editor
+                  .chain()
+                  .focus()
+                  .setMark(subPanel === 'color' ? 'textColor' : 'textHighlight', { name })
+                  .run();
+                setSubPanel('none');
+              }}
+            />
           )}
         </div>
       )}

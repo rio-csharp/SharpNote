@@ -20,8 +20,6 @@ internal sealed class PersonalAccessTokenAuthenticationHandler(
     IProblemResponseWriter problemWriter
 ) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
-    private const string BearerPrefix = "Bearer ";
-
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
         if (!Request.Headers.TryGetValue(HeaderNames.Authorization, out var authorizationValues))
@@ -30,12 +28,12 @@ internal sealed class PersonalAccessTokenAuthenticationHandler(
         }
 
         var header = authorizationValues.ToString();
-        if (!header.StartsWith(BearerPrefix, StringComparison.OrdinalIgnoreCase))
+        if (!header.StartsWith(McpAuthenticationDefaults.BearerPrefix, StringComparison.OrdinalIgnoreCase))
         {
             return AuthenticateResult.NoResult();
         }
 
-        var token = header[BearerPrefix.Length..].Trim();
+        var token = header[McpAuthenticationDefaults.BearerPrefix.Length..].Trim();
         if (string.IsNullOrEmpty(token))
         {
             return AuthenticateResult.Fail("invalid_token");
@@ -71,8 +69,9 @@ internal sealed class PersonalAccessTokenAuthenticationHandler(
 
     protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
     {
-        Response.Headers[HeaderNames.WWWAuthenticate] =
-            $"Bearer resource_metadata=\"{oauthSettings.PublicBaseUrl}/.well-known/oauth-protected-resource\"";
+        Response.Headers[HeaderNames.WWWAuthenticate] = McpAuthenticationDefaults.ProtectedResourceAuthenticateHeader(
+            oauthSettings.PublicBaseUrl
+        );
         var hasHeader = Request.Headers.ContainsKey(HeaderNames.Authorization);
         var code = hasHeader ? "invalid_token" : "missing_token";
         await problemWriter.WriteAsync(Context, ApiProblemDetails.ForUnauthorized(code, Context));

@@ -438,50 +438,141 @@ export type WordPronunciationResponse = {
     entries: Array<WordDefinitionEntry>;
 };
 
-export type PostApiAuthRegisterData = {
-    body: RegisterRequest;
+export type PostApiAiChatStreamData = {
+    body: AiChatRequest;
     path?: never;
     query?: never;
-    url: '/api/auth/register';
+    url: '/api/ai/chat/stream';
 };
 
-export type PostApiAuthRegisterErrors = {
+export type PostApiAiChatStreamErrors = {
     /**
      * Bad Request
      */
     400: ProblemDetails;
     /**
-     * Forbidden
+     * Not Found
      */
-    403: ProblemDetails;
+    404: ProblemDetails;
     /**
      * Conflict
      */
     409: ProblemDetails;
     /**
-     * Unsupported Media Type
+     * Service Unavailable
      */
-    415: ProblemDetails;
-    /**
-     * Too Many Requests
-     */
-    429: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
+    503: ProblemDetails;
 };
 
-export type PostApiAuthRegisterError = PostApiAuthRegisterErrors[keyof PostApiAuthRegisterErrors];
+export type PostApiAiChatStreamError = PostApiAiChatStreamErrors[keyof PostApiAiChatStreamErrors];
 
-export type PostApiAuthRegisterResponses = {
+export type PostApiAiChatStreamResponses = {
     /**
      * OK
      */
-    200: AuthSessionResponse;
+    200: unknown;
 };
 
-export type PostApiAuthRegisterResponse = PostApiAuthRegisterResponses[keyof PostApiAuthRegisterResponses];
+export type DeleteApiAiSessionsBySessionIdData = {
+    body?: never;
+    path: {
+        sessionId: string;
+    };
+    query?: never;
+    url: '/api/ai/sessions/{sessionId}';
+};
+
+export type DeleteApiAiSessionsBySessionIdErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+};
+
+export type DeleteApiAiSessionsBySessionIdError = DeleteApiAiSessionsBySessionIdErrors[keyof DeleteApiAiSessionsBySessionIdErrors];
+
+export type DeleteApiAiSessionsBySessionIdResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteApiAiSessionsBySessionIdResponse = DeleteApiAiSessionsBySessionIdResponses[keyof DeleteApiAiSessionsBySessionIdResponses];
+
+export type GetApiAiSessionsBySessionIdData = {
+    body?: never;
+    path: {
+        sessionId: string;
+    };
+    query?: never;
+    url: '/api/ai/sessions/{sessionId}';
+};
+
+export type GetApiAiSessionsBySessionIdErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+};
+
+export type GetApiAiSessionsBySessionIdError = GetApiAiSessionsBySessionIdErrors[keyof GetApiAiSessionsBySessionIdErrors];
+
+export type GetApiAiSessionsBySessionIdResponses = {
+    /**
+     * OK
+     */
+    200: AiSessionDetailResponse;
+};
+
+export type GetApiAiSessionsBySessionIdResponse = GetApiAiSessionsBySessionIdResponses[keyof GetApiAiSessionsBySessionIdResponses];
+
+export type PutApiAiSessionsBySessionIdTitleData = {
+    body: AiRenameSessionRequest;
+    path: {
+        sessionId: string;
+    };
+    query?: never;
+    url: '/api/ai/sessions/{sessionId}/title';
+};
+
+export type PutApiAiSessionsBySessionIdTitleErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+};
+
+export type PutApiAiSessionsBySessionIdTitleError = PutApiAiSessionsBySessionIdTitleErrors[keyof PutApiAiSessionsBySessionIdTitleErrors];
+
+export type PutApiAiSessionsBySessionIdTitleResponses = {
+    /**
+     * OK
+     */
+    200: AiSessionSummaryResponse;
+};
+
+export type PutApiAiSessionsBySessionIdTitleResponse = PutApiAiSessionsBySessionIdTitleResponses[keyof PutApiAiSessionsBySessionIdTitleResponses];
 
 export type PostApiAuthLoginData = {
     body: LoginRequest;
@@ -523,43 +614,6 @@ export type PostApiAuthLoginResponses = {
 };
 
 export type PostApiAuthLoginResponse = PostApiAuthLoginResponses[keyof PostApiAuthLoginResponses];
-
-export type PostApiAuthRefreshData = {
-    body: RefreshTokenRequest;
-    path?: never;
-    query?: never;
-    url: '/api/auth/refresh';
-};
-
-export type PostApiAuthRefreshErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type PostApiAuthRefreshError = PostApiAuthRefreshErrors[keyof PostApiAuthRefreshErrors];
-
-export type PostApiAuthRefreshResponses = {
-    /**
-     * OK
-     */
-    200: AuthSessionResponse;
-};
-
-export type PostApiAuthRefreshResponse = PostApiAuthRefreshResponses[keyof PostApiAuthRefreshResponses];
 
 export type PostApiAuthLogoutData = {
     body: LogoutRequest;
@@ -631,19 +685,14 @@ export type GetApiAuthMeResponses = {
 
 export type GetApiAuthMeResponse = GetApiAuthMeResponses[keyof GetApiAuthMeResponses];
 
-export type GetApiPagesByPageIdBlocksData = {
-    body?: never;
-    headers?: {
-        'X-Notebook-Code'?: string;
-    };
-    path: {
-        pageId: string;
-    };
+export type PostApiAuthRefreshData = {
+    body: RefreshTokenRequest;
+    path?: never;
     query?: never;
-    url: '/api/pages/{pageId}/blocks';
+    url: '/api/auth/refresh';
 };
 
-export type GetApiPagesByPageIdBlocksErrors = {
+export type PostApiAuthRefreshErrors = {
     /**
      * Bad Request
      */
@@ -653,9 +702,42 @@ export type GetApiPagesByPageIdBlocksErrors = {
      */
     401: ProblemDetails;
     /**
-     * Not Found
+     * Unsupported Media Type
      */
-    404: ProblemDetails;
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PostApiAuthRefreshError = PostApiAuthRefreshErrors[keyof PostApiAuthRefreshErrors];
+
+export type PostApiAuthRefreshResponses = {
+    /**
+     * OK
+     */
+    200: AuthSessionResponse;
+};
+
+export type PostApiAuthRefreshResponse = PostApiAuthRefreshResponses[keyof PostApiAuthRefreshResponses];
+
+export type PostApiAuthRegisterData = {
+    body: RegisterRequest;
+    path?: never;
+    query?: never;
+    url: '/api/auth/register';
+};
+
+export type PostApiAuthRegisterErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ProblemDetails;
     /**
      * Conflict
      */
@@ -665,246 +747,25 @@ export type GetApiPagesByPageIdBlocksErrors = {
      */
     415: ProblemDetails;
     /**
-     * Internal Server Error
+     * Too Many Requests
      */
-    500: ProblemDetails;
-};
-
-export type GetApiPagesByPageIdBlocksError = GetApiPagesByPageIdBlocksErrors[keyof GetApiPagesByPageIdBlocksErrors];
-
-export type GetApiPagesByPageIdBlocksResponses = {
-    /**
-     * OK
-     */
-    200: Array<BlockResponse>;
-};
-
-export type GetApiPagesByPageIdBlocksResponse = GetApiPagesByPageIdBlocksResponses[keyof GetApiPagesByPageIdBlocksResponses];
-
-export type PostApiPagesByPageIdBlocksBatchData = {
-    body: ApplyBlockOpsRequest;
-    path: {
-        pageId: string;
-    };
-    query?: never;
-    url: '/api/pages/{pageId}/blocks/batch';
-};
-
-export type PostApiPagesByPageIdBlocksBatchErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
+    429: ProblemDetails;
     /**
      * Internal Server Error
      */
     500: ProblemDetails;
 };
 
-export type PostApiPagesByPageIdBlocksBatchError = PostApiPagesByPageIdBlocksBatchErrors[keyof PostApiPagesByPageIdBlocksBatchErrors];
+export type PostApiAuthRegisterError = PostApiAuthRegisterErrors[keyof PostApiAuthRegisterErrors];
 
-export type PostApiPagesByPageIdBlocksBatchResponses = {
+export type PostApiAuthRegisterResponses = {
     /**
      * OK
      */
-    200: ApplyBlockOpsResponse;
+    200: AuthSessionResponse;
 };
 
-export type PostApiPagesByPageIdBlocksBatchResponse = PostApiPagesByPageIdBlocksBatchResponses[keyof PostApiPagesByPageIdBlocksBatchResponses];
-
-export type GetApiPagesByPageIdNativeData = {
-    body?: never;
-    headers?: {
-        'X-Notebook-Code'?: string;
-    };
-    path: {
-        pageId: string;
-    };
-    query?: never;
-    url: '/api/pages/{pageId}/native';
-};
-
-export type GetApiPagesByPageIdNativeErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type GetApiPagesByPageIdNativeError = GetApiPagesByPageIdNativeErrors[keyof GetApiPagesByPageIdNativeErrors];
-
-export type GetApiPagesByPageIdNativeResponses = {
-    /**
-     * OK
-     */
-    200: string;
-};
-
-export type GetApiPagesByPageIdNativeResponse = GetApiPagesByPageIdNativeResponses[keyof GetApiPagesByPageIdNativeResponses];
-
-export type PostApiPagesByPageIdNativeData = {
-    body: ImportPageNativeRequest;
-    path: {
-        pageId: string;
-    };
-    query?: never;
-    url: '/api/pages/{pageId}/native';
-};
-
-export type PostApiPagesByPageIdNativeErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type PostApiPagesByPageIdNativeError = PostApiPagesByPageIdNativeErrors[keyof PostApiPagesByPageIdNativeErrors];
-
-export type PostApiPagesByPageIdNativeResponses = {
-    /**
-     * OK
-     */
-    200: Array<BlockResponse>;
-};
-
-export type PostApiPagesByPageIdNativeResponse = PostApiPagesByPageIdNativeResponses[keyof PostApiPagesByPageIdNativeResponses];
-
-export type GetApiPagesByPageIdMarkdownData = {
-    body?: never;
-    headers?: {
-        'X-Notebook-Code'?: string;
-    };
-    path: {
-        pageId: string;
-    };
-    query?: never;
-    url: '/api/pages/{pageId}/markdown';
-};
-
-export type GetApiPagesByPageIdMarkdownErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type GetApiPagesByPageIdMarkdownError = GetApiPagesByPageIdMarkdownErrors[keyof GetApiPagesByPageIdMarkdownErrors];
-
-export type GetApiPagesByPageIdMarkdownResponses = {
-    /**
-     * OK
-     */
-    200: string;
-};
-
-export type GetApiPagesByPageIdMarkdownResponse = GetApiPagesByPageIdMarkdownResponses[keyof GetApiPagesByPageIdMarkdownResponses];
-
-export type PostApiPagesByPageIdMarkdownData = {
-    body: ImportPageMarkdownRequest;
-    path: {
-        pageId: string;
-    };
-    query?: never;
-    url: '/api/pages/{pageId}/markdown';
-};
-
-export type PostApiPagesByPageIdMarkdownErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type PostApiPagesByPageIdMarkdownError = PostApiPagesByPageIdMarkdownErrors[keyof PostApiPagesByPageIdMarkdownErrors];
-
-export type PostApiPagesByPageIdMarkdownResponses = {
-    /**
-     * OK
-     */
-    200: Array<BlockResponse>;
-};
-
-export type PostApiPagesByPageIdMarkdownResponse = PostApiPagesByPageIdMarkdownResponses[keyof PostApiPagesByPageIdMarkdownResponses];
+export type PostApiAuthRegisterResponse = PostApiAuthRegisterResponses[keyof PostApiAuthRegisterResponses];
 
 export type PostApiMediaData = {
     body: {
@@ -960,6 +821,39 @@ export type PostApiMediaResponses = {
 };
 
 export type PostApiMediaResponse = PostApiMediaResponses[keyof PostApiMediaResponses];
+
+export type GetApiMediaQuotaData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/media/quota';
+};
+
+export type GetApiMediaQuotaErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiMediaQuotaError = GetApiMediaQuotaErrors[keyof GetApiMediaQuotaErrors];
+
+export type GetApiMediaQuotaResponses = {
+    /**
+     * OK
+     */
+    200: MediaQuotaResponse;
+};
+
+export type GetApiMediaQuotaResponse = GetApiMediaQuotaResponses[keyof GetApiMediaQuotaResponses];
 
 export type PostApiMediaTicketUploadData = {
     body: {
@@ -1018,81 +912,6 @@ export type PostApiMediaTicketUploadResponses = {
 };
 
 export type PostApiMediaTicketUploadResponse = PostApiMediaTicketUploadResponses[keyof PostApiMediaTicketUploadResponses];
-
-export type GetApiMediaQuotaData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/media/quota';
-};
-
-export type GetApiMediaQuotaErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type GetApiMediaQuotaError = GetApiMediaQuotaErrors[keyof GetApiMediaQuotaErrors];
-
-export type GetApiMediaQuotaResponses = {
-    /**
-     * OK
-     */
-    200: MediaQuotaResponse;
-};
-
-export type GetApiMediaQuotaResponse = GetApiMediaQuotaResponses[keyof GetApiMediaQuotaResponses];
-
-export type GetApiMediaByIdAuthorizeData = {
-    body?: never;
-    headers?: {
-        'X-Notebook-Code'?: string;
-    };
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/media/{id}/authorize';
-};
-
-export type GetApiMediaByIdAuthorizeErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type GetApiMediaByIdAuthorizeError = GetApiMediaByIdAuthorizeErrors[keyof GetApiMediaByIdAuthorizeErrors];
-
-export type GetApiMediaByIdAuthorizeResponses = {
-    /**
-     * OK
-     */
-    200: MediaAuthorizeResponse;
-};
-
-export type GetApiMediaByIdAuthorizeResponse = GetApiMediaByIdAuthorizeResponses[keyof GetApiMediaByIdAuthorizeResponses];
 
 export type DeleteApiMediaByIdData = {
     body?: never;
@@ -1185,16 +1004,19 @@ export type GetApiMediaByIdResponses = {
     206: unknown;
 };
 
-export type DeleteApiNotebooksByIdAccessCodeData = {
+export type GetApiMediaByIdAuthorizeData = {
     body?: never;
+    headers?: {
+        'X-Notebook-Code'?: string;
+    };
     path: {
         id: string;
     };
     query?: never;
-    url: '/api/notebooks/{id}/access-code';
+    url: '/api/media/{id}/authorize';
 };
 
-export type DeleteApiNotebooksByIdAccessCodeErrors = {
+export type GetApiMediaByIdAuthorizeErrors = {
     /**
      * Bad Request
      */
@@ -1208,119 +1030,21 @@ export type DeleteApiNotebooksByIdAccessCodeErrors = {
      */
     404: ProblemDetails;
     /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
      * Internal Server Error
      */
     500: ProblemDetails;
 };
 
-export type DeleteApiNotebooksByIdAccessCodeError = DeleteApiNotebooksByIdAccessCodeErrors[keyof DeleteApiNotebooksByIdAccessCodeErrors];
+export type GetApiMediaByIdAuthorizeError = GetApiMediaByIdAuthorizeErrors[keyof GetApiMediaByIdAuthorizeErrors];
 
-export type DeleteApiNotebooksByIdAccessCodeResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type DeleteApiNotebooksByIdAccessCodeResponse = DeleteApiNotebooksByIdAccessCodeResponses[keyof DeleteApiNotebooksByIdAccessCodeResponses];
-
-export type GetApiNotebooksByIdAccessCodeData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/notebooks/{id}/access-code';
-};
-
-export type GetApiNotebooksByIdAccessCodeErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type GetApiNotebooksByIdAccessCodeError = GetApiNotebooksByIdAccessCodeErrors[keyof GetApiNotebooksByIdAccessCodeErrors];
-
-export type GetApiNotebooksByIdAccessCodeResponses = {
+export type GetApiMediaByIdAuthorizeResponses = {
     /**
      * OK
      */
-    200: NotebookAccessCodeStatusResponse;
+    200: MediaAuthorizeResponse;
 };
 
-export type GetApiNotebooksByIdAccessCodeResponse = GetApiNotebooksByIdAccessCodeResponses[keyof GetApiNotebooksByIdAccessCodeResponses];
-
-export type PostApiNotebooksByIdAccessCodeData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/notebooks/{id}/access-code';
-};
-
-export type PostApiNotebooksByIdAccessCodeErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type PostApiNotebooksByIdAccessCodeError = PostApiNotebooksByIdAccessCodeErrors[keyof PostApiNotebooksByIdAccessCodeErrors];
-
-export type PostApiNotebooksByIdAccessCodeResponses = {
-    /**
-     * OK
-     */
-    200: NotebookAccessCodeResponse;
-};
-
-export type PostApiNotebooksByIdAccessCodeResponse = PostApiNotebooksByIdAccessCodeResponses[keyof PostApiNotebooksByIdAccessCodeResponses];
+export type GetApiMediaByIdAuthorizeResponse = GetApiMediaByIdAuthorizeResponses[keyof GetApiMediaByIdAuthorizeResponses];
 
 export type GetApiNotebooksData = {
     body?: never;
@@ -1403,6 +1127,227 @@ export type PostApiNotebooksResponses = {
 };
 
 export type PostApiNotebooksResponse = PostApiNotebooksResponses[keyof PostApiNotebooksResponses];
+
+export type GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugData = {
+    body?: never;
+    headers?: {
+        'X-Notebook-Code'?: string;
+    };
+    path: {
+        userName: string;
+        notebookSlug: string;
+        pageSlug: string;
+    };
+    query?: never;
+    url: '/api/notebooks/by-url/{userName}/{notebookSlug}/pages/{pageSlug}';
+};
+
+export type GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugError = GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugErrors[keyof GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugErrors];
+
+export type GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugResponses = {
+    /**
+     * OK
+     */
+    200: PageResponse;
+};
+
+export type GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugResponse = GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugResponses[keyof GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugResponses];
+
+export type GetApiNotebooksByUrlByUserNameBySlugData = {
+    body?: never;
+    headers?: {
+        'X-Notebook-Code'?: string;
+    };
+    path: {
+        userName: string;
+        slug: string;
+    };
+    query?: never;
+    url: '/api/notebooks/by-url/{userName}/{slug}';
+};
+
+export type GetApiNotebooksByUrlByUserNameBySlugErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiNotebooksByUrlByUserNameBySlugError = GetApiNotebooksByUrlByUserNameBySlugErrors[keyof GetApiNotebooksByUrlByUserNameBySlugErrors];
+
+export type GetApiNotebooksByUrlByUserNameBySlugResponses = {
+    /**
+     * OK
+     */
+    200: NotebookReadResponse;
+};
+
+export type GetApiNotebooksByUrlByUserNameBySlugResponse = GetApiNotebooksByUrlByUserNameBySlugResponses[keyof GetApiNotebooksByUrlByUserNameBySlugResponses];
+
+export type GetApiNotebooksPublicData = {
+    body?: never;
+    path?: never;
+    query?: {
+        search?: string;
+        page?: number;
+        pageSize?: number;
+    };
+    url: '/api/notebooks/public';
+};
+
+export type GetApiNotebooksPublicErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiNotebooksPublicError = GetApiNotebooksPublicErrors[keyof GetApiNotebooksPublicErrors];
+
+export type GetApiNotebooksPublicResponses = {
+    /**
+     * OK
+     */
+    200: PagedResponseOfNotebookSummaryResponse;
+};
+
+export type GetApiNotebooksPublicResponse = GetApiNotebooksPublicResponses[keyof GetApiNotebooksPublicResponses];
+
+export type GetApiNotebooksPublicByUserNameBySlugData = {
+    body?: never;
+    path: {
+        userName: string;
+        slug: string;
+    };
+    query?: never;
+    url: '/api/notebooks/public/{userName}/{slug}';
+};
+
+export type GetApiNotebooksPublicByUserNameBySlugErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiNotebooksPublicByUserNameBySlugError = GetApiNotebooksPublicByUserNameBySlugErrors[keyof GetApiNotebooksPublicByUserNameBySlugErrors];
+
+export type GetApiNotebooksPublicByUserNameBySlugResponses = {
+    /**
+     * OK
+     */
+    200: NotebookResponse;
+};
+
+export type GetApiNotebooksPublicByUserNameBySlugResponse = GetApiNotebooksPublicByUserNameBySlugResponses[keyof GetApiNotebooksPublicByUserNameBySlugResponses];
+
+export type GetApiNotebooksSharedData = {
+    body?: never;
+    path?: never;
+    query?: {
+        search?: string;
+        page?: number;
+        pageSize?: number;
+    };
+    url: '/api/notebooks/shared';
+};
+
+export type GetApiNotebooksSharedErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiNotebooksSharedError = GetApiNotebooksSharedErrors[keyof GetApiNotebooksSharedErrors];
+
+export type GetApiNotebooksSharedResponses = {
+    /**
+     * OK
+     */
+    200: PagedResponseOfNotebookSummaryResponse;
+};
+
+export type GetApiNotebooksSharedResponse = GetApiNotebooksSharedResponses[keyof GetApiNotebooksSharedResponses];
 
 export type GetApiNotebooksTrashData = {
     body?: never;
@@ -1582,16 +1527,16 @@ export type PutApiNotebooksByIdResponses = {
 
 export type PutApiNotebooksByIdResponse = PutApiNotebooksByIdResponses[keyof PutApiNotebooksByIdResponses];
 
-export type PutApiNotebooksByIdSlugData = {
-    body: RenameNotebookRequest;
+export type DeleteApiNotebooksByIdAccessCodeData = {
+    body?: never;
     path: {
         id: string;
     };
     query?: never;
-    url: '/api/notebooks/{id}/slug';
+    url: '/api/notebooks/{id}/access-code';
 };
 
-export type PutApiNotebooksByIdSlugErrors = {
+export type DeleteApiNotebooksByIdAccessCodeErrors = {
     /**
      * Bad Request
      */
@@ -1618,27 +1563,70 @@ export type PutApiNotebooksByIdSlugErrors = {
     500: ProblemDetails;
 };
 
-export type PutApiNotebooksByIdSlugError = PutApiNotebooksByIdSlugErrors[keyof PutApiNotebooksByIdSlugErrors];
+export type DeleteApiNotebooksByIdAccessCodeError = DeleteApiNotebooksByIdAccessCodeErrors[keyof DeleteApiNotebooksByIdAccessCodeErrors];
 
-export type PutApiNotebooksByIdSlugResponses = {
+export type DeleteApiNotebooksByIdAccessCodeResponses = {
     /**
-     * OK
+     * No Content
      */
-    200: NotebookResponse;
+    204: void;
 };
 
-export type PutApiNotebooksByIdSlugResponse = PutApiNotebooksByIdSlugResponses[keyof PutApiNotebooksByIdSlugResponses];
+export type DeleteApiNotebooksByIdAccessCodeResponse = DeleteApiNotebooksByIdAccessCodeResponses[keyof DeleteApiNotebooksByIdAccessCodeResponses];
 
-export type PutApiNotebooksByIdVisibilityData = {
-    body: ChangeNotebookVisibilityRequest;
+export type GetApiNotebooksByIdAccessCodeData = {
+    body?: never;
     path: {
         id: string;
     };
     query?: never;
-    url: '/api/notebooks/{id}/visibility';
+    url: '/api/notebooks/{id}/access-code';
 };
 
-export type PutApiNotebooksByIdVisibilityErrors = {
+export type GetApiNotebooksByIdAccessCodeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiNotebooksByIdAccessCodeError = GetApiNotebooksByIdAccessCodeErrors[keyof GetApiNotebooksByIdAccessCodeErrors];
+
+export type GetApiNotebooksByIdAccessCodeResponses = {
+    /**
+     * OK
+     */
+    200: NotebookAccessCodeStatusResponse;
+};
+
+export type GetApiNotebooksByIdAccessCodeResponse = GetApiNotebooksByIdAccessCodeResponses[keyof GetApiNotebooksByIdAccessCodeResponses];
+
+export type PostApiNotebooksByIdAccessCodeData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/notebooks/{id}/access-code';
+};
+
+export type PostApiNotebooksByIdAccessCodeErrors = {
     /**
      * Bad Request
      */
@@ -1665,16 +1653,16 @@ export type PutApiNotebooksByIdVisibilityErrors = {
     500: ProblemDetails;
 };
 
-export type PutApiNotebooksByIdVisibilityError = PutApiNotebooksByIdVisibilityErrors[keyof PutApiNotebooksByIdVisibilityErrors];
+export type PostApiNotebooksByIdAccessCodeError = PostApiNotebooksByIdAccessCodeErrors[keyof PostApiNotebooksByIdAccessCodeErrors];
 
-export type PutApiNotebooksByIdVisibilityResponses = {
+export type PostApiNotebooksByIdAccessCodeResponses = {
     /**
      * OK
      */
-    200: NotebookResponse;
+    200: NotebookAccessCodeResponse;
 };
 
-export type PutApiNotebooksByIdVisibilityResponse = PutApiNotebooksByIdVisibilityResponses[keyof PutApiNotebooksByIdVisibilityResponses];
+export type PostApiNotebooksByIdAccessCodeResponse = PostApiNotebooksByIdAccessCodeResponses[keyof PostApiNotebooksByIdAccessCodeResponses];
 
 export type PutApiNotebooksByIdPinData = {
     body: SetNotebookPinRequest;
@@ -1723,53 +1711,6 @@ export type PutApiNotebooksByIdPinResponses = {
 
 export type PutApiNotebooksByIdPinResponse = PutApiNotebooksByIdPinResponses[keyof PutApiNotebooksByIdPinResponses];
 
-export type PostApiNotebooksByIdTrashData = {
-    body?: never;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/notebooks/{id}/trash';
-};
-
-export type PostApiNotebooksByIdTrashErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type PostApiNotebooksByIdTrashError = PostApiNotebooksByIdTrashErrors[keyof PostApiNotebooksByIdTrashErrors];
-
-export type PostApiNotebooksByIdTrashResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type PostApiNotebooksByIdTrashResponse = PostApiNotebooksByIdTrashResponses[keyof PostApiNotebooksByIdTrashResponses];
-
 export type PostApiNotebooksByIdRestoreData = {
     body?: never;
     path: {
@@ -1816,47 +1757,6 @@ export type PostApiNotebooksByIdRestoreResponses = {
 };
 
 export type PostApiNotebooksByIdRestoreResponse = PostApiNotebooksByIdRestoreResponses[keyof PostApiNotebooksByIdRestoreResponses];
-
-export type GetApiNotebooksSharedData = {
-    body?: never;
-    path?: never;
-    query?: {
-        search?: string;
-        page?: number;
-        pageSize?: number;
-    };
-    url: '/api/notebooks/shared';
-};
-
-export type GetApiNotebooksSharedErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type GetApiNotebooksSharedError = GetApiNotebooksSharedErrors[keyof GetApiNotebooksSharedErrors];
-
-export type GetApiNotebooksSharedResponses = {
-    /**
-     * OK
-     */
-    200: PagedResponseOfNotebookSummaryResponse;
-};
-
-export type GetApiNotebooksSharedResponse = GetApiNotebooksSharedResponses[keyof GetApiNotebooksSharedResponses];
 
 export type GetApiNotebooksByIdSharesData = {
     body?: never;
@@ -1948,53 +1848,6 @@ export type PostApiNotebooksByIdSharesResponses = {
 
 export type PostApiNotebooksByIdSharesResponse = PostApiNotebooksByIdSharesResponses[keyof PostApiNotebooksByIdSharesResponses];
 
-export type PostApiNotebooksByIdSharesRevokeData = {
-    body: RevokeNotebookShareRequest;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/notebooks/{id}/shares/revoke';
-};
-
-export type PostApiNotebooksByIdSharesRevokeErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type PostApiNotebooksByIdSharesRevokeError = PostApiNotebooksByIdSharesRevokeErrors[keyof PostApiNotebooksByIdSharesRevokeErrors];
-
-export type PostApiNotebooksByIdSharesRevokeResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type PostApiNotebooksByIdSharesRevokeResponse = PostApiNotebooksByIdSharesRevokeResponses[keyof PostApiNotebooksByIdSharesRevokeResponses];
-
 export type PostApiNotebooksByIdSharesLeaveData = {
     body?: never;
     path: {
@@ -2042,136 +1895,16 @@ export type PostApiNotebooksByIdSharesLeaveResponses = {
 
 export type PostApiNotebooksByIdSharesLeaveResponse = PostApiNotebooksByIdSharesLeaveResponses[keyof PostApiNotebooksByIdSharesLeaveResponses];
 
-export type GetApiOauthAuthorizeContextData = {
-    body?: never;
-    path?: never;
-    query?: {
-        client_id?: string;
-        redirect_uri?: string;
-        response_type?: string;
-        scope?: string;
-        state?: string;
-        code_challenge?: string;
-        code_challenge_method?: string;
-        resource?: string;
-    };
-    url: '/api/oauth/authorize/context';
-};
-
-export type GetApiOauthAuthorizeContextErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type GetApiOauthAuthorizeContextError = GetApiOauthAuthorizeContextErrors[keyof GetApiOauthAuthorizeContextErrors];
-
-export type GetApiOauthAuthorizeContextResponses = {
-    /**
-     * OK
-     */
-    200: OAuthAuthorizationContextResponse;
-};
-
-export type GetApiOauthAuthorizeContextResponse = GetApiOauthAuthorizeContextResponses[keyof GetApiOauthAuthorizeContextResponses];
-
-export type PostApiOauthAuthorizeApproveData = {
-    body: ApproveOAuthAuthorizationRequest;
-    path?: never;
-    query?: never;
-    url: '/api/oauth/authorize/approve';
-};
-
-export type PostApiOauthAuthorizeApproveErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type PostApiOauthAuthorizeApproveError = PostApiOauthAuthorizeApproveErrors[keyof PostApiOauthAuthorizeApproveErrors];
-
-export type PostApiOauthAuthorizeApproveResponses = {
-    /**
-     * OK
-     */
-    200: ApproveOAuthAuthorizationResponse;
-};
-
-export type PostApiOauthAuthorizeApproveResponse = PostApiOauthAuthorizeApproveResponses[keyof PostApiOauthAuthorizeApproveResponses];
-
-export type GetApiOauthGrantsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/oauth/grants';
-};
-
-export type GetApiOauthGrantsErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type GetApiOauthGrantsError = GetApiOauthGrantsErrors[keyof GetApiOauthGrantsErrors];
-
-export type GetApiOauthGrantsResponses = {
-    /**
-     * OK
-     */
-    200: Array<OAuthGrantResponse>;
-};
-
-export type GetApiOauthGrantsResponse = GetApiOauthGrantsResponses[keyof GetApiOauthGrantsResponses];
-
-export type DeleteApiOauthGrantsBySessionIdData = {
-    body?: never;
+export type PostApiNotebooksByIdSharesRevokeData = {
+    body: RevokeNotebookShareRequest;
     path: {
-        sessionId: string;
+        id: string;
     };
     query?: never;
-    url: '/api/oauth/grants/{sessionId}';
+    url: '/api/notebooks/{id}/shares/revoke';
 };
 
-export type DeleteApiOauthGrantsBySessionIdErrors = {
+export type PostApiNotebooksByIdSharesRevokeErrors = {
     /**
      * Bad Request
      */
@@ -2185,6 +1918,10 @@ export type DeleteApiOauthGrantsBySessionIdErrors = {
      */
     404: ProblemDetails;
     /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
      * Unsupported Media Type
      */
     415: ProblemDetails;
@@ -2194,30 +1931,27 @@ export type DeleteApiOauthGrantsBySessionIdErrors = {
     500: ProblemDetails;
 };
 
-export type DeleteApiOauthGrantsBySessionIdError = DeleteApiOauthGrantsBySessionIdErrors[keyof DeleteApiOauthGrantsBySessionIdErrors];
+export type PostApiNotebooksByIdSharesRevokeError = PostApiNotebooksByIdSharesRevokeErrors[keyof PostApiNotebooksByIdSharesRevokeErrors];
 
-export type DeleteApiOauthGrantsBySessionIdResponses = {
+export type PostApiNotebooksByIdSharesRevokeResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteApiOauthGrantsBySessionIdResponse = DeleteApiOauthGrantsBySessionIdResponses[keyof DeleteApiOauthGrantsBySessionIdResponses];
+export type PostApiNotebooksByIdSharesRevokeResponse = PostApiNotebooksByIdSharesRevokeResponses[keyof PostApiNotebooksByIdSharesRevokeResponses];
 
-export type GetApiNotebooksByNotebookIdTreeData = {
-    body?: never;
-    headers?: {
-        'X-Notebook-Code'?: string;
-    };
+export type PutApiNotebooksByIdSlugData = {
+    body: RenameNotebookRequest;
     path: {
-        notebookId: string;
+        id: string;
     };
     query?: never;
-    url: '/api/notebooks/{notebookId}/tree';
+    url: '/api/notebooks/{id}/slug';
 };
 
-export type GetApiNotebooksByNotebookIdTreeErrors = {
+export type PutApiNotebooksByIdSlugErrors = {
     /**
      * Bad Request
      */
@@ -2231,6 +1965,10 @@ export type GetApiNotebooksByNotebookIdTreeErrors = {
      */
     404: ProblemDetails;
     /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
      * Unsupported Media Type
      */
     415: ProblemDetails;
@@ -2240,16 +1978,181 @@ export type GetApiNotebooksByNotebookIdTreeErrors = {
     500: ProblemDetails;
 };
 
-export type GetApiNotebooksByNotebookIdTreeError = GetApiNotebooksByNotebookIdTreeErrors[keyof GetApiNotebooksByNotebookIdTreeErrors];
+export type PutApiNotebooksByIdSlugError = PutApiNotebooksByIdSlugErrors[keyof PutApiNotebooksByIdSlugErrors];
 
-export type GetApiNotebooksByNotebookIdTreeResponses = {
+export type PutApiNotebooksByIdSlugResponses = {
     /**
      * OK
      */
-    200: Array<PageTreeNodeResponse>;
+    200: NotebookResponse;
 };
 
-export type GetApiNotebooksByNotebookIdTreeResponse = GetApiNotebooksByNotebookIdTreeResponses[keyof GetApiNotebooksByNotebookIdTreeResponses];
+export type PutApiNotebooksByIdSlugResponse = PutApiNotebooksByIdSlugResponses[keyof PutApiNotebooksByIdSlugResponses];
+
+export type PostApiNotebooksByIdTrashData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/notebooks/{id}/trash';
+};
+
+export type PostApiNotebooksByIdTrashErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PostApiNotebooksByIdTrashError = PostApiNotebooksByIdTrashErrors[keyof PostApiNotebooksByIdTrashErrors];
+
+export type PostApiNotebooksByIdTrashResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type PostApiNotebooksByIdTrashResponse = PostApiNotebooksByIdTrashResponses[keyof PostApiNotebooksByIdTrashResponses];
+
+export type PutApiNotebooksByIdVisibilityData = {
+    body: ChangeNotebookVisibilityRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/notebooks/{id}/visibility';
+};
+
+export type PutApiNotebooksByIdVisibilityErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PutApiNotebooksByIdVisibilityError = PutApiNotebooksByIdVisibilityErrors[keyof PutApiNotebooksByIdVisibilityErrors];
+
+export type PutApiNotebooksByIdVisibilityResponses = {
+    /**
+     * OK
+     */
+    200: NotebookResponse;
+};
+
+export type PutApiNotebooksByIdVisibilityResponse = PutApiNotebooksByIdVisibilityResponses[keyof PutApiNotebooksByIdVisibilityResponses];
+
+export type GetApiNotebooksByNotebookIdAiSessionsData = {
+    body?: never;
+    path: {
+        notebookId: string;
+    };
+    query?: never;
+    url: '/api/notebooks/{notebookId}/ai/sessions';
+};
+
+export type GetApiNotebooksByNotebookIdAiSessionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+};
+
+export type GetApiNotebooksByNotebookIdAiSessionsError = GetApiNotebooksByNotebookIdAiSessionsErrors[keyof GetApiNotebooksByNotebookIdAiSessionsErrors];
+
+export type GetApiNotebooksByNotebookIdAiSessionsResponses = {
+    /**
+     * OK
+     */
+    200: Array<AiSessionSummaryResponse>;
+};
+
+export type GetApiNotebooksByNotebookIdAiSessionsResponse = GetApiNotebooksByNotebookIdAiSessionsResponses[keyof GetApiNotebooksByNotebookIdAiSessionsResponses];
+
+export type PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactData = {
+    body?: never;
+    path: {
+        notebookId: string;
+        sessionId: string;
+    };
+    query?: never;
+    url: '/api/notebooks/{notebookId}/ai/sessions/{sessionId}/compact';
+};
+
+export type PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ProblemDetails;
+};
+
+export type PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactError = PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactErrors[keyof PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactErrors];
+
+export type PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactResponses = {
+    /**
+     * OK
+     */
+    200: AiSessionDetailResponse;
+};
+
+export type PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactResponse = PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactResponses[keyof PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactResponses];
 
 export type PostApiNotebooksByNotebookIdPagesData = {
     body: CreatePageRequest;
@@ -2348,21 +2251,19 @@ export type GetApiNotebooksByNotebookIdPagesTrashResponses = {
 
 export type GetApiNotebooksByNotebookIdPagesTrashResponse = GetApiNotebooksByNotebookIdPagesTrashResponses[keyof GetApiNotebooksByNotebookIdPagesTrashResponses];
 
-export type GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugData = {
+export type GetApiNotebooksByNotebookIdTreeData = {
     body?: never;
     headers?: {
         'X-Notebook-Code'?: string;
     };
     path: {
-        userName: string;
-        notebookSlug: string;
-        pageSlug: string;
+        notebookId: string;
     };
     query?: never;
-    url: '/api/notebooks/by-url/{userName}/{notebookSlug}/pages/{pageSlug}';
+    url: '/api/notebooks/{notebookId}/tree';
 };
 
-export type GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugErrors = {
+export type GetApiNotebooksByNotebookIdTreeErrors = {
     /**
      * Bad Request
      */
@@ -2385,16 +2286,179 @@ export type GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugErrors = 
     500: ProblemDetails;
 };
 
-export type GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugError = GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugErrors[keyof GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugErrors];
+export type GetApiNotebooksByNotebookIdTreeError = GetApiNotebooksByNotebookIdTreeErrors[keyof GetApiNotebooksByNotebookIdTreeErrors];
 
-export type GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugResponses = {
+export type GetApiNotebooksByNotebookIdTreeResponses = {
     /**
      * OK
      */
-    200: PageResponse;
+    200: Array<PageTreeNodeResponse>;
 };
 
-export type GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugResponse = GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugResponses[keyof GetApiNotebooksByUrlByUserNameByNotebookSlugPagesByPageSlugResponses];
+export type GetApiNotebooksByNotebookIdTreeResponse = GetApiNotebooksByNotebookIdTreeResponses[keyof GetApiNotebooksByNotebookIdTreeResponses];
+
+export type PostApiOauthAuthorizeApproveData = {
+    body: ApproveOAuthAuthorizationRequest;
+    path?: never;
+    query?: never;
+    url: '/api/oauth/authorize/approve';
+};
+
+export type PostApiOauthAuthorizeApproveErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PostApiOauthAuthorizeApproveError = PostApiOauthAuthorizeApproveErrors[keyof PostApiOauthAuthorizeApproveErrors];
+
+export type PostApiOauthAuthorizeApproveResponses = {
+    /**
+     * OK
+     */
+    200: ApproveOAuthAuthorizationResponse;
+};
+
+export type PostApiOauthAuthorizeApproveResponse = PostApiOauthAuthorizeApproveResponses[keyof PostApiOauthAuthorizeApproveResponses];
+
+export type GetApiOauthAuthorizeContextData = {
+    body?: never;
+    path?: never;
+    query?: {
+        client_id?: string;
+        redirect_uri?: string;
+        response_type?: string;
+        scope?: string;
+        state?: string;
+        code_challenge?: string;
+        code_challenge_method?: string;
+        resource?: string;
+    };
+    url: '/api/oauth/authorize/context';
+};
+
+export type GetApiOauthAuthorizeContextErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiOauthAuthorizeContextError = GetApiOauthAuthorizeContextErrors[keyof GetApiOauthAuthorizeContextErrors];
+
+export type GetApiOauthAuthorizeContextResponses = {
+    /**
+     * OK
+     */
+    200: OAuthAuthorizationContextResponse;
+};
+
+export type GetApiOauthAuthorizeContextResponse = GetApiOauthAuthorizeContextResponses[keyof GetApiOauthAuthorizeContextResponses];
+
+export type GetApiOauthGrantsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/oauth/grants';
+};
+
+export type GetApiOauthGrantsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiOauthGrantsError = GetApiOauthGrantsErrors[keyof GetApiOauthGrantsErrors];
+
+export type GetApiOauthGrantsResponses = {
+    /**
+     * OK
+     */
+    200: Array<OAuthGrantResponse>;
+};
+
+export type GetApiOauthGrantsResponse = GetApiOauthGrantsResponses[keyof GetApiOauthGrantsResponses];
+
+export type DeleteApiOauthGrantsBySessionIdData = {
+    body?: never;
+    path: {
+        sessionId: string;
+    };
+    query?: never;
+    url: '/api/oauth/grants/{sessionId}';
+};
+
+export type DeleteApiOauthGrantsBySessionIdErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type DeleteApiOauthGrantsBySessionIdError = DeleteApiOauthGrantsBySessionIdErrors[keyof DeleteApiOauthGrantsBySessionIdErrors];
+
+export type DeleteApiOauthGrantsBySessionIdResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteApiOauthGrantsBySessionIdResponse = DeleteApiOauthGrantsBySessionIdResponses[keyof DeleteApiOauthGrantsBySessionIdResponses];
 
 export type DeleteApiPagesByIdData = {
     body?: never;
@@ -2491,53 +2555,6 @@ export type GetApiPagesByIdResponses = {
 
 export type GetApiPagesByIdResponse = GetApiPagesByIdResponses[keyof GetApiPagesByIdResponses];
 
-export type PutApiPagesByIdTitleData = {
-    body: ChangePageTitleRequest;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/pages/{id}/title';
-};
-
-export type PutApiPagesByIdTitleErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type PutApiPagesByIdTitleError = PutApiPagesByIdTitleErrors[keyof PutApiPagesByIdTitleErrors];
-
-export type PutApiPagesByIdTitleResponses = {
-    /**
-     * OK
-     */
-    200: PageResponse;
-};
-
-export type PutApiPagesByIdTitleResponse = PutApiPagesByIdTitleResponses[keyof PutApiPagesByIdTitleResponses];
-
 export type PutApiPagesByIdIconData = {
     body: ChangePageIconRequest;
     path: {
@@ -2584,53 +2601,6 @@ export type PutApiPagesByIdIconResponses = {
 };
 
 export type PutApiPagesByIdIconResponse = PutApiPagesByIdIconResponses[keyof PutApiPagesByIdIconResponses];
-
-export type PutApiPagesByIdSlugData = {
-    body: ChangePageSlugRequest;
-    path: {
-        id: string;
-    };
-    query?: never;
-    url: '/api/pages/{id}/slug';
-};
-
-export type PutApiPagesByIdSlugErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type PutApiPagesByIdSlugError = PutApiPagesByIdSlugErrors[keyof PutApiPagesByIdSlugErrors];
-
-export type PutApiPagesByIdSlugResponses = {
-    /**
-     * OK
-     */
-    200: PageResponse;
-};
-
-export type PutApiPagesByIdSlugResponse = PutApiPagesByIdSlugResponses[keyof PutApiPagesByIdSlugResponses];
 
 export type PostApiPagesByIdMoveData = {
     body: MovePageRequest;
@@ -2679,6 +2649,147 @@ export type PostApiPagesByIdMoveResponses = {
 
 export type PostApiPagesByIdMoveResponse = PostApiPagesByIdMoveResponses[keyof PostApiPagesByIdMoveResponses];
 
+export type PostApiPagesByIdRestoreData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/pages/{id}/restore';
+};
+
+export type PostApiPagesByIdRestoreErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PostApiPagesByIdRestoreError = PostApiPagesByIdRestoreErrors[keyof PostApiPagesByIdRestoreErrors];
+
+export type PostApiPagesByIdRestoreResponses = {
+    /**
+     * OK
+     */
+    200: PageResponse;
+};
+
+export type PostApiPagesByIdRestoreResponse = PostApiPagesByIdRestoreResponses[keyof PostApiPagesByIdRestoreResponses];
+
+export type PutApiPagesByIdSlugData = {
+    body: ChangePageSlugRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/pages/{id}/slug';
+};
+
+export type PutApiPagesByIdSlugErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PutApiPagesByIdSlugError = PutApiPagesByIdSlugErrors[keyof PutApiPagesByIdSlugErrors];
+
+export type PutApiPagesByIdSlugResponses = {
+    /**
+     * OK
+     */
+    200: PageResponse;
+};
+
+export type PutApiPagesByIdSlugResponse = PutApiPagesByIdSlugResponses[keyof PutApiPagesByIdSlugResponses];
+
+export type PutApiPagesByIdTitleData = {
+    body: ChangePageTitleRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/pages/{id}/title';
+};
+
+export type PutApiPagesByIdTitleErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PutApiPagesByIdTitleError = PutApiPagesByIdTitleErrors[keyof PutApiPagesByIdTitleErrors];
+
+export type PutApiPagesByIdTitleResponses = {
+    /**
+     * OK
+     */
+    200: PageResponse;
+};
+
+export type PutApiPagesByIdTitleResponse = PutApiPagesByIdTitleResponses[keyof PutApiPagesByIdTitleResponses];
+
 export type PostApiPagesByIdTrashData = {
     body?: never;
     path: {
@@ -2726,16 +2837,19 @@ export type PostApiPagesByIdTrashResponses = {
 
 export type PostApiPagesByIdTrashResponse = PostApiPagesByIdTrashResponses[keyof PostApiPagesByIdTrashResponses];
 
-export type PostApiPagesByIdRestoreData = {
+export type GetApiPagesByPageIdBlocksData = {
     body?: never;
+    headers?: {
+        'X-Notebook-Code'?: string;
+    };
     path: {
-        id: string;
+        pageId: string;
     };
     query?: never;
-    url: '/api/pages/{id}/restore';
+    url: '/api/pages/{pageId}/blocks';
 };
 
-export type PostApiPagesByIdRestoreErrors = {
+export type GetApiPagesByPageIdBlocksErrors = {
     /**
      * Bad Request
      */
@@ -2762,16 +2876,400 @@ export type PostApiPagesByIdRestoreErrors = {
     500: ProblemDetails;
 };
 
-export type PostApiPagesByIdRestoreError = PostApiPagesByIdRestoreErrors[keyof PostApiPagesByIdRestoreErrors];
+export type GetApiPagesByPageIdBlocksError = GetApiPagesByPageIdBlocksErrors[keyof GetApiPagesByPageIdBlocksErrors];
 
-export type PostApiPagesByIdRestoreResponses = {
+export type GetApiPagesByPageIdBlocksResponses = {
     /**
      * OK
      */
-    200: PageResponse;
+    200: Array<BlockResponse>;
 };
 
-export type PostApiPagesByIdRestoreResponse = PostApiPagesByIdRestoreResponses[keyof PostApiPagesByIdRestoreResponses];
+export type GetApiPagesByPageIdBlocksResponse = GetApiPagesByPageIdBlocksResponses[keyof GetApiPagesByPageIdBlocksResponses];
+
+export type PostApiPagesByPageIdBlocksBatchData = {
+    body: ApplyBlockOpsRequest;
+    path: {
+        pageId: string;
+    };
+    query?: never;
+    url: '/api/pages/{pageId}/blocks/batch';
+};
+
+export type PostApiPagesByPageIdBlocksBatchErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PostApiPagesByPageIdBlocksBatchError = PostApiPagesByPageIdBlocksBatchErrors[keyof PostApiPagesByPageIdBlocksBatchErrors];
+
+export type PostApiPagesByPageIdBlocksBatchResponses = {
+    /**
+     * OK
+     */
+    200: ApplyBlockOpsResponse;
+};
+
+export type PostApiPagesByPageIdBlocksBatchResponse = PostApiPagesByPageIdBlocksBatchResponses[keyof PostApiPagesByPageIdBlocksBatchResponses];
+
+export type GetApiPagesByPageIdMarkdownData = {
+    body?: never;
+    headers?: {
+        'X-Notebook-Code'?: string;
+    };
+    path: {
+        pageId: string;
+    };
+    query?: never;
+    url: '/api/pages/{pageId}/markdown';
+};
+
+export type GetApiPagesByPageIdMarkdownErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiPagesByPageIdMarkdownError = GetApiPagesByPageIdMarkdownErrors[keyof GetApiPagesByPageIdMarkdownErrors];
+
+export type GetApiPagesByPageIdMarkdownResponses = {
+    /**
+     * OK
+     */
+    200: string;
+};
+
+export type GetApiPagesByPageIdMarkdownResponse = GetApiPagesByPageIdMarkdownResponses[keyof GetApiPagesByPageIdMarkdownResponses];
+
+export type PostApiPagesByPageIdMarkdownData = {
+    body: ImportPageMarkdownRequest;
+    path: {
+        pageId: string;
+    };
+    query?: never;
+    url: '/api/pages/{pageId}/markdown';
+};
+
+export type PostApiPagesByPageIdMarkdownErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PostApiPagesByPageIdMarkdownError = PostApiPagesByPageIdMarkdownErrors[keyof PostApiPagesByPageIdMarkdownErrors];
+
+export type PostApiPagesByPageIdMarkdownResponses = {
+    /**
+     * OK
+     */
+    200: Array<BlockResponse>;
+};
+
+export type PostApiPagesByPageIdMarkdownResponse = PostApiPagesByPageIdMarkdownResponses[keyof PostApiPagesByPageIdMarkdownResponses];
+
+export type GetApiPagesByPageIdNativeData = {
+    body?: never;
+    headers?: {
+        'X-Notebook-Code'?: string;
+    };
+    path: {
+        pageId: string;
+    };
+    query?: never;
+    url: '/api/pages/{pageId}/native';
+};
+
+export type GetApiPagesByPageIdNativeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiPagesByPageIdNativeError = GetApiPagesByPageIdNativeErrors[keyof GetApiPagesByPageIdNativeErrors];
+
+export type GetApiPagesByPageIdNativeResponses = {
+    /**
+     * OK
+     */
+    200: string;
+};
+
+export type GetApiPagesByPageIdNativeResponse = GetApiPagesByPageIdNativeResponses[keyof GetApiPagesByPageIdNativeResponses];
+
+export type PostApiPagesByPageIdNativeData = {
+    body: ImportPageNativeRequest;
+    path: {
+        pageId: string;
+    };
+    query?: never;
+    url: '/api/pages/{pageId}/native';
+};
+
+export type PostApiPagesByPageIdNativeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type PostApiPagesByPageIdNativeError = PostApiPagesByPageIdNativeErrors[keyof PostApiPagesByPageIdNativeErrors];
+
+export type PostApiPagesByPageIdNativeResponses = {
+    /**
+     * OK
+     */
+    200: Array<BlockResponse>;
+};
+
+export type PostApiPagesByPageIdNativeResponse = PostApiPagesByPageIdNativeResponses[keyof PostApiPagesByPageIdNativeResponses];
+
+export type GetApiPronunciationsByWordData = {
+    body?: never;
+    path: {
+        word: string;
+    };
+    query?: never;
+    url: '/api/pronunciations/{word}';
+};
+
+export type GetApiPronunciationsByWordErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiPronunciationsByWordError = GetApiPronunciationsByWordErrors[keyof GetApiPronunciationsByWordErrors];
+
+export type GetApiPronunciationsByWordResponses = {
+    /**
+     * OK
+     */
+    200: WordPronunciationResponse;
+};
+
+export type GetApiPronunciationsByWordResponse = GetApiPronunciationsByWordResponses[keyof GetApiPronunciationsByWordResponses];
+
+export type GetApiPronunciationsByWordAudioData = {
+    body?: never;
+    path: {
+        word: string;
+    };
+    query?: never;
+    url: '/api/pronunciations/{word}/audio';
+};
+
+export type GetApiPronunciationsByWordAudioErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiPronunciationsByWordAudioError = GetApiPronunciationsByWordAudioErrors[keyof GetApiPronunciationsByWordAudioErrors];
+
+export type GetApiPronunciationsByWordAudioResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+    /**
+     * Partial Content
+     */
+    206: unknown;
+};
+
+export type GetApiPronunciationsByWordAudioAuthorizeData = {
+    body?: never;
+    path: {
+        word: string;
+    };
+    query?: never;
+    url: '/api/pronunciations/{word}/audio/authorize';
+};
+
+export type GetApiPronunciationsByWordAudioAuthorizeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ProblemDetails;
+};
+
+export type GetApiPronunciationsByWordAudioAuthorizeError = GetApiPronunciationsByWordAudioAuthorizeErrors[keyof GetApiPronunciationsByWordAudioAuthorizeErrors];
+
+export type GetApiPronunciationsByWordAudioAuthorizeResponses = {
+    /**
+     * OK
+     */
+    200: MediaAuthorizeResponse;
+};
+
+export type GetApiPronunciationsByWordAudioAuthorizeResponse = GetApiPronunciationsByWordAudioAuthorizeResponses[keyof GetApiPronunciationsByWordAudioAuthorizeResponses];
+
+export type GetApiSearchData = {
+    body?: never;
+    headers?: {
+        'X-Notebook-Code'?: string;
+    };
+    path?: never;
+    query?: {
+        q?: string;
+        notebookId?: string;
+        limit?: number;
+    };
+    url: '/api/search';
+};
+
+export type GetApiSearchErrors = {
+    /**
+     * Bad Request
+     */
+    400: ProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ProblemDetails;
+};
+
+export type GetApiSearchError = GetApiSearchErrors[keyof GetApiSearchErrors];
+
+export type GetApiSearchResponses = {
+    /**
+     * OK
+     */
+    200: SearchNotesResponse;
+};
+
+export type GetApiSearchResponse = GetApiSearchResponses[keyof GetApiSearchResponses];
 
 export type GetApiTokensData = {
     body?: never;
@@ -2893,501 +3391,3 @@ export type DeleteApiTokensByTokenIdResponses = {
 };
 
 export type DeleteApiTokensByTokenIdResponse = DeleteApiTokensByTokenIdResponses[keyof DeleteApiTokensByTokenIdResponses];
-
-export type GetApiPronunciationsByWordData = {
-    body?: never;
-    path: {
-        word: string;
-    };
-    query?: never;
-    url: '/api/pronunciations/{word}';
-};
-
-export type GetApiPronunciationsByWordErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Too Many Requests
-     */
-    429: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type GetApiPronunciationsByWordError = GetApiPronunciationsByWordErrors[keyof GetApiPronunciationsByWordErrors];
-
-export type GetApiPronunciationsByWordResponses = {
-    /**
-     * OK
-     */
-    200: WordPronunciationResponse;
-};
-
-export type GetApiPronunciationsByWordResponse = GetApiPronunciationsByWordResponses[keyof GetApiPronunciationsByWordResponses];
-
-export type GetApiPronunciationsByWordAudioAuthorizeData = {
-    body?: never;
-    path: {
-        word: string;
-    };
-    query?: never;
-    url: '/api/pronunciations/{word}/audio/authorize';
-};
-
-export type GetApiPronunciationsByWordAudioAuthorizeErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Too Many Requests
-     */
-    429: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type GetApiPronunciationsByWordAudioAuthorizeError = GetApiPronunciationsByWordAudioAuthorizeErrors[keyof GetApiPronunciationsByWordAudioAuthorizeErrors];
-
-export type GetApiPronunciationsByWordAudioAuthorizeResponses = {
-    /**
-     * OK
-     */
-    200: MediaAuthorizeResponse;
-};
-
-export type GetApiPronunciationsByWordAudioAuthorizeResponse = GetApiPronunciationsByWordAudioAuthorizeResponses[keyof GetApiPronunciationsByWordAudioAuthorizeResponses];
-
-export type GetApiPronunciationsByWordAudioData = {
-    body?: never;
-    path: {
-        word: string;
-    };
-    query?: never;
-    url: '/api/pronunciations/{word}/audio';
-};
-
-export type GetApiPronunciationsByWordAudioErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Too Many Requests
-     */
-    429: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type GetApiPronunciationsByWordAudioError = GetApiPronunciationsByWordAudioErrors[keyof GetApiPronunciationsByWordAudioErrors];
-
-export type GetApiPronunciationsByWordAudioResponses = {
-    /**
-     * OK
-     */
-    200: unknown;
-    /**
-     * Partial Content
-     */
-    206: unknown;
-};
-
-export type GetApiNotebooksPublicData = {
-    body?: never;
-    path?: never;
-    query?: {
-        search?: string;
-        page?: number;
-        pageSize?: number;
-    };
-    url: '/api/notebooks/public';
-};
-
-export type GetApiNotebooksPublicErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type GetApiNotebooksPublicError = GetApiNotebooksPublicErrors[keyof GetApiNotebooksPublicErrors];
-
-export type GetApiNotebooksPublicResponses = {
-    /**
-     * OK
-     */
-    200: PagedResponseOfNotebookSummaryResponse;
-};
-
-export type GetApiNotebooksPublicResponse = GetApiNotebooksPublicResponses[keyof GetApiNotebooksPublicResponses];
-
-export type GetApiNotebooksPublicByUserNameBySlugData = {
-    body?: never;
-    path: {
-        userName: string;
-        slug: string;
-    };
-    query?: never;
-    url: '/api/notebooks/public/{userName}/{slug}';
-};
-
-export type GetApiNotebooksPublicByUserNameBySlugErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type GetApiNotebooksPublicByUserNameBySlugError = GetApiNotebooksPublicByUserNameBySlugErrors[keyof GetApiNotebooksPublicByUserNameBySlugErrors];
-
-export type GetApiNotebooksPublicByUserNameBySlugResponses = {
-    /**
-     * OK
-     */
-    200: NotebookResponse;
-};
-
-export type GetApiNotebooksPublicByUserNameBySlugResponse = GetApiNotebooksPublicByUserNameBySlugResponses[keyof GetApiNotebooksPublicByUserNameBySlugResponses];
-
-export type GetApiNotebooksByUrlByUserNameBySlugData = {
-    body?: never;
-    headers?: {
-        'X-Notebook-Code'?: string;
-    };
-    path: {
-        userName: string;
-        slug: string;
-    };
-    query?: never;
-    url: '/api/notebooks/by-url/{userName}/{slug}';
-};
-
-export type GetApiNotebooksByUrlByUserNameBySlugErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Unsupported Media Type
-     */
-    415: ProblemDetails;
-    /**
-     * Internal Server Error
-     */
-    500: ProblemDetails;
-};
-
-export type GetApiNotebooksByUrlByUserNameBySlugError = GetApiNotebooksByUrlByUserNameBySlugErrors[keyof GetApiNotebooksByUrlByUserNameBySlugErrors];
-
-export type GetApiNotebooksByUrlByUserNameBySlugResponses = {
-    /**
-     * OK
-     */
-    200: NotebookReadResponse;
-};
-
-export type GetApiNotebooksByUrlByUserNameBySlugResponse = GetApiNotebooksByUrlByUserNameBySlugResponses[keyof GetApiNotebooksByUrlByUserNameBySlugResponses];
-
-export type GetApiSearchData = {
-    body?: never;
-    headers?: {
-        'X-Notebook-Code'?: string;
-    };
-    path?: never;
-    query?: {
-        q?: string;
-        notebookId?: string;
-        limit?: number;
-    };
-    url: '/api/search';
-};
-
-export type GetApiSearchErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-};
-
-export type GetApiSearchError = GetApiSearchErrors[keyof GetApiSearchErrors];
-
-export type GetApiSearchResponses = {
-    /**
-     * OK
-     */
-    200: SearchNotesResponse;
-};
-
-export type GetApiSearchResponse = GetApiSearchResponses[keyof GetApiSearchResponses];
-
-export type GetApiNotebooksByNotebookIdAiSessionsData = {
-    body?: never;
-    path: {
-        notebookId: string;
-    };
-    query?: never;
-    url: '/api/notebooks/{notebookId}/ai/sessions';
-};
-
-export type GetApiNotebooksByNotebookIdAiSessionsErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-};
-
-export type GetApiNotebooksByNotebookIdAiSessionsError = GetApiNotebooksByNotebookIdAiSessionsErrors[keyof GetApiNotebooksByNotebookIdAiSessionsErrors];
-
-export type GetApiNotebooksByNotebookIdAiSessionsResponses = {
-    /**
-     * OK
-     */
-    200: Array<AiSessionSummaryResponse>;
-};
-
-export type GetApiNotebooksByNotebookIdAiSessionsResponse = GetApiNotebooksByNotebookIdAiSessionsResponses[keyof GetApiNotebooksByNotebookIdAiSessionsResponses];
-
-export type DeleteApiAiSessionsBySessionIdData = {
-    body?: never;
-    path: {
-        sessionId: string;
-    };
-    query?: never;
-    url: '/api/ai/sessions/{sessionId}';
-};
-
-export type DeleteApiAiSessionsBySessionIdErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-};
-
-export type DeleteApiAiSessionsBySessionIdError = DeleteApiAiSessionsBySessionIdErrors[keyof DeleteApiAiSessionsBySessionIdErrors];
-
-export type DeleteApiAiSessionsBySessionIdResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type DeleteApiAiSessionsBySessionIdResponse = DeleteApiAiSessionsBySessionIdResponses[keyof DeleteApiAiSessionsBySessionIdResponses];
-
-export type GetApiAiSessionsBySessionIdData = {
-    body?: never;
-    path: {
-        sessionId: string;
-    };
-    query?: never;
-    url: '/api/ai/sessions/{sessionId}';
-};
-
-export type GetApiAiSessionsBySessionIdErrors = {
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-};
-
-export type GetApiAiSessionsBySessionIdError = GetApiAiSessionsBySessionIdErrors[keyof GetApiAiSessionsBySessionIdErrors];
-
-export type GetApiAiSessionsBySessionIdResponses = {
-    /**
-     * OK
-     */
-    200: AiSessionDetailResponse;
-};
-
-export type GetApiAiSessionsBySessionIdResponse = GetApiAiSessionsBySessionIdResponses[keyof GetApiAiSessionsBySessionIdResponses];
-
-export type PutApiAiSessionsBySessionIdTitleData = {
-    body: AiRenameSessionRequest;
-    path: {
-        sessionId: string;
-    };
-    query?: never;
-    url: '/api/ai/sessions/{sessionId}/title';
-};
-
-export type PutApiAiSessionsBySessionIdTitleErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Unauthorized
-     */
-    401: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-};
-
-export type PutApiAiSessionsBySessionIdTitleError = PutApiAiSessionsBySessionIdTitleErrors[keyof PutApiAiSessionsBySessionIdTitleErrors];
-
-export type PutApiAiSessionsBySessionIdTitleResponses = {
-    /**
-     * OK
-     */
-    200: AiSessionSummaryResponse;
-};
-
-export type PutApiAiSessionsBySessionIdTitleResponse = PutApiAiSessionsBySessionIdTitleResponses[keyof PutApiAiSessionsBySessionIdTitleResponses];
-
-export type PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactData = {
-    body?: never;
-    path: {
-        notebookId: string;
-        sessionId: string;
-    };
-    query?: never;
-    url: '/api/notebooks/{notebookId}/ai/sessions/{sessionId}/compact';
-};
-
-export type PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Service Unavailable
-     */
-    503: ProblemDetails;
-};
-
-export type PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactError = PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactErrors[keyof PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactErrors];
-
-export type PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactResponses = {
-    /**
-     * OK
-     */
-    200: AiSessionDetailResponse;
-};
-
-export type PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactResponse = PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactResponses[keyof PostApiNotebooksByNotebookIdAiSessionsBySessionIdCompactResponses];
-
-export type PostApiAiChatStreamData = {
-    body: AiChatRequest;
-    path?: never;
-    query?: never;
-    url: '/api/ai/chat/stream';
-};
-
-export type PostApiAiChatStreamErrors = {
-    /**
-     * Bad Request
-     */
-    400: ProblemDetails;
-    /**
-     * Not Found
-     */
-    404: ProblemDetails;
-    /**
-     * Conflict
-     */
-    409: ProblemDetails;
-    /**
-     * Service Unavailable
-     */
-    503: ProblemDetails;
-};
-
-export type PostApiAiChatStreamError = PostApiAiChatStreamErrors[keyof PostApiAiChatStreamErrors];
-
-export type PostApiAiChatStreamResponses = {
-    /**
-     * OK
-     */
-    200: unknown;
-};

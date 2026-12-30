@@ -1,15 +1,12 @@
 import { NodeViewWrapper, useEditorState, type NodeViewProps } from '@tiptap/react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
-import { mediaApi } from '@core/media/media-api';
 import {
-  useEditorActiveUpload,
   useEditorLocalDirty,
-  useEditorNotebookId,
   useEditorSaveFlush,
   useMediaAccess,
 } from '@core/media/use-media-url';
+import { useEditorMediaUpload } from './use-editor-media-upload';
 
 export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps) {
   const t = useTranslator();
@@ -36,60 +33,18 @@ export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps
     altDraftRef.current = altDraft;
     captionDraftRef.current = captionDraft;
   }, [urlDraft, altDraft, captionDraft]);
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const notebookId = useEditorNotebookId();
+
+  const {
+    inputRef: imageInputRef,
+    uploading,
+    error: uploadError,
+    clearError: clearUploadError,
+    upload: uploadImage,
+  } = useEditorMediaUpload({ editor, kind: 'image' });
   const hasLocalDraftChanges =
     editable && editing && (urlDraft !== url || altDraft !== alt || captionDraft !== caption);
   useEditorLocalDirty(hasLocalDraftChanges);
-  useEditorActiveUpload(uploading);
   const { url: displayUrl, restricted: mediaRestricted } = useMediaAccess(url);
-
-  async function handleFileChange(file: File | undefined): Promise<void> {
-    if (!file) {
-      return;
-    }
-
-    setUploading(true);
-    setUploadError(null);
-    try {
-      const uploaded = await mediaApi.upload(file, 'image', notebookId);
-      if (!mountedRef.current || editor.isDestroyed || !editor.isEditable) {
-        return;
-      }
-      const latestAlt = altDraftRef.current.trim();
-      const latestCaption = captionDraftRef.current.trim();
-      setUrlDraft(uploaded.url);
-      if (!latestAlt) {
-        setAltDraft(uploaded.fileName);
-      }
-      updateAttributes({
-        url: uploaded.url,
-        alt: latestAlt || uploaded.fileName,
-        caption: latestCaption || null,
-      });
-      setEditing(false);
-    } catch (error) {
-      if (mountedRef.current) {
-        setUploadError(describeProblem(error, t).message);
-      }
-    } finally {
-      if (mountedRef.current) {
-        setUploading(false);
-      }
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-    }
-  }
 
   function save(): void {
     updateAttributes({
@@ -102,22 +57,45 @@ export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps
 
   useEditorSaveFlush(editable && editing, save);
 
+  function openEditForm(): void {
+    setUrlDraft(url);
+    setAltDraft(alt);
+    setCaptionDraft(caption);
+    clearUploadError();
+    setEditing(true);
+  }
+
   return (
     <NodeViewWrapper className="sn-image-block my-4" contentEditable={false}>
       {editable && editing ? (
         <div className="flex flex-col gap-2.5 rounded-2xl border border-line-strong/40 bg-card/85 p-4">
           <div className="flex flex-wrap items-center gap-2">
             <input
-              ref={fileInputRef}
+              ref={imageInputRef}
               type="file"
               accept="image/jpeg,image/png,image/gif,image/webp,image/avif"
               className="hidden"
-              onChange={(e) => void handleFileChange(e.target.files?.[0])}
+              onChange={(e) =>
+                void uploadImage(e.target.files?.[0], (uploaded) => {
+                  const latestAlt = altDraftRef.current.trim();
+                  const latestCaption = captionDraftRef.current.trim();
+                  setUrlDraft(uploaded.url);
+                  if (!latestAlt) {
+                    setAltDraft(uploaded.fileName);
+                  }
+                  updateAttributes({
+                    url: uploaded.url,
+                    alt: latestAlt || uploaded.fileName,
+                    caption: latestCaption || null,
+                  });
+                  setEditing(false);
+                })
+              }
             />
             <button
               type="button"
               disabled={uploading}
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => imageInputRef.current?.click()}
               className="btn btn--tonal h-8 text-xs"
             >
               {uploading ? t('editor.imageUploading') : t('editor.imageUpload')}
@@ -191,12 +169,7 @@ export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps
           {editable && (
             <button
               type="button"
-              onClick={() => {
-                setUrlDraft(url);
-                setAltDraft(alt);
-                setCaptionDraft(caption);
-                setEditing(true);
-              }}
+              onClick={openEditForm}
               className="btn btn--tonal mt-1 h-7 px-2.5 text-xs"
             >
               {t('editor.imageEdit')}
@@ -214,12 +187,7 @@ export function ImageBlockView({ node, editor, updateAttributes }: NodeViewProps
           {editable && (
             <button
               type="button"
-              onClick={() => {
-                setUrlDraft(url);
-                setAltDraft(alt);
-                setCaptionDraft(caption);
-                setEditing(true);
-              }}
+              onClick={openEditForm}
               className="btn btn--tonal absolute top-2 right-2 h-7 px-2.5 text-xs opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
             >
               {t('editor.imageEdit')}

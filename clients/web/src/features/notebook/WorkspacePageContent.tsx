@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 import type { PageDetail, PageTreeNode } from '@core/pages/page-api';
+import { ChevronLeftIcon, ChevronRightIcon, PageFileIcon } from '@core/ui/icons';
 import type { OutlineItem } from './editor/block-adapter';
 import type { EditorHeaderState } from './editor/EditorHeaderActions';
 import type { PageEditorHandle } from './editor/PageEditor';
@@ -92,19 +93,7 @@ export function WorkspacePageContent({
                     {child.icon}
                   </span>
                 ) : (
-                  <svg
-                    className="h-4 w-4 shrink-0 text-muted"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={1.8}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
-                    <path d="M14 3v5h5" />
-                  </svg>
+                  <PageFileIcon className="h-4 w-4 shrink-0 text-muted" />
                 )}
                 <span className="min-w-0 flex-1 truncate">{child.title}</span>
               </Link>
@@ -123,18 +112,7 @@ export function WorkspacePageContent({
           title={`${t('pages.prevPage')}: ${prevPage.title}`}
           className="absolute top-1/2 left-3 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong/35 bg-elevated/85 text-muted shadow-sm backdrop-blur-sm transition-colors hover:bg-elevated hover:text-ink md:inline-flex"
         >
-          <svg
-            className="h-5 w-5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.8}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m15 18-6-6 6-6" />
-          </svg>
+          <ChevronLeftIcon className="h-5 w-5" />
         </Link>
       )}
 
@@ -145,18 +123,7 @@ export function WorkspacePageContent({
           title={`${t('pages.nextPage')}: ${nextPage.title}`}
           className="absolute top-1/2 right-3 z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line-strong/35 bg-elevated/85 text-muted shadow-sm backdrop-blur-sm transition-colors hover:bg-elevated hover:text-ink md:inline-flex"
         >
-          <svg
-            className="h-5 w-5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.8}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m9 18 6-6-6-6" />
-          </svg>
+          <ChevronRightIcon className="h-5 w-5" />
         </Link>
       )}
 
@@ -241,18 +208,7 @@ export function WorkspacePageContent({
                     to={`${baseUrl}/${encodeURIComponent(prevPage.slug)}`}
                     className="group flex min-w-0 items-center gap-2.5 rounded-xl border border-line-strong/30 bg-card/60 px-3.5 py-2.5 text-left transition-colors hover:bg-card"
                   >
-                    <svg
-                      className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:-translate-x-0.5 group-hover:text-ink"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={1.8}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="m15 18-6-6 6-6" />
-                    </svg>
+                    <ChevronLeftIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:-translate-x-0.5 group-hover:text-ink" />
                     <span className="flex min-w-0 flex-col">
                       <span className="text-[0.6875rem] text-muted">{t('pages.prevPage')}</span>
                       <span className="truncate text-sm font-medium text-ink">
@@ -275,18 +231,7 @@ export function WorkspacePageContent({
                         {nextPage.title}
                       </span>
                     </span>
-                    <svg
-                      className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth={1.8}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="m9 18 6-6-6-6" />
-                    </svg>
+                    <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
                   </Link>
                 ) : (
                   <div />

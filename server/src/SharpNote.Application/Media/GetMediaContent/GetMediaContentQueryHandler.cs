@@ -11,7 +11,7 @@ public sealed class GetMediaContentQueryHandler(
     IMediaAssetRepository mediaAssets,
     IMediaStorage mediaStorage,
     IMediaAccessEvaluator accessEvaluator
-) : IRequestHandler<GetMediaContentQuery, Result<MediaContentResult>>
+) : IQueryHandler<GetMediaContentQuery, Result<MediaContentResult>>
 {
     public async Task<Result<MediaContentResult>> Handle(GetMediaContentQuery request, CancellationToken cancellationToken)
     {

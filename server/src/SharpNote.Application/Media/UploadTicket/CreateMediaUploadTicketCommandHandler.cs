@@ -16,7 +16,7 @@ public sealed class CreateMediaUploadTicketCommandHandler(
     IMediaUploadTicketService ticketService,
     IOAuthSettings oauthSettings,
     MediaOptions mediaOptions
-) : IRequestHandler<CreateMediaUploadTicketCommand, Result<MediaUploadTicketResponse>>
+) : ICommandHandler<CreateMediaUploadTicketCommand, Result<MediaUploadTicketResponse>>
 {
     public static readonly TimeSpan TicketLifetime = TimeSpan.FromMinutes(15);
 

@@ -2,7 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
+import { CloseIcon, SearchIcon } from '@core/ui/icons';
 import { handleRovingKeyDown } from '@core/ui/roving-focus';
+import { useNativeDialog } from '@core/ui/use-native-dialog';
 import { searchApi, type SearchNoteHit } from './search-api';
 import { HighlightedText, SearchHitIcon } from './SearchHitParts';
 
@@ -29,86 +31,18 @@ export function SearchModal({
 }: SearchModalProps) {
   const t = useTranslator();
   const listboxId = useId();
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const scopeRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const onCloseRef = useRef(onClose);
-  const ignoreCloseRef = useRef(false);
 
   const [scope, setScope] = useState<SearchScope>(currentNotebook ? 'current' : 'all');
   const [input, setInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  useEffect(() => {
-    onCloseRef.current = onClose;
+  const { dialogProps } = useNativeDialog({
+    onClose,
+    getInitialFocus: () => inputRef.current,
   });
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) {
-      return;
-    }
-
-    const previousFocus =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-
-    ignoreCloseRef.current = false;
-    if (!dialog.open) {
-      dialog.showModal();
-    }
-    inputRef.current?.focus();
-
-    const restoreFocus = () => {
-      if (previousFocus?.isConnected) {
-        previousFocus.focus();
-      }
-    };
-
-    if ('closedBy' in HTMLDialogElement.prototype) {
-      return () => {
-        if (dialog.open) {
-          ignoreCloseRef.current = true;
-          dialog.close();
-        }
-        restoreFocus();
-      };
-    }
-
-    const isOutside = (event: PointerEvent) => {
-      const rect = dialog.getBoundingClientRect();
-      return (
-        event.clientX < rect.left ||
-        event.clientX > rect.right ||
-        event.clientY < rect.top ||
-        event.clientY > rect.bottom
-      );
-    };
-
-    let pressedOutside = false;
-    const onPointerDown = (event: PointerEvent) => {
-      pressedOutside = isOutside(event);
-    };
-    const onPointerUp = (event: PointerEvent) => {
-      if (pressedOutside && isOutside(event)) {
-        dialog.close();
-      }
-      pressedOutside = false;
-    };
-
-    dialog.addEventListener('pointerdown', onPointerDown);
-    dialog.addEventListener('pointerup', onPointerUp);
-
-    return () => {
-      dialog.removeEventListener('pointerdown', onPointerDown);
-      dialog.removeEventListener('pointerup', onPointerUp);
-      if (dialog.open) {
-        ignoreCloseRef.current = true;
-        dialog.close();
-      }
-      restoreFocus();
-    };
-  }, []);
 
   const effectiveScope: SearchScope =
     scope === 'current' && currentNotebook
@@ -198,36 +132,14 @@ export function SearchModal({
 
   return (
     <dialog
-      ref={dialogRef}
+      {...dialogProps}
       aria-label={t('search.title')}
-      onCancel={(event) => {
-        event.preventDefault();
-        onCloseRef.current();
-      }}
-      onClose={(event) => {
-        if (ignoreCloseRef.current || event.currentTarget.open) {
-          return;
-        }
-        onCloseRef.current();
-      }}
       className="mx-auto mt-[min(12vh,6rem)] mb-auto w-[calc(100%-2rem)] max-w-2xl overflow-visible bg-transparent p-0"
-      {...({ closedby: 'any' } as Record<string, string>)}
     >
       <div className="rounded-2xl bg-linear-to-br from-brand-1/40 via-brand-2/25 to-brand-3/40 p-px shadow-[0_28px_70px_-28px_rgba(30,24,72,0.55)]">
         <div className="flex flex-col overflow-hidden rounded-[15px] bg-elevated backdrop-blur-xl">
           <div className="flex items-center gap-3 border-b border-ink/8 px-4 py-3">
-            <svg
-              className="h-4.5 w-4.5 shrink-0 text-muted"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.9}
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.6-3.6" />
-            </svg>
+            <SearchIcon className="h-4.5 w-4.5 shrink-0 text-muted" strokeWidth={1.9} />
             <input
               ref={inputRef}
               type="search"
@@ -256,17 +168,7 @@ export function SearchModal({
                   inputRef.current?.focus();
                 }}
               >
-                <svg
-                  className="h-3.5 w-3.5"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                  strokeLinecap="round"
-                  aria-hidden="true"
-                >
-                  <path d="M18 6 6 18M6 6l12 12" />
-                </svg>
+                <CloseIcon className="h-3.5 w-3.5" />
               </button>
             )}
             <button
@@ -331,18 +233,7 @@ export function SearchModal({
           <div className="max-h-[min(56vh,26rem)] min-h-40 overflow-y-auto p-2">
             {!debouncedQuery ? (
               <div className="flex h-36 flex-col items-center justify-center gap-2 text-center text-muted">
-                <svg
-                  className="h-6 w-6 opacity-45"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth={1.6}
-                  strokeLinecap="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="11" cy="11" r="7" />
-                  <path d="m20 20-3.6-3.6" />
-                </svg>
+                <SearchIcon className="h-6 w-6 opacity-45" strokeWidth={1.6} />
                 <p className="text-xs">{t('search.hint')}</p>
               </div>
             ) : searchQuery.isFetching && items.length === 0 ? (

@@ -14,4 +14,4 @@ public sealed record MediaContentResult(
 );
 
 public sealed record GetMediaContentQuery(Guid Id, string? AccessCode = null, string? IfNoneMatch = null, bool MetadataOnly = false)
-    : IRequest<Result<MediaContentResult>>;
+    : IQuery<Result<MediaContentResult>>;

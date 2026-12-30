@@ -48,7 +48,7 @@ public static class NativeDocument
 
     public static string Export(IReadOnlyList<Block> blocks)
     {
-        var children = blocks.OrderBy(b => b.SortKey, StringComparer.Ordinal).ThenBy(b => b.Id).ToLookup(b => b.ParentBlockId);
+        var children = blocks.Order(Block.OrderComparer).ToLookup(b => b.ParentBlockId);
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream, WriterOptions))
         {
@@ -82,43 +82,68 @@ public static class NativeDocument
     public static Result<IReadOnlyList<ImportedBlock>> Parse(string document)
     {
         if (string.IsNullOrWhiteSpace(document))
-            return BlockErrors.InvalidPayload("Select a SharpNote document.");
-        var count = 0;
-        Result<IReadOnlyList<ImportedBlock>> Convert(Node[] nodes, int depth)
         {
-            if (nodes.Length > 0 && depth > Block.MaxDepth)
-                return BlockErrors.InvalidPayload("Too many nested blocks.");
-            count += nodes.Length;
-            if (count > Block.MaxBlocksPerPage)
-                return BlockErrors.MaxBlocksExceeded;
-            var result = new List<ImportedBlock>(nodes.Length);
-            foreach (var node in nodes)
-            {
-                if (
-                    node?.Children is null
-                    || string.IsNullOrWhiteSpace(node.Type)
-                    || (node.Children.Length > 0 && !BlockTypes.CanHaveChildren(node.Type))
-                )
-                    return BlockErrors.InvalidPayload("Invalid SharpNote block structure.");
-                if (!BlockPayloadSerializer.TryNormalize(node.Type, node.Content, out var payload, out var error))
-                    return error!;
-                var nested = Convert(node.Children, depth + 1);
-                if (!nested.IsSuccess)
-                    return nested.Error;
-                result.Add(new(node.Type, payload!.ContentJson, payload.PlainText, nested.Value!));
-            }
-            return Result.Success<IReadOnlyList<ImportedBlock>>(result);
+            return BlockErrors.InvalidPayload("Select a SharpNote document.");
         }
+
+        Document? file;
         try
         {
-            var file = JsonSerializer.Deserialize<Document>(document, Options);
-            if (file is { SchemaVersion: 1, Blocks: not null })
-                return Convert(file.Blocks, 1);
+            file = JsonSerializer.Deserialize<Document>(document, Options);
         }
         catch (JsonException)
         {
             return BlockErrors.InvalidPayload("Malformed SharpNote document.");
         }
-        return BlockErrors.InvalidPayload("Unsupported SharpNote document format.");
+
+        if (file is not { SchemaVersion: 1, Blocks: not null })
+        {
+            return BlockErrors.InvalidPayload("Unsupported SharpNote document format.");
+        }
+
+        var count = 0;
+        return ConvertNodes(file.Blocks, depth: 1, ref count);
+    }
+
+    private static Result<IReadOnlyList<ImportedBlock>> ConvertNodes(Node[] nodes, int depth, ref int count)
+    {
+        if (nodes.Length > 0 && depth > Block.MaxDepth)
+        {
+            return BlockErrors.InvalidPayload("Too many nested blocks.");
+        }
+
+        count += nodes.Length;
+        if (count > Block.MaxBlocksPerPage)
+        {
+            return BlockErrors.MaxBlocksExceeded;
+        }
+
+        var result = new List<ImportedBlock>(nodes.Length);
+        foreach (var node in nodes)
+        {
+            if (
+                node?.Children is null
+                || string.IsNullOrWhiteSpace(node.Type)
+                || (node.Children.Length > 0 && !BlockTypes.CanHaveChildren(node.Type))
+            )
+            {
+                return BlockErrors.InvalidPayload("Invalid SharpNote block structure.");
+            }
+
+            if (!BlockPayloadSerializer.TryNormalize(node.Type, node.Content, out var payload, out var error))
+            {
+                return error!;
+            }
+
+            var nested = ConvertNodes(node.Children, depth + 1, ref count);
+            if (!nested.IsSuccess)
+            {
+                return nested.Error;
+            }
+
+            result.Add(new(node.Type, payload!.ContentJson, payload.PlainText, nested.Value!));
+        }
+
+        return Result.Success<IReadOnlyList<ImportedBlock>>(result);
     }
 }

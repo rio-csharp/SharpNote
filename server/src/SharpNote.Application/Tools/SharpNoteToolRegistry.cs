@@ -22,26 +22,12 @@ public sealed class SharpNoteToolRegistry : IAiToolProvider
 {
     public const string ToolInstructions = """
         SharpNote personal knowledge base.
-        Use Markdown tools (export_page_markdown / import_page_markdown) for normal page reading and writing.
-        Use native JSON tools (export_page_native / import_page_native) when you need exact structure, text color, highlight marks, audio players, English word pronunciation marks, speakable audio text, inline speaker buttons, or other formats Markdown cannot express; call get_native_document_schema or export_page_native first when you need the native JSON schema. Omit "marks" on spans with no marks and omit null "table.header" or optional scalar fields.
-        Use lookup_word_pronunciation (or lookup_word_pronunciations for multiple words, up to 50 unique words per call) to look up the phonetic transcription, definitions, and audio URL of English words in SharpNote's persistent dictionary.
-        SharpNote has two distinct inline pronunciation/audio marks via native JSON tools (do not combine them on the same span):
-        - `{"kind":"pronunciation"}`: apply ONLY to the English word text itself (e.g. `abandon`); clicking it in read mode opens a dictionary popover with phonetic, English definitions, and audio playback without needing any audio URL. Never apply it to phonetic symbols (e.g. `/əˈbændən/`) or non-English text.
-        - `{"kind":"audio","href":"..."}` (or `{"kind":"audioButton","href":"..."}`): apply to any text (such as a phonetic transcription `/əˈbændən/` or sentence) to play audio directly on click without opening a dictionary popover—for example using the `/api/pronunciations/<word>/audio` URL returned by lookup_word_pronunciation.
-        Use search_notes or get_notebook_page_tree to discover pages, and list_page_blocks / apply_block_ops for fine-grained block edits.
-        To upload images, audio files, or subtitles, call create_media_upload_ticket with the required notebookId to obtain a reusable 15-minute uploadUrl and ticket, POST each file as multipart/form-data (field 'file') with header `X-Upload-Ticket: <ticket>`, and reference the returned `/api/media/<id>` URL in Markdown or native JSON blocks. Upload tickets reject `.md` files (use import_page_markdown for Markdown). Use get_media_quota and delete_media to inspect quota or delete media assets.
-
-        SharpNote Markdown dialect:
-        - Standard Markdown: headings, bold **x**, italic *x*, strike ~~x~~, links [text](url), images, pipe tables, blockquotes, bulleted/numbered/task lists, and fenced code blocks.
-        - Subscript ~x~, superscript ^x^, inline math $x$, block math $$...$$ or ```math.
-        - Mermaid diagrams: ```mermaid fenced code blocks (stored as standard `code` blocks with `language: "mermaid"`, rendered as diagrams in the page editor and AI chat, and supporting optional `title="Caption"`).
-        - Directory trees: ```tree fenced code blocks (stored as standard `code` blocks with `language: "tree"`, rendered as interactive collapsible file trees in read mode and AI chat, supporting trailing `#` or `//` inline comments and optional `title="Caption"`). Use ```tree whenever showing project or folder structures.
-        - Callouts: > [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], or [!CAUTION] followed by quoted content.
-        - Toggles: <details><summary>Title</summary>...</details>.
-        - Footnotes: reference [^id] and definition [^id]: text.
-        - Inline HTML marks: <u>, <kbd>, <sup>, <sub>.
-        - Code fence captions: ```lang title="Caption".
-        - Markdown does not preserve text color, highlight color, audio block subtitles, English word pronunciation marks (`pronunciation`), speakable audio marks (`audio`), or inline speaker buttons (`audioButton`); use native JSON tools when creating or preserving these formats.
+        - Reading/writing pages: prefer Markdown tools (`export_page_markdown` / `import_page_markdown`). Use native JSON (`export_page_native` / `import_page_native`, schema via `get_native_document_schema`) when you need formats Markdown cannot preserve: text/highlight colors, audio blocks with subtitles, or inline pronunciation/audio marks. Use `mode='append'` when adding content to the end of a page.
+        - Pronunciation & audio marks (native JSON only; do not combine on the same span):
+          - `{"kind":"pronunciation"}`: apply only to the English word itself (opens dictionary + audio popover; no audio URL needed).
+          - `{"kind":"audio","href":"..."}` / `{"kind":"audioButton","href":"..."}`: apply to phonetic text or sentences to play audio directly on click (e.g. `/api/pronunciations/<word>/audio` from `lookup_word_pronunciation` / `lookup_word_pronunciations`).
+        - Media uploads: call `create_media_upload_ticket` (requires `notebookId`), POST multipart/form-data to the returned URL, and reference `/api/media/<id>`.
+        - Markdown extensions: `~sub~`, `^sup^`, `$math$` / `$$math$$` / ```math, ```mermaid (diagrams), ```tree (collapsible directory trees with `#`/`//` comments), ```lang title="Caption", callouts (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`), `<details><summary>...</summary>...</details>`, footnotes `[^id]`, and inline `<u>`, `<kbd>`, `<sup>`, `<sub>`.
         """;
 
     public static readonly JsonSerializerOptions ToolSerializerOptions = new(JsonSerializerDefaults.Web)
@@ -56,6 +42,11 @@ public sealed class SharpNoteToolRegistry : IAiToolProvider
         d => d.RequiredMode,
         StringComparer.Ordinal
     );
+
+    private static readonly IReadOnlySet<string> ReadOnlyTools = Descriptors
+        .Where(d => d.ReadOnly)
+        .Select(d => d.Name)
+        .ToHashSet(StringComparer.Ordinal);
 
     public SharpNoteToolRegistry(IServiceProvider scopedServices)
     {
@@ -81,6 +72,8 @@ public sealed class SharpNoteToolRegistry : IAiToolProvider
 
     public bool IsToolAllowed(string toolName, AiPermissionMode mode) =>
         RequiredModes.TryGetValue(toolName, out var required) && required <= mode;
+
+    public bool IsToolReadOnly(string toolName) => ReadOnlyTools.Contains(toolName);
 
     private static SharpNoteToolDescriptor[] DiscoverTools() =>
         typeof(SharpNoteToolRegistry)

@@ -20,4 +20,4 @@ public sealed record MediaUploadTicketResponse(
     string CurlExample
 );
 
-public sealed record CreateMediaUploadTicketCommand(Guid NotebookId, MediaKind? Kind = null) : IRequest<Result<MediaUploadTicketResponse>>;
+public sealed record CreateMediaUploadTicketCommand(Guid NotebookId, MediaKind? Kind = null) : ICommand<Result<MediaUploadTicketResponse>>;

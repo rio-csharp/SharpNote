@@ -7,6 +7,13 @@ namespace SharpNote.Infrastructure.Pronunciations;
 
 internal sealed class MerriamWebsterPronunciationProvider : IPronunciationProvider, IDisposable
 {
+    private const string DefaultDictionary = "collegiate";
+    private const string LookupBaseUrl = "https://www.dictionaryapi.com/api/v3/references";
+    private const string AudioBaseUrl = "https://media.merriam-webster.com/audio/prons/en/us/mp3";
+    private const int MaxAudioIdLength = 128;
+    private static readonly TimeSpan PooledConnectionLifetime = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
+
     private readonly HttpClient _httpClient;
     private readonly PronunciationOptions _options;
     private readonly ILogger<MerriamWebsterPronunciationProvider> _logger;
@@ -15,8 +22,8 @@ internal sealed class MerriamWebsterPronunciationProvider : IPronunciationProvid
     {
         _options = options;
         _logger = logger;
-        var handler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(2) };
-        _httpClient = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+        var handler = new SocketsHttpHandler { PooledConnectionLifetime = PooledConnectionLifetime };
+        _httpClient = new HttpClient(handler) { Timeout = RequestTimeout };
     }
 
     public string Name => "merriam-webster";
@@ -25,9 +32,9 @@ internal sealed class MerriamWebsterPronunciationProvider : IPronunciationProvid
 
     public async Task<PronunciationLookupResult> LookupAsync(string normalizedWord, CancellationToken cancellationToken)
     {
-        var dictionary = string.IsNullOrWhiteSpace(_options.Dictionary) ? "collegiate" : _options.Dictionary.Trim().ToLowerInvariant();
+        var dictionary = string.IsNullOrWhiteSpace(_options.Dictionary) ? DefaultDictionary : _options.Dictionary.Trim().ToLowerInvariant();
         var lookupUrl =
-            $"https://www.dictionaryapi.com/api/v3/references/{dictionary}/json/{Uri.EscapeDataString(normalizedWord)}?key={Uri.EscapeDataString(_options.ApiKey)}";
+            $"{LookupBaseUrl}/{dictionary}/json/{Uri.EscapeDataString(normalizedWord)}?key={Uri.EscapeDataString(_options.ApiKey)}";
 
         try
         {
@@ -90,44 +97,22 @@ internal sealed class MerriamWebsterPronunciationProvider : IPronunciationProvid
 
         foreach (var entry in root.EnumerateArray())
         {
-            if (entry.ValueKind != JsonValueKind.Object)
+            if (
+                entry.ValueKind != JsonValueKind.Object
+                || !entry.TryGetProperty("hwi", out var hwi)
+                || hwi.ValueKind != JsonValueKind.Object
+                || !hwi.TryGetProperty("prs", out var prs)
+                || prs.ValueKind != JsonValueKind.Array
+            )
             {
                 continue;
             }
 
-            if (
-                entry.TryGetProperty("hwi", out var hwi)
-                && hwi.ValueKind == JsonValueKind.Object
-                && hwi.TryGetProperty("prs", out var prs)
-                && prs.ValueKind == JsonValueKind.Array
-            )
+            foreach (var item in prs.EnumerateArray())
             {
-                foreach (var pr in prs.EnumerateArray())
+                if (TryExtractFromPronunciationItem(item, out audioId, out phonetic))
                 {
-                    if (pr.ValueKind != JsonValueKind.Object)
-                    {
-                        continue;
-                    }
-
-                    if (
-                        pr.TryGetProperty("sound", out var sound)
-                        && sound.ValueKind == JsonValueKind.Object
-                        && sound.TryGetProperty("audio", out var audioEl)
-                        && audioEl.ValueKind == JsonValueKind.String
-                    )
-                    {
-                        var candidate = audioEl.GetString()?.Trim();
-                        if (!string.IsNullOrEmpty(candidate) && IsSafeAudioId(candidate))
-                        {
-                            audioId = candidate;
-                            if (pr.TryGetProperty("mw", out var mwEl) && mwEl.ValueKind == JsonValueKind.String)
-                            {
-                                phonetic = mwEl.GetString()?.Trim();
-                            }
-
-                            return true;
-                        }
-                    }
+                    return true;
                 }
             }
         }
@@ -135,14 +120,46 @@ internal sealed class MerriamWebsterPronunciationProvider : IPronunciationProvid
         return false;
     }
 
+    private static bool TryExtractFromPronunciationItem(JsonElement item, out string audioId, out string? phonetic)
+    {
+        audioId = string.Empty;
+        phonetic = null;
+
+        if (
+            item.ValueKind != JsonValueKind.Object
+            || !item.TryGetProperty("sound", out var sound)
+            || sound.ValueKind != JsonValueKind.Object
+            || !sound.TryGetProperty("audio", out var audioEl)
+            || audioEl.ValueKind != JsonValueKind.String
+        )
+        {
+            return false;
+        }
+
+        var candidate = audioEl.GetString()?.Trim();
+        if (string.IsNullOrEmpty(candidate) || !IsSafeAudioId(candidate))
+        {
+            return false;
+        }
+
+        audioId = candidate;
+        if (item.TryGetProperty("mw", out var mwEl) && mwEl.ValueKind == JsonValueKind.String)
+        {
+            phonetic = mwEl.GetString()?.Trim();
+        }
+
+        return true;
+    }
+
     internal static string BuildAudioUrl(string audioId)
     {
         var subdir = ResolveSubdirectory(audioId);
-        return $"https://media.merriam-webster.com/audio/prons/en/us/mp3/{subdir}/{Uri.EscapeDataString(audioId)}.mp3";
+        return $"{AudioBaseUrl}/{subdir}/{Uri.EscapeDataString(audioId)}.mp3";
     }
 
     private static bool IsSafeAudioId(string audioId) =>
-        audioId.Length <= 128 && audioId.All(ch => ch is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_' or '-');
+        audioId.Length <= MaxAudioIdLength
+        && audioId.All(ch => ch is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '_' or '-');
 
     internal static string ResolveSubdirectory(string audioId)
     {

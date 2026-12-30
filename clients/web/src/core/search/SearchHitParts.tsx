@@ -1,47 +1,7 @@
+import { HighlightedText } from '@core/ui/HighlightedText';
 import type { SearchNoteHit } from './search-api';
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-export function HighlightedText({
-  text,
-  query,
-  collapseWhitespace = false,
-}: {
-  text: string;
-  query: string;
-  collapseWhitespace?: boolean;
-}) {
-  const term = collapseWhitespace ? query.trim().replace(/\s+/g, ' ') : query.trim();
-  if (!term) {
-    return <>{text}</>;
-  }
-
-  const escaped = escapeRegExp(term);
-  const pattern = new RegExp(
-    `(${collapseWhitespace ? escaped.replace(/ /g, '\\s+') : escaped})`,
-    'gi',
-  );
-  const parts = text.split(pattern);
-  if (parts.length === 1) {
-    return <>{text}</>;
-  }
-
-  return (
-    <>
-      {parts.map((part, index) =>
-        index % 2 === 1 ? (
-          <mark key={index} className="rounded bg-primary/20 px-0.5 font-medium text-ink">
-            {part}
-          </mark>
-        ) : (
-          <span key={index}>{part}</span>
-        ),
-      )}
-    </>
-  );
-}
+export { HighlightedText };
 
 export function SearchHitIcon({ hit }: { hit: SearchNoteHit }) {
   if (hit.blockId) {

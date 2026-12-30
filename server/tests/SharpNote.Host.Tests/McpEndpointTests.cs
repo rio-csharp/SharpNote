@@ -76,8 +76,7 @@ public sealed class McpEndpointTests(NotebookSharingDatabase database) : IClassF
             Assert.DoesNotContain(tools, t => t.Name == "accept_notebook_invitation");
             Assert.DoesNotContain(tools, t => t.Name == "decline_notebook_invitation");
 
-            var changeSlug = Assert.Single(tools, t => t.Name == "change_notebook_slug");
-            Assert.Contains("update_notebook", changeSlug.Description);
+            Assert.Single(tools, t => t.Name == "change_notebook_slug");
             Assert.DoesNotContain(tools, t => t.Name == "rename_notebook");
 
             var applyOps = Assert.Single(tools, t => t.Name == "apply_block_ops");

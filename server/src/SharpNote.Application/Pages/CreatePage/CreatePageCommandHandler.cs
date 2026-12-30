@@ -86,30 +86,21 @@ public sealed class CreatePageCommandHandler(
                 return existing.IsTrashed ? PageErrors.SlugTakenInTrash : PageErrors.SlugTaken;
             }
 
-            var page = Page.Create(notebookId, command.ParentId, title, icon, customSlug, sortKey, now);
-            pages.Add(page);
-
-            try
-            {
-                await unitOfWork.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-                return Result.Success(PageResponse.From(page));
-            }
-            catch (UniqueConstraintViolationException exception)
-                when (exception.ConstraintName is null || exception.ConstraintName == SlugIndexName)
-            {
-                unitOfWork.DiscardChanges();
-                return await ResolveSlugConflictAsync(notebookId, customSlug, cancellationToken);
-            }
-            catch (UniqueConstraintViolationException)
-            {
-                unitOfWork.DiscardChanges();
-                return CommonErrors.ConcurrencyConflict;
-            }
-            catch (ConcurrencyConflictException)
-            {
-                return CommonErrors.ConcurrencyConflict;
-            }
+            return (
+                await TryCreatePageAsync(
+                    notebookId,
+                    command.ParentId,
+                    title,
+                    icon,
+                    customSlug,
+                    sortKey,
+                    now,
+                    transaction,
+                    cancellationToken,
+                    retryOnSlugConflict: false,
+                    resolveTrashedSlugConflict: true
+                )
+            )!;
         }
 
         var baseSlug = PageSlug.GenerateFromTitle(title);
@@ -133,36 +124,72 @@ public sealed class CreatePageCommandHandler(
                 candidateSlug = PageSlug.AppendRandomSuffix(baseSlug);
             }
 
-            var page = Page.Create(notebookId, command.ParentId, title, icon, candidateSlug, sortKey, now);
-            pages.Add(page);
+            var result = await TryCreatePageAsync(
+                notebookId,
+                command.ParentId,
+                title,
+                icon,
+                candidateSlug,
+                sortKey,
+                now,
+                transaction,
+                cancellationToken,
+                retryOnSlugConflict: attempt < MaxGeneratedSlugAttempts - 1,
+                resolveTrashedSlugConflict: false
+            );
 
-            try
+            if (result is not null)
             {
-                await unitOfWork.SaveChangesAsync(cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-                return Result.Success(PageResponse.From(page));
-            }
-            catch (UniqueConstraintViolationException exception)
-                when (exception.ConstraintName is null || exception.ConstraintName == SlugIndexName)
-            {
-                unitOfWork.DiscardChanges();
-                if (attempt == MaxGeneratedSlugAttempts - 1)
-                {
-                    return PageErrors.SlugTaken;
-                }
-            }
-            catch (UniqueConstraintViolationException)
-            {
-                unitOfWork.DiscardChanges();
-                return CommonErrors.ConcurrencyConflict;
-            }
-            catch (ConcurrencyConflictException)
-            {
-                return CommonErrors.ConcurrencyConflict;
+                return result;
             }
         }
 
         return PageErrors.SlugTaken;
+    }
+
+    private async Task<Result<PageResponse>?> TryCreatePageAsync(
+        Guid notebookId,
+        Guid? parentId,
+        string title,
+        string? icon,
+        string slug,
+        string sortKey,
+        DateTimeOffset now,
+        ITransaction transaction,
+        CancellationToken cancellationToken,
+        bool retryOnSlugConflict,
+        bool resolveTrashedSlugConflict
+    )
+    {
+        var page = Page.Create(notebookId, parentId, title, icon, slug, sortKey, now);
+        pages.Add(page);
+
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return Result.Success(PageResponse.From(page));
+        }
+        catch (UniqueConstraintViolationException exception)
+            when (exception.ConstraintName is null || exception.ConstraintName == SlugIndexName)
+        {
+            unitOfWork.DiscardChanges();
+            if (retryOnSlugConflict)
+            {
+                return null;
+            }
+
+            return resolveTrashedSlugConflict ? await ResolveSlugConflictAsync(notebookId, slug, cancellationToken) : PageErrors.SlugTaken;
+        }
+        catch (UniqueConstraintViolationException)
+        {
+            unitOfWork.DiscardChanges();
+            return CommonErrors.ConcurrencyConflict;
+        }
+        catch (ConcurrencyConflictException)
+        {
+            return CommonErrors.ConcurrencyConflict;
+        }
     }
 
     private async Task<Result<string>> ResolveSortKeyAsync(

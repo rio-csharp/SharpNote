@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslator } from '@core/i18n/translator';
+import { HighlightedText } from '@core/ui/HighlightedText';
 import type { DirectoryTreeNode } from './directory-tree-parser';
 import { SegmentedSwitch } from './SegmentedSwitch';
 import type { DirectoryTreeController } from './use-directory-tree-controller';
@@ -159,44 +160,6 @@ function NodeIcon({ kind }: { kind: FileIconKind }) {
         </svg>
       );
   }
-}
-
-function renderHighlightedText(text: string, query: string) {
-  const trimmed = query.trim();
-  if (!trimmed) {
-    return text;
-  }
-  const lower = text.toLowerCase();
-  const lowerQuery = trimmed.toLowerCase();
-  const parts: (string | { match: string; key: number })[] = [];
-  let cursor = 0;
-
-  while (cursor < text.length) {
-    const index = lower.indexOf(lowerQuery, cursor);
-    if (index === -1) {
-      parts.push(text.slice(cursor));
-      break;
-    }
-    if (index > cursor) {
-      parts.push(text.slice(cursor, index));
-    }
-    parts.push({ match: text.slice(index, index + trimmed.length), key: index });
-    cursor = index + trimmed.length;
-  }
-
-  if (parts.length === 1 && typeof parts[0] === 'string') {
-    return text;
-  }
-
-  return parts.map((part) =>
-    typeof part === 'string' ? (
-      part
-    ) : (
-      <mark key={part.key} className="rounded-xs bg-primary/20 px-0.5 text-inherit">
-        {part.match}
-      </mark>
-    ),
-  );
 }
 
 function filterTreeNodes(nodes: DirectoryTreeNode[], query: string): DirectoryTreeNode[] {
@@ -387,14 +350,22 @@ function DirectoryTreeRow({
   const rowLabel = (
     <span className="flex min-w-0 items-baseline gap-1.5 leading-snug">
       <span className="truncate font-mono text-ink">
-        {renderHighlightedText(node.displayName, searchQuery)}
+        <HighlightedText
+          text={node.displayName}
+          query={searchQuery}
+          markClassName="rounded-xs bg-primary/20 px-0.5 text-inherit"
+        />
       </span>
       {node.comment && (
         <span
           className={`truncate text-muted/75 ${compact ? 'text-[11px]' : 'text-[13px]'}`}
           title={node.comment}
         >
-          {renderHighlightedText(node.comment, searchQuery)}
+          <HighlightedText
+            text={node.comment}
+            query={searchQuery}
+            markClassName="rounded-xs bg-primary/20 px-0.5 text-inherit"
+          />
         </span>
       )}
     </span>

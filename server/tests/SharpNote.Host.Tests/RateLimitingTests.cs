@@ -99,6 +99,8 @@ public class RateLimitingTests
     [Theory]
     [InlineData("AuthPermitLimit", "0")]
     [InlineData("AuthWindowSeconds", "-1")]
+    [InlineData("McpPermitLimit", "0")]
+    [InlineData("McpWindowSeconds", "-1")]
     public void Non_positive_rate_limit_configuration_is_rejected_at_startup(string key, string value)
     {
         using var factory = new ApiFactory().WithWebHostBuilder(builder => builder.UseSetting($"RateLimiting:{key}", value));
@@ -107,17 +109,63 @@ public class RateLimitingTests
         Assert.Contains("RateLimiting", error.Message);
     }
 
-    private static string TokenFor(Guid subject)
+    [Fact]
+    public async Task Configured_mcp_permit_limit_rejects_excess_requests_with_429_per_user()
+    {
+        using var factory = new ApiFactory().WithWebHostBuilder(builder => builder.UseSetting("RateLimiting:McpPermitLimit", "2"));
+        using var client = factory.CreateClient();
+        var firstUserToken = CreateMcpToken(Guid.CreateVersion7());
+        var secondUserToken = CreateMcpToken(Guid.CreateVersion7());
+
+        HttpRequestMessage CreateMcpRequest(string token)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, "/mcp") { Content = InvalidBody() };
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            return req;
+        }
+
+        using var first = await client.SendAsync(CreateMcpRequest(firstUserToken));
+        Assert.NotEqual(HttpStatusCode.Unauthorized, first.StatusCode);
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, first.StatusCode);
+
+        using var second = await client.SendAsync(CreateMcpRequest(firstUserToken));
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, second.StatusCode);
+
+        using var third = await client.SendAsync(CreateMcpRequest(firstUserToken));
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+        Assert.Equal("application/problem+json", third.Content.Headers.ContentType?.MediaType);
+
+        using var otherUserResponse = await client.SendAsync(CreateMcpRequest(secondUserToken));
+        Assert.NotEqual(HttpStatusCode.Unauthorized, otherUserResponse.StatusCode);
+        Assert.NotEqual(HttpStatusCode.TooManyRequests, otherUserResponse.StatusCode);
+    }
+
+    private static string CreateMcpToken(Guid subject) =>
+        CreateToken(
+            subject,
+            issuer: "https://note.example.com",
+            audience: "https://note.example.com/mcp",
+            extraClaims: [new Claim("scope", "mcp:read")]
+        );
+
+    private static string TokenFor(Guid subject) => CreateToken(subject, issuer: "SharpNote", audience: "SharpNote");
+
+    private static string CreateToken(Guid subject, string issuer, string audience, Claim[]? extraClaims = null)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(ApiFactory.SigningKey));
         var now = DateTime.UtcNow;
+        var claims = new List<Claim> { new("sub", subject.ToString()) };
+        if (extraClaims is not null)
+        {
+            claims.AddRange(extraClaims);
+        }
 
         return new JsonWebTokenHandler().CreateToken(
             new SecurityTokenDescriptor
             {
-                Issuer = "SharpNote",
-                Audience = "SharpNote",
-                Subject = new ClaimsIdentity([new Claim("sub", subject.ToString())]),
+                Issuer = issuer,
+                Audience = audience,
+                Subject = new ClaimsIdentity(claims),
                 IssuedAt = now,
                 Expires = now.AddMinutes(5),
                 SigningCredentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256),

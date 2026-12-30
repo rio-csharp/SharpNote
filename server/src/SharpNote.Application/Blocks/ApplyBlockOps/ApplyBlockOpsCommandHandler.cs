@@ -34,30 +34,7 @@ public sealed class ApplyBlockOpsCommandHandler(
             return PageErrors.InTrash;
         }
 
-        Dictionary<Guid, Block> blocksById;
-        Dictionary<Guid, List<Block>> childrenByParent;
-        Func<Guid, bool> hasChildren;
-        int? unchangedPageBlockCount = null;
-        if (command.Ops.All(op => op.Op == BlockOpNames.Update))
-        {
-            var ids = command.Ops.Select(op => Guid.TryParse(op.BlockId, out var id) ? id : Guid.Empty).ToArray();
-            var targets = await blockRepository.ListUpdateTargetsAsync(page.Id, ids, cancellationToken);
-            blocksById = targets.ToDictionary(target => target.Block.Id, target => target.Block);
-            var parents = targets.Where(target => target.HasChildren).Select(target => target.Block.Id).ToHashSet();
-            hasChildren = parents.Contains;
-            unchangedPageBlockCount = targets.FirstOrDefault()?.PageBlockCount;
-            childrenByParent = [];
-        }
-        else
-        {
-            var existingBlocks = await blockRepository.ListByPageAsync(page.Id, cancellationToken);
-            blocksById = existingBlocks.ToDictionary(block => block.Id);
-            childrenByParent = BuildChildrenMap(existingBlocks);
-            hasChildren = id => childrenByParent.TryGetValue(id, out var children) && children.Count > 0;
-        }
-
-        var removedVersions = new Dictionary<Guid, long>();
-        var tempIdMap = new Dictionary<string, Guid>(StringComparer.Ordinal);
+        var workingSet = await LoadWorkingSetAsync(page.Id, command.Ops, cancellationToken);
         var results = new List<BlockOpResultResponse>(command.Ops.Count);
         var now = timeProvider.GetUtcNow();
         var hasChanges = false;
@@ -66,10 +43,10 @@ public sealed class ApplyBlockOpsCommandHandler(
         {
             var stepResult = op.Op switch
             {
-                BlockOpNames.Insert => ExecuteInsert(page.Id, op, blocksById, childrenByParent, tempIdMap),
-                BlockOpNames.Update => ExecuteUpdate(op, blocksById, hasChildren, tempIdMap),
-                BlockOpNames.Move => ExecuteMove(op, blocksById, childrenByParent, tempIdMap),
-                BlockOpNames.Delete => ExecuteDelete(op, blocksById, childrenByParent, removedVersions, tempIdMap),
+                BlockOpNames.Insert => ExecuteInsert(page.Id, op, workingSet),
+                BlockOpNames.Update => ExecuteUpdate(op, workingSet),
+                BlockOpNames.Move => ExecuteMove(op, workingSet),
+                BlockOpNames.Delete => ExecuteDelete(op, workingSet),
                 _ => Error.Validation("block_op_invalid", $"Unknown op '{op.Op}'."),
             };
 
@@ -88,7 +65,7 @@ public sealed class ApplyBlockOpsCommandHandler(
             results.Add(response);
         }
 
-        if ((unchangedPageBlockCount ?? blocksById.Count) > Block.MaxBlocksPerPage)
+        if (workingSet.TotalBlockCount > Block.MaxBlocksPerPage)
         {
             unitOfWork.DiscardChanges();
             return BlockErrors.MaxBlocksExceeded;
@@ -119,12 +96,27 @@ public sealed class ApplyBlockOpsCommandHandler(
         return Result.Success(new ApplyBlockOpsResponse(results, page.UpdatedAtUtc));
     }
 
+    private async Task<BlockOpWorkingSet> LoadWorkingSetAsync(
+        Guid pageId,
+        IReadOnlyList<BlockOpRequest> ops,
+        CancellationToken cancellationToken
+    )
+    {
+        if (ops.All(op => op.Op == BlockOpNames.Update))
+        {
+            var ids = ops.Select(op => Guid.TryParse(op.BlockId, out var id) ? id : Guid.Empty).ToArray();
+            var targets = await blockRepository.ListUpdateTargetsAsync(pageId, ids, cancellationToken);
+            return BlockOpWorkingSet.ForUpdatesOnly(targets);
+        }
+
+        var existingBlocks = await blockRepository.ListByPageAsync(pageId, cancellationToken);
+        return BlockOpWorkingSet.FromPageBlocks(existingBlocks);
+    }
+
     private Result<(BlockOpResultResponse Response, bool Mutated)> ExecuteInsert(
         Guid pageId,
         BlockOpRequest op,
-        Dictionary<Guid, Block> blocksById,
-        Dictionary<Guid, List<Block>> childrenByParent,
-        Dictionary<string, Guid> tempIdMap
+        BlockOpWorkingSet workingSet
     )
     {
         string? tempId = null;
@@ -136,7 +128,7 @@ public sealed class ApplyBlockOpsCommandHandler(
                 return BlockErrors.InvalidTempId(tempId);
             }
 
-            if (tempIdMap.ContainsKey(tempId))
+            if (workingSet.ContainsTempId(tempId))
             {
                 return BlockErrors.DuplicateTempId(tempId);
             }
@@ -147,7 +139,7 @@ public sealed class ApplyBlockOpsCommandHandler(
             return payloadError!;
         }
 
-        var placement = ResolvePlacement(op.ParentBlockId, op.AfterBlockId, excludeBlockId: null, blocksById, childrenByParent, tempIdMap);
+        var placement = workingSet.ResolvePlacement(op.ParentBlockId, op.AfterBlockId, excludeBlockId: null);
         if (!placement.IsSuccess)
         {
             return placement.Error;
@@ -156,13 +148,13 @@ public sealed class ApplyBlockOpsCommandHandler(
         var (parentId, insertIndex, siblings) = placement.Value!;
         if (parentId is { } resolvedParentId)
         {
-            var parent = blocksById[resolvedParentId];
+            var parent = workingSet.GetBlock(resolvedParentId);
             if (!BlockTypes.CanHaveChildren(parent.Type))
             {
                 return BlockErrors.ParentCannotHaveChildren(parent.Type);
             }
 
-            if (TreeHierarchy.DepthOf(parent.Id, blocksById, b => b.ParentBlockId) + 1 > Block.MaxDepth)
+            if (workingSet.DepthOf(parent.Id) + 1 > Block.MaxDepth)
             {
                 return BlockErrors.MaxDepthExceeded;
             }
@@ -176,7 +168,7 @@ public sealed class ApplyBlockOpsCommandHandler(
                 return BlockErrors.InvalidPayload("BlockId for insert must be a non-empty GUID.");
             }
 
-            if (blocksById.ContainsKey(parsedId))
+            if (workingSet.ContainsBlockId(parsedId))
             {
                 return BlockErrors.VersionConflict;
             }
@@ -187,26 +179,15 @@ public sealed class ApplyBlockOpsCommandHandler(
         var sortKey = SortKeys.KeyForInsert(siblings, insertIndex);
         var block = Block.Create(pageId, parentId, op.Type!, normalized!.ContentJson, normalized.PlainText, sortKey, requestedId);
 
-        blocksById[block.Id] = block;
-        siblings.Insert(insertIndex, block);
+        workingSet.RegisterInsertedBlock(block, siblings, insertIndex, tempId);
         blockRepository.Add(block);
-
-        if (tempId is not null)
-        {
-            tempIdMap[tempId] = block.Id;
-        }
 
         return Result.Success((new BlockOpResultResponse(BlockOpNames.Insert, block.Id, tempId, block.Version), true));
     }
 
-    private static Result<(BlockOpResultResponse Response, bool Mutated)> ExecuteUpdate(
-        BlockOpRequest op,
-        Dictionary<Guid, Block> blocksById,
-        Func<Guid, bool> hasChildren,
-        Dictionary<string, Guid> tempIdMap
-    )
+    private static Result<(BlockOpResultResponse Response, bool Mutated)> ExecuteUpdate(BlockOpRequest op, BlockOpWorkingSet workingSet)
     {
-        var target = ResolveExistingBlock(op.BlockId!, blocksById, tempIdMap, BlockErrors.NotFound);
+        var target = workingSet.ResolveExistingBlock(op.BlockId!, BlockErrors.NotFound);
         if (!target.IsSuccess)
         {
             return target.Error;
@@ -219,7 +200,7 @@ public sealed class ApplyBlockOpsCommandHandler(
         }
 
         var targetType = string.IsNullOrWhiteSpace(op.Type) ? block.Type : op.Type;
-        if (!BlockTypes.CanHaveChildren(targetType) && hasChildren(block.Id))
+        if (!BlockTypes.CanHaveChildren(targetType) && workingSet.HasChildren(block.Id))
         {
             return BlockErrors.TypeChangeHasChildren;
         }
@@ -233,14 +214,9 @@ public sealed class ApplyBlockOpsCommandHandler(
         return Result.Success((new BlockOpResultResponse(BlockOpNames.Update, block.Id, null, block.Version), mutated));
     }
 
-    private static Result<(BlockOpResultResponse Response, bool Mutated)> ExecuteMove(
-        BlockOpRequest op,
-        Dictionary<Guid, Block> blocksById,
-        Dictionary<Guid, List<Block>> childrenByParent,
-        Dictionary<string, Guid> tempIdMap
-    )
+    private static Result<(BlockOpResultResponse Response, bool Mutated)> ExecuteMove(BlockOpRequest op, BlockOpWorkingSet workingSet)
     {
-        var target = ResolveExistingBlock(op.BlockId!, blocksById, tempIdMap, BlockErrors.NotFound);
+        var target = workingSet.ResolveExistingBlock(op.BlockId!, BlockErrors.NotFound);
         if (!target.IsSuccess)
         {
             return target.Error;
@@ -252,14 +228,7 @@ public sealed class ApplyBlockOpsCommandHandler(
             return BlockErrors.VersionConflict;
         }
 
-        var placement = ResolvePlacement(
-            op.ParentBlockId,
-            op.AfterBlockId,
-            excludeBlockId: block.Id,
-            blocksById,
-            childrenByParent,
-            tempIdMap
-        );
+        var placement = workingSet.ResolvePlacement(op.ParentBlockId, op.AfterBlockId, excludeBlockId: block.Id);
         if (!placement.IsSuccess)
         {
             return placement.Error;
@@ -268,57 +237,34 @@ public sealed class ApplyBlockOpsCommandHandler(
         var (parentId, insertIndex, targetSiblings) = placement.Value!;
         if (parentId is { } resolvedParentId)
         {
-            if (TreeHierarchy.IsDescendant(block.Id, resolvedParentId, blocksById, b => b.ParentBlockId))
+            if (workingSet.IsDescendant(block.Id, resolvedParentId))
             {
                 return BlockErrors.CycleDetected;
             }
 
-            var parent = blocksById[resolvedParentId];
+            var parent = workingSet.GetBlock(resolvedParentId);
             if (!BlockTypes.CanHaveChildren(parent.Type))
             {
                 return BlockErrors.ParentCannotHaveChildren(parent.Type);
             }
 
-            var newSubtreeDepth =
-                TreeHierarchy.DepthOf(parent.Id, blocksById, b => b.ParentBlockId) + SubtreeHeight(block.Id, childrenByParent);
+            var newSubtreeDepth = workingSet.DepthOf(parent.Id) + workingSet.SubtreeHeight(block.Id);
             if (newSubtreeDepth > Block.MaxDepth)
             {
                 return BlockErrors.MaxDepthExceeded;
             }
         }
 
-        var oldSiblings = GetOrCreateChildren(childrenByParent, block.ParentBlockId);
-        var oldIndex = oldSiblings.IndexOf(block);
-        if (parentId == block.ParentBlockId && oldIndex == insertIndex)
-        {
-            return Result.Success((new BlockOpResultResponse(BlockOpNames.Move, block.Id, null, block.Version), false));
-        }
-
-        oldSiblings.RemoveAt(oldIndex);
-        if (parentId == block.ParentBlockId)
-        {
-            targetSiblings = oldSiblings;
-        }
-
-        var sortKey = SortKeys.KeyForInsert(targetSiblings, insertIndex);
-        var mutated = block.MoveTo(parentId, sortKey);
-        targetSiblings.Insert(insertIndex, block);
-
+        var mutated = workingSet.MoveBlock(block, parentId, insertIndex, targetSiblings);
         return Result.Success((new BlockOpResultResponse(BlockOpNames.Move, block.Id, null, block.Version), mutated));
     }
 
-    private Result<(BlockOpResultResponse Response, bool Mutated)> ExecuteDelete(
-        BlockOpRequest op,
-        Dictionary<Guid, Block> blocksById,
-        Dictionary<Guid, List<Block>> childrenByParent,
-        Dictionary<Guid, long> removedVersions,
-        Dictionary<string, Guid> tempIdMap
-    )
+    private Result<(BlockOpResultResponse Response, bool Mutated)> ExecuteDelete(BlockOpRequest op, BlockOpWorkingSet workingSet)
     {
-        var target = ResolveExistingBlock(op.BlockId!, blocksById, tempIdMap, BlockErrors.NotFound);
+        var target = workingSet.ResolveExistingBlock(op.BlockId!, BlockErrors.NotFound);
         if (!target.IsSuccess)
         {
-            return ExecuteAlreadyRemovedDelete(op, removedVersions, tempIdMap, target.Error!);
+            return ExecuteAlreadyRemovedDelete(op, workingSet, target.Error!);
         }
 
         var block = target.Value!;
@@ -327,23 +273,13 @@ public sealed class ApplyBlockOpsCommandHandler(
             return BlockErrors.VersionConflict;
         }
 
-        var toDelete = CollectSubtree(block, childrenByParent);
+        var toDelete = workingSet.CollectSubtree(block);
         if (!MatchesExpectedDescendants(toDelete, op.ExpectedDescendants))
         {
             return BlockErrors.VersionConflict;
         }
 
-        foreach (var item in toDelete)
-        {
-            blocksById.Remove(item.Id);
-            removedVersions[item.Id] = item.Version;
-            if (childrenByParent.TryGetValue(ParentKey(item.ParentBlockId), out var parentList))
-            {
-                parentList.Remove(item);
-            }
-            childrenByParent.Remove(item.Id);
-        }
-
+        workingSet.RemoveSubtree(toDelete);
         blockRepository.RemoveRange(toDelete);
 
         return Result.Success((new BlockOpResultResponse(BlockOpNames.Delete, block.Id, null, null), true));
@@ -351,18 +287,11 @@ public sealed class ApplyBlockOpsCommandHandler(
 
     private static Result<(BlockOpResultResponse Response, bool Mutated)> ExecuteAlreadyRemovedDelete(
         BlockOpRequest op,
-        Dictionary<Guid, long> removedVersions,
-        Dictionary<string, Guid> tempIdMap,
+        BlockOpWorkingSet workingSet,
         Error fallbackError
     )
     {
-        var trimmed = op.BlockId!.Trim();
-        Guid? resolvedRemovedId =
-            Guid.TryParse(trimmed, out var parsedId) ? parsedId
-            : tempIdMap.TryGetValue(trimmed, out var mappedId) ? mappedId
-            : null;
-
-        if (resolvedRemovedId is not { } alreadyRemovedId || !removedVersions.TryGetValue(alreadyRemovedId, out var removedVersion))
+        if (!workingSet.TryResolveRemovedBlock(op.BlockId!, out var alreadyRemovedId, out var removedVersion))
         {
             return fallbackError;
         }
@@ -375,7 +304,7 @@ public sealed class ApplyBlockOpsCommandHandler(
         if (
             op.ExpectedDescendants is { Count: > 0 } expectedRemoved
             && expectedRemoved.Any(item =>
-                !removedVersions.TryGetValue(item.BlockId, out var removedDescVersion) || removedDescVersion != item.BaseVersion
+                !workingSet.TryGetRemovedVersion(item.BlockId, out var removedDescVersion) || removedDescVersion != item.BaseVersion
             )
         )
         {
@@ -417,192 +346,5 @@ public sealed class ApplyBlockOpsCommandHandler(
         }
 
         return true;
-    }
-
-    private static Result<(Guid? ParentId, int InsertIndex, List<Block> Siblings)> ResolvePlacement(
-        string? rawParentId,
-        string? rawAfterId,
-        Guid? excludeBlockId,
-        Dictionary<Guid, Block> blocksById,
-        Dictionary<Guid, List<Block>> childrenByParent,
-        Dictionary<string, Guid> tempIdMap
-    )
-    {
-        if (rawParentId is not null && string.IsNullOrWhiteSpace(rawParentId))
-        {
-            return BlockErrors.InvalidPayload("ParentBlockId cannot be empty; use null for root.");
-        }
-
-        if (rawAfterId is not null && string.IsNullOrWhiteSpace(rawAfterId))
-        {
-            return BlockErrors.InvalidPayload("AfterBlockId cannot be empty; use null for the first position.");
-        }
-
-        Guid? parentId = null;
-        if (rawParentId is not null)
-        {
-            var parentResult = ResolveExistingBlock(rawParentId, blocksById, tempIdMap, BlockErrors.ParentNotFound);
-            if (!parentResult.IsSuccess)
-            {
-                return parentResult.Error;
-            }
-            parentId = parentResult.Value!.Id;
-        }
-
-        Block? afterBlock = null;
-        if (rawAfterId is not null)
-        {
-            var afterResult = ResolveExistingBlock(rawAfterId, blocksById, tempIdMap, BlockErrors.AfterBlockNotFound);
-            if (!afterResult.IsSuccess)
-            {
-                return afterResult.Error;
-            }
-            afterBlock = afterResult.Value!;
-
-            if (afterBlock.Id == excludeBlockId || afterBlock.ParentBlockId != parentId)
-            {
-                return BlockErrors.AfterBlockNotFound;
-            }
-        }
-
-        var parentSiblings = GetOrCreateChildren(childrenByParent, parentId);
-        var siblings = excludeBlockId is null
-            ? parentSiblings
-            : parentSiblings.Where(candidate => candidate.Id != excludeBlockId.Value).ToList();
-
-        int insertIndex;
-        if (afterBlock is null)
-        {
-            insertIndex = 0;
-        }
-        else
-        {
-            var afterIndex = siblings.FindIndex(candidate => candidate.Id == afterBlock.Id);
-            if (afterIndex < 0)
-            {
-                return BlockErrors.AfterBlockNotFound;
-            }
-            insertIndex = afterIndex + 1;
-        }
-
-        return Result.Success((parentId, insertIndex, siblings));
-    }
-
-    private static Result<Block> ResolveExistingBlock(
-        string rawId,
-        Dictionary<Guid, Block> blocksById,
-        Dictionary<string, Guid> tempIdMap,
-        Error notFoundError
-    )
-    {
-        var trimmed = rawId.Trim();
-        if (Guid.TryParse(trimmed, out var guid))
-        {
-            return blocksById.TryGetValue(guid, out var found) ? Result.Success(found) : notFoundError;
-        }
-
-        if (tempIdMap.TryGetValue(trimmed, out var mappedId))
-        {
-            return blocksById.TryGetValue(mappedId, out var found) ? Result.Success(found) : notFoundError;
-        }
-
-        return BlockErrors.UnknownTempId(trimmed);
-    }
-
-    private static Guid ParentKey(Guid? parentBlockId) => parentBlockId ?? Guid.Empty;
-
-    private static Dictionary<Guid, List<Block>> BuildChildrenMap(IReadOnlyList<Block> blocks)
-    {
-        var map = new Dictionary<Guid, List<Block>>();
-        foreach (var block in blocks)
-        {
-            GetOrCreateChildren(map, block.ParentBlockId).Add(block);
-        }
-
-        foreach (var list in map.Values)
-        {
-            list.Sort(
-                (a, b) =>
-                {
-                    var cmp = string.CompareOrdinal(a.SortKey, b.SortKey);
-                    return cmp != 0 ? cmp : a.Id.CompareTo(b.Id);
-                }
-            );
-        }
-
-        return map;
-    }
-
-    private static List<Block> GetOrCreateChildren(Dictionary<Guid, List<Block>> childrenByParent, Guid? parentBlockId)
-    {
-        var key = ParentKey(parentBlockId);
-        if (!childrenByParent.TryGetValue(key, out var list))
-        {
-            list = [];
-            childrenByParent[key] = list;
-        }
-
-        return list;
-    }
-
-    private static int SubtreeHeight(Guid rootId, Dictionary<Guid, List<Block>> childrenByParent)
-    {
-        var maxHeight = 0;
-        var visited = new HashSet<Guid>();
-        var stack = new Stack<(Guid Id, int Depth)>();
-        stack.Push((rootId, 1));
-
-        while (stack.Count > 0)
-        {
-            var (id, depth) = stack.Pop();
-            if (!visited.Add(id))
-            {
-                continue;
-            }
-
-            if (depth > maxHeight)
-            {
-                maxHeight = depth;
-            }
-
-            if (childrenByParent.TryGetValue(id, out var children))
-            {
-                foreach (var child in children)
-                {
-                    stack.Push((child.Id, depth + 1));
-                }
-            }
-        }
-
-        return maxHeight;
-    }
-
-    private static List<Block> CollectSubtree(Block root, Dictionary<Guid, List<Block>> childrenByParent)
-    {
-        var result = new List<Block>();
-        var visited = new HashSet<Guid>();
-        var queue = new Queue<Block>();
-        queue.Enqueue(root);
-
-        while (queue.Count > 0)
-        {
-            var current = queue.Dequeue();
-            if (!visited.Add(current.Id))
-            {
-                continue;
-            }
-
-            result.Add(current);
-
-            if (childrenByParent.TryGetValue(current.Id, out var children))
-            {
-                foreach (var child in children)
-                {
-                    queue.Enqueue(child);
-                }
-            }
-        }
-
-        return result;
     }
 }

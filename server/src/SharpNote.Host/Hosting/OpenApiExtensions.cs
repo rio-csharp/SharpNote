@@ -14,6 +14,7 @@ internal static class OpenApiExtensions
             services.AddOpenApi(options =>
             {
                 options.AddDocumentTransformer(AddBearerSecurityScheme);
+                options.AddDocumentTransformer(SortDocumentPaths);
                 options.AddOperationTransformer(AddBearerSecurityRequirement);
                 options.AddSchemaTransformer(DescribeProblemExtensions);
                 options.AddSchemaTransformer(NormalizeNumericSchemas);
@@ -37,6 +38,27 @@ internal static class OpenApiExtensions
             Description = "JWT bearer access token.",
         };
 
+        return Task.CompletedTask;
+    }
+
+    private static Task SortDocumentPaths(
+        OpenApiDocument document,
+        OpenApiDocumentTransformerContext context,
+        CancellationToken cancellationToken
+    )
+    {
+        if (document.Paths is not { Count: > 1 })
+        {
+            return Task.CompletedTask;
+        }
+
+        var sorted = new OpenApiPaths();
+        foreach (var (key, value) in document.Paths.OrderBy(entry => entry.Key, StringComparer.Ordinal))
+        {
+            sorted.Add(key, value);
+        }
+
+        document.Paths = sorted;
         return Task.CompletedTask;
     }
 

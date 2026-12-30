@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import { useTranslator } from '@core/i18n/translator';
 import {
@@ -7,6 +7,8 @@ import {
   type NotebookSummary,
 } from '@core/notebooks/notebook-api';
 import type { PanelMode } from '@core/notebooks/NotebookPanel';
+import { MoreVerticalIcon, NotebookBookIcon } from '@core/ui/icons';
+import { handleMenuKeyDown } from '@core/ui/roving-focus';
 
 const CARD_ACCENTS = [
   'bg-primary/14 text-primary',
@@ -77,33 +79,6 @@ export function NotebookCard({
     wasOpenRef.current = menuOpen;
   }, [menuOpen]);
 
-  function handleMenuKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
-    const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
-    if (items.length === 0) {
-      return;
-    }
-
-    const currentIndex = items.findIndex((item) => item === document.activeElement);
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      items[(currentIndex + 1) % items.length]?.focus();
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      items[(currentIndex - 1 + items.length) % items.length]?.focus();
-    } else if (event.key === 'Home') {
-      event.preventDefault();
-      items[0]?.focus();
-    } else if (event.key === 'End') {
-      event.preventDefault();
-      items[items.length - 1]?.focus();
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      onCloseMenu();
-      menuButtonRef.current?.focus();
-    }
-  }
-
   return (
     <li
       className={`relative flex min-w-0 flex-col rounded-2xl border border-line-strong/35 bg-card p-3 shadow-xs backdrop-blur-md transition-[transform,border-color,background-color,box-shadow] duration-200 hover:border-primary/55 hover:bg-elevated/75 hover:shadow-md sm:p-3.5 motion-safe:hover:-translate-y-0.5 ${
@@ -116,20 +91,7 @@ export function NotebookCard({
             className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-base ${notebookAccent(notebook.id)}`}
             aria-hidden="true"
           >
-            {notebook.icon ?? (
-              <svg
-                className="h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16Z" />
-                <path d="M4 21.5A2.5 2.5 0 0 1 6.5 19H20v2H6.5" />
-              </svg>
-            )}
+            {notebook.icon ?? <NotebookBookIcon className="h-4 w-4" />}
           </span>
           <div className="min-w-0 flex-1">
             <h3 className="truncate text-sm font-semibold tracking-tight text-ink">
@@ -179,11 +141,7 @@ export function NotebookCard({
                 aria-label={t('notebooks.menu')}
                 onClick={onToggleMenu}
               >
-                <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <circle cx="12" cy="5" r="1.7" />
-                  <circle cx="12" cy="12" r="1.7" />
-                  <circle cx="12" cy="19" r="1.7" />
-                </svg>
+                <MoreVerticalIcon className="h-5 w-5" />
               </button>
 
               {menuOpen && (
@@ -191,7 +149,12 @@ export function NotebookCard({
                   ref={menuRef}
                   className="menu-pop absolute top-full right-0 z-30 mt-1 flex min-w-48 flex-col overflow-hidden rounded-xl border border-line-strong/40 bg-elevated p-1 shadow-lg backdrop-blur-md"
                   role="menu"
-                  onKeyDown={handleMenuKeyDown}
+                  onKeyDown={(event) =>
+                    handleMenuKeyDown(event, menuRef, () => {
+                      onCloseMenu();
+                      menuButtonRef.current?.focus();
+                    })
+                  }
                 >
                   {isTrash ? (
                     <>

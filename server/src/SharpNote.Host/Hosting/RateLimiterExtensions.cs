@@ -23,6 +23,10 @@ internal sealed class RateLimitingSettings
     public int MediaUploadPermitLimit { get; set; } = 30;
 
     public int MediaUploadWindowSeconds { get; set; } = 60;
+
+    public int McpPermitLimit { get; set; } = 240;
+
+    public int McpWindowSeconds { get; set; } = 60;
 }
 
 internal static class RateLimiterExtensions
@@ -30,6 +34,7 @@ internal static class RateLimiterExtensions
     public const string AuthPolicy = "auth";
     public const string AiPolicy = "ai";
     public const string MediaUploadPolicy = "media-upload";
+    public const string McpPolicy = "mcp";
 
     extension(IServiceCollection services)
     {
@@ -45,7 +50,9 @@ internal static class RateLimiterExtensions
                         && settings.AiPermitLimit > 0
                         && settings.AiWindowSeconds > 0
                         && settings.MediaUploadPermitLimit > 0
-                        && settings.MediaUploadWindowSeconds > 0,
+                        && settings.MediaUploadWindowSeconds > 0
+                        && settings.McpPermitLimit > 0
+                        && settings.McpWindowSeconds > 0,
                     "RateLimiting permit limits and window durations must be positive."
                 )
                 .ValidateOnStart();
@@ -81,6 +88,14 @@ internal static class RateLimiterExtensions
                             {
                                 PermitLimit = settings.MediaUploadPermitLimit,
                                 Window = TimeSpan.FromSeconds(settings.MediaUploadWindowSeconds),
+                            })
+                        );
+
+                        options.AddPolicy(McpPolicy, context =>
+                            RateLimitPartition.GetFixedWindowLimiter(UserOrIpPartitionKey(context), _ => new FixedWindowRateLimiterOptions
+                            {
+                                PermitLimit = settings.McpPermitLimit,
+                                Window = TimeSpan.FromSeconds(settings.McpWindowSeconds),
                             })
                         );
                     }

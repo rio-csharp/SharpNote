@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -8,7 +7,7 @@ using SharpNote.Host.Authentication;
 using SharpNote.Host.ErrorHandling;
 using SharpNote.Host.Hosting;
 
-namespace SharpNote.Host.Ai;
+namespace SharpNote.Host.Controllers;
 
 [ApiController]
 [Route("api")]
@@ -16,8 +15,6 @@ namespace SharpNote.Host.Ai;
 [Authorize]
 public sealed class AiController(AiChatService chat, ILogger<AiController> logger) : ControllerBase
 {
-    private static readonly JsonSerializerOptions SseJsonOptions = new(JsonSerializerDefaults.Web);
-
     [HttpGet("notebooks/{notebookId:guid}/ai/sessions")]
     [ProducesResponseType<IReadOnlyList<AiSessionSummaryResponse>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
@@ -102,10 +99,8 @@ public sealed class AiController(AiChatService chat, ILogger<AiController> logge
 
         HttpToolScopeAccessor.SetAiPermissionMode(HttpContext, streamRequest.Mode);
 
-        Response.StatusCode = StatusCodes.Status200OK;
-        Response.ContentType = "text/event-stream";
-        Response.Headers.CacheControl = "no-cache";
-        Response.Headers.Append("X-Accel-Buffering", "no");
+        var sse = new SseStreamWriter(Response);
+        sse.Start();
 
         try
         {
@@ -119,7 +114,7 @@ public sealed class AiController(AiChatService chat, ILogger<AiController> logge
                 )
             )
             {
-                await WriteSseEventAsync(item.Type, item.Data, cancellationToken);
+                await sse.WriteEventAsync(item.Type, item.Data, cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { }
@@ -127,7 +122,7 @@ public sealed class AiController(AiChatService chat, ILogger<AiController> logge
         {
             if (!HttpContext.RequestAborted.IsCancellationRequested)
             {
-                await WriteSseEventAsync("run.failed", new { message = exception.Message }, CancellationToken.None);
+                await sse.WriteEventAsync("run.failed", new { message = exception.Message }, CancellationToken.None);
             }
         }
         catch (Exception exception)
@@ -135,7 +130,7 @@ public sealed class AiController(AiChatService chat, ILogger<AiController> logge
             logger.LogError(exception, "AI chat stream failed unexpectedly.");
             if (!HttpContext.RequestAborted.IsCancellationRequested)
             {
-                await WriteSseEventAsync(
+                await sse.WriteEventAsync(
                     "run.failed",
                     new { message = "An unexpected error occurred while generating a response." },
                     CancellationToken.None
@@ -155,11 +150,5 @@ public sealed class AiController(AiChatService chat, ILogger<AiController> logge
             StatusCode = StatusCodes.Status503ServiceUnavailable,
             ContentTypes = { "application/problem+json" },
         };
-    }
-
-    private async Task WriteSseEventAsync(string type, object? data, CancellationToken cancellationToken)
-    {
-        await Response.WriteAsync($"event: {type}\ndata: {JsonSerializer.Serialize(data, SseJsonOptions)}\n\n", cancellationToken);
-        await Response.Body.FlushAsync(cancellationToken);
     }
 }

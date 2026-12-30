@@ -48,7 +48,10 @@ internal static class McpHostingExtensions
     {
         public WebApplication MapSharpNoteMcp()
         {
-            app.MapMcp("/mcp").RequireCors(CorsExtensions.McpPolicy).RequireAuthorization(McpAuthenticationDefaults.ReadPolicy);
+            app.MapMcp("/mcp")
+                .RequireCors(CorsExtensions.McpPolicy)
+                .RequireAuthorization(McpAuthenticationDefaults.ReadPolicy)
+                .RequireRateLimiting(RateLimiterExtensions.McpPolicy);
             return app;
         }
     }

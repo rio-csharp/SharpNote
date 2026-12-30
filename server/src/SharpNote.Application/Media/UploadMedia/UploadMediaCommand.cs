@@ -12,4 +12,4 @@ public sealed record UploadMediaCommand(
     MediaKind? Kind = null,
     Guid? NotebookId = null,
     Guid? OwnerUserId = null
-) : IRequest<Result<MediaAssetResponse>>;
+) : ICommand<Result<MediaAssetResponse>>;

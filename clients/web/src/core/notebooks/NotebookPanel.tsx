@@ -6,6 +6,7 @@ import {
   readProblemCode,
   readProblemDetail,
 } from '@core/http/api-problem';
+import { formatDate } from '@core/i18n/format-date';
 import { useI18nStore, useTranslator, type MessageKey } from '@core/i18n/translator';
 import { buildShareLink } from '@core/notebooks/access-code-storage';
 import {
@@ -226,14 +227,8 @@ export function NotebookPanel({
     }
   }
 
-  function formatDate(value: string | null): string {
-    return value
-      ? new Date(value).toLocaleDateString(locale === 'zh' ? 'zh-CN' : 'en-US', {
-          year: 'numeric',
-          month: 'short',
-          day: 'numeric',
-        })
-      : '';
+  function formatOptionalDate(value: string | null): string {
+    return value ? formatDate(value, locale) : '';
   }
 
   return (
@@ -336,7 +331,7 @@ export function NotebookPanel({
                   {codeStatus.isEnabled && codeStatus.updatedAtUtc && (
                     <span className="text-muted">
                       {' '}
-                      · {t('notebooks.updated', { date: formatDate(codeStatus.updatedAtUtc) })}
+                      · {t('notebooks.updated', { date: formatOptionalDate(codeStatus.updatedAtUtc) })}
                     </span>
                   )}
                 </p>

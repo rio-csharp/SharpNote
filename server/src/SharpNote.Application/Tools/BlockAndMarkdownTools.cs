@@ -24,7 +24,7 @@ public sealed class BlockAndMarkdownTools(ISender sender, IToolScopeAccessor sco
     }
 
     [SharpNoteTool(Name = "import_page_markdown", RequiredMode = AiPermissionMode.Write)]
-    [Description("Write Markdown content to a page. Supports mode='replace' (default) or mode='append'.")]
+    [Description("Write Markdown content to a page (mode='replace' default, or 'append').")]
     public async Task<string> ImportPageMarkdown(
         Guid pageId,
         [Description("Markdown text to import.")] string markdown,
@@ -40,22 +40,16 @@ public sealed class BlockAndMarkdownTools(ISender sender, IToolScopeAccessor sco
     }
 
     [SharpNoteTool(Name = "get_native_document_schema", ReadOnly = true, Idempotent = true)]
-    [Description(
-        "Return the SharpNote native JSON document schema, including supported block types, container blocks, and inline marks. Call this before using import_page_native when you need the exact JSON format."
-    )]
+    [Description("Return the SharpNote native JSON document schema (block types, container rules, and inline marks).")]
     public string GetNativeDocumentSchema() => NativeDocument.DescribeSchema();
 
     [SharpNoteTool(Name = "export_page_native", ReadOnly = true, Idempotent = true)]
-    [Description(
-        "Read a page's full content as a SharpNote native JSON document. Use this for exact block structure, text color, and highlight marks."
-    )]
+    [Description("Read a page's full content as a SharpNote native JSON document.")]
     public async Task<string> ExportPageNative(Guid pageId, string? accessCode = null, CancellationToken cancellationToken = default) =>
         ToolExecution.Unwrap(await sender.Send(new ExportPageNativeQuery(pageId, accessCode), cancellationToken));
 
     [SharpNoteTool(Name = "import_page_native", RequiredMode = AiPermissionMode.Write)]
-    [Description(
-        "Write a SharpNote native JSON document to a page. Supports mode='replace' (default) or mode='append'. Supports text color and highlight marks."
-    )]
+    [Description("Write a SharpNote native JSON document to a page (mode='replace' default, or 'append').")]
     public async Task<string> ImportPageNative(
         Guid pageId,
         [Description("SharpNote native JSON document to import.")] string document,

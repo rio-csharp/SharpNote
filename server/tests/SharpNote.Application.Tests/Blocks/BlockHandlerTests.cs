@@ -952,4 +952,64 @@ public class BlockHandlerTests
         Assert.False(result.IsSuccess);
         Assert.Equal(BlockErrors.VersionConflict.Code, result.Error!.Code);
     }
+
+    [Fact]
+    public async Task ApplyBatch_cross_parent_move_updates_target_children_for_subsequent_ops()
+    {
+        var (s, _, blocks, access, doc, _) = Setup();
+        var parent = Block.Create(
+            doc.Id,
+            null,
+            BlockTypes.Toggle,
+            """{"spans":[{"text":"Group"}],"collapsed":false}""",
+            "Group",
+            SortKeys.Between(null, "m")
+        );
+        var first = Block.Create(
+            doc.Id,
+            null,
+            BlockTypes.Paragraph,
+            """{"spans":[{"text":"First"}]}""",
+            "First",
+            SortKeys.Between("m", "s")
+        );
+        var second = Block.Create(
+            doc.Id,
+            null,
+            BlockTypes.Paragraph,
+            """{"spans":[{"text":"Second"}]}""",
+            "Second",
+            SortKeys.Between("s", null)
+        );
+        blocks.Blocks.AddRange([parent, first, second]);
+
+        var handler = new ApplyBlockOpsCommandHandler(access, blocks, s.UnitOfWork, s.Clock);
+        var result = await handler.Handle(
+            new ApplyBlockOpsCommand(
+                doc.Id,
+                [
+                    new BlockOpRequest(
+                        BlockOpNames.Move,
+                        BlockId: first.Id.ToString(),
+                        ParentBlockId: parent.Id.ToString(),
+                        AfterBlockId: null,
+                        BaseVersion: 1
+                    ),
+                    new BlockOpRequest(
+                        BlockOpNames.Move,
+                        BlockId: second.Id.ToString(),
+                        ParentBlockId: parent.Id.ToString(),
+                        AfterBlockId: first.Id.ToString(),
+                        BaseVersion: 1
+                    ),
+                ]
+            ),
+            default
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(parent.Id, first.ParentBlockId);
+        Assert.Equal(parent.Id, second.ParentBlockId);
+        Assert.True(string.CompareOrdinal(first.SortKey, second.SortKey) < 0);
+    }
 }

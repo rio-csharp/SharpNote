@@ -10,6 +10,29 @@ public sealed class Block : Entity, ISortable
     public const int MaxBlocksPerPage = 5_000;
     public const int MaxTypeLength = 32;
 
+    public static IComparer<Block> OrderComparer { get; } = Comparer<Block>.Create(CompareOrder);
+
+    public static int CompareOrder(Block? left, Block? right)
+    {
+        if (ReferenceEquals(left, right))
+        {
+            return 0;
+        }
+
+        if (left is null)
+        {
+            return -1;
+        }
+
+        if (right is null)
+        {
+            return 1;
+        }
+
+        var sortKeyOrder = string.CompareOrdinal(left.SortKey, right.SortKey);
+        return sortKeyOrder != 0 ? sortKeyOrder : left.Id.CompareTo(right.Id);
+    }
+
     private Block()
         : base(Guid.Empty) { }
 
