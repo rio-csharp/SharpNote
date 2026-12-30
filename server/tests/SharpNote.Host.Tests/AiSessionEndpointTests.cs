@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using SharpNote.Application.Ai.Abstractions;
 using SharpNote.Domain.Ai;
 using SharpNote.Infrastructure.Persistence;
 
@@ -85,6 +86,18 @@ public sealed class AiSessionEndpointTests(NotebookSharingDatabase database) : I
             Assert.Equal(HttpStatusCode.OK, renameRes.StatusCode);
             using var renameDoc = await ReadAsync(renameRes);
             Assert.Equal("Updated title", renameDoc.RootElement.GetProperty("title").GetString());
+        }
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var repo = scope.ServiceProvider.GetRequiredService<IAiSessionRepository>();
+            Assert.True(await repo.TryLockForRequestAsync(userId, continuation.Id, default));
+            using var busyReq = new HttpRequestMessage(HttpMethod.Delete, $"/api/ai/sessions/{oldSession.Id}");
+            busyReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var busyRes = await client.SendAsync(busyReq);
+            Assert.Equal(HttpStatusCode.Conflict, busyRes.StatusCode);
+            using var problem = await ReadAsync(busyRes);
+            Assert.Equal("ai_session_busy", problem.RootElement.GetProperty("code").GetString());
         }
 
         using (var deleteReq = new HttpRequestMessage(HttpMethod.Delete, $"/api/ai/sessions/{oldSession.Id}"))

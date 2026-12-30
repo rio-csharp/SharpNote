@@ -300,6 +300,32 @@ describe('PageEditor', () => {
     expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument();
   });
 
+  it('keeps undo and redo within one editing session after a refresh or discard', async () => {
+    const user = userEvent.setup();
+    const latest = makeBlocks();
+    latest[1] = { ...latest[1]!, version: 2, content: { spans: [{ text: 'Remote edit' }] } };
+    vi.spyOn(blockApi, 'list').mockResolvedValueOnce(makeBlocks()).mockResolvedValue(latest);
+    const { container } = renderEditor();
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Remote edit');
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const { editor } = container.querySelector<HTMLElement & { editor: Editor }>('.ProseMirror')!;
+    expect(editor.can().undo()).toBe(false);
+    act(() => {
+      editor.commands.insertContent('local');
+      expect(editor.commands.undo()).toBe(true);
+      expect(editor.commands.redo()).toBe(true);
+    });
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    expect(editor.can().undo()).toBe(false);
+    expect(editor.can().redo()).toBe(false);
+    expect(editor.getText()).toContain('Remote edit');
+    expect(editor.getText()).not.toContain('local');
+  });
+
   it('measures a selection once and refreshes formatting without a selection change', async () => {
     const user = userEvent.setup();
     vi.spyOn(blockApi, 'list').mockResolvedValue(makeBlocks());
@@ -446,6 +472,27 @@ describe('PageEditor', () => {
     expect(await screen.findByRole('button', { name: '保存' })).toBeInTheDocument();
     expect(screen.getByText('Hello SharpNote')).toBeInTheDocument();
   });
+
+  it.each(['block_not_found', 'block_parent_not_found', 'block_after_not_found'])(
+    'offers draft recovery when a save target disappeared: %s',
+    async (code) => {
+      const user = userEvent.setup();
+      vi.spyOn(blockApi, 'list').mockResolvedValue(makeBlocks());
+      vi.spyOn(blockApi, 'applyBatch').mockRejectedValueOnce(
+        new HttpError(404, 'Not Found', '/api/pages/page-1/blocks/batch', { code }),
+      );
+      const { container } = renderEditor();
+      await user.click(await screen.findByRole('button', { name: 'Edit' }));
+      const { editor } = container.querySelector<HTMLElement & { editor: Editor }>('.ProseMirror')!;
+      act(() => {
+        editor.commands.insertContent('local edit');
+      });
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByRole('button', { name: 'Reload latest' })).toBeEnabled();
+      expect(await downloadDraft(user)).toContain('local edit');
+      expect(editor.isEditable).toBe(true);
+    },
+  );
 
   it('keeps the editor mounted and preserves draft when conflict reload fails', async () => {
     const user = userEvent.setup();

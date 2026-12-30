@@ -3,13 +3,17 @@ import {
   aiApi,
   type AiMessageResponse,
   type AiMode,
+  type AiSessionDetailResponse,
   type AiSessionSummaryResponse,
 } from '@core/ai/ai-api';
+import { describeProblem, readProblemCode } from '@core/http/api-problem';
+import { HttpError } from '@core/http/http-error';
 import { isAbortError } from '@core/http/http-client';
 import { translate, useTranslator } from '@core/i18n/translator';
 import type * as Markdown from './AiMarkdown';
 import type { AiRunStatus, DisplayMessage } from './AiMessageList';
 import { useAiSessionMutations } from './use-ai-session-mutations';
+import { useAiSessionSync } from './use-ai-session-sync';
 import { useAiStream } from './use-ai-stream';
 import { useAutoScroll } from './use-auto-scroll';
 
@@ -65,6 +69,8 @@ export function useAiChat({
   const t = useTranslator();
   const [sessions, setSessions] = useState<AiSessionSummaryResponse[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [loadedSession, setLoadedSession] = useState<AiSessionSummaryResponse | null>(null);
+  const lastOffListCheck = useRef(0);
   const [activeCompacted, setActiveCompacted] = useState(false);
   const [messages, setMessages] = useState<DisplayMessage[]>([]);
   const [markdown, setMarkdown] = useState<typeof Markdown | null>(null);
@@ -109,6 +115,13 @@ export function useAiChat({
     }
   }, []);
 
+  const applyDetail = useCallback(({ messages, ...summary }: AiSessionDetailResponse) => {
+    setLoadedSession(summary);
+    setActiveSessionId(summary.id);
+    setActiveCompacted(summary.isCompacted);
+    setMessages(toDisplayMessages(messages));
+  }, []);
+
   const loadSessionDetail = useCallback(async (sessionId: string, externalSignal?: AbortSignal) => {
     const seq = ++sessionLoadSeqRef.current;
     sessionLoadAbortRef.current?.abort();
@@ -122,9 +135,7 @@ export function useAiChat({
     try {
       const detail = await aiApi.getSession(sessionId, controller.signal);
       if (!mountedRef.current || seq !== sessionLoadSeqRef.current) return;
-      setActiveSessionId(detail.id);
-      setActiveCompacted(detail.isCompacted);
-      setMessages(toDisplayMessages(detail.messages));
+      applyDetail(detail);
       setError(null);
     } finally {
       externalSignal?.removeEventListener('abort', onExternalAbort);
@@ -135,7 +146,7 @@ export function useAiChat({
         }
       }
     }
-  }, []);
+  }, [applyDetail]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -170,6 +181,19 @@ export function useAiChat({
     deps: [messages, status, markdown],
   });
 
+  const clearSessionState = useCallback(() => {
+    setLoadedSession(null);
+    setActiveSessionId(null);
+    setActiveCompacted(false);
+    setMessages([]);
+    setError(null);
+  }, []);
+
+  const handleMissingSession = useCallback((id: string) => {
+    clearSessionState();
+    setSessions((current) => current.filter((item) => item.id !== id));
+  }, [clearSessionState]);
+
   const { running, sendMessage, stopRun } = useAiStream({
     notebookId,
     pageId,
@@ -188,20 +212,17 @@ export function useAiChat({
     setStatus,
     setError,
     cancelSessionLoad,
+    onMissingSession: handleMissingSession,
     refreshSessions,
     pinToBottom,
     onWorkspaceMutated,
   });
 
-  const clearSessionState = useCallback(() => {
-    setActiveSessionId(null);
-    setActiveCompacted(false);
-    setMessages([]);
-    setError(null);
-  }, []);
-
+  const visibleSessions = loadedSession?.id === activeSessionId && !sessions.some((s) => s.id === activeSessionId)
+    ? [...sessions, loadedSession]
+    : sessions;
   const mutations = useAiSessionMutations({
-    sessions,
+    sessions: visibleSessions,
     setSessions,
     activeSessionId,
     running,
@@ -211,6 +232,56 @@ export function useAiChat({
     loadSessionDetail,
     onSessionCleared: clearSessionState,
   });
+
+  const canOpenFirstSession = !activeSessionId && !input && sessions.length === 0;
+  const syncSessions = useCallback(
+    async (signal: AbortSignal) => {
+      const seq = sessionLoadSeqRef.current;
+      const stale = () => signal.aborted || seq !== sessionLoadSeqRef.current;
+      const list = await aiApi.listSessions(notebookId, signal);
+      if (stale()) return;
+      const changed = list.length !== sessions.length || list.some((item, index) =>
+        item.id !== sessions[index]?.id || item.updatedAtUtc !== sessions[index]?.updatedAtUtc,
+      );
+
+      let target = list.find((item) => item.id === activeSessionId);
+      if (canOpenFirstSession) {
+        target = list.find((item) => !item.isCompacted);
+      } else if (target?.isCompacted && !activeCompacted) {
+        target = list.find((item) => item.compactedFromSessionId === activeSessionId) ?? target;
+      }
+
+      const needsHistory = target
+        ? target.id !== loadedSession?.id || target.updatedAtUtc !== loadedSession.updatedAtUtc
+        : sessions.some((item) => item.id === activeSessionId) ||
+          loadedSession?.id !== activeSessionId ||
+          Date.now() - lastOffListCheck.current >= 60_000;
+      const id = target?.id ?? activeSessionId;
+      if (id && needsHistory) {
+        try {
+          const detail = await aiApi.getSession(id, signal);
+          if (stale()) return;
+          applyDetail(detail);
+          if (!target) lastOffListCheck.current = Date.now();
+        } catch (reason) {
+          if (stale()) return;
+          if (id !== activeSessionId || readProblemCode(reason) !== 'ai_session_not_found') throw reason;
+          clearSessionState();
+          setSessions(list.filter((item) => item.id !== id));
+          return;
+        }
+      }
+      if (changed) setSessions(list);
+    },
+    [activeCompacted, activeSessionId, applyDetail, canOpenFirstSession, clearSessionState, loadedSession, notebookId, sessions],
+  );
+
+  useAiSessionSync(
+    active,
+    loadingSessions || switchingSession || running || compacting || mutations.renaming || !!mutations.deleteTarget || mutations.deleting,
+    listRef,
+    syncSessions,
+  );
 
   const { resetRenameState } = mutations;
 
@@ -258,12 +329,11 @@ export function useAiChat({
       if (!mountedRef.current) return;
       await refreshSessions();
       if (!mountedRef.current) return;
-      setActiveSessionId(detail.id);
-      setActiveCompacted(detail.isCompacted);
-      setMessages(toDisplayMessages(detail.messages));
+      applyDetail(detail);
     } catch (reason) {
       if (mountedRef.current && !isAbortError(reason)) {
-        setError(reason instanceof Error ? reason.message : t('pages.aiError'));
+        const fallback = reason instanceof Error ? reason.message : t('pages.aiError');
+        setError(reason instanceof HttpError ? describeProblem(reason, t).message : fallback);
       }
     } finally {
       if (mountedRef.current) {
@@ -273,6 +343,7 @@ export function useAiChat({
   }, [
     activeCompacted,
     activeSessionId,
+    applyDetail,
     compacting,
     messages.length,
     notebookId,
@@ -283,7 +354,7 @@ export function useAiChat({
   ]);
 
   return {
-    sessions,
+    sessions: visibleSessions,
     activeSessionId,
     activeCompacted,
     messages,
@@ -302,7 +373,7 @@ export function useAiChat({
     updateRenameDraft: mutations.updateRenameDraft,
     renameSaving: mutations.renameSaving,
     renameError: mutations.renameError,
-    confirmDeleteOpen: mutations.confirmDeleteOpen,
+    deleteTarget: mutations.deleteTarget,
     openDeleteConfirm: mutations.openDeleteConfirm,
     closeDeleteConfirm: mutations.closeDeleteConfirm,
     deleting: mutations.deleting,

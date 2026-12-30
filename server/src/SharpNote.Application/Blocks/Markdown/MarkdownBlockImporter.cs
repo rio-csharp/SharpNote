@@ -73,6 +73,12 @@ public static partial class MarkdownBlockImporter
     private static List<ImportedBlock> ConvertBlockSequence(IEnumerable<MdBlock> blocks, int depth, MarkdownImportContext context)
     {
         var list = blocks.ToList();
+        if (depth > DomainBlock.MaxDepth && list.Count > 0)
+        {
+            context.SetError(BlockErrors.MaxDepthExceeded);
+            return [];
+        }
+
         var detailsMatches = MarkdownDetailsParser.BuildMatchMap(list);
         var result = new List<ImportedBlock>();
 
@@ -263,12 +269,6 @@ public static partial class MarkdownBlockImporter
         }
 
         var remaining = rawChildren.Skip(startIndex);
-        if (depth >= DomainBlock.MaxDepth)
-        {
-            output.Add(createParent(firstSpans));
-            output.AddRange(ConvertBlockSequence(remaining, depth, context));
-            return;
-        }
 
         var children = ConvertBlockSequence(remaining, depth + 1, context);
         var parent = createParent(firstSpans);
@@ -328,16 +328,8 @@ public static partial class MarkdownBlockImporter
             isFirst = false;
 
             var remaining = itemBlocks.Skip(startIndex);
-            if (depth >= DomainBlock.MaxDepth)
-            {
-                output.Add(created);
-                output.AddRange(ConvertBlockSequence(remaining, depth, context));
-            }
-            else
-            {
-                var nested = ConvertBlockSequence(remaining, depth + 1, context);
-                output.Add(created with { Children = nested });
-            }
+            var nested = ConvertBlockSequence(remaining, depth + 1, context);
+            output.Add(created with { Children = nested });
         }
     }
 

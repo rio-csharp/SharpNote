@@ -68,6 +68,7 @@ const CODE_KEYS: Readonly<Record<string, MessageKey>> = {
   'media.empty_file': 'problem.mediaEmptyFile',
   ai_session_not_found: 'problem.aiSessionNotFound',
   ai_session_title_invalid: 'problem.aiSessionTitleInvalid',
+  ai_session_busy: 'problem.aiSessionBusy',
   ai_session_conflict: 'problem.aiSessionConflict',
 
   validation_error: 'problem.validation',

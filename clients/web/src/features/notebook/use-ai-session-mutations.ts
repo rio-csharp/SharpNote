@@ -34,7 +34,7 @@ export function useAiSessionMutations({
   const [renameDraft, setRenameDraft] = useState('');
   const [renameSaving, setRenameSaving] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
-  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Pick<AiSessionSummaryResponse, 'id' | 'title'> | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -63,13 +63,15 @@ export function useAiSessionMutations({
   }, []);
 
   const openDeleteConfirm = useCallback(() => {
+    if (!activeSessionId || running || compacting) return;
+    const title = sessions.find((session) => session.id === activeSessionId)?.title ?? '';
     setDeleteError(null);
-    setConfirmDeleteOpen(true);
-  }, []);
+    setDeleteTarget({ id: activeSessionId, title });
+  }, [activeSessionId, compacting, running, sessions]);
 
   const closeDeleteConfirm = useCallback(() => {
     if (!deleting) {
-      setConfirmDeleteOpen(false);
+      setDeleteTarget(null);
     }
   }, [deleting]);
 
@@ -111,14 +113,13 @@ export function useAiSessionMutations({
   );
 
   const confirmDeleteSession = useCallback(async (): Promise<void> => {
-    if (!activeSessionId || deleting) return;
-    const targetId = activeSessionId;
+    if (!deleteTarget || deleting) return;
     setDeleting(true);
     setDeleteError(null);
     try {
-      await aiApi.deleteSession(targetId);
+      await aiApi.deleteSession(deleteTarget.id);
       if (!mountedRef.current) return;
-      setConfirmDeleteOpen(false);
+      setDeleteTarget(null);
       setRenaming(false);
       setRenameError(null);
       const list = await refreshSessions();
@@ -139,7 +140,7 @@ export function useAiSessionMutations({
       }
     }
   }, [
-    activeSessionId,
+    deleteTarget,
     deleting,
     loadSessionDetail,
     mountedRef,
@@ -153,7 +154,7 @@ export function useAiSessionMutations({
     renameDraft,
     renameSaving,
     renameError,
-    confirmDeleteOpen,
+    deleteTarget,
     deleting,
     deleteError,
     resetRenameState,

@@ -491,6 +491,10 @@ export type DeleteApiAiSessionsBySessionIdErrors = {
      * Not Found
      */
     404: ProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ProblemDetails;
 };
 
 export type DeleteApiAiSessionsBySessionIdError = DeleteApiAiSessionsBySessionIdErrors[keyof DeleteApiAiSessionsBySessionIdErrors];

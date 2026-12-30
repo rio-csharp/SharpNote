@@ -59,6 +59,12 @@ export const BlockIdExtension = Extension.create({
   addGlobalAttributes() {
     return [
       {
+        types: ['listItem'],
+        attributes: {
+          start: { default: null, rendered: false, keepOnSplit: false },
+        },
+      },
+      {
         types: BLOCK_ID_NODE_TYPES,
         attributes: {
           blockId: {

@@ -4,8 +4,57 @@ using SharpNote.Domain.Ai;
 
 namespace SharpNote.Infrastructure.Persistence;
 
-internal sealed class AiSessionRepository(SharpNoteDbContext dbContext) : IAiSessionRepository
+internal sealed class AiSessionRepository(SharpNoteDbContext dbContext) : IAiSessionRepository, IAsyncDisposable
 {
+    private readonly HashSet<string> heldLocks = [];
+
+    public async Task<bool> TryLockForRequestAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken)
+    {
+        var key = $"ai-session:{userId:N}:{sessionId:N}";
+        if (heldLocks.Contains(key))
+            return false;
+
+        // Pin the connection, not a transaction, across model calls and independent tool commits.
+        var first = heldLocks.Count == 0;
+        if (first)
+            await dbContext.Database.OpenConnectionAsync(cancellationToken);
+
+        try
+        {
+            var acquired = await dbContext
+                .Database.SqlQuery<bool>($"SELECT pg_try_advisory_lock(hashtextextended({key}, 0)) AS \"Value\"")
+                .SingleAsync(cancellationToken);
+            if (acquired)
+                heldLocks.Add(key);
+            return acquired;
+        }
+        finally
+        {
+            if (first && heldLocks.Count == 0)
+                await dbContext.Database.CloseConnectionAsync();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (heldLocks.Count == 0)
+            return;
+
+        try
+        {
+            foreach (var key in heldLocks)
+                await dbContext.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_unlock(hashtextextended({key}, 0))");
+        }
+        finally
+        {
+            heldLocks.Clear();
+            await dbContext.Database.CloseConnectionAsync();
+        }
+    }
+
+    public async Task<IReadOnlyList<Guid>> ListContinuationIdsAsync(Guid sessionId, CancellationToken cancellationToken) =>
+        await dbContext.AiSessions.Where(s => s.CompactedFromSessionId == sessionId).Select(s => s.Id).ToArrayAsync(cancellationToken);
+
     public Task<AiSession?> FindByIdAsync(Guid sessionId, CancellationToken cancellationToken) =>
         dbContext.AiSessions.FirstOrDefaultAsync(session => session.Id == sessionId, cancellationToken);
 

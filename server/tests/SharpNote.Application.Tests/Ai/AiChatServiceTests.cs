@@ -21,6 +21,22 @@ public sealed class AiChatServiceTests
     private static readonly Guid NotebookId = Guid.CreateVersion7();
 
     [Fact]
+    public async Task Running_session_rejects_competing_writes_but_remains_readable()
+    {
+        var session = AiSession.Create(UserId, NotebookId, "Running", DateTimeOffset.UtcNow);
+        var repo = new InMemoryAiSessionRepository { BusySessionId = session.Id };
+        repo.AddSession(session);
+        var service = CreateService(new FakeChatClient([]), new FakeToolProvider("Tools", []), repo);
+
+        Assert.Equal("ai_session_busy", (await service.PrepareStreamAsync(NotebookId, session.Id)).Error?.Code);
+        Assert.Equal("ai_session_busy", (await service.CompactSessionAsync(NotebookId, session.Id)).Error?.Code);
+        Assert.Equal("ai_session_busy", (await service.RenameSessionAsync(session.Id, "New name")).Error?.Code);
+        Assert.Equal("ai_session_busy", (await service.DeleteSessionAsync(session.Id)).Error?.Code);
+        Assert.True((await service.GetSessionAsync(session.Id)).IsSuccess);
+        Assert.Equal(0, repo.SaveCount);
+    }
+
+    [Fact]
     public async Task Preserves_immutable_system_prompt_and_emits_context_deltas_only_on_change()
     {
         var page1 = Guid.CreateVersion7();
@@ -1120,7 +1136,17 @@ public sealed class AiChatServiceTests
 
         public int SaveCount { get; private set; }
 
+        public Guid? BusySessionId { get; init; }
+
+        public Task<bool> TryLockForRequestAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken) =>
+            Task.FromResult(sessionId != BusySessionId);
+
         public void RecordSave() => SaveCount++;
+
+        public Task<IReadOnlyList<Guid>> ListContinuationIdsAsync(Guid sessionId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Guid>>(
+                _sessions.Values.Where(s => s.CompactedFromSessionId == sessionId).Select(s => s.Id).ToArray()
+            );
 
         public Task<AiSession?> FindByIdAsync(Guid sessionId, CancellationToken cancellationToken) =>
             Task.FromResult(_sessions.GetValueOrDefault(sessionId));

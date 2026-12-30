@@ -27,7 +27,7 @@ public sealed class Spans
             var text = span.Text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
             var marks = NormalizeMarks(span.Marks);
 
-            if (normalized.Count > 0 && MarksEqual(normalized[^1].Marks, marks))
+            if (normalized.Count > 0 && CanMerge(normalized[^1].Marks, marks))
             {
                 normalized[^1] = new TextSpan(normalized[^1].Text + text, normalized[^1].Marks);
             }
@@ -81,7 +81,7 @@ public sealed class Spans
         return sorted;
     }
 
-    private static bool MarksEqual(IReadOnlyList<Mark> left, IReadOnlyList<Mark> right)
+    private static bool CanMerge(IReadOnlyList<Mark> left, IReadOnlyList<Mark> right)
     {
         if (left.Count != right.Count)
         {
@@ -90,7 +90,7 @@ public sealed class Spans
 
         for (var i = 0; i < left.Count; i++)
         {
-            if (!left[i].Equals(right[i]))
+            if (left[i].Kind is MarkKinds.Math or MarkKinds.AudioButton || !left[i].Equals(right[i]))
             {
                 return false;
             }

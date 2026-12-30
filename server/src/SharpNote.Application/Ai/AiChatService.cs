@@ -26,6 +26,11 @@ public sealed class AiChatService(
     AiSessionCompactor compactor
 )
 {
+    internal static readonly Error SessionBusy = Error.Conflict(
+        "ai_session_busy",
+        "This session is already busy. Please wait and try again."
+    );
+
     public const int MaxMessageLength = 200_000;
     public const int MaxToolCallsPerTurn = 64;
     public const int MaxConcurrentReadOnlyToolCalls = 4;
@@ -139,7 +144,7 @@ public sealed class AiChatService(
             return Error.Validation("ai_session_title_invalid", $"Session title cannot exceed {AiSession.MaxTitleLength} characters.");
         }
 
-        var owned = await RequireOwnedSessionAsync(sessionId, cancellationToken);
+        var owned = await RequireOwnedSessionAsync(sessionId, cancellationToken, forWrite: true);
         if (!owned.IsSuccess)
         {
             return owned.Error;
@@ -162,13 +167,24 @@ public sealed class AiChatService(
 
     public async Task<Result> DeleteSessionAsync(Guid sessionId, CancellationToken cancellationToken = default)
     {
-        var owned = await RequireOwnedSessionAsync(sessionId, cancellationToken);
+        var owned = await RequireOwnedSessionAsync(sessionId, cancellationToken, forWrite: true);
         if (!owned.IsSuccess)
         {
             return owned.Error;
         }
 
-        sessionRepository.RemoveSession(owned.Value!);
+        var session = owned.Value!;
+        if (session.IsCompacted)
+        {
+            // ON DELETE SET NULL also changes the continuation's xmin.
+            foreach (var id in await sessionRepository.ListContinuationIdsAsync(sessionId, cancellationToken))
+            {
+                if (!await sessionRepository.TryLockForRequestAsync(session.UserId, id, cancellationToken))
+                    return SessionBusy;
+            }
+        }
+
+        sessionRepository.RemoveSession(session);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }
@@ -184,7 +200,13 @@ public sealed class AiChatService(
             return Error.Unexpected("ai_not_configured", "AI is not configured.");
         }
 
-        var owned = await RequireOwnedSessionAsync(sessionId, cancellationToken, expectedNotebookId: notebookId, requireNotebookRead: true);
+        var owned = await RequireOwnedSessionAsync(
+            sessionId,
+            cancellationToken,
+            expectedNotebookId: notebookId,
+            requireNotebookRead: true,
+            forWrite: true
+        );
         if (!owned.IsSuccess)
         {
             return owned.Error;
@@ -234,6 +256,9 @@ public sealed class AiChatService(
         {
             return Result.Success(new PreparedAiStream(userId, notebookId, null, []));
         }
+
+        if (!await sessionRepository.TryLockForRequestAsync(userId, existingId, cancellationToken))
+            return SessionBusy;
 
         var found = await sessionRepository.FindByIdAsync(existingId, cancellationToken);
         if (found is null || found.UserId != userId || found.NotebookId != notebookId)
@@ -426,7 +451,8 @@ public sealed class AiChatService(
         Guid sessionId,
         CancellationToken cancellationToken,
         Guid? expectedNotebookId = null,
-        bool requireNotebookRead = false
+        bool requireNotebookRead = false,
+        bool forWrite = false
     )
     {
         if (currentUser.UserId is not { } userId)
@@ -442,6 +468,9 @@ public sealed class AiChatService(
                 return preAccess.Error;
             }
         }
+
+        if (forWrite && !await sessionRepository.TryLockForRequestAsync(userId, sessionId, cancellationToken))
+            return SessionBusy;
 
         var session = await sessionRepository.FindByIdAsync(sessionId, cancellationToken);
         if (session is null || session.UserId != userId || (expectedNotebookId is { } expectedId && session.NotebookId != expectedId))
@@ -473,6 +502,8 @@ public sealed class AiChatService(
         }
 
         var session = AiSession.Create(prepared.UserId, prepared.NotebookId, content, timeProvider.GetUtcNow());
+        if (!await sessionRepository.TryLockForRequestAsync(session.UserId, session.Id, cancellationToken))
+            throw new AiChatException(SessionBusy.Message);
         sessionRepository.AddSession(session);
         await SaveOrThrowConflictAsync(cancellationToken);
         return (session, []);

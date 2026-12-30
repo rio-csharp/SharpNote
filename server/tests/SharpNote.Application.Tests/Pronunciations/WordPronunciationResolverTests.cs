@@ -1,10 +1,54 @@
+using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Pronunciations;
 using SharpNote.Application.Pronunciations.Abstractions;
+using SharpNote.Application.Tests.Fakes;
+using SharpNote.Domain.Pronunciations;
 
 namespace SharpNote.Application.Tests.Pronunciations;
 
 public sealed class WordPronunciationResolverTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Concurrent_insert_returns_the_winning_lookup_without_retrying_the_provider(bool found)
+    {
+        var repo = new InMemoryWordPronunciationRepository();
+        var now = DateTimeOffset.UtcNow;
+        var winner = found
+            ? WordPronunciation.CreateAvailable("word", "word", null, "cached.mp3", "audio/mpeg", 1, new string('a', 64), "provider", now)
+            : WordPronunciation.CreateNotFound("word", "provider", now);
+        var unitOfWork = new FakeUnitOfWork
+        {
+            OnSave = () => repo.Add(winner),
+            SaveFailure = new UniqueConstraintViolationException(new InvalidOperationException(), "IX_WordPronunciations_NormalizedWord"),
+        };
+        var provider = new CountingPronunciationProvider(
+            found ? PronunciationLookupResult.NotFoundResult() : PronunciationLookupResult.FoundResult("word", null, [1], "audio/mpeg")
+        );
+        var resolver = new WordPronunciationResolver(
+            repo,
+            provider,
+            new InMemoryPronunciationMediaStorage(),
+            unitOfWork,
+            new PronunciationOptions { Enabled = true, DailyLimit = 1000 },
+            TimeProvider.System
+        );
+
+        var result = await resolver.ResolveAsync("Word", default);
+
+        Assert.Equal(1, provider.CallCount);
+        Assert.Equal(1, unitOfWork.DiscardChangesCount);
+        if (found)
+        {
+            Assert.Same(winner, result.Value);
+        }
+        else
+        {
+            Assert.Equal("pronunciation.not_found", result.Error!.Code);
+        }
+    }
+
     [Fact]
     public async Task First_lookup_persists_permanently_and_subsequent_lookups_never_call_provider_again()
     {

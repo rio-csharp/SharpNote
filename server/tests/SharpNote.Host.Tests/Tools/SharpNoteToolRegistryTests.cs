@@ -465,6 +465,13 @@ public sealed class SharpNoteToolRegistryTests(ApiFactory factory) : IClassFixtu
         private readonly Dictionary<Guid, AiSession> _sessions = [];
         private readonly List<AiMessage> _messages = [];
 
+        public Task<bool> TryLockForRequestAsync(Guid userId, Guid sessionId, CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task<IReadOnlyList<Guid>> ListContinuationIdsAsync(Guid sessionId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<Guid>>(
+                _sessions.Values.Where(s => s.CompactedFromSessionId == sessionId).Select(s => s.Id).ToArray()
+            );
+
         public Task<AiSession?> FindByIdAsync(Guid sessionId, CancellationToken cancellationToken) =>
             Task.FromResult(_sessions.GetValueOrDefault(sessionId));
 

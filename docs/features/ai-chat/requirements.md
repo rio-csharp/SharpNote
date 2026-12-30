@@ -5,6 +5,7 @@
 SharpNote provides a built-in AI chat scoped to a notebook for authenticated users who can read that notebook. Conversations are organized into per-user sessions tied to a notebook, supporting streaming responses and tool execution under the active permission mode (`read`, `write`, or `manage`).
 
 - Tools enforce the caller's permission mode and underlying resource rights; the model must never exceed the active mode.
+- Only one request may write to a session at a time. Other devices may still read its saved history. If a send is rejected because the session is busy, keep the unsent text in the input.
 - Conversations support session creation, listing, viewing, renaming, deleting, and compaction into a continuation session.
 - Deleting a session permanently removes that session and its messages without deleting sibling or continuation sessions.
 

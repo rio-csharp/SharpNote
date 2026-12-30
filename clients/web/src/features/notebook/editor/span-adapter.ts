@@ -190,11 +190,12 @@ function canonicalizeMarks(marks: BlockMark[]): BlockMark[] {
     .map(([, m]) => m);
 }
 
-function marksEqual(a: BlockMark[], b: BlockMark[]): boolean {
+function canMergeSpans(a: BlockMark[], b: BlockMark[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i += 1) {
     const left = a[i];
     const right = b[i];
+    if (left?.kind === 'math' || left?.kind === 'audioButton') return false;
     if (!left || !right || markSortKey(left) !== markSortKey(right)) {
       return false;
     }
@@ -313,7 +314,7 @@ export function inlineNodesToSpans(nodes: readonly JSONContent[] | undefined): B
   const merged: BlockSpan[] = [];
   for (const span of raw) {
     const prev = merged[merged.length - 1];
-    if (prev && marksEqual(prev.marks ?? [], span.marks ?? [])) {
+    if (prev && canMergeSpans(prev.marks ?? [], span.marks ?? [])) {
       prev.text += span.text;
     } else {
       merged.push({ text: span.text, marks: span.marks ?? [] });

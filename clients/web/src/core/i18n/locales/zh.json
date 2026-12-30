@@ -291,6 +291,7 @@
   "pages.aiError": "AI 请求失败。",
   "problem.aiSessionNotFound": "目标 AI 会话不存在或已被删除。",
   "problem.aiSessionTitleInvalid": "会话标题长度必须在 1 到 120 个字符之间。",
+  "problem.aiSessionBusy": "这个会话正在处理中，请等当前回复完成后再试。",
   "problem.aiSessionConflict": "该会话已被并发修改，请重试。",
   "pages.refreshTree": "刷新页面树",
   "pages.refreshPage": "刷新页面",

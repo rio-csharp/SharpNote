@@ -1,3 +1,4 @@
+using SharpNote.Application.Blocks;
 using SharpNote.Application.Blocks.Markdown;
 using SharpNote.Application.Blocks.Payloads;
 using SharpNote.Application.Blocks.Shared;
@@ -8,6 +9,18 @@ namespace SharpNote.Application.Tests.Blocks;
 
 public class MarkdownBlockRoundTripTests
 {
+    [Theory]
+    [InlineData("> > nested")]
+    [InlineData("- - nested")]
+    [InlineData("<details><summary>title</summary>nested</details>")]
+    public void Importer_rejects_children_beyond_the_depth_limit_instead_of_flattening_them(string child)
+    {
+        var prefix = string.Concat(Enumerable.Repeat("> ", Block.MaxDepth - 1));
+        Assert.True(MarkdownBlockImporter.Parse(prefix + "> text").IsSuccess);
+        var result = MarkdownBlockImporter.Parse(prefix + child);
+        Assert.Equal(BlockErrors.MaxDepthExceeded, result.Error);
+    }
+
     [Fact]
     public void Importer_parses_full_gfm_math_alerts_toggle_footnotes_and_raw_html_as_code()
     {

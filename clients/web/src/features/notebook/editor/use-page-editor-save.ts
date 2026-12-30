@@ -1,8 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
+import { history } from '@tiptap/pm/history';
 import type { Editor } from '@tiptap/react';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { blockApi, type BlockResponse } from '@core/blocks/block-api';
-import { describeProblem } from '@core/http/api-problem';
+import { describeProblem, readProblemCode } from '@core/http/api-problem';
 import { HttpError } from '@core/http/http-error';
 import type { TranslateFn } from '@core/i18n/translator';
 import { useAudioPlayerStore } from '@core/media/audio-player-store';
@@ -19,6 +20,17 @@ import { diffBlocksToOps, hasBlockChanges, MaxBlockDepthError } from './block-di
 import { draftBaseline, type usePageDraft } from './use-page-draft';
 
 const MAX_OPS_PER_BATCH = 500;
+const historyKey = history().spec.key;
+
+function resetEditHistory(editor: Editor): void {
+  const state = editor.state;
+  const undoRedo = historyKey?.get(state);
+  if (!undoRedo) return;
+  const withoutHistory = state.reconfigure({
+    plugins: state.plugins.filter((plugin) => plugin !== undoRedo),
+  });
+  editor.view.updateState(withoutHistory.reconfigure({ plugins: state.plugins }));
+}
 
 export class BatchLimitError extends Error {
   readonly count: number;
@@ -39,7 +51,11 @@ export function describeSaveError(error: unknown, t: TranslateFn): string | null
 }
 
 function isConflictError(error: unknown): boolean {
-  return error instanceof HttpError && error.status === 409;
+  if (!(error instanceof HttpError)) return false;
+  if (error.status === 409) return true;
+  if (error.status !== 404) return false;
+  const code = readProblemCode(error);
+  return code === 'block_not_found' || code === 'block_parent_not_found' || code === 'block_after_not_found';
 }
 
 function showReadOnlyDocument(
@@ -314,6 +330,7 @@ export function usePageEditorSave({
         return;
       }
     } else if (!canEdit) return;
+    resetEditHistory(editor);
     baselineRef.current = blocks;
     isDirtyRef.current = restore;
     onDirtyChangeRef.current?.(restore);

@@ -3,7 +3,6 @@ using Markdig.Syntax;
 using SharpNote.Application.Blocks.Payloads;
 using SharpNote.Application.Blocks.Shared;
 using SharpNote.Domain.Blocks;
-using DomainBlock = SharpNote.Domain.Blocks.Block;
 using MdBlock = Markdig.Syntax.Block;
 
 namespace SharpNote.Application.Blocks.Markdown;
@@ -103,7 +102,7 @@ internal static partial class MarkdownDetailsParser
             : MarkdownInlineConverter.ParseInlineMarkdown(summaryText, context.Pipeline);
 
         var children = new List<ImportedBlock>();
-        var nextDepth = Math.Min(depth + 1, DomainBlock.MaxDepth);
+        var nextDepth = depth + 1;
 
         if (!string.IsNullOrWhiteSpace(extraMarkdown))
         {
@@ -117,12 +116,6 @@ internal static partial class MarkdownDetailsParser
         }
 
         var toggle = MarkdownImportContext.Make(BlockTypes.Toggle, new TogglePayload(summarySpans));
-        if (depth >= DomainBlock.MaxDepth)
-        {
-            var flat = new List<ImportedBlock> { toggle };
-            flat.AddRange(children);
-            return flat;
-        }
 
         return [toggle with { Children = children }];
     }
