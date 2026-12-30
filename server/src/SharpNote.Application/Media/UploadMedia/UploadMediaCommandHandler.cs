@@ -26,27 +26,13 @@ public sealed class UploadMediaCommandHandler(
 {
     public async Task<Result<MediaAssetResponse>> Handle(UploadMediaCommand request, CancellationToken cancellationToken)
     {
-        User owner;
-        if (request.OwnerUserId is { } explicitOwnerId)
+        var ownerResult = await ResolveOwnerAsync(request, cancellationToken);
+        if (!ownerResult.IsSuccess)
         {
-            var foundOwner = await users.FindByIdAsync(explicitOwnerId, cancellationToken);
-            if (foundOwner is null)
-            {
-                return MediaErrors.InvalidUploadTicket();
-            }
-
-            owner = foundOwner;
+            return ownerResult.Error;
         }
-        else
-        {
-            var userResult = await currentUserService.RequireAsync(cancellationToken);
-            if (userResult.Error is { } userError)
-            {
-                return userError;
-            }
 
-            owner = userResult.Value!;
-        }
+        var owner = ownerResult.Value!;
 
         if (request.NotebookId is { } notebookId)
         {
@@ -91,43 +77,13 @@ public sealed class UploadMediaCommandHandler(
         var tempFilePath = Path.Combine(Path.GetTempPath(), $"sharpnote-upload-{Guid.NewGuid():N}.tmp");
         try
         {
-            long actualBytes = 0;
-            string sha256;
-
-            using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
-            await using (
-                var tempStream = new FileStream(
-                    tempFilePath,
-                    FileMode.CreateNew,
-                    FileAccess.Write,
-                    FileShare.None,
-                    81920,
-                    FileOptions.Asynchronous
-                )
-            )
+            var staged = await StageToTempFileAsync(request.Content, tempFilePath, maxFileSizeBytes, cancellationToken);
+            if (!staged.IsSuccess)
             {
-                var buffer = new byte[81920];
-                int read;
-                while ((read = await request.Content.ReadAsync(buffer, cancellationToken)) > 0)
-                {
-                    actualBytes += read;
-                    if (actualBytes > maxFileSizeBytes)
-                    {
-                        return MediaErrors.FileTooLarge(maxFileSizeBytes);
-                    }
-
-                    sha.AppendData(buffer, 0, read);
-                    await tempStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
-                }
-
-                sha256 = Convert.ToHexStringLower(sha.GetHashAndReset());
+                return staged.Error;
             }
 
-            if (actualBytes <= 0)
-            {
-                return MediaErrors.EmptyFile();
-            }
-
+            var (actualBytes, sha256) = staged.Value!;
             var now = timeProvider.GetUtcNow();
             var precheckError = await CheckStorageLimitsAsync(owner, actualBytes, now, cancellationToken);
             if (precheckError is not null)
@@ -156,68 +112,22 @@ public sealed class UploadMediaCommandHandler(
                 return MediaErrors.StorageUnavailable();
             }
 
-            Error? persistenceError = null;
+            Result<MediaAssetResponse> persisted;
             try
             {
-                await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-                if (request.NotebookId is { } lockedNotebookId)
-                {
-                    var currentNotebook = await notebooks.FindForUpdateAsync(lockedNotebookId, cancellationToken);
-                    if (currentNotebook is null || currentNotebook.OwnerId != owner.Id)
-                    {
-                        persistenceError = NotebookErrors.NotFound;
-                    }
-                    else if (currentNotebook.IsTrashed)
-                    {
-                        persistenceError = NotebookErrors.InTrash;
-                    }
-                }
-
-                if (persistenceError is null)
-                {
-                    await mediaAssets.AcquireInstanceQuotaLockAsync(cancellationToken);
-                    var lockedOwner = await users.FindForUpdateAsync(owner.Id, cancellationToken);
-                    if (lockedOwner is null)
-                    {
-                        persistenceError = request.OwnerUserId is not null ? MediaErrors.InvalidUploadTicket() : MediaErrors.Forbidden();
-                    }
-                    else
-                    {
-                        persistenceError = await CheckStorageLimitsAsync(lockedOwner, actualBytes, now, cancellationToken);
-                    }
-
-                    if (persistenceError is null)
-                    {
-                        var asset = MediaAsset.Create(
-                            lockedOwner!.Id,
-                            kind,
-                            storageKey,
-                            sanitizedFileName,
-                            normalizedContentType,
-                            actualBytes,
-                            sha256,
-                            now,
-                            request.NotebookId,
-                            assetId
-                        );
-
-                        mediaAssets.Add(asset);
-                        await unitOfWork.SaveChangesAsync(cancellationToken);
-                        await transaction.CommitAsync(cancellationToken);
-
-                        return Result.Success(
-                            new MediaAssetResponse(
-                                asset.Id,
-                                MediaFileRules.FormatKind(asset.Kind),
-                                $"/api/media/{asset.Id}",
-                                asset.FileName,
-                                asset.ContentType,
-                                asset.SizeBytes,
-                                asset.CreatedAtUtc
-                            )
-                        );
-                    }
-                }
+                persisted = await PersistAssetAsync(
+                    request,
+                    owner,
+                    kind,
+                    storageKey,
+                    sanitizedFileName,
+                    normalizedContentType,
+                    actualBytes,
+                    sha256,
+                    now,
+                    assetId,
+                    cancellationToken
+                );
             }
             catch
             {
@@ -225,8 +135,12 @@ public sealed class UploadMediaCommandHandler(
                 throw;
             }
 
-            await CleanupObjectBestEffortAsync(storageKey);
-            return persistenceError!;
+            if (!persisted.IsSuccess)
+            {
+                await CleanupObjectBestEffortAsync(storageKey);
+            }
+
+            return persisted;
         }
         finally
         {
@@ -239,6 +153,136 @@ public sealed class UploadMediaCommandHandler(
                 catch (IOException) { }
             }
         }
+    }
+
+    private async Task<Result<User>> ResolveOwnerAsync(UploadMediaCommand request, CancellationToken cancellationToken)
+    {
+        if (request.OwnerUserId is { } explicitOwnerId)
+        {
+            var foundOwner = await users.FindByIdAsync(explicitOwnerId, cancellationToken);
+            return foundOwner is null ? MediaErrors.InvalidUploadTicket() : Result.Success(foundOwner);
+        }
+
+        return await currentUserService.RequireAsync(cancellationToken);
+    }
+
+    private static async Task<Result<(long ActualBytes, string Sha256)>> StageToTempFileAsync(
+        Stream content,
+        string tempFilePath,
+        long maxFileSizeBytes,
+        CancellationToken cancellationToken
+    )
+    {
+        long actualBytes = 0;
+        string sha256;
+
+        using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+        await using (
+            var tempStream = new FileStream(
+                tempFilePath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                81920,
+                FileOptions.Asynchronous
+            )
+        )
+        {
+            var buffer = new byte[81920];
+            int read;
+            while ((read = await content.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                actualBytes += read;
+                if (actualBytes > maxFileSizeBytes)
+                {
+                    return MediaErrors.FileTooLarge(maxFileSizeBytes);
+                }
+
+                sha.AppendData(buffer, 0, read);
+                await tempStream.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
+            }
+
+            sha256 = Convert.ToHexStringLower(sha.GetHashAndReset());
+        }
+
+        if (actualBytes <= 0)
+        {
+            return MediaErrors.EmptyFile();
+        }
+
+        return Result.Success((actualBytes, sha256));
+    }
+
+    private async Task<Result<MediaAssetResponse>> PersistAssetAsync(
+        UploadMediaCommand request,
+        User owner,
+        MediaKind kind,
+        string storageKey,
+        string sanitizedFileName,
+        string normalizedContentType,
+        long actualBytes,
+        string sha256,
+        DateTimeOffset now,
+        Guid assetId,
+        CancellationToken cancellationToken
+    )
+    {
+        await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
+        if (request.NotebookId is { } lockedNotebookId)
+        {
+            var currentNotebook = await notebooks.FindForUpdateAsync(lockedNotebookId, cancellationToken);
+            if (currentNotebook is null || currentNotebook.OwnerId != owner.Id)
+            {
+                return NotebookErrors.NotFound;
+            }
+
+            if (currentNotebook.IsTrashed)
+            {
+                return NotebookErrors.InTrash;
+            }
+        }
+
+        await mediaAssets.AcquireInstanceQuotaLockAsync(cancellationToken);
+        var lockedOwner = await users.FindForUpdateAsync(owner.Id, cancellationToken);
+        if (lockedOwner is null)
+        {
+            return request.OwnerUserId is not null ? MediaErrors.InvalidUploadTicket() : MediaErrors.Forbidden();
+        }
+
+        var limitError = await CheckStorageLimitsAsync(lockedOwner, actualBytes, now, cancellationToken);
+        if (limitError is not null)
+        {
+            return limitError;
+        }
+
+        var asset = MediaAsset.Create(
+            lockedOwner.Id,
+            kind,
+            storageKey,
+            sanitizedFileName,
+            normalizedContentType,
+            actualBytes,
+            sha256,
+            now,
+            request.NotebookId,
+            assetId
+        );
+
+        mediaAssets.Add(asset);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return Result.Success(
+            new MediaAssetResponse(
+                asset.Id,
+                MediaFileRules.FormatKind(asset.Kind),
+                $"/api/media/{asset.Id}",
+                asset.FileName,
+                asset.ContentType,
+                asset.SizeBytes,
+                asset.CreatedAtUtc
+            )
+        );
     }
 
     private async Task<Error?> CheckStorageLimitsAsync(User user, long actualBytes, DateTimeOffset now, CancellationToken cancellationToken)

@@ -31,6 +31,25 @@ public sealed class AiChatService(
     public const int MaxConcurrentReadOnlyToolCalls = 4;
     public const int MaxToolResultLength = AiToolInvoker.MaxToolResultLength;
 
+    private sealed class StreamRunState(
+        AiSession session,
+        List<ChatMessage> chatMessages,
+        IReadOnlyDictionary<string, AIFunction> toolsByName,
+        AiPermissionMode mode,
+        int nextSequence
+    )
+    {
+        public AiSession Session { get; } = session;
+
+        public List<ChatMessage> ChatMessages { get; } = chatMessages;
+
+        public IReadOnlyDictionary<string, AIFunction> ToolsByName { get; } = toolsByName;
+
+        public AiPermissionMode Mode { get; } = mode;
+
+        public int NextSequence { get; set; } = nextSequence;
+    }
+
     public bool IsConfigured => options.Enabled && !string.IsNullOrWhiteSpace(options.ApiKey) && !string.IsNullOrWhiteSpace(options.Model);
 
     public static Result<ValidatedAiStreamRequest> ValidateStreamRequest(
@@ -42,15 +61,25 @@ public sealed class AiChatService(
     )
     {
         if (notebookId == Guid.Empty)
+        {
             return Error.Validation("invalid_request", "NotebookId is required.");
+        }
 
         var trimmedContent = (content ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(trimmedContent))
+        {
             return Error.Validation("invalid_request", "Message content cannot be empty.");
+        }
+
         if (trimmedContent.Length > MaxMessageLength)
+        {
             return Error.Validation("invalid_request", $"Message exceeds the maximum length of {MaxMessageLength} characters.");
+        }
+
         if (!AiPermissionModes.TryParse(mode, out var parsedMode))
+        {
             return Error.Validation("invalid_request", "Invalid AI mode. Allowed values are 'read', 'write', and 'manage'.");
+        }
 
         return Result.Success(new ValidatedAiStreamRequest(notebookId, sessionId, pageId, trimmedContent, parsedMode));
     }
@@ -61,11 +90,15 @@ public sealed class AiChatService(
     )
     {
         if (currentUser.UserId is not { } userId)
-            return Result.Failure<IReadOnlyList<AiSessionSummaryResponse>>(Error.Unauthorized("unauthorized", "Authentication required."));
+        {
+            return Error.Unauthorized("unauthorized", "Authentication required.");
+        }
 
         var access = await notebookAccess.RequireReadAsync(notebookId, cancellationToken);
         if (access.Error is not null)
-            return Result.Failure<IReadOnlyList<AiSessionSummaryResponse>>(access.Error);
+        {
+            return access.Error;
+        }
 
         var items = await sessionRepository.ListByNotebookAsync(userId, notebookId, cancellationToken);
         return Result.Success<IReadOnlyList<AiSessionSummaryResponse>>(items.Select(AiMessageMapper.ToSummary).ToArray());
@@ -73,17 +106,13 @@ public sealed class AiChatService(
 
     public async Task<Result<AiSessionDetailResponse>> GetSessionAsync(Guid sessionId, CancellationToken cancellationToken = default)
     {
-        if (currentUser.UserId is not { } userId)
-            return Result.Failure<AiSessionDetailResponse>(Error.Unauthorized("unauthorized", "Authentication required."));
+        var owned = await RequireOwnedSessionAsync(sessionId, cancellationToken, requireNotebookRead: true);
+        if (!owned.IsSuccess)
+        {
+            return owned.Error;
+        }
 
-        var session = await sessionRepository.FindByIdAsync(sessionId, cancellationToken);
-        if (session is null || session.UserId != userId)
-            return Result.Failure<AiSessionDetailResponse>(Error.NotFound("ai_session_not_found", "AI session was not found."));
-
-        var access = await notebookAccess.RequireReadAsync(session.NotebookId, cancellationToken);
-        if (access.Error is not null)
-            return Result.Failure<AiSessionDetailResponse>(access.Error);
-
+        var session = owned.Value!;
         var messages = await sessionRepository.ListMessagesAsync(session.Id, cancellationToken);
         return Result.Success(AiMessageMapper.ToDetail(session, messages));
     }
@@ -94,21 +123,29 @@ public sealed class AiChatService(
         CancellationToken cancellationToken = default
     )
     {
-        if (currentUser.UserId is not { } userId)
-            return Result.Failure<AiSessionSummaryResponse>(Error.Unauthorized("unauthorized", "Authentication required."));
+        if (currentUser.UserId is null)
+        {
+            return Error.Unauthorized("unauthorized", "Authentication required.");
+        }
 
         var trimmed = (title ?? string.Empty).Trim().ReplaceLineEndings(" ");
         if (string.IsNullOrEmpty(trimmed))
-            return Result.Failure<AiSessionSummaryResponse>(Error.Validation("ai_session_title_invalid", "Session title cannot be empty."));
+        {
+            return Error.Validation("ai_session_title_invalid", "Session title cannot be empty.");
+        }
+
         if (trimmed.Length > AiSession.MaxTitleLength)
-            return Result.Failure<AiSessionSummaryResponse>(
-                Error.Validation("ai_session_title_invalid", $"Session title cannot exceed {AiSession.MaxTitleLength} characters.")
-            );
+        {
+            return Error.Validation("ai_session_title_invalid", $"Session title cannot exceed {AiSession.MaxTitleLength} characters.");
+        }
 
-        var session = await sessionRepository.FindByIdAsync(sessionId, cancellationToken);
-        if (session is null || session.UserId != userId)
-            return Result.Failure<AiSessionSummaryResponse>(Error.NotFound("ai_session_not_found", "AI session was not found."));
+        var owned = await RequireOwnedSessionAsync(sessionId, cancellationToken);
+        if (!owned.IsSuccess)
+        {
+            return owned.Error;
+        }
 
+        var session = owned.Value!;
         session.Rename(trimmed, timeProvider.GetUtcNow());
 
         try
@@ -117,9 +154,7 @@ public sealed class AiChatService(
         }
         catch (ConcurrencyConflictException)
         {
-            return Result.Failure<AiSessionSummaryResponse>(
-                Error.Conflict("ai_session_conflict", "This session was modified concurrently. Please try again.")
-            );
+            return Error.Conflict("ai_session_conflict", "This session was modified concurrently. Please try again.");
         }
 
         return Result.Success(AiMessageMapper.ToSummary(session));
@@ -127,14 +162,13 @@ public sealed class AiChatService(
 
     public async Task<Result> DeleteSessionAsync(Guid sessionId, CancellationToken cancellationToken = default)
     {
-        if (currentUser.UserId is not { } userId)
-            return Error.Unauthorized("unauthorized", "Authentication required.");
+        var owned = await RequireOwnedSessionAsync(sessionId, cancellationToken);
+        if (!owned.IsSuccess)
+        {
+            return owned.Error;
+        }
 
-        var session = await sessionRepository.FindByIdAsync(sessionId, cancellationToken);
-        if (session is null || session.UserId != userId)
-            return Error.NotFound("ai_session_not_found", "AI session was not found.");
-
-        sessionRepository.RemoveSession(session);
+        sessionRepository.RemoveSession(owned.Value!);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Success();
     }
@@ -146,27 +180,27 @@ public sealed class AiChatService(
     )
     {
         if (!IsConfigured)
-            return Result.Failure<AiSessionDetailResponse>(Error.Unexpected("ai_not_configured", "AI is not configured."));
+        {
+            return Error.Unexpected("ai_not_configured", "AI is not configured.");
+        }
 
-        if (currentUser.UserId is not { } userId)
-            return Result.Failure<AiSessionDetailResponse>(Error.Unauthorized("unauthorized", "Authentication required."));
+        var owned = await RequireOwnedSessionAsync(sessionId, cancellationToken, expectedNotebookId: notebookId, requireNotebookRead: true);
+        if (!owned.IsSuccess)
+        {
+            return owned.Error;
+        }
 
-        var access = await notebookAccess.RequireReadAsync(notebookId, cancellationToken);
-        if (access.Error is not null)
-            return Result.Failure<AiSessionDetailResponse>(access.Error);
-
-        var session = await sessionRepository.FindByIdAsync(sessionId, cancellationToken);
-        if (session is null || session.UserId != userId || session.NotebookId != notebookId)
-            return Result.Failure<AiSessionDetailResponse>(Error.NotFound("ai_session_not_found", "AI session was not found."));
-
+        var session = owned.Value!;
         if (session.IsCompacted)
-            return Result.Failure<AiSessionDetailResponse>(
-                Error.Conflict("ai_session_compacted", "This session has already been compacted.")
-            );
+        {
+            return Error.Conflict("ai_session_compacted", "This session has already been compacted.");
+        }
 
         var existingMessages = await sessionRepository.ListMessagesAsync(session.Id, cancellationToken);
         if (existingMessages.Count == 0)
-            return Result.Failure<AiSessionDetailResponse>(Error.Validation("ai_session_empty", "Cannot compact an empty session."));
+        {
+            return Error.Validation("ai_session_empty", "Cannot compact an empty session.");
+        }
 
         try
         {
@@ -175,9 +209,7 @@ public sealed class AiChatService(
         }
         catch (Exception ex) when (ex is ConcurrencyConflictException or UniqueConstraintViolationException)
         {
-            return Result.Failure<AiSessionDetailResponse>(
-                Error.Conflict("ai_session_conflict", "This session was modified concurrently. Please try again.")
-            );
+            return Error.Conflict("ai_session_conflict", "This session was modified concurrently. Please try again.");
         }
     }
 
@@ -188,26 +220,34 @@ public sealed class AiChatService(
     )
     {
         if (currentUser.UserId is not { } userId)
-            return Result.Failure<PreparedAiStream>(Error.Unauthorized("unauthorized", "Authentication required."));
+        {
+            return Error.Unauthorized("unauthorized", "Authentication required.");
+        }
 
         var access = await notebookAccess.RequireReadAsync(notebookId, cancellationToken);
         if (access.Error is not null)
-            return Result.Failure<PreparedAiStream>(access.Error);
+        {
+            return access.Error;
+        }
 
         if (sessionId is not { } existingId)
+        {
             return Result.Success(new PreparedAiStream(userId, notebookId, null, []));
+        }
 
         var found = await sessionRepository.FindByIdAsync(existingId, cancellationToken);
         if (found is null || found.UserId != userId || found.NotebookId != notebookId)
-            return Result.Failure<PreparedAiStream>(Error.NotFound("ai_session_not_found", "AI session was not found."));
+        {
+            return Error.NotFound("ai_session_not_found", "AI session was not found.");
+        }
 
         if (found.IsCompacted)
-            return Result.Failure<PreparedAiStream>(
-                Error.Conflict(
-                    "ai_session_compacted",
-                    "This session has been compacted and is read-only. Please continue in the new session."
-                )
+        {
+            return Error.Conflict(
+                "ai_session_compacted",
+                "This session has been compacted and is read-only. Please continue in the new session."
             );
+        }
 
         var existingMessages = await sessionRepository.ListMessagesAsync(found.Id, cancellationToken);
         return Result.Success(new PreparedAiStream(userId, notebookId, found, existingMessages));
@@ -223,11 +263,15 @@ public sealed class AiChatService(
     )
     {
         if (!IsConfigured)
+        {
             throw new AiChatException("AI is not configured.");
+        }
 
         var prepared = await PrepareStreamAsync(notebookId, sessionId, cancellationToken);
         if (prepared.Error is not null)
+        {
             throw new AiChatException(prepared.Error.Message);
+        }
 
         await foreach (var item in StreamPreparedMessageAsync(prepared.Value!, content, pageId, mode, cancellationToken))
         {
@@ -244,32 +288,14 @@ public sealed class AiChatService(
     )
     {
         if (!IsConfigured)
+        {
             throw new AiChatException("AI is not configured.");
-
-        var now = timeProvider.GetUtcNow();
-        AiSession session;
-        IReadOnlyList<AiMessage> persistedMessages;
-
-        if (prepared.Session is not null)
-        {
-            session = prepared.Session;
-            persistedMessages = prepared.ExistingMessages;
-        }
-        else
-        {
-            session = AiSession.Create(prepared.UserId, prepared.NotebookId, content, now);
-            sessionRepository.AddSession(session);
-            await SaveOrThrowConflictAsync(cancellationToken);
-            persistedMessages = [];
         }
 
+        var (session, persistedMessages) = await PrepareSessionAsync(prepared, content, cancellationToken);
         yield return new("session.ready", new { sessionId = session.Id, title = session.Title });
 
-        if (
-            options.CompactThresholdTokens > 0
-            && persistedMessages.Any(m => m.Kind != AiMessageKinds.Compaction)
-            && session.LastInputTokens >= options.CompactThresholdTokens
-        )
+        if (ShouldAutoCompact(session, persistedMessages))
         {
             var previousSessionId = session.Id;
             yield return new("session.compacting", new { sessionId = previousSessionId });
@@ -288,6 +314,184 @@ public sealed class AiChatService(
             );
         }
 
+        var state = await AppendUserMessageAndBuildStateAsync(session, persistedMessages, content, pageId, mode, cancellationToken);
+        var client = clientFactory.Create(options.Model);
+        var chatOptions = new ChatOptions
+        {
+            ModelId = options.Model,
+            Tools = tools.AllTools.Cast<AITool>().ToList(),
+            MaxOutputTokens = options.MaxOutputTokens > 0 ? options.MaxOutputTokens : null,
+        };
+
+        for (var turn = 0; turn < options.MaxToolIterations; turn++)
+        {
+            var calls = new Dictionary<string, FunctionCallContent>(StringComparer.Ordinal);
+            var order = new List<string>();
+            var text = new StringBuilder();
+            var reasoning = new ReasoningItemAccumulator();
+            long? observedInputTokens = null;
+
+            await foreach (var update in client.GetStreamingResponseAsync(state.ChatMessages, chatOptions, cancellationToken))
+            {
+                foreach (var error in update.Contents.OfType<ErrorContent>())
+                {
+                    throw new AiChatException(error.Message ?? "The model returned an error.");
+                }
+
+                foreach (var usage in update.Contents.OfType<UsageContent>())
+                {
+                    if (usage.Details.InputTokenCount is > 0)
+                    {
+                        observedInputTokens = usage.Details.InputTokenCount;
+                    }
+                }
+
+                foreach (var reasoningContent in update.Contents.OfType<TextReasoningContent>())
+                {
+                    if (reasoning.TryAppend(reasoningContent, out var deltaText) && deltaText is not null)
+                    {
+                        yield return new("reasoning.delta", new { text = deltaText });
+                    }
+                }
+
+                foreach (var textContent in update.Contents.OfType<TextContent>())
+                {
+                    if (string.IsNullOrEmpty(textContent.Text))
+                    {
+                        continue;
+                    }
+
+                    text.Append(textContent.Text);
+                    yield return new("text.delta", new { text = textContent.Text });
+                }
+
+                CollectFunctionCalls(update, calls, order);
+            }
+
+            RecordAssistantTurn(state, text.ToString(), reasoning, order, calls, observedInputTokens);
+            await SaveOrThrowConflictAsync(cancellationToken);
+
+            if (order.Count == 0)
+            {
+                yield return new(
+                    "run.completed",
+                    new
+                    {
+                        sessionId = state.Session.Id,
+                        inputTokens = state.Session.LastInputTokens,
+                        compactThresholdTokens = options.CompactThresholdTokens,
+                    }
+                );
+                yield break;
+            }
+
+            var index = 0;
+            while (index < order.Count)
+            {
+                var batchEnd = FindParallelReadOnlyBatchEnd(index, order, calls, mode);
+                if (batchEnd - index > 1)
+                {
+                    await foreach (var ev in ExecuteParallelToolBatchAsync(state, order, calls, index, batchEnd, cancellationToken))
+                    {
+                        yield return ev;
+                    }
+
+                    index = batchEnd;
+                    continue;
+                }
+
+                var callId = order[index];
+                await foreach (var ev in ExecuteSingleToolAsync(state, callId, calls[callId], index, cancellationToken))
+                {
+                    yield return ev;
+                }
+
+                index++;
+            }
+        }
+
+        yield return new(
+            "run.completed",
+            new
+            {
+                sessionId = state.Session.Id,
+                inputTokens = state.Session.LastInputTokens,
+                compactThresholdTokens = options.CompactThresholdTokens,
+                limitReached = true,
+            }
+        );
+    }
+
+    private async Task<Result<AiSession>> RequireOwnedSessionAsync(
+        Guid sessionId,
+        CancellationToken cancellationToken,
+        Guid? expectedNotebookId = null,
+        bool requireNotebookRead = false
+    )
+    {
+        if (currentUser.UserId is not { } userId)
+        {
+            return Error.Unauthorized("unauthorized", "Authentication required.");
+        }
+
+        if (expectedNotebookId is { } notebookId && requireNotebookRead)
+        {
+            var preAccess = await notebookAccess.RequireReadAsync(notebookId, cancellationToken);
+            if (preAccess.Error is not null)
+            {
+                return preAccess.Error;
+            }
+        }
+
+        var session = await sessionRepository.FindByIdAsync(sessionId, cancellationToken);
+        if (session is null || session.UserId != userId || (expectedNotebookId is { } expectedId && session.NotebookId != expectedId))
+        {
+            return Error.NotFound("ai_session_not_found", "AI session was not found.");
+        }
+
+        if (expectedNotebookId is null && requireNotebookRead)
+        {
+            var access = await notebookAccess.RequireReadAsync(session.NotebookId, cancellationToken);
+            if (access.Error is not null)
+            {
+                return access.Error;
+            }
+        }
+
+        return Result.Success(session);
+    }
+
+    private async Task<(AiSession Session, IReadOnlyList<AiMessage> Messages)> PrepareSessionAsync(
+        PreparedAiStream prepared,
+        string content,
+        CancellationToken cancellationToken
+    )
+    {
+        if (prepared.Session is not null)
+        {
+            return (prepared.Session, prepared.ExistingMessages);
+        }
+
+        var session = AiSession.Create(prepared.UserId, prepared.NotebookId, content, timeProvider.GetUtcNow());
+        sessionRepository.AddSession(session);
+        await SaveOrThrowConflictAsync(cancellationToken);
+        return (session, []);
+    }
+
+    private bool ShouldAutoCompact(AiSession session, IReadOnlyList<AiMessage> persistedMessages) =>
+        options.CompactThresholdTokens > 0
+        && persistedMessages.Any(m => m.Kind != AiMessageKinds.Compaction)
+        && session.LastInputTokens >= options.CompactThresholdTokens;
+
+    private async Task<StreamRunState> AppendUserMessageAndBuildStateAsync(
+        AiSession session,
+        IReadOnlyList<AiMessage> persistedMessages,
+        string content,
+        Guid? pageId,
+        AiPermissionMode mode,
+        CancellationToken cancellationToken
+    )
+    {
         var modeName = AiPermissionModes.ToName(mode);
         var preamble = AiMessageMapper.BuildContextPreamble(session, pageId, modeName);
         var nextSequence = persistedMessages.Count == 0 ? 1 : persistedMessages[^1].Sequence + 1;
@@ -301,308 +505,200 @@ public sealed class AiChatService(
         history.Add(userMessage);
 
         var chatMessages = AiMessageMapper.BuildChatMessages(tools.Instructions, history, options.Model, options.BaseUrl);
-        var client = clientFactory.Create(options.Model);
-        var allTools = tools.AllTools;
-        var toolsByName = allTools.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
-        var chatOptions = new ChatOptions
+        var toolsByName = tools.AllTools.ToDictionary(tool => tool.Name, StringComparer.Ordinal);
+        return new StreamRunState(session, chatMessages, toolsByName, mode, nextSequence);
+    }
+
+    private void RecordAssistantTurn(
+        StreamRunState state,
+        string assistantText,
+        ReasoningItemAccumulator reasoning,
+        List<string> order,
+        Dictionary<string, FunctionCallContent> calls,
+        long? observedInputTokens
+    )
+    {
+        var (storedReasoningItems, assistantReasoning, reasoningProtectedData) = reasoning.Build(options.Model, options.BaseUrl);
+
+        var assistantMessage = new ChatMessage(ChatRole.Assistant, []);
+        foreach (var item in storedReasoningItems)
         {
-            ModelId = options.Model,
-            Tools = allTools.Cast<AITool>().ToList(),
-            MaxOutputTokens = options.MaxOutputTokens > 0 ? options.MaxOutputTokens : null,
-        };
-
-        for (var turn = 0; turn < options.MaxToolIterations; turn++)
-        {
-            var calls = new Dictionary<string, FunctionCallContent>(StringComparer.Ordinal);
-            var order = new List<string>();
-            var text = new StringBuilder();
-            var reasoningItems = new List<ReasoningItemBuffer>();
-            long? observedInputTokens = null;
-
-            await foreach (var update in client.GetStreamingResponseAsync(chatMessages, chatOptions, cancellationToken))
-            {
-                foreach (var error in update.Contents.OfType<ErrorContent>())
-                    throw new AiChatException(error.Message ?? "The model returned an error.");
-
-                foreach (var usage in update.Contents.OfType<UsageContent>())
-                {
-                    if (usage.Details.InputTokenCount is > 0)
-                        observedInputTokens = usage.Details.InputTokenCount;
-                }
-
-                foreach (var reasoningContent in update.Contents.OfType<TextReasoningContent>())
-                {
-                    var itemId = AiMessageMapper.ExtractReasoningItemId(reasoningContent);
-                    var hasText = !string.IsNullOrEmpty(reasoningContent.Text);
-                    var hasProtected = !string.IsNullOrEmpty(reasoningContent.ProtectedData);
-                    if (!hasText && !hasProtected && string.IsNullOrEmpty(itemId))
-                        continue;
-
-                    ReasoningItemBuffer current;
-                    if (
-                        reasoningItems.Count == 0
-                        || ShouldStartNewReasoningItem(reasoningItems[^1], itemId, reasoningContent.ProtectedData, hasText)
-                    )
-                    {
-                        current = new ReasoningItemBuffer();
-                        reasoningItems.Add(current);
-                    }
-                    else
-                    {
-                        current = reasoningItems[^1];
-                    }
-
-                    if (hasText)
-                    {
-                        current.Text.Append(reasoningContent.Text);
-                        yield return new("reasoning.delta", new { text = reasoningContent.Text });
-                    }
-                    if (hasProtected)
-                        current.ProtectedData = reasoningContent.ProtectedData;
-                    if (!string.IsNullOrEmpty(itemId))
-                        current.ReasoningItemId = itemId;
-                }
-
-                foreach (var textContent in update.Contents.OfType<TextContent>())
-                {
-                    if (string.IsNullOrEmpty(textContent.Text))
-                        continue;
-                    text.Append(textContent.Text);
-                    yield return new("text.delta", new { text = textContent.Text });
-                }
-
-                foreach (var call in update.Contents.OfType<FunctionCallContent>())
-                {
-                    var id = string.IsNullOrWhiteSpace(call.CallId) ? $"call-{order.Count}" : call.CallId;
-                    if (calls.TryGetValue(id, out var existing))
-                    {
-                        calls[id] = MergeFunctionCall(id, existing, call);
-                    }
-                    else
-                    {
-                        order.Add(id);
-                        calls[id] = call;
-                    }
-                }
-            }
-
-            var assistantText = text.ToString();
-            var storedReasoningItems = reasoningItems
-                .Select(item => new StoredReasoningItem(
-                    item.Text.Length > 0 ? item.Text.ToString() : null,
-                    item.ProtectedData,
-                    item.ReasoningItemId
-                ))
-                .ToList();
-            var reasoningTextParts = storedReasoningItems.Where(i => !string.IsNullOrEmpty(i.Text)).Select(i => i.Text!).ToList();
-            var assistantReasoning = reasoningTextParts.Count > 0 ? string.Join("\n\n", reasoningTextParts) : null;
-            var reasoningProtectedData = AiMessageMapper.SerializeReasoningData(storedReasoningItems, options.Model, options.BaseUrl);
-
-            var assistantMessage = new ChatMessage(ChatRole.Assistant, []);
-            foreach (var item in storedReasoningItems)
-            {
-                assistantMessage.Contents.Add(AiMessageMapper.ToReasoningContent(item));
-            }
-            if (!string.IsNullOrEmpty(assistantText) || (order.Count == 0 && assistantMessage.Contents.Count == 0))
-            {
-                assistantMessage.Contents.Add(new TextContent(assistantText));
-            }
-            var storedCalls = new List<StoredToolCall>(order.Count);
-            foreach (var id in order)
-            {
-                var call = calls[id];
-                var callName = call.Name ?? "unknown";
-                assistantMessage.Contents.Add(new FunctionCallContent(id, callName, call.Arguments));
-                storedCalls.Add(
-                    new StoredToolCall(id, callName, call.Arguments is { Count: > 0 } ? JsonSerializer.Serialize(call.Arguments) : "{}")
-                );
-            }
-            chatMessages.Add(assistantMessage);
-
-            var assistantRow = AiMessage.CreateAssistant(
-                session.Id,
-                nextSequence++,
-                assistantText,
-                storedCalls.Count > 0 ? JsonSerializer.Serialize(storedCalls) : null,
-                timeProvider.GetUtcNow(),
-                assistantReasoning,
-                reasoningProtectedData
-            );
-            sessionRepository.AddMessage(assistantRow);
-
-            var latestInputTokens = observedInputTokens is > 0
-                ? (int)Math.Min(int.MaxValue, observedInputTokens.Value)
-                : AiMessageMapper.EstimateTokens(chatMessages);
-            session.RecordTokenUsage(latestInputTokens, timeProvider.GetUtcNow());
-
-            if (order.Count == 0)
-            {
-                await SaveOrThrowConflictAsync(cancellationToken);
-                yield return new(
-                    "run.completed",
-                    new
-                    {
-                        sessionId = session.Id,
-                        inputTokens = session.LastInputTokens,
-                        compactThresholdTokens = options.CompactThresholdTokens,
-                    }
-                );
-                yield break;
-            }
-
-            await SaveOrThrowConflictAsync(cancellationToken);
-
-            var index = 0;
-            while (index < order.Count)
-            {
-                if (IsEligibleParallelReadOnlyCall(index, order, calls, mode))
-                {
-                    var batchEnd = index + 1;
-                    while (batchEnd < order.Count && IsEligibleParallelReadOnlyCall(batchEnd, order, calls, mode))
-                    {
-                        batchEnd++;
-                    }
-
-                    if (batchEnd - index > 1)
-                    {
-                        var batchCount = batchEnd - index;
-                        for (var i = index; i < batchEnd; i++)
-                        {
-                            var id = order[i];
-                            var call = calls[id];
-                            var toolName = call.Name ?? "";
-                            var args = call.Arguments is { Count: > 0 } ? JsonSerializer.Serialize(call.Arguments) : "{}";
-                            yield return new(
-                                "tool.started",
-                                new
-                                {
-                                    id,
-                                    name = toolName,
-                                    arguments = args,
-                                }
-                            );
-                        }
-
-                        var batchResults = new (string Result, bool IsError)[batchCount];
-                        await Parallel.ForEachAsync(
-                            Enumerable.Range(0, batchCount),
-                            new ParallelOptions
-                            {
-                                MaxDegreeOfParallelism = MaxConcurrentReadOnlyToolCalls,
-                                CancellationToken = cancellationToken,
-                            },
-                            async (offset, ct) =>
-                            {
-                                var call = calls[order[index + offset]];
-                                var toolName = call.Name ?? "";
-                                batchResults[offset] = await toolInvoker.ExecuteAsync(toolsByName, toolName, call.Arguments, mode, ct);
-                            }
-                        );
-
-                        for (var offset = 0; offset < batchCount; offset++)
-                        {
-                            var id = order[index + offset];
-                            var toolName = calls[id].Name ?? "";
-                            var (result, _) = batchResults[offset];
-
-                            chatMessages.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(id, result)]));
-                            sessionRepository.AddMessage(
-                                AiMessage.CreateTool(session.Id, nextSequence++, id, toolName, result, timeProvider.GetUtcNow())
-                            );
-                        }
-
-                        await SaveOrThrowConflictAsync(CancellationToken.None);
-
-                        for (var offset = 0; offset < batchCount; offset++)
-                        {
-                            var id = order[index + offset];
-                            var toolName = calls[id].Name ?? "";
-                            var (_, isError) = batchResults[offset];
-
-                            yield return new(
-                                "tool.finished",
-                                new
-                                {
-                                    id,
-                                    name = toolName,
-                                    isError,
-                                }
-                            );
-                        }
-
-                        index = batchEnd;
-                        continue;
-                    }
-                }
-
-                var singleId = order[index];
-                var singleCall = calls[singleId];
-                var singleToolName = singleCall.Name ?? "";
-                string singleResult;
-                bool singleIsError;
-
-                if (index >= MaxToolCallsPerTurn)
-                {
-                    singleResult = JsonSerializer.Serialize(
-                        new { error = $"Maximum of {MaxToolCallsPerTurn} tool calls per turn exceeded." }
-                    );
-                    singleIsError = true;
-                }
-                else
-                {
-                    var args = singleCall.Arguments is { Count: > 0 } ? JsonSerializer.Serialize(singleCall.Arguments) : "{}";
-                    yield return new(
-                        "tool.started",
-                        new
-                        {
-                            id = singleId,
-                            name = singleToolName,
-                            arguments = args,
-                        }
-                    );
-
-                    (singleResult, singleIsError) = await toolInvoker.ExecuteAsync(
-                        toolsByName,
-                        singleToolName,
-                        singleCall.Arguments,
-                        mode,
-                        cancellationToken
-                    );
-                }
-
-                chatMessages.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(singleId, singleResult)]));
-                sessionRepository.AddMessage(
-                    AiMessage.CreateTool(session.Id, nextSequence++, singleId, singleToolName, singleResult, timeProvider.GetUtcNow())
-                );
-                await SaveOrThrowConflictAsync(CancellationToken.None);
-
-                if (index < MaxToolCallsPerTurn)
-                {
-                    yield return new(
-                        "tool.finished",
-                        new
-                        {
-                            id = singleId,
-                            name = singleToolName,
-                            isError = singleIsError,
-                        }
-                    );
-                }
-
-                index++;
-            }
+            assistantMessage.Contents.Add(AiMessageMapper.ToReasoningContent(item));
         }
 
-        yield return new(
-            "run.completed",
-            new
+        if (!string.IsNullOrEmpty(assistantText) || (order.Count == 0 && assistantMessage.Contents.Count == 0))
+        {
+            assistantMessage.Contents.Add(new TextContent(assistantText));
+        }
+
+        var storedCalls = new List<StoredToolCall>(order.Count);
+        foreach (var id in order)
+        {
+            var call = calls[id];
+            var callName = call.Name ?? "unknown";
+            assistantMessage.Contents.Add(new FunctionCallContent(id, callName, call.Arguments));
+            storedCalls.Add(new StoredToolCall(id, callName, SerializeArguments(call.Arguments)));
+        }
+
+        state.ChatMessages.Add(assistantMessage);
+
+        var assistantRow = AiMessage.CreateAssistant(
+            state.Session.Id,
+            state.NextSequence++,
+            assistantText,
+            storedCalls.Count > 0 ? JsonSerializer.Serialize(storedCalls) : null,
+            timeProvider.GetUtcNow(),
+            assistantReasoning,
+            reasoningProtectedData
+        );
+        sessionRepository.AddMessage(assistantRow);
+
+        var latestInputTokens = observedInputTokens is > 0
+            ? (int)Math.Min(int.MaxValue, observedInputTokens.Value)
+            : AiMessageMapper.EstimateTokens(state.ChatMessages);
+        state.Session.RecordTokenUsage(latestInputTokens, timeProvider.GetUtcNow());
+    }
+
+    private async IAsyncEnumerable<AiStreamEvent> ExecuteParallelToolBatchAsync(
+        StreamRunState state,
+        List<string> order,
+        Dictionary<string, FunctionCallContent> calls,
+        int startIndex,
+        int endIndex,
+        [EnumeratorCancellation] CancellationToken cancellationToken
+    )
+    {
+        var batchCount = endIndex - startIndex;
+        for (var i = startIndex; i < endIndex; i++)
+        {
+            var id = order[i];
+            var call = calls[id];
+            yield return new(
+                "tool.started",
+                new
+                {
+                    id,
+                    name = call.Name ?? "",
+                    arguments = SerializeArguments(call.Arguments),
+                }
+            );
+        }
+
+        var batchResults = new (string Result, bool IsError)[batchCount];
+        await Parallel.ForEachAsync(
+            Enumerable.Range(0, batchCount),
+            new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrentReadOnlyToolCalls, CancellationToken = cancellationToken },
+            async (offset, ct) =>
             {
-                sessionId = session.Id,
-                inputTokens = session.LastInputTokens,
-                compactThresholdTokens = options.CompactThresholdTokens,
-                limitReached = true,
+                var call = calls[order[startIndex + offset]];
+                var toolName = call.Name ?? "";
+                batchResults[offset] = await toolInvoker.ExecuteAsync(state.ToolsByName, toolName, call.Arguments, state.Mode, ct);
             }
         );
+
+        for (var offset = 0; offset < batchCount; offset++)
+        {
+            var id = order[startIndex + offset];
+            var toolName = calls[id].Name ?? "";
+            var (result, _) = batchResults[offset];
+
+            state.ChatMessages.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(id, result)]));
+            sessionRepository.AddMessage(
+                AiMessage.CreateTool(state.Session.Id, state.NextSequence++, id, toolName, result, timeProvider.GetUtcNow())
+            );
+        }
+
+        await SaveOrThrowConflictAsync(CancellationToken.None);
+
+        for (var offset = 0; offset < batchCount; offset++)
+        {
+            var id = order[startIndex + offset];
+            var toolName = calls[id].Name ?? "";
+            var (_, isError) = batchResults[offset];
+
+            yield return new(
+                "tool.finished",
+                new
+                {
+                    id,
+                    name = toolName,
+                    isError,
+                }
+            );
+        }
+    }
+
+    private async IAsyncEnumerable<AiStreamEvent> ExecuteSingleToolAsync(
+        StreamRunState state,
+        string callId,
+        FunctionCallContent call,
+        int callIndex,
+        [EnumeratorCancellation] CancellationToken cancellationToken
+    )
+    {
+        var toolName = call.Name ?? "";
+        string result;
+        bool isError;
+
+        if (callIndex >= MaxToolCallsPerTurn)
+        {
+            result = JsonSerializer.Serialize(new { error = $"Maximum of {MaxToolCallsPerTurn} tool calls per turn exceeded." });
+            isError = true;
+        }
+        else
+        {
+            yield return new(
+                "tool.started",
+                new
+                {
+                    id = callId,
+                    name = toolName,
+                    arguments = SerializeArguments(call.Arguments),
+                }
+            );
+
+            (result, isError) = await toolInvoker.ExecuteAsync(state.ToolsByName, toolName, call.Arguments, state.Mode, cancellationToken);
+        }
+
+        state.ChatMessages.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(callId, result)]));
+        sessionRepository.AddMessage(
+            AiMessage.CreateTool(state.Session.Id, state.NextSequence++, callId, toolName, result, timeProvider.GetUtcNow())
+        );
+        await SaveOrThrowConflictAsync(CancellationToken.None);
+
+        if (callIndex < MaxToolCallsPerTurn)
+        {
+            yield return new(
+                "tool.finished",
+                new
+                {
+                    id = callId,
+                    name = toolName,
+                    isError,
+                }
+            );
+        }
+    }
+
+    private int FindParallelReadOnlyBatchEnd(
+        int startIndex,
+        List<string> order,
+        Dictionary<string, FunctionCallContent> calls,
+        AiPermissionMode mode
+    )
+    {
+        if (!IsEligibleParallelReadOnlyCall(startIndex, order, calls, mode))
+        {
+            return startIndex;
+        }
+
+        var batchEnd = startIndex + 1;
+        while (batchEnd < order.Count && IsEligibleParallelReadOnlyCall(batchEnd, order, calls, mode))
+        {
+            batchEnd++;
+        }
+
+        return batchEnd;
     }
 
     private bool IsEligibleParallelReadOnlyCall(
@@ -613,11 +709,33 @@ public sealed class AiChatService(
     )
     {
         if (index >= MaxToolCallsPerTurn)
+        {
             return false;
+        }
 
         var toolName = calls[order[index]].Name ?? "";
         return tools.IsToolReadOnly(toolName) && tools.IsToolAllowed(toolName, mode);
     }
+
+    private static void CollectFunctionCalls(ChatResponseUpdate update, Dictionary<string, FunctionCallContent> calls, List<string> order)
+    {
+        foreach (var call in update.Contents.OfType<FunctionCallContent>())
+        {
+            var id = string.IsNullOrWhiteSpace(call.CallId) ? $"call-{order.Count}" : call.CallId;
+            if (calls.TryGetValue(id, out var existing))
+            {
+                calls[id] = MergeFunctionCall(id, existing, call);
+            }
+            else
+            {
+                order.Add(id);
+                calls[id] = call;
+            }
+        }
+    }
+
+    private static string SerializeArguments(IDictionary<string, object?>? arguments) =>
+        arguments is { Count: > 0 } ? JsonSerializer.Serialize(arguments) : "{}";
 
     private static FunctionCallContent MergeFunctionCall(string id, FunctionCallContent existing, FunctionCallContent incoming)
     {
@@ -638,47 +756,11 @@ public sealed class AiChatService(
             {
                 merged[entry.Key] = entry.Value;
             }
+
             arguments = merged;
         }
 
         return new FunctionCallContent(id, name, arguments);
-    }
-
-    private sealed class ReasoningItemBuffer
-    {
-        public StringBuilder Text { get; } = new();
-        public string? ProtectedData { get; set; }
-        public string? ReasoningItemId { get; set; }
-    }
-
-    private static bool ShouldStartNewReasoningItem(
-        ReasoningItemBuffer current,
-        string? incomingItemId,
-        string? incomingProtectedData,
-        bool hasIncomingText
-    )
-    {
-        if (
-            !string.IsNullOrEmpty(incomingItemId)
-            && !string.IsNullOrEmpty(current.ReasoningItemId)
-            && !string.Equals(incomingItemId, current.ReasoningItemId, StringComparison.Ordinal)
-        )
-        {
-            return true;
-        }
-
-        if (
-            !string.IsNullOrEmpty(incomingProtectedData)
-            && !string.IsNullOrEmpty(current.ProtectedData)
-            && !string.Equals(incomingProtectedData, current.ProtectedData, StringComparison.Ordinal)
-        )
-        {
-            return true;
-        }
-
-        return hasIncomingText
-            && !string.IsNullOrEmpty(current.ProtectedData)
-            && (string.IsNullOrEmpty(incomingItemId) || !string.Equals(incomingItemId, current.ReasoningItemId, StringComparison.Ordinal));
     }
 
     private async Task SaveOrThrowConflictAsync(CancellationToken cancellationToken)
