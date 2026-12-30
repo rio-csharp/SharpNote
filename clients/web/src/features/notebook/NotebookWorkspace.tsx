@@ -23,7 +23,6 @@ import {
 } from '@core/query/notebook-cache';
 import { useTranslator } from '@core/i18n/translator';
 import { notebookApi } from '@core/notebooks/notebook-api';
-import type { PanelMode } from '@core/notebooks/NotebookPanel';
 import { pageApi, type PageTreeNode } from '@core/pages/page-api';
 import { deleteCachedPage } from '@core/pages/page-cache';
 import type { SearchNoteHit } from '@core/search/search-api';
@@ -34,6 +33,7 @@ import { AccessCodeGate } from './AccessCodeGate';
 import type { OutlineItem } from './editor/block-adapter';
 import type { EditorHeaderState } from './editor/EditorHeaderActions';
 import type { PageEditorHandle } from './editor/PageEditor';
+import { PageTreeActionsContext } from './page-tree-context';
 import {
   collectParentIds,
   countDescendants,
@@ -55,7 +55,7 @@ import {
   MIN_SIDEBAR_WIDTH,
   useWorkspaceLayout,
 } from './use-workspace-layout';
-import { WorkspaceDialogs, type TrashConfirmState } from './WorkspaceDialogs';
+import { WorkspaceDialogs, type WorkspaceDialogState } from './WorkspaceDialogs';
 import { WorkspaceHeader } from './WorkspaceHeader';
 import { WorkspacePageContent } from './WorkspacePageContent';
 import { WorkspaceSidebar } from './WorkspaceSidebar';
@@ -108,25 +108,17 @@ function NotebookWorkspaceContent({
 
   const layout = useWorkspaceLayout();
 
-  const [confirmPublishNotebook, setConfirmPublishNotebook] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const [autoExpandedForPageId, setAutoExpandedForPageId] = useState<string | null>(null);
   const [pageRefreshing, setPageRefreshing] = useState(false);
   const [search, setSearch] = useState('');
-
   const [notebookMenuOpen, setNotebookMenuOpen] = useState(false);
-  const [notebookPanelMode, setNotebookPanelMode] = useState<PanelMode | null>(null);
-  const [notebookEditOpen, setNotebookEditOpen] = useState(false);
-  const [confirmTrashNotebook, setConfirmTrashNotebook] = useState(false);
 
   const [inlineCreateParentId, setInlineCreateParentId] = useState<string | null | undefined>(
     undefined,
   );
   const [inlineRenameId, setInlineRenameId] = useState<string | null>(null);
-  const [slugDialogNode, setSlugDialogNode] = useState<PageTreeNode | null>(null);
-  const [moveDialogPageId, setMoveDialogPageId] = useState<string | null>(null);
-  const [trashOpen, setTrashOpen] = useState(false);
-  const [trashConfirmState, setTrashConfirmState] = useState<TrashConfirmState | null>(null);
+  const [activeDialog, setActiveDialog] = useState<WorkspaceDialogState>(null);
   const [actionError, setActionError] = useState<unknown>(null);
 
   const [outlineState, setOutlineState] = useState<{
@@ -135,11 +127,6 @@ function NotebookWorkspaceContent({
   }>({ pageId: null, items: [] });
   const [editorHeaderState, setEditorHeaderState] = useState<EditorHeaderState | null>(null);
   const [editorDirty, setEditorDirty] = useState(false);
-  const [pendingNavHref, setPendingNavHref] = useState<string | null>(null);
-  const [pendingNavState, setPendingNavState] = useState<{ revealBlockId?: string | null } | null>(
-    null,
-  );
-  const [searchModalOpen, setSearchModalOpen] = useState(false);
   const editorRef = useRef<PageEditorHandle | null>(null);
   const locationRevealBlockId =
     (location.state as { revealBlockId?: string | null } | null)?.revealBlockId ?? null;
@@ -271,7 +258,7 @@ function NotebookWorkspaceContent({
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        setSearchModalOpen(true);
+        setActiveDialog((current) => current ?? { kind: 'search' });
       }
     };
 
@@ -317,6 +304,13 @@ function NotebookWorkspaceContent({
     setExpandedIds((current) => new Set(current).add(parentId));
   }, []);
 
+  const closeDialogIfKind = useCallback(
+    (kind: NonNullable<WorkspaceDialogState>['kind']) => {
+      setActiveDialog((current) => (current?.kind === kind ? null : current));
+    },
+    [],
+  );
+
   const pageMutations = usePageMutations({
     notebookId,
     treeQueryKey,
@@ -325,11 +319,11 @@ function NotebookWorkspaceContent({
     activePage,
     tree,
     editorDirty,
-    onPendingNavHref: setPendingNavHref,
+    onPendingNavHref: (href) => setActiveDialog({ kind: 'pending-nav', href, state: null }),
     onExpandParent: expandParent,
-    onCloseSlugDialog: () => setSlugDialogNode(null),
-    onCloseMoveDialog: () => setMoveDialogPageId(null),
-    onCloseTrashConfirm: () => setTrashConfirmState(null),
+    onCloseSlugDialog: () => closeDialogIfKind('slug'),
+    onCloseMoveDialog: () => closeDialogIfKind('move'),
+    onCloseTrashConfirm: () => closeDialogIfKind('confirm-trash-page'),
     onRenamingPage: setRenamingPage,
     onActionError: setActionError,
   });
@@ -356,7 +350,7 @@ function NotebookWorkspaceContent({
     mutationFn: (payload: { title: string; description: string | null; icon: string | null }) =>
       notebookApi.update(notebookId!, payload),
     onSuccess: () => {
-      setNotebookEditOpen(false);
+      closeDialogIfKind('notebook-edit');
       setActionError(null);
       invalidateNotebook();
     },
@@ -374,7 +368,7 @@ function NotebookWorkspaceContent({
     mutationFn: () => notebookApi.trash(notebookId!),
     onMutate: () => setActionError(null),
     onSuccess: () => {
-      setConfirmTrashNotebook(false);
+      closeDialogIfKind('confirm-trash-notebook');
       if (notebookId) {
         evictNotebookCaches(queryClient, notebookId);
       }
@@ -383,22 +377,23 @@ function NotebookWorkspaceContent({
       void navigate('/', { replace: true });
     },
     onError: (error) => {
-      setConfirmTrashNotebook(false);
+      closeDialogIfKind('confirm-trash-notebook');
       setActionError(error);
     },
   });
 
-  const inlinePending = pageMutations.createMutation.isPending || pageMutations.renameMutation.isPending;
+  const inlinePending =
+    pageMutations.createMutation.isPending || pageMutations.renameMutation.isPending;
   const mutationPending = visibilityMutation.isPending || trashNotebookMutation.isPending;
 
   function openNotebookEdit(): void {
     if (!notebook) return;
     setNotebookMenuOpen(false);
     updateNotebookMutation.reset();
-    setNotebookEditOpen(true);
+    setActiveDialog({ kind: 'notebook-edit' });
   }
 
-  function toggleExpand(id: string): void {
+  const toggleExpand = useCallback((id: string): void => {
     setExpandedIds((current) => {
       const next = new Set(current);
       if (next.has(id)) {
@@ -408,33 +403,43 @@ function NotebookWorkspaceContent({
       }
       return next;
     });
-  }
+  }, []);
 
-  function handleCopyCanonicalLink(node: PageTreeNode): void {
-    const url = `${window.location.origin}${baseUrl}/${encodeURIComponent(node.slug)}`;
-    void navigator.clipboard?.writeText(url).catch(() => undefined);
-  }
+  const handleCopyCanonicalLink = useCallback(
+    (node: PageTreeNode): void => {
+      const url = `${window.location.origin}${baseUrl}/${encodeURIComponent(node.slug)}`;
+      void navigator.clipboard?.writeText(url).catch(() => undefined);
+    },
+    [baseUrl],
+  );
 
-  function handleTrashRequest(node: PageTreeNode): void {
-    const fullNode = findNodeById(tree, node.id) ?? node;
-    const descendantCount = countDescendants(fullNode);
-    if (descendantCount === 0) {
-      pageMutations.trashMutation.mutate(fullNode.id);
-      return;
-    }
-    setTrashConfirmState({
-      id: fullNode.id,
-      title: fullNode.title,
-      descendantCount,
-    });
-  }
+  const { mutate: mutateTrashPage } = pageMutations.trashMutation;
+  const handleTrashRequest = useCallback(
+    (node: PageTreeNode): void => {
+      const fullNode = findNodeById(tree, node.id) ?? node;
+      const descendantCount = countDescendants(fullNode);
+      if (descendantCount === 0) {
+        mutateTrashPage(fullNode.id);
+        return;
+      }
+      setActiveDialog({
+        kind: 'confirm-trash-page',
+        target: {
+          id: fullNode.id,
+          title: fullNode.title,
+          descendantCount,
+        },
+      });
+    },
+    [mutateTrashPage, tree],
+  );
 
   function handleSelectOutline(item: OutlineItem): void {
     editorRef.current?.revealBlock(item.id);
   }
 
   function handleSelectSearchHit(hit: SearchNoteHit): void {
-    setSearchModalOpen(false);
+    setActiveDialog(null);
     const targetUrl = `/n/${encodeURIComponent(hit.ownerUserName)}/${encodeURIComponent(hit.notebookSlug)}/${encodeURIComponent(hit.pageSlug)}`;
     if (activePage?.id === hit.pageId && notebook?.id === hit.notebookId) {
       if (hit.blockId) {
@@ -444,8 +449,7 @@ function NotebookWorkspaceContent({
     }
     const nextState = hit.blockId ? { revealBlockId: hit.blockId } : null;
     if (editorDirty) {
-      setPendingNavHref(targetUrl);
-      setPendingNavState(nextState);
+      setActiveDialog({ kind: 'pending-nav', href: targetUrl, state: nextState });
       return;
     }
     void navigate(targetUrl, nextState ? { state: nextState } : undefined);
@@ -466,14 +470,91 @@ function NotebookWorkspaceContent({
     if (href === window.location.pathname + window.location.search) return;
     event.preventDefault();
     event.stopPropagation();
-    setPendingNavHref(href);
+    setActiveDialog({ kind: 'pending-nav', href, state: null });
   }
 
-  const moveDialogNode = moveDialogPageId ? findNodeById(tree, moveDialogPageId) : null;
   const notebookNotFound =
     notebookQuery.isError &&
     notebookQuery.error instanceof HttpError &&
     notebookQuery.error.status === 404;
+
+  const { setMobileSidebarOpen } = layout;
+  const {
+    createMutation: { mutate: mutateCreatePage },
+    renameMutation: { mutate: mutateRenamePage },
+    iconMutation: { mutate: mutatePageIcon },
+    slugMutation: { reset: resetSlugMutation },
+    movePending,
+    movePage,
+  } = pageMutations;
+
+  const pageTreeActions = useMemo(
+    () => ({
+      userName,
+      notebookSlug,
+      canWrite,
+      busy: mutationPending || inlinePending,
+      movePending,
+      inlineCreateParentId,
+      inlineRenameId,
+      onToggleExpand: toggleExpand,
+      onSelectPage: () => setMobileSidebarOpen(false),
+      onStartCreateChild: (node: PageTreeNode) => {
+        if (inlinePending) return;
+        setInlineRenameId(null);
+        setExpandedIds((current) => new Set(current).add(node.id));
+        setInlineCreateParentId(node.id);
+      },
+      onCommitInlineCreate: (parentId: string | null, title: string, onError: () => void) => {
+        mutateCreatePage(
+          { title, parentId },
+          { onSuccess: () => setInlineCreateParentId(undefined), onError },
+        );
+      },
+      onCancelInlineCreate: () => setInlineCreateParentId(undefined),
+      onStartRename: (id: string) => {
+        if (inlinePending) return;
+        setInlineCreateParentId(undefined);
+        setInlineRenameId(id);
+      },
+      onCommitRename: (id: string, title: string, onError: () => void) => {
+        mutateRenamePage(
+          { pageId: id, value: title },
+          { onSuccess: () => setInlineRenameId(null), onError },
+        );
+      },
+      onCancelRename: () => setInlineRenameId(null),
+      onCommitIcon: (id: string, icon: string | null) =>
+        mutatePageIcon({ pageId: id, value: icon }),
+      onOpenMove: (node: PageTreeNode) => setActiveDialog({ kind: 'move', pageId: node.id }),
+      onChangeSlug: (node: PageTreeNode) => {
+        resetSlugMutation();
+        setActiveDialog({ kind: 'slug', node });
+      },
+      onCopyLink: handleCopyCanonicalLink,
+      onTrash: handleTrashRequest,
+      onMove: movePage,
+    }),
+    [
+      userName,
+      notebookSlug,
+      canWrite,
+      mutationPending,
+      inlinePending,
+      movePending,
+      inlineCreateParentId,
+      inlineRenameId,
+      toggleExpand,
+      setMobileSidebarOpen,
+      mutateCreatePage,
+      mutateRenamePage,
+      mutatePageIcon,
+      resetSlugMutation,
+      handleCopyCanonicalLink,
+      handleTrashRequest,
+      movePage,
+    ],
+  );
 
   const fallbackHeader = (
     <header className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-ink/8 px-3 sm:px-5">
@@ -547,85 +628,45 @@ function NotebookWorkspaceContent({
   const visibleOutline = outlineState.pageId === activePage?.id ? outlineState.items : [];
 
   const sidebarContent = (
-    <WorkspaceSidebar
-      notebook={notebook}
-      userName={userName}
-      notebookSlug={notebookSlug}
-      canWrite={canWrite}
-      canManage={canManage}
-      isOwner={isOwner}
-      search={search}
-      isSearching={isSearching}
-      notebookMenuOpen={notebookMenuOpen}
-      mutationPending={mutationPending || inlinePending}
-      movePending={pageMutations.movePending}
-      treePending={treeQuery.isPending}
-      treeError={treeQuery.isError ? treeQuery.error : null}
-      tree={tree}
-      visibleTree={visibleTree}
-      activePageId={activePage?.id ?? activeTreeNode?.id ?? null}
-      expandedIds={effectiveExpandedIds}
-      inlineCreateParentId={inlineCreateParentId}
-      inlineRenameId={inlineRenameId}
-      onCloseMobileSidebar={() => layout.setMobileSidebarOpen(false)}
-      onToggleNotebookMenu={() => setNotebookMenuOpen((open) => !open)}
-      onCloseNotebookMenu={() => setNotebookMenuOpen(false)}
-      onStartCreateRoot={() => {
-        if (inlinePending) return;
-        setInlineRenameId(null);
-        setInlineCreateParentId(null);
-      }}
-      onStartCreateChild={(node) => {
-        if (inlinePending) return;
-        setInlineRenameId(null);
-        setExpandedIds((current) => new Set(current).add(node.id));
-        setInlineCreateParentId(node.id);
-      }}
-      onCommitInlineCreate={(parentId, title, onError) => {
-        pageMutations.createMutation.mutate(
-          { title, parentId },
-          { onSuccess: () => setInlineCreateParentId(undefined), onError },
-        );
-      }}
-      onCancelInlineCreate={() => setInlineCreateParentId(undefined)}
-      onStartRename={(id) => {
-        if (inlinePending) return;
-        setInlineCreateParentId(undefined);
-        setInlineRenameId(id);
-      }}
-      onCommitRename={(id, title, onError) => {
-        pageMutations.renameMutation.mutate(
-          { pageId: id, value: title },
-          { onSuccess: () => setInlineRenameId(null), onError },
-        );
-      }}
-      onCancelRename={() => setInlineRenameId(null)}
-      onCommitIcon={(id, icon) => pageMutations.iconMutation.mutate({ pageId: id, value: icon })}
-      onOpenMove={(node) => setMoveDialogPageId(node.id)}
-      onOpenTrash={() => setTrashOpen(true)}
-      onOpenNotebookEdit={openNotebookEdit}
-      onOpenNotebookPanel={(mode) => setNotebookPanelMode(mode)}
-      onToggleVisibility={() => {
-        if (notebook.visibility === 'public') {
-          visibilityMutation.mutate('private');
-        } else {
-          setConfirmPublishNotebook(true);
-        }
-      }}
-      onConfirmTrashNotebook={() => setConfirmTrashNotebook(true)}
-      onSearchChange={setSearch}
-      onForgetCode={() => handleForgetCode(notebookId)}
-      onRefreshTree={() => void treeQuery.refetch()}
-      treeRefreshing={treeQuery.isFetching}
-      onToggleExpand={toggleExpand}
-      onChangeSlug={(node) => {
-        pageMutations.slugMutation.reset();
-        setSlugDialogNode(node);
-      }}
-      onCopyLink={handleCopyCanonicalLink}
-      onTrashPage={handleTrashRequest}
-      onMovePage={(id, move) => pageMutations.movePage(id, move)}
-    />
+    <PageTreeActionsContext.Provider value={pageTreeActions}>
+      <WorkspaceSidebar
+        notebook={notebook}
+        canManage={canManage}
+        isOwner={isOwner}
+        search={search}
+        isSearching={isSearching}
+        notebookMenuOpen={notebookMenuOpen}
+        treePending={treeQuery.isPending}
+        treeError={treeQuery.isError ? treeQuery.error : null}
+        treeRefreshing={treeQuery.isFetching}
+        tree={tree}
+        visibleTree={visibleTree}
+        activePageId={activePage?.id ?? activeTreeNode?.id ?? null}
+        expandedIds={effectiveExpandedIds}
+        onCloseMobileSidebar={() => layout.setMobileSidebarOpen(false)}
+        onToggleNotebookMenu={() => setNotebookMenuOpen((open) => !open)}
+        onCloseNotebookMenu={() => setNotebookMenuOpen(false)}
+        onStartCreateRoot={() => {
+          if (inlinePending) return;
+          setInlineRenameId(null);
+          setInlineCreateParentId(null);
+        }}
+        onOpenTrash={() => setActiveDialog({ kind: 'trash-list' })}
+        onOpenNotebookEdit={openNotebookEdit}
+        onOpenNotebookPanel={(mode) => setActiveDialog({ kind: 'notebook-panel', mode })}
+        onToggleVisibility={() => {
+          if (notebook.visibility === 'public') {
+            visibilityMutation.mutate('private');
+          } else {
+            setActiveDialog({ kind: 'confirm-publish' });
+          }
+        }}
+        onConfirmTrashNotebook={() => setActiveDialog({ kind: 'confirm-trash-notebook' })}
+        onSearchChange={setSearch}
+        onForgetCode={() => handleForgetCode(notebookId)}
+        onRefreshTree={() => void treeQuery.refetch()}
+      />
+    </PageTreeActionsContext.Provider>
   );
 
   return (
@@ -685,7 +726,7 @@ function NotebookWorkspaceContent({
           pageRefreshing={pageRefreshing}
           editorHeaderState={editorHeaderState}
           onRefreshPage={() => void handleRefreshPage()}
-          onOpenSearch={() => setSearchModalOpen(true)}
+          onOpenSearch={() => setActiveDialog({ kind: 'search' })}
           onOpenMobileSidebar={() => layout.setMobileSidebarOpen(true)}
           onToggleLeftSidebar={() => layout.setLeftOpen((open) => !open)}
           onToggleFullWidth={layout.toggleFullWidth}
@@ -778,80 +819,58 @@ function NotebookWorkspaceContent({
       )}
 
       <WorkspaceDialogs
+        dialog={activeDialog}
+        onClose={() => setActiveDialog(null)}
         notebook={notebook}
         accessCode={accessCode}
         codeEpoch={codeEpoch}
         isAuthenticated={isAuthenticated}
         tree={tree}
-        pendingNavHref={pendingNavHref}
-        onCancelPendingNav={() => {
-          setPendingNavHref(null);
-          setPendingNavState(null);
-        }}
-        onConfirmPendingNav={() => {
-          editorRef.current?.discardDraft();
-          const target = pendingNavHref!;
-          const nextState = pendingNavState;
-          setPendingNavHref(null);
-          setPendingNavState(null);
-          setEditorDirty(false);
-          void navigate(target, nextState ? { state: nextState } : undefined);
-        }}
-        searchModalOpen={searchModalOpen}
-        onSelectSearchHit={handleSelectSearchHit}
-        onCloseSearchModal={() => setSearchModalOpen(false)}
-        slugDialogNode={slugDialogNode}
-        slugPending={pageMutations.slugMutation.isPending}
-        slugError={pageMutations.slugMutation.error}
-        onSubmitSlug={(payload) => pageMutations.slugMutation.mutate(payload)}
-        onCloseSlugDialog={() => setSlugDialogNode(null)}
-        moveDialogNode={moveDialogNode}
-        movePending={pageMutations.movePending}
-        onMovePage={(id, payload) => pageMutations.movePage(id, payload)}
-        onCloseMoveDialog={() => setMoveDialogPageId(null)}
-        notebookEditOpen={notebookEditOpen}
-        updateNotebookPending={updateNotebookMutation.isPending}
-        updateNotebookError={updateNotebookMutation.error}
-        onSubmitNotebookEdit={(payload) => updateNotebookMutation.mutate(payload)}
-        onReloadNotebookEdit={() => {
-          setNotebookEditOpen(false);
-          invalidateNotebook();
-        }}
-        onCloseNotebookEdit={() => setNotebookEditOpen(false)}
-        notebookPanelMode={notebookPanelMode}
-        onCloseNotebookPanel={() => setNotebookPanelMode(null)}
-        onNotebookChanged={invalidateNotebook}
-        onNotebookRenamed={(nextSlug) => {
-          queryClient.removeQueries({
-            queryKey: ['notebook-by-url', userId, isAuthenticated, userName, notebookSlug],
-          });
-          const nextBase = `/n/${encodeURIComponent(userName)}/${encodeURIComponent(nextSlug)}`;
-          const target = pageSlug ? `${nextBase}/${encodeURIComponent(pageSlug)}` : nextBase;
-          void navigate(target, { replace: true });
-        }}
-        confirmPublishNotebook={confirmPublishNotebook}
-        visibilityPending={visibilityMutation.isPending}
-        onCancelPublishNotebook={() => setConfirmPublishNotebook(false)}
-        onConfirmPublishNotebook={() => {
-          setConfirmPublishNotebook(false);
-          visibilityMutation.mutate('public');
-        }}
-        confirmTrashNotebook={confirmTrashNotebook}
-        trashNotebookPending={trashNotebookMutation.isPending}
-        onCancelTrashNotebook={() => setConfirmTrashNotebook(false)}
-        onConfirmTrashNotebook={() => trashNotebookMutation.mutate()}
-        trashConfirmState={trashConfirmState}
-        trashPagePending={pageMutations.trashMutation.isPending}
-        onCancelTrashPage={() => setTrashConfirmState(null)}
-        onConfirmTrashPage={(id) => pageMutations.trashMutation.mutate(id)}
-        trashOpen={trashOpen}
-        onCloseTrashModal={() => setTrashOpen(false)}
-        onTrashRestored={() => {
-          if (notebookId) {
-            void queryClient.invalidateQueries({ queryKey: ['pages', notebookId, 'tree'] });
-            void queryClient.invalidateQueries({ queryKey: ['notes-search', notebookId] });
-          }
-          invalidateNotebooks();
+        actions={{
+          onConfirmPendingNav: (href, state) => {
+            editorRef.current?.discardDraft();
+            setActiveDialog(null);
+            setEditorDirty(false);
+            void navigate(href, state ? { state } : undefined);
+          },
+          onSelectSearchHit: handleSelectSearchHit,
+          slugPending: pageMutations.slugMutation.isPending,
+          slugError: pageMutations.slugMutation.error,
+          onSubmitSlug: (payload) => pageMutations.slugMutation.mutate(payload),
+          movePending: pageMutations.movePending,
+          onMovePage: pageMutations.movePage,
+          updateNotebookPending: updateNotebookMutation.isPending,
+          updateNotebookError: updateNotebookMutation.error,
+          onSubmitNotebookEdit: (payload) => updateNotebookMutation.mutate(payload),
+          onReloadNotebookEdit: () => {
+            setActiveDialog(null);
+            invalidateNotebook();
+          },
+          onNotebookChanged: invalidateNotebook,
+          onNotebookRenamed: (nextSlug) => {
+            queryClient.removeQueries({
+              queryKey: ['notebook-by-url', userId, isAuthenticated, userName, notebookSlug],
+            });
+            const nextBase = `/n/${encodeURIComponent(userName)}/${encodeURIComponent(nextSlug)}`;
+            const target = pageSlug ? `${nextBase}/${encodeURIComponent(pageSlug)}` : nextBase;
+            void navigate(target, { replace: true });
+          },
+          visibilityPending: visibilityMutation.isPending,
+          onConfirmPublishNotebook: () => {
+            setActiveDialog(null);
+            visibilityMutation.mutate('public');
+          },
+          trashNotebookPending: trashNotebookMutation.isPending,
+          onConfirmTrashNotebook: () => trashNotebookMutation.mutate(),
+          trashPagePending: pageMutations.trashMutation.isPending,
+          onConfirmTrashPage: (id) => pageMutations.trashMutation.mutate(id),
+          onTrashRestored: () => {
+            if (notebookId) {
+              void queryClient.invalidateQueries({ queryKey: ['pages', notebookId, 'tree'] });
+              void queryClient.invalidateQueries({ queryKey: ['notes-search', notebookId] });
+            }
+            invalidateNotebooks();
+          },
         }}
       />
     </div>

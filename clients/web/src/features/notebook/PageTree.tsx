@@ -1,44 +1,27 @@
 import { useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from 'react';
 import { useTranslator } from '@core/i18n/translator';
-import type { MovePageRequest, PageTreeNode } from '@core/pages/page-api';
+import type { PageTreeNode } from '@core/pages/page-api';
+import { InlineTitleInput } from './InlineTitleInput';
+import { usePageTreeActions } from './page-tree-context';
 import {
   computeDropToRootPayloadFromFacts,
   computeMovePayloadFromFacts,
   createMoveFacts,
   getSubtreeHeight,
+  TREE_GUIDE_BASE_OFFSET_PX,
+  TREE_INDENT_PX,
   type DropPosition,
   type MoveTreeFacts,
 } from './page-tree-utils';
-import { InlineTitleInput, PageTreeItem } from './PageTreeItem';
+import { PageTreeItem } from './PageTreeItem';
 
 export interface PageTreeProps {
   nodes: readonly PageTreeNode[];
   fullTree: readonly PageTreeNode[];
-  userName: string;
-  notebookSlug: string;
   activePageId: string | null;
   expandedIds: ReadonlySet<string>;
-  canWrite: boolean;
   allowDrag?: boolean;
-  movePending: boolean;
   highlightQuery?: string;
-  busy: boolean;
-  inlineCreateParentId: string | null | undefined;
-  inlineRenameId: string | null;
-  onToggleExpand: (id: string) => void;
-  onSelectPage: () => void;
-  onStartCreateChild: (node: PageTreeNode) => void;
-  onCommitInlineCreate: (parentId: string | null, title: string, onError: () => void) => void;
-  onCancelInlineCreate: () => void;
-  onStartRename: (id: string) => void;
-  onCommitRename: (id: string, title: string, onError: () => void) => void;
-  onCancelRename: () => void;
-  onCommitIcon: (id: string, icon: string | null) => void;
-  onOpenMove: (node: PageTreeNode) => void;
-  onChangeSlug: (node: PageTreeNode) => void;
-  onCopyLink: (node: PageTreeNode) => void;
-  onTrash: (node: PageTreeNode) => void;
-  onMove: (pageId: string, payload: MovePageRequest) => void;
 }
 
 interface DropIndicator {
@@ -66,33 +49,26 @@ function resolveDropPosition(event: DragEvent<HTMLDivElement>): DropPosition {
 export function PageTree({
   nodes,
   fullTree,
-  userName,
-  notebookSlug,
   activePageId,
   expandedIds,
-  canWrite,
   allowDrag = true,
-  movePending,
   highlightQuery = '',
-  busy,
-  inlineCreateParentId,
-  inlineRenameId,
-  onToggleExpand,
-  onSelectPage,
-  onStartCreateChild,
-  onCommitInlineCreate,
-  onCancelInlineCreate,
-  onStartRename,
-  onCommitRename,
-  onCancelRename,
-  onCommitIcon,
-  onOpenMove,
-  onChangeSlug,
-  onCopyLink,
-  onTrash,
-  onMove,
 }: PageTreeProps) {
   const t = useTranslator();
+  const {
+    userName,
+    notebookSlug,
+    canWrite,
+    busy,
+    movePending,
+    inlineCreateParentId,
+    inlineRenameId,
+    onCommitInlineCreate,
+    onCancelInlineCreate,
+    onCommitIcon,
+    onMove,
+  } = usePageTreeActions();
+
   const [menuId, setMenuId] = useState<string | null>(null);
   const [iconEditId, setIconEditId] = useState<string | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
@@ -269,21 +245,12 @@ export function PageTree({
                 isActive={activePageId === node.id}
                 isMenuOpen={menuId === node.id}
                 isEditingTitle={inlineRenameId === node.id}
-                busy={busy}
                 isEditingIcon={iconEditId === node.id}
                 isDragging={draggedId === node.id}
-                canWrite={canWrite}
                 canDrag={canDrag}
-                movePending={movePending}
                 highlightQuery={highlightQuery}
                 indicator={dropIndicator?.targetId === node.id ? dropIndicator.position : null}
-                onToggleExpand={onToggleExpand}
-                onSelectPage={onSelectPage}
                 onToggleMenu={setMenuId}
-                onStartCreateChild={onStartCreateChild}
-                onStartRename={onStartRename}
-                onCommitRename={onCommitRename}
-                onCancelRename={onCancelRename}
                 onStartEditIcon={(id) => {
                   setMenuId(null);
                   setIconEditId(id);
@@ -293,10 +260,6 @@ export function PageTree({
                   onCommitIcon(id, icon);
                 }}
                 onCancelEditIcon={() => setIconEditId(null)}
-                onOpenMove={onOpenMove}
-                onChangeSlug={onChangeSlug}
-                onCopyLink={onCopyLink}
-                onTrash={onTrash}
                 onDragStart={handleDragStart}
                 onDragEnd={clearDragState}
                 onDragOver={handleNodeDragOver}
@@ -307,14 +270,16 @@ export function PageTree({
                 ? renderNodes(
                     hasChildren && isExpanded ? node.children : [],
                     depth + 1,
-                    depth * 14 + 16,
+                    depth * TREE_INDENT_PX + TREE_GUIDE_BASE_OFFSET_PX,
                     showInlineChild ? (
                       <li role="none" className="mt-0.5">
                         <InlineTitleInput
                           placeholder={t('pages.inlineTitlePlaceholder')}
                           depth={depth + 1}
                           busy={busy}
-                          onConfirm={(title, onError) => onCommitInlineCreate(node.id, title, onError)}
+                          onConfirm={(title, onError) =>
+                            onCommitInlineCreate(node.id, title, onError)
+                          }
                           onCancel={onCancelInlineCreate}
                         />
                       </li>

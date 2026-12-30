@@ -4,44 +4,39 @@ import { describeProblem } from '@core/http/api-problem';
 import { useTranslator } from '@core/i18n/translator';
 import type { NotebookRead } from '@core/notebooks/notebook-api';
 import type { PanelMode } from '@core/notebooks/NotebookPanel';
-import type { MovePageRequest, PageTreeNode } from '@core/pages/page-api';
+import type { PageTreeNode } from '@core/pages/page-api';
 import { HeaderControls } from '@core/ui/HeaderControls';
+import {
+  ChevronLeftIcon,
+  CloseIcon,
+  MoreHorizontalIcon,
+  PlusIcon,
+  RefreshIcon,
+  SearchIcon,
+} from '@core/ui/icons';
 import { handleMenuKeyDown } from '@core/ui/roving-focus';
 import { CopyTitleButton } from './CopyTitleButton';
+import { usePageTreeActions } from './page-tree-context';
 import { PageTree } from './PageTree';
 
 export interface WorkspaceSidebarProps {
   notebook: NotebookRead;
-  userName: string;
-  notebookSlug: string;
-  canWrite: boolean;
   canManage: boolean;
   isOwner: boolean;
   search: string;
   isSearching: boolean;
   notebookMenuOpen: boolean;
-  mutationPending: boolean;
-  movePending: boolean;
   treePending: boolean;
   treeError: unknown;
+  treeRefreshing: boolean;
   tree: readonly PageTreeNode[];
   visibleTree: readonly PageTreeNode[];
   activePageId: string | null;
   expandedIds: ReadonlySet<string>;
-  inlineCreateParentId: string | null | undefined;
-  inlineRenameId: string | null;
   onCloseMobileSidebar: () => void;
   onToggleNotebookMenu: () => void;
   onCloseNotebookMenu: () => void;
   onStartCreateRoot: () => void;
-  onStartCreateChild: (node: PageTreeNode) => void;
-  onCommitInlineCreate: (parentId: string | null, title: string, onError: () => void) => void;
-  onCancelInlineCreate: () => void;
-  onStartRename: (id: string) => void;
-  onCommitRename: (id: string, title: string, onError: () => void) => void;
-  onCancelRename: () => void;
-  onCommitIcon: (id: string, icon: string | null) => void;
-  onOpenMove: (node: PageTreeNode) => void;
   onOpenTrash: () => void;
   onOpenNotebookEdit: () => void;
   onOpenNotebookPanel: (mode: PanelMode) => void;
@@ -50,46 +45,26 @@ export interface WorkspaceSidebarProps {
   onSearchChange: (value: string) => void;
   onForgetCode: () => void;
   onRefreshTree: () => void;
-  treeRefreshing: boolean;
-  onToggleExpand: (id: string) => void;
-  onChangeSlug: (node: PageTreeNode) => void;
-  onCopyLink: (node: PageTreeNode) => void;
-  onTrashPage: (node: PageTreeNode) => void;
-  onMovePage: (pageId: string, move: MovePageRequest) => void;
 }
 
 export function WorkspaceSidebar({
   notebook,
-  userName,
-  notebookSlug,
-  canWrite,
   canManage,
   isOwner,
   search,
   isSearching,
   notebookMenuOpen,
-  mutationPending,
-  movePending,
   treePending,
   treeError,
+  treeRefreshing,
   tree,
   visibleTree,
   activePageId,
   expandedIds,
-  inlineCreateParentId,
-  inlineRenameId,
   onCloseMobileSidebar,
   onToggleNotebookMenu,
   onCloseNotebookMenu,
   onStartCreateRoot,
-  onStartCreateChild,
-  onCommitInlineCreate,
-  onCancelInlineCreate,
-  onStartRename,
-  onCommitRename,
-  onCancelRename,
-  onCommitIcon,
-  onOpenMove,
   onOpenTrash,
   onOpenNotebookEdit,
   onOpenNotebookPanel,
@@ -98,14 +73,9 @@ export function WorkspaceSidebar({
   onSearchChange,
   onForgetCode,
   onRefreshTree,
-  treeRefreshing,
-  onToggleExpand,
-  onChangeSlug,
-  onCopyLink,
-  onTrashPage,
-  onMovePage,
 }: WorkspaceSidebarProps) {
   const t = useTranslator();
+  const { canWrite, busy, inlineCreateParentId } = usePageTreeActions();
   const notebookMenuListRef = useRef<HTMLDivElement>(null);
   const showTree = visibleTree.length > 0 || inlineCreateParentId === null;
 
@@ -118,18 +88,7 @@ export function WorkspaceSidebar({
           aria-label={t('pages.backToNotebooks')}
           title={t('pages.backToNotebooks')}
         >
-          <svg
-            className="h-4 w-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m15 18-6-6 6-6" />
-          </svg>
+          <ChevronLeftIcon className="h-4 w-4" strokeWidth={2} />
         </Link>
 
         <CopyTitleButton
@@ -147,18 +106,7 @@ export function WorkspaceSidebar({
           disabled={treeRefreshing}
           onClick={onRefreshTree}
         >
-          <svg
-            className={`h-4 w-4 ${treeRefreshing ? 'animate-spin' : ''}`}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M20 11a8 8 0 0 0-14.6-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.6L20 16m0 4v-4h-4" />
-          </svg>
+          <RefreshIcon className={`h-4 w-4 ${treeRefreshing ? 'animate-spin' : ''}`} />
         </button>
 
         <div data-notebook-menu className="relative shrink-0">
@@ -168,14 +116,10 @@ export function WorkspaceSidebar({
             aria-haspopup="menu"
             aria-expanded={notebookMenuOpen}
             aria-label={t('pages.notebookMenu')}
-            disabled={mutationPending}
+            disabled={busy}
             onClick={onToggleNotebookMenu}
           >
-            <svg className="h-4.5 w-4.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <circle cx="5" cy="12" r="1.7" />
-              <circle cx="12" cy="12" r="1.7" />
-              <circle cx="19" cy="12" r="1.7" />
-            </svg>
+            <MoreHorizontalIcon className="h-4.5 w-4.5" />
           </button>
 
           {notebookMenuOpen && (
@@ -299,17 +243,7 @@ export function WorkspaceSidebar({
           aria-label={t('pages.closeSidebar')}
           onClick={onCloseMobileSidebar}
         >
-          <svg
-            className="h-4 w-4"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <path d="M18 6 6 18M6 6l12 12" />
-          </svg>
+          <CloseIcon className="h-4 w-4" />
         </button>
       </div>
 
@@ -317,18 +251,7 @@ export function WorkspaceSidebar({
         <div className="flex items-center gap-1.5">
           <search className="flex min-w-0 flex-1">
             <label className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-line-strong/40 bg-ink/3 px-2.5 py-1.5 text-xs transition-colors focus-within:border-primary focus-within:bg-card">
-              <svg
-                className="h-3.5 w-3.5 shrink-0 text-muted"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                aria-hidden="true"
-              >
-                <circle cx="11" cy="11" r="7" />
-                <path d="m20 20-3.5-3.5" />
-              </svg>
+              <SearchIcon className="h-3.5 w-3.5 shrink-0 text-muted" strokeWidth={2} />
               <input
                 type="search"
                 value={search}
@@ -344,17 +267,7 @@ export function WorkspaceSidebar({
                   aria-label={t('home.searchClear')}
                   onClick={() => onSearchChange('')}
                 >
-                  <svg
-                    className="h-3 w-3"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={2.2}
-                    strokeLinecap="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M18 6 6 18M6 6l12 12" />
-                  </svg>
+                  <CloseIcon className="h-3 w-3" strokeWidth={2.2} />
                 </button>
               )}
             </label>
@@ -366,20 +279,10 @@ export function WorkspaceSidebar({
               className="btn btn--icon h-7.5 w-7.5 shrink-0 rounded-xl border border-line-strong/40 bg-ink/3"
               aria-label={t('pages.newPage')}
               title={t('pages.newPage')}
-              disabled={mutationPending}
+              disabled={busy}
               onClick={onStartCreateRoot}
             >
-              <svg
-                className="h-4 w-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                aria-hidden="true"
-              >
-                <path d="M12 5v14M5 12h14" />
-              </svg>
+              <PlusIcon className="h-4 w-4" />
             </button>
           )}
         </div>
@@ -424,31 +327,10 @@ export function WorkspaceSidebar({
           <PageTree
             nodes={visibleTree}
             fullTree={tree}
-            userName={userName}
-            notebookSlug={notebookSlug}
             activePageId={activePageId}
             expandedIds={expandedIds}
-            canWrite={canWrite}
             allowDrag={!isSearching}
-            movePending={movePending}
             highlightQuery={search}
-            busy={mutationPending}
-            inlineCreateParentId={inlineCreateParentId}
-            inlineRenameId={inlineRenameId}
-            onToggleExpand={onToggleExpand}
-            onSelectPage={onCloseMobileSidebar}
-            onStartCreateChild={onStartCreateChild}
-            onCommitInlineCreate={onCommitInlineCreate}
-            onCancelInlineCreate={onCancelInlineCreate}
-            onStartRename={onStartRename}
-            onCommitRename={onCommitRename}
-            onCancelRename={onCancelRename}
-            onCommitIcon={onCommitIcon}
-            onOpenMove={onOpenMove}
-            onChangeSlug={onChangeSlug}
-            onCopyLink={onCopyLink}
-            onTrash={onTrashPage}
-            onMove={onMovePage}
           />
         ) : tree.length === 0 ? (
           <div className="px-2 py-6 text-center">

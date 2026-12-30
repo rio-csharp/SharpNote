@@ -3,6 +3,15 @@ import { Link } from 'react-router';
 import { useTranslator } from '@core/i18n/translator';
 import type { NotebookRead } from '@core/notebooks/notebook-api';
 import type { PageDetail, PageTreeNode } from '@core/pages/page-api';
+import {
+  CollapseWidthIcon,
+  ExpandWidthIcon,
+  MoreHorizontalIcon,
+  RefreshIcon,
+  SearchIcon,
+  SidebarLeftIcon,
+  SidebarRightIcon,
+} from '@core/ui/icons';
 import { handleMenuKeyDown } from '@core/ui/roving-focus';
 import { useDismissibleMenu } from '@core/ui/use-dismissible-menu';
 import { CopyTitleButton } from './CopyTitleButton';
@@ -74,19 +83,7 @@ export function WorkspaceHeader({
           aria-label={t('pages.openSidebar')}
           onClick={onOpenMobileSidebar}
         >
-          <svg
-            className="h-4.5 w-4.5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.8}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <rect x="3" y="4" width="18" height="16" rx="2" />
-            <path d="M9 4v16" />
-          </svg>
+          <SidebarLeftIcon className="h-4.5 w-4.5" />
         </button>
 
         <button
@@ -97,19 +94,7 @@ export function WorkspaceHeader({
           title={t('pages.toggleLeftSidebar')}
           onClick={onToggleLeftSidebar}
         >
-          <svg
-            className="h-4.5 w-4.5"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.8}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <rect x="3" y="4" width="18" height="16" rx="2" />
-            <path d="M9 4v16" />
-          </svg>
+          <SidebarLeftIcon className="h-4.5 w-4.5" />
         </button>
 
         {activePage && (
@@ -154,18 +139,7 @@ export function WorkspaceHeader({
             title={t('search.open')}
             onClick={onOpenSearch}
           >
-            <svg
-              className="h-4.5 w-4.5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.8}
-              strokeLinecap="round"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.6-3.6" />
-            </svg>
+            <SearchIcon className="h-4.5 w-4.5" />
           </button>
           {activePage && (
             <button
@@ -176,18 +150,10 @@ export function WorkspaceHeader({
               disabled={pageRefreshing}
               onClick={onRefreshPage}
             >
-              <svg
+              <RefreshIcon
                 className={`h-4.5 w-4.5 ${pageRefreshing ? 'animate-spin' : ''}`}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
                 strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M20 11a8 8 0 0 0-14.6-4.6L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.6L20 16m0 4v-4h-4" />
-              </svg>
+              />
             </button>
           )}
           {editorHeaderState && (
@@ -214,31 +180,9 @@ export function WorkspaceHeader({
             onClick={onToggleFullWidth}
           >
             {fullWidth ? (
-              <svg
-                className="h-4.5 w-4.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M4 12h6m0 0-2.5-2.5M10 12l-2.5 2.5M20 12h-6m0 0 2.5-2.5M14 12l2.5 2.5" />
-              </svg>
+              <CollapseWidthIcon className="h-4.5 w-4.5" />
             ) : (
-              <svg
-                className="h-4.5 w-4.5"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M10 12H4m0 0 2.5-2.5M4 12l2.5 2.5M14 12h6m0 0-2.5-2.5M20 12l-2.5 2.5" />
-              </svg>
+              <ExpandWidthIcon className="h-4.5 w-4.5" />
             )}
           </button>
           <button
@@ -249,19 +193,7 @@ export function WorkspaceHeader({
             title={t('pages.toggleRightPanel')}
             onClick={onToggleRightPanel}
           >
-            <svg
-              className="h-4.5 w-4.5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.8}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="3" y="4" width="18" height="16" rx="2" />
-              <path d="M15 4v16" />
-            </svg>
+            <SidebarRightIcon className="h-4.5 w-4.5" />
           </button>
         </div>
 
@@ -295,11 +227,7 @@ export function WorkspaceHeader({
                 aria-haspopup="menu"
                 onClick={() => setMobileMenuOpen((open) => !open)}
               >
-                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                  <circle cx="5" cy="12" r="1.8" />
-                  <circle cx="12" cy="12" r="1.8" />
-                  <circle cx="19" cy="12" r="1.8" />
-                </svg>
+                <MoreHorizontalIcon className="h-4 w-4" />
               </button>
 
               {mobileMenuOpen && (
@@ -415,19 +343,7 @@ export function WorkspaceHeader({
             title={t('pages.toggleRightPanel')}
             onClick={onOpenMobileRightPanel}
           >
-            <svg
-              className="h-4.5 w-4.5"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={1.8}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="3" y="4" width="18" height="16" rx="2" />
-              <path d="M15 4v16" />
-            </svg>
+            <SidebarRightIcon className="h-4.5 w-4.5" />
           </button>
         </div>
       </div>

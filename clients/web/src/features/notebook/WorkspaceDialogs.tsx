@@ -6,6 +6,7 @@ import type { MovePageRequest, PageTreeNode } from '@core/pages/page-api';
 import { SearchModal } from '@core/search/SearchModal';
 import type { SearchNoteHit } from '@core/search/search-api';
 import { ConfirmModal } from '@core/ui/ConfirmModal';
+import { findNodeById } from './page-tree-utils';
 import { PageMoveDialog } from './PageMoveDialog';
 import { PageSlugDialog } from './PageSlugDialog';
 import { PageTrashModal } from './PageTrashModal';
@@ -16,33 +17,27 @@ export interface TrashConfirmState {
   descendantCount: number;
 }
 
-interface WorkspaceDialogsProps {
-  notebook: NotebookRead;
-  accessCode: string | null;
-  codeEpoch: number;
-  isAuthenticated: boolean;
-  tree: PageTreeNode[];
+export type WorkspaceDialogState =
+  | null
+  | { kind: 'pending-nav'; href: string; state: { revealBlockId?: string | null } | null }
+  | { kind: 'search' }
+  | { kind: 'slug'; node: PageTreeNode }
+  | { kind: 'move'; pageId: string }
+  | { kind: 'notebook-edit' }
+  | { kind: 'notebook-panel'; mode: PanelMode }
+  | { kind: 'confirm-publish' }
+  | { kind: 'confirm-trash-notebook' }
+  | { kind: 'confirm-trash-page'; target: TrashConfirmState }
+  | { kind: 'trash-list' };
 
-  pendingNavHref: string | null;
-  onCancelPendingNav: () => void;
-  onConfirmPendingNav: () => void;
-
-  searchModalOpen: boolean;
+export interface WorkspaceDialogActions {
+  onConfirmPendingNav: (href: string, state: { revealBlockId?: string | null } | null) => void;
   onSelectSearchHit: (hit: SearchNoteHit) => void;
-  onCloseSearchModal: () => void;
-
-  slugDialogNode: PageTreeNode | null;
   slugPending: boolean;
   slugError: unknown;
   onSubmitSlug: (payload: { pageId: string; slug: string }) => void;
-  onCloseSlugDialog: () => void;
-
-  moveDialogNode: PageTreeNode | null;
   movePending: boolean;
   onMovePage: (id: string, payload: MovePageRequest) => void;
-  onCloseMoveDialog: () => void;
-
-  notebookEditOpen: boolean;
   updateNotebookPending: boolean;
   updateNotebookError: unknown;
   onSubmitNotebookEdit: (payload: {
@@ -51,171 +46,145 @@ interface WorkspaceDialogsProps {
     icon: string | null;
   }) => void;
   onReloadNotebookEdit: () => void;
-  onCloseNotebookEdit: () => void;
-
-  notebookPanelMode: PanelMode | null;
-  onCloseNotebookPanel: () => void;
   onNotebookChanged: () => void;
   onNotebookRenamed: (nextSlug: string) => void;
-
-  confirmPublishNotebook: boolean;
   visibilityPending: boolean;
-  onCancelPublishNotebook: () => void;
   onConfirmPublishNotebook: () => void;
-
-  confirmTrashNotebook: boolean;
   trashNotebookPending: boolean;
-  onCancelTrashNotebook: () => void;
   onConfirmTrashNotebook: () => void;
-
-  trashConfirmState: TrashConfirmState | null;
   trashPagePending: boolean;
-  onCancelTrashPage: () => void;
   onConfirmTrashPage: (pageId: string) => void;
-
-  trashOpen: boolean;
-  onCloseTrashModal: () => void;
   onTrashRestored: () => void;
 }
 
+export interface WorkspaceDialogsProps {
+  dialog: WorkspaceDialogState;
+  onClose: () => void;
+  notebook: NotebookRead;
+  accessCode: string | null;
+  codeEpoch: number;
+  isAuthenticated: boolean;
+  tree: PageTreeNode[];
+  actions: WorkspaceDialogActions;
+}
+
 export function WorkspaceDialogs({
+  dialog,
+  onClose,
   notebook,
   accessCode,
   codeEpoch,
   isAuthenticated,
   tree,
-  pendingNavHref,
-  onCancelPendingNav,
-  onConfirmPendingNav,
-  searchModalOpen,
-  onSelectSearchHit,
-  onCloseSearchModal,
-  slugDialogNode,
-  slugPending,
-  slugError,
-  onSubmitSlug,
-  onCloseSlugDialog,
-  moveDialogNode,
-  movePending,
-  onMovePage,
-  onCloseMoveDialog,
-  notebookEditOpen,
-  updateNotebookPending,
-  updateNotebookError,
-  onSubmitNotebookEdit,
-  onReloadNotebookEdit,
-  onCloseNotebookEdit,
-  notebookPanelMode,
-  onCloseNotebookPanel,
-  onNotebookChanged,
-  onNotebookRenamed,
-  confirmPublishNotebook,
-  visibilityPending,
-  onCancelPublishNotebook,
-  onConfirmPublishNotebook,
-  confirmTrashNotebook,
-  trashNotebookPending,
-  onCancelTrashNotebook,
-  onConfirmTrashNotebook,
-  trashConfirmState,
-  trashPagePending,
-  onCancelTrashPage,
-  onConfirmTrashPage,
-  trashOpen,
-  onCloseTrashModal,
-  onTrashRestored,
+  actions,
 }: WorkspaceDialogsProps) {
   const t = useTranslator();
 
-  return (
-    <>
-      {pendingNavHref && (
+  if (!dialog) {
+    return null;
+  }
+
+  switch (dialog.kind) {
+    case 'pending-nav':
+      return (
         <ConfirmModal
           title={t('editor.unsavedTitle')}
           body={t('editor.unsavedBody')}
           cancelLabel={t('editor.keepEditing')}
           confirmLabel={t('editor.discard')}
           confirmTone="danger"
-          onCancel={onCancelPendingNav}
-          onConfirm={onConfirmPendingNav}
+          onCancel={onClose}
+          onConfirm={() => actions.onConfirmPendingNav(dialog.href, dialog.state)}
         />
-      )}
+      );
 
-      {searchModalOpen && (
+    case 'search':
+      return (
         <SearchModal
           currentNotebook={{ id: notebook.id, title: notebook.title }}
           accessCode={accessCode}
           codeEpoch={codeEpoch}
           canSearchAll={isAuthenticated}
-          onSelectHit={onSelectSearchHit}
-          onClose={onCloseSearchModal}
+          onSelectHit={actions.onSelectSearchHit}
+          onClose={onClose}
         />
-      )}
+      );
 
-      {slugDialogNode && (
+    case 'slug':
+      return (
         <PageSlugDialog
-          key={slugDialogNode.id}
-          pageId={slugDialogNode.id}
-          title={slugDialogNode.title}
-          initialSlug={slugDialogNode.slug}
-          pending={slugPending}
-          error={slugError}
-          onSubmit={onSubmitSlug}
-          onClose={onCloseSlugDialog}
+          key={dialog.node.id}
+          pageId={dialog.node.id}
+          title={dialog.node.title}
+          initialSlug={dialog.node.slug}
+          pending={actions.slugPending}
+          error={actions.slugError}
+          onSubmit={actions.onSubmitSlug}
+          onClose={onClose}
         />
-      )}
+      );
 
-      {moveDialogNode && (
+    case 'move': {
+      const moveNode = findNodeById(tree, dialog.pageId);
+      if (!moveNode) {
+        return null;
+      }
+      return (
         <PageMoveDialog
-          key={moveDialogNode.id}
-          page={moveDialogNode}
+          key={moveNode.id}
+          page={moveNode}
           tree={tree}
-          pending={movePending}
-          onMove={onMovePage}
-          onClose={onCloseMoveDialog}
+          pending={actions.movePending}
+          onMove={actions.onMovePage}
+          onClose={onClose}
         />
-      )}
+      );
+    }
 
-      {notebookEditOpen && (
+    case 'notebook-edit':
+      return (
         <NotebookFormModal
           key={`edit-${notebook.id}`}
           mode="edit"
           initialTitle={notebook.title}
           initialDescription={notebook.description ?? ''}
           initialIcon={notebook.icon ?? ''}
-          pending={updateNotebookPending}
-          error={updateNotebookError}
-          onSubmit={onSubmitNotebookEdit}
-          onReload={onReloadNotebookEdit}
-          onClose={onCloseNotebookEdit}
+          pending={actions.updateNotebookPending}
+          error={actions.updateNotebookError}
+          onSubmit={actions.onSubmitNotebookEdit}
+          onReload={actions.onReloadNotebookEdit}
+          onClose={onClose}
         />
-      )}
+      );
 
-      {notebookPanelMode && (
+    case 'notebook-panel':
+      return (
         <NotebookPanel
-          key={`${notebook.id}-${notebookPanelMode}`}
+          key={`${notebook.id}-${dialog.mode}`}
           notebook={notebook}
-          mode={notebookPanelMode}
-          onClose={onCloseNotebookPanel}
-          onChanged={onNotebookChanged}
-          onRenamed={onNotebookRenamed}
+          mode={dialog.mode}
+          onClose={onClose}
+          onChanged={actions.onNotebookChanged}
+          onRenamed={actions.onNotebookRenamed}
         />
-      )}
+      );
 
-      {confirmPublishNotebook && (
+    case 'confirm-publish':
+      return (
         <ConfirmModal
           title={t('notebooks.publishTitle')}
           subtitle={notebook.title}
           body={<p className="text-sm text-ink">{t('notebooks.confirmPublish')}</p>}
           cancelLabel={t('notebooks.cancel')}
           confirmLabel={t('notebooks.publishAction')}
-          pending={visibilityPending}
-          onCancel={onCancelPublishNotebook}
-          onConfirm={onConfirmPublishNotebook}
+          pending={actions.visibilityPending}
+          onCancel={onClose}
+          onConfirm={actions.onConfirmPublishNotebook}
         />
-      )}
+      );
 
-      {confirmTrashNotebook && (
+    case 'confirm-trash-notebook':
+      return (
         <ConfirmModal
           title={t('notebooks.trash')}
           subtitle={notebook.title}
@@ -223,40 +192,41 @@ export function WorkspaceDialogs({
           cancelLabel={t('notebooks.cancel')}
           confirmLabel={t('notebooks.confirm')}
           confirmTone="danger"
-          pending={trashNotebookPending}
-          onCancel={onCancelTrashNotebook}
-          onConfirm={onConfirmTrashNotebook}
+          pending={actions.trashNotebookPending}
+          onCancel={onClose}
+          onConfirm={actions.onConfirmTrashNotebook}
         />
-      )}
+      );
 
-      {trashConfirmState && (
+    case 'confirm-trash-page':
+      return (
         <ConfirmModal
           title={t('pages.trash')}
-          subtitle={trashConfirmState.title}
+          subtitle={dialog.target.title}
           body={
             <p className="text-sm text-ink">
-              {trashConfirmState.descendantCount === 1
+              {dialog.target.descendantCount === 1
                 ? t('pages.confirmTrashBranchOne')
-                : t('pages.confirmTrashBranch', { count: trashConfirmState.descendantCount })}
+                : t('pages.confirmTrashBranch', { count: dialog.target.descendantCount })}
             </p>
           }
           cancelLabel={t('notebooks.cancel')}
           confirmLabel={t('notebooks.confirm')}
           confirmTone="danger"
-          pending={trashPagePending}
-          onCancel={onCancelTrashPage}
-          onConfirm={() => onConfirmTrashPage(trashConfirmState.id)}
+          pending={actions.trashPagePending}
+          onCancel={onClose}
+          onConfirm={() => actions.onConfirmTrashPage(dialog.target.id)}
         />
-      )}
+      );
 
-      {trashOpen && (
+    case 'trash-list':
+      return (
         <PageTrashModal
           notebookId={notebook.id}
           notebookTitle={notebook.title}
-          onClose={onCloseTrashModal}
-          onRestored={onTrashRestored}
+          onClose={onClose}
+          onRestored={actions.onTrashRestored}
         />
-      )}
-    </>
-  );
+      );
+  }
 }
