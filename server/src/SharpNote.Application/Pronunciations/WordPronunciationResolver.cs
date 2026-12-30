@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using SharpNote.Application.Common;
 using SharpNote.Application.Common.Abstractions;
+using SharpNote.Application.Common.Exceptions;
 using SharpNote.Application.Media.Abstractions;
 using SharpNote.Application.Pronunciations.Abstractions;
 using SharpNote.Domain.Pronunciations;
@@ -151,6 +152,17 @@ public sealed class WordPronunciationResolver(
 
             await unitOfWork.SaveChangesAsync(cancellationToken);
             return Result.Success(persisted);
+        }
+        catch (UniqueConstraintViolationException ex) when (existing is null && ex.ConstraintName == "IX_WordPronunciations_NormalizedWord")
+        {
+            unitOfWork.DiscardChanges();
+            var winner = await repository.FindByNormalizedWordAsync(normalized, cancellationToken);
+            if (winner is null)
+            {
+                throw;
+            }
+
+            return winner.Status == WordPronunciationStatus.Available ? Result.Success(winner) : PronunciationErrors.NotFound(normalized);
         }
         finally
         {
