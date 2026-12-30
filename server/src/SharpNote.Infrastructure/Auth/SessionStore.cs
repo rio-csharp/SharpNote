@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.EntityFrameworkCore;
 using SharpNote.Application.Sessions.Abstractions;
 using SharpNote.Domain.Identity;
@@ -31,11 +29,8 @@ internal sealed class SessionStore(SharpNoteDbContext dbContext) : ISessionStore
             )
         ).SingleOrDefaultAsync(cancellationToken);
 
-    public Task AcquireSessionLockAsync(Guid sessionId, CancellationToken cancellationToken)
-    {
-        var lockKey = ComputeLockKey($"session:{sessionId:N}");
-        return dbContext.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({lockKey})", cancellationToken);
-    }
+    public Task AcquireSessionLockAsync(Guid sessionId, CancellationToken cancellationToken) =>
+        dbContext.AcquireAdvisoryXactLockAsync($"session:{sessionId:N}", cancellationToken);
 
     public async Task<bool> TryMarkTokenRotatedAsync(Guid tokenId, DateTimeOffset nowUtc, CancellationToken cancellationToken)
     {
@@ -124,11 +119,4 @@ internal sealed class SessionStore(SharpNoteDbContext dbContext) : ISessionStore
             .OrderBy(candidate => candidate.ExpiresAtUtc)
             .Take(batchSize)
             .ExecuteDeleteAsync(cancellationToken);
-
-    private static long ComputeLockKey(string value)
-    {
-        Span<byte> hash = stackalloc byte[32];
-        SHA256.HashData(Encoding.UTF8.GetBytes(value), hash);
-        return BitConverter.ToInt64(hash);
-    }
 }

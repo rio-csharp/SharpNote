@@ -41,13 +41,17 @@ public static class DependencyInjection
             services.AddNotebookInfrastructure(configuration);
             services.AddMediaInfrastructure(configuration);
             services.AddPronunciationInfrastructure(configuration);
-            services.AddOptions<AiOptions>().Bind(configuration.GetRequiredSection(AiOptions.SectionName)).ValidateOnStart();
-            services.AddSingleton<IPostConfigureOptions<AiOptions>, AiOptionsPostConfigure>();
-            services.AddSingleton<IValidateOptions<AiOptions>, AiOptionsValidator>();
-            services.AddSingleton(provider => provider.GetRequiredService<IOptions<AiOptions>>().Value);
-            services.AddSingleton<IAiChatClientFactory, OpenAiChatClientFactory>();
+            services.AddAiInfrastructure(configuration);
 
             return services;
+        }
+
+        private void AddValidatedOptions<TOptions, TValidator>(IConfiguration configuration, string sectionName)
+            where TOptions : class
+            where TValidator : class, IValidateOptions<TOptions>
+        {
+            services.AddOptions<TOptions>().Bind(configuration.GetRequiredSection(sectionName)).ValidateOnStart();
+            services.AddSingleton<IValidateOptions<TOptions>, TValidator>();
         }
 
         private void AddPersistence(IConfiguration configuration)
@@ -83,11 +87,8 @@ public static class DependencyInjection
 
         private void AddAuthInfrastructure(IConfiguration configuration)
         {
-            services.AddOptions<JwtOptions>().Bind(configuration.GetRequiredSection(JwtOptions.SectionName)).ValidateOnStart();
-            services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
-
-            services.AddOptions<AuthOptions>().Bind(configuration.GetRequiredSection(AuthOptions.SectionName)).ValidateOnStart();
-            services.AddSingleton<IValidateOptions<AuthOptions>, AuthOptionsValidator>();
+            services.AddValidatedOptions<JwtOptions, JwtOptionsValidator>(configuration, JwtOptions.SectionName);
+            services.AddValidatedOptions<AuthOptions, AuthOptionsValidator>(configuration, AuthOptions.SectionName);
 
             services.AddSingleton<IJwtSigningKeyProvider, SymmetricJwtSigningKeyProvider>();
             services.AddSingleton<IJwtValidationParametersProvider, JwtValidationParametersProvider>();
@@ -108,8 +109,7 @@ public static class DependencyInjection
 
         private void AddOAuthInfrastructure(IConfiguration configuration)
         {
-            services.AddOptions<OAuthOptions>().Bind(configuration.GetRequiredSection(OAuthOptions.SectionName)).ValidateOnStart();
-            services.AddSingleton<IValidateOptions<OAuthOptions>, OAuthOptionsValidator>();
+            services.AddValidatedOptions<OAuthOptions, OAuthOptionsValidator>(configuration, OAuthOptions.SectionName);
             services.AddSingleton<IOAuthSettings, OAuthSettings>();
             services.AddSingleton<IOAuthJwtValidationParametersProvider, OAuthJwtValidationParametersProvider>();
             services.AddSingleton<IOAuthTokenGenerator, OAuthTokenGenerator>();
@@ -119,11 +119,10 @@ public static class DependencyInjection
 
         private void AddNotebookInfrastructure(IConfiguration configuration)
         {
-            services
-                .AddOptions<AccessCodeEncryptionOptions>()
-                .Bind(configuration.GetRequiredSection(AccessCodeEncryptionOptions.SectionName))
-                .ValidateOnStart();
-            services.AddSingleton<IValidateOptions<AccessCodeEncryptionOptions>, AccessCodeEncryptionOptionsValidator>();
+            services.AddValidatedOptions<AccessCodeEncryptionOptions, AccessCodeEncryptionOptionsValidator>(
+                configuration,
+                AccessCodeEncryptionOptions.SectionName
+            );
 
             services.AddSingleton<IAccessCodeGenerator, AccessCodeGenerator>();
             services.AddSingleton<IAccessCodeProtector, AccessCodeProtector>();
@@ -131,14 +130,12 @@ public static class DependencyInjection
 
         private void AddMediaInfrastructure(IConfiguration configuration)
         {
-            services.AddOptions<MediaOptions>().Bind(configuration.GetRequiredSection(MediaOptions.SectionName)).ValidateOnStart();
-            services.AddSingleton<IValidateOptions<MediaOptions>, MediaOptionsValidator>();
+            services.AddValidatedOptions<MediaOptions, MediaOptionsValidator>(configuration, MediaOptions.SectionName);
             services.AddSingleton(provider => provider.GetRequiredService<IOptions<MediaOptions>>().Value);
-            services
-                .AddOptions<MediaUploadTicketOptions>()
-                .Bind(configuration.GetRequiredSection(MediaUploadTicketOptions.SectionName))
-                .ValidateOnStart();
-            services.AddSingleton<IValidateOptions<MediaUploadTicketOptions>, MediaUploadTicketOptionsValidator>();
+            services.AddValidatedOptions<MediaUploadTicketOptions, MediaUploadTicketOptionsValidator>(
+                configuration,
+                MediaUploadTicketOptions.SectionName
+            );
             services.AddSingleton<IMediaStorage, S3MediaStorage>();
             services.AddSingleton<IMediaUploadTicketService, HmacMediaUploadTicketService>();
             services.AddHostedService<PendingMediaDeletionWorker>();
@@ -146,13 +143,20 @@ public static class DependencyInjection
 
         private void AddPronunciationInfrastructure(IConfiguration configuration)
         {
-            services
-                .AddOptions<PronunciationOptions>()
-                .Bind(configuration.GetRequiredSection(PronunciationOptions.SectionName))
-                .ValidateOnStart();
-            services.AddSingleton<IValidateOptions<PronunciationOptions>, PronunciationOptionsValidator>();
+            services.AddValidatedOptions<PronunciationOptions, PronunciationOptionsValidator>(
+                configuration,
+                PronunciationOptions.SectionName
+            );
             services.AddSingleton(provider => provider.GetRequiredService<IOptions<PronunciationOptions>>().Value);
             services.AddSingleton<IPronunciationProvider, MerriamWebsterPronunciationProvider>();
+        }
+
+        private void AddAiInfrastructure(IConfiguration configuration)
+        {
+            services.AddValidatedOptions<AiOptions, AiOptionsValidator>(configuration, AiOptions.SectionName);
+            services.AddSingleton<IPostConfigureOptions<AiOptions>, AiOptionsPostConfigure>();
+            services.AddSingleton(provider => provider.GetRequiredService<IOptions<AiOptions>>().Value);
+            services.AddSingleton<IAiChatClientFactory, OpenAiChatClientFactory>();
         }
     }
 }

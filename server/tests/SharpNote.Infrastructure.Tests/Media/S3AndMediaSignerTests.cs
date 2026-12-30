@@ -165,6 +165,23 @@ public sealed class S3AndMediaSignerTests
         Assert.True(validator.Validate(null, CreateUploadTicketOptions().Value).Succeeded);
     }
 
+    [Fact]
+    public async Task S3MediaStorage_does_not_retry_non_transient_4xx_responses()
+    {
+        var attempts = 0;
+        var handler = new StubHttpMessageHandler(_ =>
+        {
+            attempts++;
+            return new HttpResponseMessage(HttpStatusCode.Forbidden);
+        });
+
+        using var storage = new S3MediaStorage(handler, CreateMediaOptions(), TimeProvider.System);
+
+        using var ms = new MemoryStream([1, 2, 3]);
+        await Assert.ThrowsAsync<HttpRequestException>(() => storage.SaveAsync("media/u/denied.mp3", ms, "audio/mpeg", default));
+        Assert.Equal(1, attempts);
+    }
+
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
