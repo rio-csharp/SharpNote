@@ -7,11 +7,33 @@ import {
 } from '@core/blocks/block-api';
 import { createTempBlockId, isGuid, type LocalBlock } from './block-adapter';
 
+const MAX_BLOCK_DEPTH = 10;
+
 export class MaxBlockDepthError extends Error {
   constructor() {
     super('Blocks cannot be nested more than 10 levels deep.');
     this.name = 'MaxBlockDepthError';
   }
+}
+
+interface NormalizedBlocks {
+  blocks: LocalBlock[];
+  clientInsertIdByTempId: Map<string, string>;
+}
+
+interface ContentUpdatePlan {
+  updateOps: BlockOpRequest[];
+  deferredLeafTypeUpdates: LocalBlock[];
+  expectedVersions: Map<string, number>;
+}
+
+interface TreeMoveAndDeletePlan {
+  serverParent: Map<string, string | null>;
+  deletedIds: Set<string>;
+  reparentedIds: Set<string>;
+  earlyDeleteOps: BlockOpRequest[];
+  structOps: BlockOpRequest[];
+  lateDeleteOps: BlockOpRequest[];
 }
 
 function canonicalizeValue(value: unknown): unknown {
@@ -47,20 +69,10 @@ function isSingleEmptyParagraph(blocks: readonly LocalBlock[]): boolean {
   return !spans || spans.length === 0 || spans.every((s) => s.text.length === 0);
 }
 
-export function diffBlocksToOps(
-  baseline: readonly BlockResponse[],
-  current: readonly LocalBlock[],
-): BlockOpRequest[] {
-  const effectiveCurrent = isSingleEmptyParagraph(current) ? [] : current;
-  if (baseline.length === 0 && effectiveCurrent.length === 0) {
-    return [];
-  }
-
-  const baselineById = new Map<string, BlockResponse>();
-  for (const block of baseline) {
-    baselineById.set(block.id, block);
-  }
-
+function normalizeBlockIds(
+  baselineById: ReadonlyMap<string, BlockResponse>,
+  effectiveCurrent: readonly LocalBlock[],
+): NormalizedBlocks {
   const effectiveIdMap = new Map<string, string>();
   const usedTempIds = new Set<string>();
   const clientInsertIdByTempId = new Map<string, string>();
@@ -83,18 +95,22 @@ export function diffBlocksToOps(
     }
   }
 
-  const normalizedCurrent: LocalBlock[] = effectiveCurrent.map((block) => ({
+  const blocks: LocalBlock[] = effectiveCurrent.map((block) => ({
     id: effectiveIdMap.get(block.id)!,
     parentId: block.parentId !== null ? (effectiveIdMap.get(block.parentId) ?? null) : null,
     type: block.type,
     content: block.content,
   }));
 
+  return { blocks, clientInsertIdByTempId };
+}
+
+function validateMaxDepth(blocks: readonly LocalBlock[]): void {
   const targetParentMap = new Map<string, string | null>();
-  for (const block of normalizedCurrent) {
+  for (const block of blocks) {
     targetParentMap.set(block.id, block.parentId);
   }
-  for (const block of normalizedCurrent) {
+  for (const block of blocks) {
     let depth = 1;
     let cur = block.parentId;
     while (cur !== null) {
@@ -105,41 +121,17 @@ export function diffBlocksToOps(
       cur = targetParentMap.get(cur) ?? null;
     }
   }
+}
 
-  const survivingIds = new Set<string>();
-  for (const block of normalizedCurrent) {
-    if (baselineById.has(block.id)) {
-      survivingIds.add(block.id);
-    }
-  }
-
-  const deletedIds = new Set<string>();
-  for (const block of baseline) {
-    if (!survivingIds.has(block.id)) {
-      deletedIds.add(block.id);
-    }
-  }
-
-  const serverParent = new Map<string, string | null>();
-  const serverIndexInParent = new Map<string, number>();
-  const serverSiblingCount = new Map<string | null, number>();
-
-  for (const block of baseline) {
-    const parent =
-      block.parentBlockId !== null && baselineById.has(block.parentBlockId)
-        ? block.parentBlockId
-        : null;
-    serverParent.set(block.id, parent);
-    if (!deletedIds.has(block.id)) {
-      const idx = serverSiblingCount.get(parent) ?? 0;
-      serverIndexInParent.set(block.id, idx);
-      serverSiblingCount.set(parent, idx + 1);
-    }
-  }
-
-  const ops: BlockOpRequest[] = [];
+function planContentUpdates(
+  baseline: readonly BlockResponse[],
+  baselineById: ReadonlyMap<string, BlockResponse>,
+  normalizedCurrent: readonly LocalBlock[],
+): ContentUpdatePlan {
+  const updateOps: BlockOpRequest[] = [];
   const deferredLeafTypeUpdates: LocalBlock[] = [];
   const expectedVersions = new Map<string, number>();
+
   for (const block of baseline) {
     expectedVersions.set(block.id, block.version);
   }
@@ -163,7 +155,7 @@ export function diffBlocksToOps(
       continue;
     }
 
-    ops.push({
+    updateOps.push({
       op: 'update',
       blockId: block.id,
       ...(typeChanged ? { type: block.type } : {}),
@@ -173,22 +165,13 @@ export function diffBlocksToOps(
     expectedVersions.set(block.id, base.version + 1);
   }
 
-  const targetChildrenByParent = new Map<string | null, LocalBlock[]>();
-  const reparentedIds = new Set<string>();
-  for (const block of normalizedCurrent) {
-    if (baselineById.has(block.id) && (serverParent.get(block.id) ?? null) !== block.parentId) {
-      reparentedIds.add(block.id);
-    }
-    const list = targetChildrenByParent.get(block.parentId);
-    if (list) {
-      list.push(block);
-    } else {
-      targetChildrenByParent.set(block.parentId, [block]);
-    }
-  }
+  return { updateOps, deferredLeafTypeUpdates, expectedVersions };
+}
 
+function buildParentQueue(targetChildrenByParent: ReadonlyMap<string | null, LocalBlock[]>): (string | null)[] {
   const visitedParents = new Set<string | null>();
   const parentQueue: (string | null)[] = [];
+
   if (targetChildrenByParent.has(null)) {
     visitedParents.add(null);
     parentQueue.push(null);
@@ -210,6 +193,70 @@ export function diffBlocksToOps(
     }
   }
 
+  return parentQueue;
+}
+
+function planTreeMovesAndDeletes(
+  baseline: readonly BlockResponse[],
+  baselineById: ReadonlyMap<string, BlockResponse>,
+  normalizedCurrent: readonly LocalBlock[],
+  clientInsertIdByTempId: ReadonlyMap<string, string>,
+  expectedVersions: Map<string, number>,
+): TreeMoveAndDeletePlan {
+  const survivingIds = new Set<string>();
+  for (const block of normalizedCurrent) {
+    if (baselineById.has(block.id)) {
+      survivingIds.add(block.id);
+    }
+  }
+
+  const deletedIds = new Set<string>();
+  for (const block of baseline) {
+    if (!survivingIds.has(block.id)) {
+      deletedIds.add(block.id);
+    }
+  }
+
+  const serverParent = new Map<string, string | null>();
+  const serverIndexInParent = new Map<string, number>();
+  const serverSiblingCount = new Map<string | null, number>();
+  const baselineChildrenByParent = new Map<string | null, BlockResponse[]>();
+
+  for (const block of baseline) {
+    const parent =
+      block.parentBlockId !== null && baselineById.has(block.parentBlockId)
+        ? block.parentBlockId
+        : null;
+    serverParent.set(block.id, parent);
+    if (!deletedIds.has(block.id)) {
+      const idx = serverSiblingCount.get(parent) ?? 0;
+      serverIndexInParent.set(block.id, idx);
+      serverSiblingCount.set(parent, idx + 1);
+    }
+    let children = baselineChildrenByParent.get(parent);
+    if (!children) {
+      children = [];
+      baselineChildrenByParent.set(parent, children);
+    }
+    children.push(block);
+  }
+
+  const targetChildrenByParent = new Map<string | null, LocalBlock[]>();
+  const reparentedIds = new Set<string>();
+  for (const block of normalizedCurrent) {
+    if (baselineById.has(block.id) && (serverParent.get(block.id) ?? null) !== block.parentId) {
+      reparentedIds.add(block.id);
+    }
+    const list = targetChildrenByParent.get(block.parentId);
+    if (list) {
+      list.push(block);
+    } else {
+      targetChildrenByParent.set(block.parentId, [block]);
+    }
+  }
+
+  const parentQueue = buildParentQueue(targetChildrenByParent);
+
   const deletedWithSurvivingDescendant = new Set<string>();
   for (const block of baseline) {
     if (deletedIds.has(block.id)) continue;
@@ -221,17 +268,6 @@ export function diffBlocksToOps(
       }
       anc = serverParent.get(anc) ?? null;
     }
-  }
-
-  const baselineChildrenByParent = new Map<string | null, BlockResponse[]>();
-  for (const block of baseline) {
-    const parent = serverParent.get(block.id) ?? null;
-    let list = baselineChildrenByParent.get(parent);
-    if (!list) {
-      list = [];
-      baselineChildrenByParent.set(parent, list);
-    }
-    list.push(block);
   }
 
   const collectExpectedDeletedDescendants = (rootId: string): BlockVersionExpectation[] => {
@@ -251,8 +287,10 @@ export function diffBlocksToOps(
   };
 
   const earlyDeleteOps: BlockOpRequest[] = [];
+  const lateDeleteOps: BlockOpRequest[] = [];
+
   for (const block of baseline) {
-    if (!deletedIds.has(block.id) || deletedWithSurvivingDescendant.has(block.id)) {
+    if (!deletedIds.has(block.id)) {
       continue;
     }
     const parentDeleted = block.parentBlockId !== null && deletedIds.has(block.parentBlockId);
@@ -266,8 +304,11 @@ export function diffBlocksToOps(
       baseVersion: block.version,
       ...(expectedDescendants.length > 0 ? { expectedDescendants } : {}),
     };
-    earlyDeleteOps.push(op);
-    ops.push(op);
+    if (deletedWithSurvivingDescendant.has(block.id)) {
+      lateDeleteOps.push(op);
+    } else {
+      earlyDeleteOps.push(op);
+    }
   }
 
   const structOps: BlockOpRequest[] = [];
@@ -320,39 +361,67 @@ export function diffBlocksToOps(
     }
   }
 
-  const lateDeleteOps: BlockOpRequest[] = [];
+  return {
+    serverParent,
+    deletedIds,
+    reparentedIds,
+    earlyDeleteOps,
+    structOps,
+    lateDeleteOps,
+  };
+}
+
+function scheduleOpsTopologically(
+  plan: TreeMoveAndDeletePlan,
+  expectedVersions: Map<string, number>,
+): BlockOpRequest[] {
+  if (plan.reparentedIds.size > 0 && plan.structOps.length + plan.lateDeleteOps.length > 1) {
+    return scheduleWithLiveTree(
+      plan.serverParent,
+      plan.deletedIds,
+      plan.earlyDeleteOps,
+      [...plan.structOps],
+      [...plan.lateDeleteOps],
+      expectedVersions,
+    );
+  }
+  return [...plan.structOps, ...plan.lateDeleteOps];
+}
+
+export function diffBlocksToOps(
+  baseline: readonly BlockResponse[],
+  current: readonly LocalBlock[],
+): BlockOpRequest[] {
+  const effectiveCurrent = isSingleEmptyParagraph(current) ? [] : current;
+  if (baseline.length === 0 && effectiveCurrent.length === 0) {
+    return [];
+  }
+
+  const baselineById = new Map<string, BlockResponse>();
   for (const block of baseline) {
-    if (!deletedIds.has(block.id) || !deletedWithSurvivingDescendant.has(block.id)) {
-      continue;
-    }
-    const parentDeleted = block.parentBlockId !== null && deletedIds.has(block.parentBlockId);
-    if (parentDeleted) {
-      continue;
-    }
-    const expectedDescendants = collectExpectedDeletedDescendants(block.id);
-    lateDeleteOps.push({
-      op: 'delete',
-      blockId: block.id,
-      baseVersion: block.version,
-      ...(expectedDescendants.length > 0 ? { expectedDescendants } : {}),
-    });
+    baselineById.set(block.id, block);
   }
 
-  const orderedOps =
-    reparentedIds.size > 0 && structOps.length + lateDeleteOps.length > 1
-      ? scheduleWithLiveTree(
-          serverParent,
-          deletedIds,
-          earlyDeleteOps,
-          structOps,
-          lateDeleteOps,
-          expectedVersions,
-        )
-      : [...structOps, ...lateDeleteOps];
+  const normalized = normalizeBlockIds(baselineById, effectiveCurrent);
+  validateMaxDepth(normalized.blocks);
 
-  for (const op of orderedOps) {
-    ops.push(op);
-  }
+  const { updateOps, deferredLeafTypeUpdates, expectedVersions } = planContentUpdates(
+    baseline,
+    baselineById,
+    normalized.blocks,
+  );
+
+  const treePlan = planTreeMovesAndDeletes(
+    baseline,
+    baselineById,
+    normalized.blocks,
+    normalized.clientInsertIdByTempId,
+    expectedVersions,
+  );
+
+  const scheduledOps = scheduleOpsTopologically(treePlan, expectedVersions);
+
+  const ops: BlockOpRequest[] = [...updateOps, ...treePlan.earlyDeleteOps, ...scheduledOps];
 
   for (const block of deferredLeafTypeUpdates) {
     const base = baselineById.get(block.id)!;
@@ -368,8 +437,6 @@ export function diffBlocksToOps(
   return ops;
 }
 
-const MAX_BLOCK_DEPTH = 10;
-
 function scheduleWithLiveTree(
   serverParent: ReadonlyMap<string, string | null>,
   deletedIds: ReadonlySet<string>,
@@ -379,7 +446,6 @@ function scheduleWithLiveTree(
   expectedVersions: Map<string, number>,
 ): BlockOpRequest[] {
   const liveParent = new Map(serverParent);
-  // Only membership matters for subtree checks. The emitted afterBlockId determines sibling order.
   const liveChildren = new Map<string, Set<string>>();
 
   const addChild = (parent: string | null, id: string) => {
@@ -501,7 +567,6 @@ function scheduleWithLiveTree(
   const result: BlockOpRequest[] = [];
 
   while (pending.length > 0 || pendingDeletes.length > 0) {
-    // Prefer deletes that just became unblocked before trying the next insert or move.
     const deleteIndex = pendingDeletes.length ? pendingDeletes.findIndex(canRun) : -1;
     if (deleteIndex !== -1) {
       const op = pendingDeletes.splice(deleteIndex, 1)[0]!;
@@ -516,9 +581,6 @@ function scheduleWithLiveTree(
       continue;
     }
 
-    // Deadlock breaker 1: a pending move into the same parent after a depth-blocked ancestor
-    // (e.g. X1 -> C blocked by depth, X10 -> C after X1). Place X10 at the ancestor's
-    // afterBlockId first so X10 detaches and X1 subsequently inserts before X10.
     let brokeDeadlock = false;
     for (let i = 0; i < pending.length; i++) {
       const op = pending[i]!;
@@ -544,8 +606,6 @@ function scheduleWithLiveTree(
     }
     if (brokeDeadlock) continue;
 
-    // Deadlock breaker 2: temporarily evacuate a pending move to root, strongly preferring
-    // a descendant of a depth-blocked pending move so the blocked subtree shrinks immediately.
     const depthBlockedAncestors = new Set<string>();
     for (const op of pending) {
       if (op.op !== 'move') continue;
