@@ -28,6 +28,20 @@ function makeBlock(
 }
 
 describe('block-adapter round-trip', () => {
+  it('preserves adjacent inline formulas and audio buttons as separate nodes', () => {
+    const audio = { kind: 'audioButton', href: '/api/media/example' } as const;
+    const block = makeBlock(crypto.randomUUID(), 'paragraph', {
+      spans: [
+        { text: 'x^2', marks: [{ kind: 'math' }] },
+        { text: '3', marks: [{ kind: 'math' }] },
+        { text: 'Play', marks: [audio] },
+        { text: 'Play', marks: [audio] },
+      ],
+    });
+    const flat = docToFlatBlocks(blocksToDoc([block]));
+    expect(diffBlocksToOps([block], flat)).toEqual([]);
+  });
+
   it('preserves all 14 block types and all 13 inline marks with zero diff', () => {
     const blocks: BlockResponse[] = [
       makeBlock('00000000-0000-0000-0000-000000000001', 'heading', {

@@ -5,6 +5,20 @@ namespace SharpNote.Domain.Tests.Blocks;
 public class SpansAndMarksTests
 {
     [Fact]
+    public void Spans_preserves_adjacent_formulas_and_audio_buttons_with_identical_marks()
+    {
+        var audio = Mark.CreateAudioButton("/api/media/example");
+        var spans = Spans.Create([
+            new TextSpan("x^2", [Mark.Bold, Mark.Math]),
+            new TextSpan("3", [Mark.Bold, Mark.Math]),
+            new TextSpan("Play", [audio]),
+            new TextSpan("Play", [audio]),
+        ]);
+
+        Assert.Equal(["x^2", "3", "Play", "Play"], spans.Items.Select(span => span.Text));
+    }
+
+    [Fact]
     public void Spans_merges_adjacent_identical_marks_and_normalizes_newlines()
     {
         var spans = Spans.Create([
