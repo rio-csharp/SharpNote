@@ -170,8 +170,7 @@ public sealed class CreatePageCommandHandler(
             await transaction.CommitAsync(cancellationToken);
             return Result.Success(PageResponse.From(page));
         }
-        catch (UniqueConstraintViolationException exception)
-            when (exception.ConstraintName is null || exception.ConstraintName == SlugIndexName)
+        catch (UniqueConstraintViolationException exception) when (exception.ConstraintName == SlugIndexName)
         {
             unitOfWork.DiscardChanges();
             if (retryOnSlugConflict)
