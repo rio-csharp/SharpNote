@@ -370,6 +370,16 @@ public sealed class UploadMediaHandlerTests
         public Task DeleteAsync(string storageKey, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
+    [Theory]
+    [InlineData("note.md")]
+    [InlineData("note.MD")]
+    public void MediaFileRules_rejects_markdown_even_with_a_supported_media_type(string name)
+    {
+        Assert.False(MediaFileRules.TryResolve(name, "image/png", MediaKind.Image, out _, out _, out _, out _));
+        var longName = new string('a', MediaAsset.MaxFileNameLength) + name;
+        Assert.False(MediaFileRules.TryResolve(longName, "image/png", MediaKind.Image, out _, out _, out _, out _));
+    }
+
     [Fact]
     public void MediaFileRules_supports_srt_and_vtt_subtitles_with_generic_mime()
     {

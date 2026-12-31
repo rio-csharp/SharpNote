@@ -2,17 +2,17 @@
 
 [Feature guide](../../README.md) · [Requirements](requirements.md) · [Backend design](backend-design.md) · [Architecture](../../architecture.md)
 
-**Proposed design:** FILE-03, FILE-04
+**Scope:** FILE-03, FILE-04 (product draft)
 
 ## Scope: external client only
 
-This is an authorization boundary, not a completed web upload design. The local MCP client (for example, Pi) reads files from the user's device. No SharpNote browser component is required for the flow discussed so far.
+The local MCP client (for example, Pi) reads files from the user's device. This flow does not require a SharpNote browser component.
 
 ## Client flow
 
-1. Request an upload ticket using the client's OAuth or PAT permissions.
+1. Call `create_media_upload_ticket` with the target `notebookId` and optional `kind` using a write-enabled OAuth grant or PAT.
 2. Pass the short-lived upload instructions to a local HTTP tool such as `curl`, not the long-lived credential.
 3. Reuse the ticket for multiple files until its fixed expiry. Keep independent file references. One failed file does not consume the ticket.
 4. Request another ticket after expiry. Uploading a file does not create a note.
 
-See the [proposed transfer contract](backend-design.md). File parsing, note creation, any web UI and final transport details are deferred until the upload feature review.
+The [current HTTP transfer](backend-design.md) uses one multipart request per file. Use the returned instructions rather than hard-coding the transport. Final transport choices, file parsing, note creation and any web UI remain deferred for review.

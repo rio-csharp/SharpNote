@@ -6,16 +6,16 @@ See [product requirements](requirements.md), [page contracts](../pages/backend-d
 
 | Decision | Contract |
 | --- | --- |
-| S-T01 | Keep search inside PostgreSQL using `EF.Functions.ILike` backed by the existing `gin_trgm_ops` indexes on `Page.Title` and `Block.PlainText`. Do not introduce an external search engine (such as Elasticsearch or Meilisearch). |
-| S-T02 | Retain `Block.PlainText` specifically to support fast body search without scanning `ContentJson`. |
-| S-T03 | Order and return both title hits and block hits using `page.UpdatedAtUtc` (with `page.Id` / `block.Id` tie-breakers) rather than removed block-level timestamps (matching [B-T04](../blocks/backend-design.md#identity-and-storage)). |
-| S-T04 | Escape `\`, `%`, and `_` in `SearchReadStore.BuildLikePattern` and pass `\` as the escape character to `ILike`. Cap block hits per page at `MaxBlockHitsPerPage = 2`. Filter out trashed notebooks and trashed pages in every query path. |
+| S-T01 | PostgreSQL performs case-insensitive substring matching with `ILIKE` and `gin_trgm_ops` indexes on `Page.Title` and `Block.PlainText`. No external search service is required. |
+| S-T02 | `Block.PlainText` provides searchable text without scanning `ContentJson` at query time. |
+| S-T03 | Title hits take priority. Body hits fill the remaining slots. Each group sorts by `Page.UpdatedAtUtc` descending, then by descending page ID for titles or block ID for body hits. |
+| S-T04 | The query escapes `\`, `%` and `_` before adding substring wildcards. At most two matching blocks per page are eligible. Both queries exclude trashed notebooks and pages. |
 
-## Files and contracts
+## Entry points and access
 
-- `SharpNote.Application/Search/SearchNotesQuery.cs` (`DefaultLimit = 20`, `MaxLimit = 50`, `MaxQueryLength = 200`)
-- `SharpNote.Application/Search/SearchNotesQueryHandler.cs` (routes notebook-scoped searches through `IPageAccessResolver.RequireReadNotebookAsync` and global searches through `ICurrentUserService.RequireAsync`)
-- `SharpNote.Application/Search/SearchSnippet.cs` (builds contextual snippets around the matched term)
-- `SharpNote.Infrastructure/Persistence/SearchReadStore.cs`
-- `SharpNote.Host/Controllers/SearchController.cs` (`GET /api/search?q=&notebookId=&limit=`, optional `X-Notebook-Code` header)
-- `SharpNote.Application/Tools/ProfileAndSearchTools.cs` (exposes search via MCP under the same handler and authorization rules)
+`GET /api/search?q=…&notebookId=…&limit=…` and the `search_notes` tool use the same `SearchNotesQuery` handler. Only the query text is required. The [query limits](requirements.md#s-03--limits-and-query-hygiene) apply to both.
+
+- With `notebookId`, the handler checks notebook read access before searching. HTTP supplies an optional `X-Notebook-Code` header; the tool accepts `accessCode`.
+- Without `notebookId`, the caller must sign in. Only owned notebooks and direct shares are eligible. Public visibility or an access code alone does not add a notebook to global results.
+
+Each result includes notebook and page context and a snippet around the match. A body hit also identifies the block and its type.

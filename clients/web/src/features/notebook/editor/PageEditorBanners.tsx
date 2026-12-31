@@ -7,7 +7,7 @@ interface PageEditorBannersProps {
   canWrite: boolean;
   canEdit: boolean;
   blocksVerified: boolean;
-  syncFailed: boolean;
+  syncErrorMessage: string | null;
   onReloadSync: () => void;
   draft: Draft | null | undefined;
   draftFailed: boolean;
@@ -32,7 +32,7 @@ export function PageEditorBanners({
   canWrite,
   canEdit,
   blocksVerified,
-  syncFailed,
+  syncErrorMessage,
   onReloadSync,
   draft,
   draftFailed,
@@ -55,9 +55,9 @@ export function PageEditorBanners({
 
   return (
     <>
-      {syncFailed && (
+      {!isEditing && syncErrorMessage && (
         <div role="alert" className="flex items-center justify-between gap-2 text-sm">
-          {t('editor.syncFailed')}
+          {syncErrorMessage}
           <button type="button" className="btn btn--tonal" onClick={onReloadSync}>
             {t('editor.reloadLatest')}
           </button>

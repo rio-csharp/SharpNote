@@ -9,11 +9,11 @@ SharpNote provides a built-in AI chat scoped to a notebook for authenticated use
 - Conversations support session creation, listing, viewing, renaming, deleting, and compaction into a continuation session.
 - Deleting a session permanently removes that session and its messages without deleting sibling or continuation sessions.
 
-**Acceptance:** Verify a user can start a session, rename it, view its history, compact it into a new read-only-linked session, and delete either session without breaking the other. Verify a tool requiring `write` or `manage` is rejected in `read` mode.
+**Acceptance:** Verify a user can start a session, rename it, view its history, compact it, continue in the new session while the original history is read-only, and delete either session without breaking the other. Verify a tool requiring `write` or `manage` is rejected in `read` mode.
 
 ## AI-02 — Prefix stability and durable tool execution
 
-The chat client preserves prompt-prefix stability across turns and during compaction so cached prefixes remain reusable. Every completed tool call and its preceding assistant message are persisted as execution proceeds, even if a later tool call fails or the user cancels the stream.
+SharpNote keeps the prompt prefix stable across turns and during compaction so providers can reuse cached prefixes. Every completed tool call and its preceding assistant message are persisted as execution proceeds, even if a later tool call fails or the user cancels the stream.
 
 When a single turn reaches the maximum tool-call iteration limit, the assistant stops cleanly with a clear continuation prompt rather than failing with an opaque error.
 

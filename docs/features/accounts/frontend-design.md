@@ -31,7 +31,7 @@ clients/web/src/
 | `session-manager.ts` | The active session, restore, sign-in, sign-out, rotation and coordination across requests and tabs | Rendering or routing |
 | `http-client.ts` | HTTP transport, attaching the Bearer header to trusted API calls and bounded retries | Persisting credentials or performing rotation itself |
 
-Generate DTOs with `npm run api:types` and import from `@core/api`. The storage record and UI snapshot are local models, not additional API contracts.
+See [Code and contracts](../../../AGENTS.md#code-and-contracts) for generated API types. The storage record and UI snapshot are local models, not additional API contracts.
 
 ## Dependencies
 
@@ -50,13 +50,15 @@ Expose raw and authenticated request paths from the HTTP layer. Wire the callbac
 
 | Location | Fields | Lifetime |
 | --- | --- | --- |
-| Zustand UI snapshot | `status` (initializing, authenticated, anonymous, unavailable), `user` or null, separate retryable error | Current tab |
+| Zustand UI snapshot | `status` (initializing, authenticated, anonymous, unavailable), nullable `user` and `sessionId`, separate recovery error | Current tab |
 | Session manager | Server-issued `sessionId`, `accessToken`, `accessTokenExpiresAtUtc`, pending refresh promise | Memory in one tab |
 | `localStorage` key `sharpnote.session` | `sessionId`, `refreshToken`, `refreshTokenExpiresAtUtc` | Shared across reloads and tabs |
 
-Use the server's stable `sessionId` for the entire sign-in. Read the refresh token from storage when needed; do not keep a second long-lived copy in each tab. The server identifies the session. The client neither ranks tokens by value or expiry nor stores a revision counter.
+Use the server's stable `sessionId` for the entire sign-in. Read the refresh token from storage when needed; do not keep a second long-lived copy in each tab. The server identifies the session. The client neither ranks tokens by value or expiry nor persists a revision counter. A tab-local generation counter lets the manager and HTTP client discard late results even if the identity changes and then returns to anonymous.
 
 Scripts on the web origin can read local storage. Never log tokens, place them in URLs, expose them in UI diagnostics or broadcast them as synchronization messages.
+
+`AuthRoute` in `routes.tsx` keys protected content by session ID so a new sign-in resets local UI state. The read-only `/settings/profile` view uses the session profile and loads storage quota separately by user ID.
 
 ## One writer at a time
 
@@ -76,7 +78,7 @@ Use a single exclusive Web Lock named `sharpnote.session` for all changes to the
 
 ### Sign in, register or switch accounts
 
-Before sending a login or registration request, acquire the session lock and verify that local storage is readable and writable. If either capability is unavailable, do not submit the form. Under the shared write rule, call `auth-api.ts` using the [backend contract](backend-design.md#http-contracts). On success, persist only the three renewal fields, keep the access token in memory and publish the new user. Return to the intended internal page. Public routes do not require a login redirect.
+Before sending a login or registration request, acquire the session lock and verify that local storage is readable and writable. If either capability is unavailable, do not submit the form. Release the lock for the [login or registration request](backend-design.md#http-contracts). Before accepting the result, reacquire the lock and check both the saved session ID and the tab's generation against their starting values. If either changed, discard the result and request logout of the newly issued session. Otherwise, persist only the three renewal fields, keep the access token in memory and publish the new user. Return to the intended internal page. Public routes do not require a login redirect.
 
 ### Restore and renew on demand
 
@@ -95,13 +97,13 @@ Do not run a background refresh timer. Before a protected request, renew if the 
 
 For example, tabs A and B both need access. A takes the lock, exchanges R1 for R2, saves R2 and releases the lock. B then reads R2, not its earlier view of R1. If B still needs an access token, it exchanges R2 for R3. Two **sequential** renewals are acceptable. A keeps its own valid access token.
 
-Treat `401 token_expired` on a protected request as an expiry signal. A `401 invalid_refresh_token` from the refresh call ends only the matching saved session. Retry a replayable request at most once under the original session. Never replay across accounts, on permission denial, after an ambiguous write failure or recursively on a refresh request.
+Treat `401 token_expired` on a protected request as an expiry signal. A `401 invalid_refresh_token` from the refresh call ends only the matching saved session. After `401 token_expired`, replay only `GET`, `HEAD` or `OPTIONS`, at most once under the original session. Never replay across accounts, on permission denial, after an ambiguous write failure or recursively on a refresh request.
 
 ### Sign out
 
-Under the same lock, read the matching credential and call `POST /api/auth/logout` through the raw transport. On success, remove only the matching saved record and clear the writing tab. Other tabs follow the removal. Discard late responses belonging to the old session. Do not report a failed logout as confirmed server revocation.
+Under the same lock, read the matching credential and call `POST /api/auth/logout` through the raw transport. On success, remove only the matching saved record and clear the writing tab. The initiating tab then attempts to clear that user's local drafts and page cache. Other tabs follow the removal. Discard late responses belonging to the old session. Do not report a failed logout as confirmed server revocation.
 
-## Exceptional cases and checks
+## Recovery and late responses
 
 | Case | Expected behavior |
 | --- | --- |

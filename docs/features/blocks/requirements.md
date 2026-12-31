@@ -41,7 +41,7 @@ Deleting a block permanently removes it and all of its descendants from the page
 
 ## B-06 — Concurrent editing conflicts
 
-Simultaneous edits to different blocks on the same page succeed independently without blocking each other.
+Concurrent edits to independent blocks on the same page must not cause false version conflicts or overwrite unrelated changes. Both saves can succeed even if one waits for the other to commit.
 
 Concurrent edits to the same block — updating, moving, or deleting a block that has changed since the caller loaded it — must never silently overwrite or discard the newer change. Reject the conflicting batch as a whole, leave the page unchanged, and inform the user so they can refresh and retry. A no-op edit or move does not create a conflict for other editors.
 
@@ -49,7 +49,7 @@ Concurrent edits to the same block — updating, moving, or deleting a block tha
 
 ## B-07 — Empty page body
 
-A page counts as having no body content (for the automatic child directory in [P-01](../pages/requirements.md#empty-parent-pages)) if and only if it has zero saved blocks. Clearing a page's content down to a single empty root paragraph removes that paragraph rather than saving an empty placeholder. Any other saved block — including a divider, image, table, code block, or non-empty paragraph — counts as body content.
+The [automatic child directory (P-01)](../pages/requirements.md#empty-parent-pages) treats a page as empty only when it has zero saved blocks. Clearing a page's content down to a single empty root paragraph removes that paragraph rather than saving an empty placeholder. Any other saved block — including a divider, image, table, code block, or non-empty paragraph — counts as body content.
 
 **Acceptance:** On an empty parent page with children, open it without typing; zero blocks are saved and the child directory remains visible. Write a paragraph, save, then clear all text down to an empty editor and save; the page returns to zero blocks and the child directory reappears.
 
@@ -60,7 +60,7 @@ Pages support export and import (`replace` or `append`) in both Markdown and Sha
 - **Native JSON** is lossless and round-trip reversible for all fifteen block types, all sixteen inline marks, and nesting.
 - **Markdown** remains clean, standard-oriented Markdown and is round-trip reversible for the structures and marks representable in Markdown. It does not guarantee preservation of `color`, `highlight`, `pronunciation`, inline `audio`, or audio-block metadata (`subtitleUrl`, `caption`).
 - `replace` imports rebuild all blocks on the page and do not preserve existing block identities; routine editing uses B-01 local edits. `append` adds imported blocks at the end without modifying existing blocks or their identities.
-- Import and export do not currently guarantee restoration of underlying audio or image media files; only their text and structure (and existing URL references) are preserved.
+- Import and export preserve media text, structure, and existing URL references within the limits of each format. They do not guarantee recovery of the underlying audio or image files.
 
 **Acceptance:** Export a page containing all supported blocks and marks as native JSON and re-import it with `replace`; the resulting content matches losslessly. Export and re-import standard Markdown structures; structure and supported marks round-trip equivalently. Export and re-import a page with `color` or `pronunciation` marks via Markdown; the rest of the document remains intact without claiming preservation of those marks.
 

@@ -8,15 +8,14 @@
 
 ```text
 SharpNote.Host/
-  Controllers/{AuthController,SessionsController}.cs
+  Controllers/AuthController.cs
 SharpNote.Application/
   Auth/Register/RegisterCommandHandler.cs
   Auth/Login/LoginCommandHandler.cs
   Auth/RefreshSession/RefreshTokenCommandHandler.cs
   Auth/Logout/LogoutCommandHandler.cs
-  Auth/Shared/AuthSessionResponse.cs
+  Auth/Shared/{AuthSessionIssuer,AuthSessionResponse}.cs
   Sessions/SessionService.cs
-  Sessions/{ListSessions,RevokeSession}.cs
   Sessions/Abstractions/ISessionStore.cs
 SharpNote.Domain/Identity/{User,UserSession,RefreshToken}.cs
 SharpNote.Infrastructure/Auth/{SessionStore,RefreshTokenHasher,JwtAccessTokenGenerator}.cs
@@ -71,6 +70,11 @@ JSON requests and responses. Management requests require a first-party access to
 | POST /api/auth/refresh | refreshToken | AuthSessionResponse with unchanged sessionId |
 | POST /api/auth/logout | Current refreshToken | 204; repeated logout does not affect other sessions |
 | GET /api/auth/me | First-party identity | id, userName, email, displayName, createdAtUtc |
+
+**Proposed remote session management (AUTH-07):** release scope is pending. These routes are not part of the available API.
+
+| Request | Input | Success |
+| --- | --- | --- |
 | GET /api/sessions | First-party identity | Items: sessionId, isCurrent, createdAtUtc, lastRefreshedAtUtc, expiresAtUtc |
 | DELETE /api/sessions/{sessionId} | Selected session ID | 204; only the caller's first-party session |
 | DELETE /api/sessions/others | Current session from verified identity | 204; preserve current session and all OAuth grants |
@@ -99,7 +103,7 @@ Use the short-lived access token for business requests. A refresh token is not a
 
 Example with a **hypothetical** 30-day window: sign in on day 0, renew on days 20 and 40. Expiry moves from day 30 to 50 to 70. A new renewal request on day 71 requires sign-in.
 
-Mark the old generation as rotated, insert its successor and update the session together in one transaction. Reusing an old token never returns another token, even within a retry grace period. If policy requires revocation, commit it even when the renewal request fails.
+Rotation and revocation share a PostgreSQL transaction lock keyed by session ID. Rotation looks up the token hash again after acquiring the lock, so it sees any intervening rotation or logout. Mark the old generation as rotated, insert its successor and update the session together in one transaction. Reusing an old token never returns another token, even within a retry grace period. If policy requires revocation, commit it even when the renewal request fails.
 
 ## Sign out on the web while the phone stays signed in
 
@@ -129,10 +133,10 @@ sequenceDiagram
 
 Scope the write to W, not all sessions of U. Set W's `RevokedAtUtc` and `RevokedReason = Logout`; invalidate its active refresh token. M changes only on its own renewal. Coordinate logout and renewal per session so rotation cannot undo a committed logout. Stopping renewal does not by itself invalidate outstanding access tokens.
 
-## Technical checks and open questions
+## Renewal guarantees and open questions
 
-- Renew repeatedly: the session ID stays stable. Two concurrent requests using one token produce at most one successor.
-- Submit a refresh token to the other session type's endpoint: reject without converting the session.
-- Verify that a revoked or replaced session cannot become active again.
+- Concurrent renewals with one token produce at most one successor. A token submitted to the wrong session type cannot convert or revoke the session.
+- For an otherwise valid rotated token, the current first-party policy rejects reuse within 30 seconds of rotation without ending the session. Later reuse revokes the session. OAuth has no grace period. Neither policy restores a revoked or replaced session.
+- `RefreshTokenCleanupService` deletes expired token generations in batches. Expiry checks do not depend on cleanup.
 - **Open:** first-party sliding window and JWT lifetime, retry grace and reuse policy by session type, and device display fields. The OAuth access-token lifetime is fixed in the [OAuth design](../oauth/backend-design.md).
 - **Deferred:** account management extensions, password changes, retention and cleanup policies.

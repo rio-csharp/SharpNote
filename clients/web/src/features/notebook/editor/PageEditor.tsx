@@ -167,6 +167,7 @@ export function PageEditor({
       key={JSON.stringify([user?.id, page.id, canWrite])}
       userId={user?.id}
       blocksVerified={blocksQuery.isSuccess && blocksQuery.fetchStatus === 'idle'}
+      refreshError={blocksQuery.isRefetchError ? describeProblem(blocksQuery.error, t).message : null}
       ref={ref}
       page={page}
       blocks={blocksQuery.data ?? []}
@@ -195,6 +196,7 @@ export function PageEditor({
 interface PageEditorCanvasProps {
   userId: string | undefined;
   blocksVerified: boolean;
+  refreshError: string | null;
   ref?: Ref<PageEditorHandle>;
   page: PageDetail;
   blocks: BlockResponse[];
@@ -215,6 +217,7 @@ interface PageEditorCanvasProps {
 function PageEditorCanvas({
   userId,
   blocksVerified,
+  refreshError,
   ref,
   page,
   blocks,
@@ -455,7 +458,7 @@ function PageEditorCanvas({
         canWrite={canWrite}
         canEdit={save.canEdit}
         blocksVerified={blocksVerified}
-        syncFailed={save.syncFailed}
+        syncErrorMessage={save.syncFailed ? t('editor.syncFailed') : refreshError}
         onReloadSync={save.handleReloadSync}
         draft={drafts.draft}
         draftFailed={drafts.failed}

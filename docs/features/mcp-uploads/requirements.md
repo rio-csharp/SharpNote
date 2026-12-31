@@ -23,4 +23,4 @@
 
 ## Supported formats
 
-Upload tickets accept only image, audio, and subtitle files (matching `MediaFileRules`). Markdown and text note content are imported directly through `import_page_markdown` rather than uploaded as files through R2. A successful upload stores a media file and returns `/api/media/{id}`; it does not create a page.
+Upload tickets accept only image, audio, and subtitle files as defined by [the storage rules](../storage/backend-design.md). Markdown and text note content are imported directly through `import_page_markdown` rather than uploaded as files through R2. A successful upload stores a media file and returns its `id` and `url` (`/api/media/{id}`); it does not create a page.

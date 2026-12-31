@@ -61,6 +61,16 @@ public static class MediaFileRules
         extension = string.Empty;
         sanitizedFileName = SanitizeFileName(fileName);
 
+        if (sanitizedFileName.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (sanitizedFileName.Length > MediaAsset.MaxFileNameLength)
+        {
+            sanitizedFileName = sanitizedFileName[..MediaAsset.MaxFileNameLength];
+        }
+
         var ext = Path.GetExtension(sanitizedFileName);
         var cleanMime = NormalizeMime(contentType);
 
@@ -166,6 +176,6 @@ public static class MediaFileRules
             return "file";
         }
 
-        return cleaned.Length <= MediaAsset.MaxFileNameLength ? cleaned : cleaned[..MediaAsset.MaxFileNameLength];
+        return cleaned;
     }
 }

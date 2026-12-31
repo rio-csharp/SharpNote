@@ -10,17 +10,18 @@ Paths are relative to `clients/web/src/`.
 
 | File | Responsibility |
 | --- | --- |
-| `features/home/Home.tsx` | Compose the list, URL filters, pagination and dialogs. Offer public discovery without a sign-in gate. Delegate API calls and form state; do not run content search. |
+| `features/home/Home.tsx` | Renders the list, filters, pagination and dialogs. Public discovery is available without signing in. |
+| `features/home/use-home-notebooks.ts` | Maps URL state to list requests, applies the delayed filter and handles list mutations and pagination. |
 | `features/home/NotebookCard.tsx` | Open a notebook. Offer **Leave** for a direct recipient in **Shared with me**, not owner actions. |
 | `core/notebooks/NotebookFormModal.tsx` | Manage create and metadata form values, input validation and field conflicts. Keep URL changes separate. |
 | `features/home/DeleteNotebookDialog.tsx` | Confirm permanent deletion of one trashed notebook and keep the title input local. |
 | `core/notebooks/NotebookPanel.tsx` | Owner-only sharing controls: username input, active recipients and individual revoke actions. Keep public visibility and link/code sharing distinct from account grants. |
-| `core/notebooks/notebook-api.ts` | Call notebook list, read, management and [sharing endpoints](backend-design.md#direct-sharing-http-contracts) through the HTTP client. Use OpenAPI DTOs generated with `npm run api:types` and imported from `@core/api`. |
+| `core/notebooks/notebook-api.ts` | Call notebook list, read, management and [sharing endpoints](backend-design.md#direct-sharing-http-contracts) through the HTTP client. See [API type rules](../../../AGENTS.md#code-and-contracts). |
 | `core/notebooks/access-code-storage.ts` | Remember a verified code in `sessionStorage` under `sharpnote.accessCode:<userName>/<slug>` using normalized names. Fall back to memory if storage is unavailable. |
 | `features/notebook/AccessCodeGate.tsx` | Accept manual input and use the same notebook GET as the share link. |
 | `features/notebook/NotebookWorkspace.tsx` | Render the page tree, content and media for readers. Enable editing, upload and management only when the server reports owner access. |
 
-TanStack Query owns server lists. Scope private queries to the current account and recipient lists to the notebook as well. Keep input, submission state and validation feedback local to the sharing panel. No role selector, invitation inbox or acceptance flow.
+Private list queries are scoped to the account, and recipient lists also to the notebook. Sharing forms own their input and validation feedback. There is no role selector, invitation inbox or acceptance flow.
 
 ### Query and mutation ownership
 
@@ -43,7 +44,7 @@ Use the router for navigation state, TanStack Query for remote data and componen
 
 ## Notebook lists and pinning (NB-19 through NB-25)
 
-- In `features/home/Home.tsx`, derive the list from the URL and account state. Use `mine`, `shared`, `public`, `trash` in that order. Default to `mine` for signed-in users and `public` for visitors. Hide the tab bar for visitors and never request a private list anonymously.
+- In `features/home/use-home-notebooks.ts`, derive the list from the URL and account state. Use `mine`, `shared`, `public`, `trash` in that order. Default to `mine` for signed-in users and `public` for visitors. Hide the tab bar for visitors and never request a private list anonymously.
 - Use router navigation for explicit tab changes. Read the URL on reload and history navigation. Do not save tab selection in browser storage. Keep query results separate by account and list.
 - Show pin and unpin actions and a pinned indicator only in My notebooks. Submit the desired `isPinned` value to `PUT /api/notebooks/{id}/pin`. On 204 refresh the owned list; do not reorder a single page locally. Preserve the current state on failure and show the error. No drag handles or additional list categories.
 
@@ -82,10 +83,8 @@ Use the router for navigation state, TanStack Query for remote data and componen
 - **Reading:** send the verified code as `X-Notebook-Code` on reads that depend on it, including the page tree, page content and associated media authorization. Reuse it across page navigation and reloads in that tab. **Forget code** clears the local copy and any content accessible only through it, not the server grant.
 - **Failure:** on confirmed rejection, forget the invalid code and allow manual entry if no independent access path applies. Do not treat a network outage as a rejected code. Retry without regenerating a code or changing sharing state.
 
-## Failure handling and checks
+## Failure handling
 
 On a notebook edit conflict (409), keep the user's input and offer to reload the current notebook before resubmitting. Do not automatically replay the change. Distinguish concurrency conflicts from title and slug validation errors.
 
-Keep the username editable and explain invalid, unknown or self-targeted recipients. Prevent repeated submission while a request is pending. On a network error, keep the last confirmed list and offer retry; do not report success. Never show one account's private results after switching accounts.
-
-Test private creation without a visibility control, explicit publication, pin and unpin, trash and title confirmation. Verify that pin failures leave the list unchanged and that switching accounts discards pending forms. Test signed-out public discovery, owner sharing by username, duplicate submission, failed revoke, leaving, and read-only rendering for every non-owner access path. Test automatic link opening, manual entry, tab reload, forgetting a code, invalidation of both entry paths and the public-to-private transition. Verify that an invalid candidate is not saved on an independently authorized read and that the code never enters a login return URL.
+Keep the username editable and explain invalid, unknown or self-targeted recipients. Prevent repeated submission while a request is pending. On a network error, keep the last confirmed list and offer retry; do not report success. A failed revoke leaves the recipient visible until removal is confirmed. Never show one account's private results after switching accounts.

@@ -105,6 +105,25 @@ public class PageHandlerTests
         Assert.Matches("^intro-[a-z0-9]{6}$", retried.Value!.Slug);
     }
 
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(null, "custom")]
+    [InlineData("PK_Pages", null)]
+    [InlineData("PK_Pages", "custom")]
+    public async Task CreatePage_does_not_retry_or_report_a_slug_conflict_for_unrecognized_constraints(string? constraint, string? slug)
+    {
+        var (s, pages, access, notebook) = Setup();
+        var handler = new CreatePageCommandHandler(access, pages, pages, s.UnitOfWork, s.Clock);
+        s.UnitOfWork.OnSave = () => throw new UniqueConstraintViolationException(new InvalidOperationException(), constraint);
+
+        var result = await handler.Handle(new CreatePageCommand(notebook.Id, "Intro", null, null, slug, null), default);
+
+        Assert.Equal(1, s.UnitOfWork.SaveChangesCount);
+        Assert.Equal(1, s.UnitOfWork.DiscardChangesCount);
+        Assert.False(Assert.Single(s.UnitOfWork.Transactions).Committed);
+        Assert.Equal(CommonErrors.ConcurrencyConflict, result.Error);
+    }
+
     [Fact]
     public async Task MovePage_reorders_skips_cte_on_same_parent_handles_noop_and_rejects_cycles()
     {

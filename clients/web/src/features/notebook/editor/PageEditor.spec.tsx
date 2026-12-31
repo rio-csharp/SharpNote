@@ -115,6 +115,68 @@ describe('PageEditor', () => {
     expect(updated).toHaveBeenCalledOnce();
   });
 
+  it.each(['exact match', 'different ID', 'failed read', 'newer edit'])(
+    'checks a lost insert response without repeating the write: %s',
+    async (outcome) => {
+      const user = userEvent.setup();
+      const list = vi.spyOn(blockApi, 'list').mockResolvedValueOnce([]);
+      const updated = vi.fn();
+      const { container } = renderEditor({ onPageUpdated: updated });
+      await user.click(await screen.findByRole('button', { name: 'Edit' }));
+      const { editor } = container.querySelector<HTMLElement & { editor: Editor }>('.ProseMirror')!;
+      act(() => {
+        editor.commands.insertContent('New');
+      });
+
+      const save = vi.spyOn(blockApi, 'applyBatch').mockRejectedValue(
+        new HttpError(0, 'Network error', '/api/pages/page-1/blocks/batch', null),
+      );
+      list.mockImplementationOnce(() => {
+        if (outcome === 'failed read') return Promise.reject(new Error('offline'));
+        if (outcome === 'newer edit') editor.commands.insertContent('er');
+        const id = outcome === 'different ID' ? makeBlocks()[1]!.id : save.mock.calls[0]![1].ops[0]!.blockId!;
+        return Promise.resolve<BlockResponse[]>([
+          { id, parentBlockId: null, type: 'paragraph', content: { spans: [{ text: 'New' }] }, version: 1 },
+        ]);
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      const confirmed = outcome === 'exact match';
+      await screen.findByRole('button', { name: confirmed ? 'Edit' : 'Save' });
+      await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(editor.isEditable).toBe(!confirmed));
+      expect(updated).toHaveBeenCalledTimes(confirmed ? 1 : 0);
+      expect(save).toHaveBeenCalledOnce();
+      expect(editor.getText()).toBe(outcome === 'newer edit' ? 'Newer' : 'New');
+
+      if (outcome === 'newer edit') {
+        act(() => {
+          editor.commands.clearContent();
+        });
+        save.mockResolvedValueOnce({ results: [], pageUpdatedAtUtc: '' });
+        list.mockResolvedValueOnce([]);
+        await user.click(screen.getByRole('button', { name: 'Save' }));
+        await screen.findByRole('button', { name: 'Edit' });
+        expect(save).toHaveBeenCalledTimes(2);
+        expect(save.mock.calls[1]![1].ops).toMatchObject([
+          { op: 'delete', blockId: save.mock.calls[0]![1].ops[0]!.blockId, baseVersion: 1 },
+        ]);
+      }
+
+      if (outcome === 'failed read') {
+        list.mockRejectedValueOnce(new Error('still offline')).mockResolvedValueOnce([]);
+        await user.click(screen.getByRole('button', { name: 'Cancel' }));
+        await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
+        await user.click(await screen.findByRole('button', { name: 'Reload latest' }));
+        await waitFor(() => expect(list).toHaveBeenCalledTimes(3));
+        expect(screen.queryByText(/Saved, but/)).not.toBeInTheDocument();
+        await user.click(await screen.findByRole('button', { name: 'Reload latest' }));
+        expect(await screen.findByRole('button', { name: 'Edit' })).toBeEnabled();
+        expect(save).toHaveBeenCalledOnce();
+      }
+    },
+  );
+
   it('retries only the read after a successful write and failed refresh', async () => {
     const user = userEvent.setup();
     const blocks = makeBlocks();

@@ -2,18 +2,13 @@
 
 [Feature guide](../../README.md) · [Requirements](requirements.md) · [Frontend design](frontend-design.md) · [Architecture](../../architecture.md)
 
-## Storage boundary and removals
+## Storage boundary
 
 Only the instance operator manages the private Cloudflare R2 bucket and service credentials. First-party and MCP clients never receive bucket credentials or direct bucket URLs. SharpNote does not issue signed media read URLs.
 
-Remove legacy storage subsystems that conflict with FILE-01 and FILE-02:
+There is no per-user bucket, key vault, presigned upload or local storage fallback.
 
-- User-supplied S3 configuration (`UserStorageConfig`, `StorageConfigController`, `UserStorageConfigCommands`, `PresignUserUploadCommands`, `UserStorageSecretService`, `S3SecretProtector`, `S3SigV4Presigner`, `UserStorageResponses`, `IUserStorageServices`).
-- Personal key vault (`UserVault`, `VaultController`, `VaultCommands`, `VaultContracts`, `UserVaultServices`, `UserVaultRepository`, `UserVaultConfiguration`).
-- Server-local disk storage (`LocalFileMediaStorage`, `MediaLocalStorageGate`).
-- Self-signed media read URLs (`IMediaUrlSigner`, `HmacMediaUrlSigner`, `SignMediaUrlsCommand`, `POST /api/media/sign`).
-
-Store shared pronunciation audio (`.mp3`) in the same R2 bucket under a dedicated prefix (for example `pronunciations/`). Keep `WordPronunciation.RawPayloadJson` in PostgreSQL: words are deduplicated globally, PostgreSQL TOAST-compresses large text columns, and retaining the payload avoids re-calling the external dictionary API or making extra R2 reads.
+[Pronunciation audio](../pronunciations/backend-design.md) shares the bucket, not the per-user quota. PostgreSQL keeps the dictionary payload so repeated metadata lookups need neither an external request nor an R2 read.
 
 ## Files and dependencies
 
@@ -40,56 +35,62 @@ SharpNote.Infrastructure/
 | --- | --- | --- |
 | `Id` | `uuid` | PK; referenced externally as `/api/media/{id}` |
 | `OwnerUserId` | `uuid` | FK → `User.Id`; indexed for per-user quota sums |
-| `NotebookId` | `uuid?` | FK → `Notebook.Id`; used for notebook read/write authorization |
-| `Kind` | `varchar` | Validated media kind (`image`, `audio`, `subtitle`) |
+| `NotebookId` | `uuid?` | Indexed notebook ID, not a database FK; null means owner-only access |
+| `Kind` | `varchar(16)` | Enum name; API values (`image`, `audio`, `subtitle`) |
 | `StorageKey` | `varchar(512)` | UQ; server-assigned R2 object key |
-| `FileName` | `varchar(255)` | Original display filename |
-| `ContentType` | `varchar(128)` | Validated MIME type |
+| `FileName` | `varchar(255)` | Sanitized display filename |
+| `ContentType` | `varchar(128)` | Normalized MIME type |
 | `SizeBytes` | `bigint` | Actual bytes received |
 | `Sha256` | `varchar(64)` | Content digest used for `ETag` and integrity |
 | `CreatedAtUtc` | `timestamptz` | Registration time |
 
-Remove `StorageProvider` and `ExternalUrl` once all managed media lives in the single instance R2 bucket.
+`StorageKey` identifies the object within the instance bucket. Clients receive a media URL, not the key.
 
 ## Quota and abuse protection
 
 Compute quota directly from PostgreSQL without a separate counter table or R2 listing:
 
-- **Per-user limits:** Store `StorageQuotaBytes` (`bigint`, default `1_073_741_824` = 1 GiB) and `MaxFileSizeBytes` (`bigint`, default `20_971_520` = 20 MiB) on `User` so individual accounts can be upgraded later without code changes. Note that single-request uploads proxied through Cloudflare Free/Pro remain bounded by Cloudflare's 100 MB request-body cap.
+- **Per-user limits:** Store `StorageQuotaBytes` (`bigint`, default `1_073_741_824` = 1 GiB) and `MaxFileSizeBytes` (`bigint`, default `20_971_520` = 20 MiB) on `User` so individual accounts can be upgraded later without code changes. Proxy request limits still apply.
 - **Per-user used bytes:** `SELECT COALESCE(SUM("SizeBytes"), 0) FROM "MediaAssets" WHERE "OwnerUserId" = @userId` (backed by an index on `OwnerUserId`).
 - **Instance used bytes:** `SELECT COALESCE(SUM("SizeBytes"), 0) FROM "MediaAssets"` for the global hard cap.
 
-Serialize quota check and insert per user inside a transaction so concurrent uploads cannot exceed the user's quota. Enforce four layers of cost protection (important because Cloudflare R2 itself has no native hard spend cap — only email Budget Alerts):
+`MediaOptions.MaxFileSizeBytes` also caps each file. `MaxTotalStorageBytes` limits registered media across users. A positive `DailyUploadLimitBytes` counts assets still registered since UTC midnight, not cumulative traffic. Exceeding either instance storage limit returns `503`. These sums exclude shared pronunciation audio and objects awaiting deletion.
 
-1. **Upload gates:** Require authenticated owner (or valid upload ticket), validate MIME type, check the user's `MaxFileSizeBytes` and remaining `StorageQuotaBytes`, and enforce the instance-wide storage cap (configured via `MediaOptions`).
-2. **Rate limits:** Apply per-user and per-IP rate limits on uploads and reads at the API layer and Cloudflare WAF.
-3. **Edge & egress efficiency:** Keep the R2 bucket private. Use Cloudflare R2 ($0 egress) and serve public immutable assets (such as pronunciation audio) through Cloudflare edge caching so cache hits incur zero Class B operations.
-4. **Hard circuit breaker:** Reject new writes with `503` when instance-wide daily/monthly upload or storage ceilings are hit. Configure Cloudflare account Budget Alerts as an early warning (informational only; they do not pause R2).
+The Host limits both upload routes by authenticated user ID or, if absent, IP. This does not by itself meet FILE-04's combined user and IP limits for uploads and reads.
+
+**Proposed controls:** Supplement API limits with Cloudflare WAF rules and add a monthly write cutoff. Budget alerts would warn operators, not stop writes.
 
 ## Delivery and HTTP caching
 
-Serve notebook media through `GET /api/media/{id}` after verifying `MediaAsset.NotebookId` against notebook read access rules (owner, public, shared, or access code; reject trashed notebooks with `404`).
+`MediaAccessEvaluator` permits only the asset owner to read unbound media. For notebook media, serve through `GET /api/media/{id}` after verifying `MediaAsset.NotebookId` against notebook read access rules (owner, public, shared, or access code; reject trashed notebooks with `404`).
 
-- **Notebook media (`/api/media/{id}`):** Return `ETag: "<sha256>"` and `Cache-Control: private, no-cache`. Handle `If-None-Match` by returning `304 Not Modified` with zero body and zero R2 reads after authorization passes. Never mark potentially private media as `public` so Cloudflare never caches it across users and revoking access takes effect immediately.
-- **Pronunciation audio:** Public, immutable, globally shared. Serve with `Cache-Control: public, max-age=31536000, immutable` and `ETag`.
+When deployed, `deploy/media-worker` calls the Host's worker-only `GET /api/media/{id}/authorize` before streaming notebook media from R2. A matching validator can end the request there. Direct Host reads use the same access check.
+
+- **Notebook media (`/api/media/{id}`):** Return `ETag: "<sha256>"` and `Cache-Control: private, no-cache`. Handle `If-None-Match` by returning `304 Not Modified` with zero body and zero R2 reads after authorization passes. Never mark potentially private media as `public` so Cloudflare never caches it across users and each new HTTP request checks current access. This does not invalidate blobs already loaded by the client.
+- **Pronunciation audio:** Public, immutable, globally shared. The media worker caches public audio at the edge. Serve with `Cache-Control: public, max-age=31536000, immutable` and `ETag`.
 
 ## Write flow and orphan cleanup
 
 ```text
-UploadMediaCommandHandler → validate auth, type, size, quota
+UploadMediaCommandHandler → check owner, optional notebook, declared size and media kind
+  → stage to a temporary file, count bytes, compute SHA-256 and precheck limits
   → allocate Id and StorageKey
   → IMediaStorage → S3MediaStorage → write object to R2
-  → PostgreSQL → insert MediaAsset metadata
-  → return assetId, url (/api/media/{id}), fileName, contentType, sizeBytes
+  → PostgreSQL transaction → lock and recheck the notebook if present
+  → acquire the instance quota lock, lock the owner, recheck limits and insert MediaAsset
+  → return id, kind, url (/api/media/{id}), fileName, contentType, sizeBytes, createdAtUtc
 ```
 
-- If permission, validation, or quota fails, do not write to R2.
-- If the R2 write fails, return an error and never fall back to local disk.
-- If metadata commit fails after the R2 write, immediately attempt best-effort `DeleteObject`.
-- Do not build a scheduled orphan-object reconciliation job or real-time block-to-media reference table yet; defer periodic cleanup until storage growth justifies it. Unreferenced assets remain counted against the owner's quota until manually deleted (`DELETE /api/media/{id}`) or removed with their notebook.
+- `MediaFileRules` rejects `.md` filenames regardless of case. For other files it resolves the type by extension, falling back to the supplied MIME type. It does not inspect the file contents.
+- Failed prechecks prevent an R2 write. A failed R2 request returns an error without a local fallback. The handler attempts to remove the temporary file in `finally`.
+- After an R2 write, a rejected recheck or confirmed rollback permits immediate cleanup. A lost commit acknowledgment is different: the metadata may already exist. The current exception handler attempts deletion even in this case, risking a broken reference. An uncertain outcome requires checking the committed record before deleting the object.
+- Removing a reference from note text does not free quota. Owner deletion (`DELETE /api/media/{id}`) and permanent notebook deletion remove metadata and enqueue object keys in the same database save. `PendingMediaDeletionWorker` retries failed R2 deletions with backoff. This queue does not scan for orphan objects or track block references.
 
 ## Open questions
 
-- Concrete default values for the instance-wide storage cap and daily/monthly circuit breaker limits.
-- Background cleanup mechanism when deleting a notebook permanently with many associated R2 objects.
-- Whether individual upgraded accounts exceeding Cloudflare's 100 MB single-request proxy limit should use a separate upload path in the future.
+- Which layer enforces the combined user and IP limits in FILE-04 for reads and uploads?
+- Should revocation affect only future requests or also [blobs already held by an open client](frontend-design.md)?
+
+- Which instance storage and daily/monthly limits should operators adopt? The current `MediaOptions` defaults (100 GiB total, daily limit disabled) do not settle this policy.
+- How should background cleanup scale for permanent deletion of notebooks with many objects?
+- Whether individual upgraded accounts exceeding the proxy's single-request limit (for example, 100 MB) should use a separate upload path in the future.
