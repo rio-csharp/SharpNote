@@ -4,7 +4,7 @@ SharpNote is a personal notebook for managing knowledge. Users can work on sever
 
 ## Feature guide
 
-Read **Requirements** for user behavior and acceptance scenarios. **Frontend** describes client state, files and interactions. **Backend** describes services, data and API contracts. Describe the product and its decisions directly. Put source-code comparisons, migration steps, deployment changes and regression checks in the implementation handoff, not in feature requirements or designs.
+Start with **Requirements** for user behavior and acceptance scenarios. **Frontend** explains client state and interactions. **Backend** covers use cases, data and API contracts. These documents describe intended behavior, not a release checklist. A proposal is not a commitment or evidence that a feature has shipped.
 
 | Feature | Requirements | Frontend | Backend |
 | --- | --- | --- | --- |
@@ -20,14 +20,12 @@ Read **Requirements** for user behavior and acceptance scenarios. **Frontend** d
 | File storage | [Requirements](features/storage/requirements.md) | [Frontend](features/storage/frontend-design.md) | [Backend](features/storage/backend-design.md) |
 | MCP file uploads | [Requirements](features/mcp-uploads/requirements.md) | [Frontend](features/mcp-uploads/frontend-design.md) | [Backend](features/mcp-uploads/backend-design.md) |
 
-The notebook documents cover creation, publishing, read-only sharing, lists, trash and permanent deletion. The storage and MCP upload documents define access boundaries; transfer and cleanup details remain proposals.
+For file uploads, distinguish the [ticket and transfer flow](features/mcp-uploads/backend-design.md) from [storage and cleanup](features/storage/backend-design.md). Both describe current mechanisms as well as decisions that are still open.
 
 ## Development and releases
 
-Use `develop` for day-to-day work. Pushes to `develop` target the test environment. Reserve `main` for intentional production releases. See [deployment](deployment.md) for the release workflow.
-
-[Shared architecture](architecture.md) · [Deployment](deployment.md)
+See [AGENTS.md](../AGENTS.md) for development rules, [shared architecture](architecture.md) for boundaries across features, and [deployment](deployment.md) for environment setup, releases and recovery.
 
 ## Adding a feature
 
-Under `features/<feature-name>/`, keep a single shared `requirements.md` and two technical documents: `frontend-design.md` and `backend-design.md`. Write all three in English. Add one row above. Keep requirement IDs stable, link to shared rules rather than copying them, and mark unresolved decisions as open questions.
+Each row in the guide links to one feature directory with shared requirements and separate frontend and backend designs. See [documentation conventions](../AGENTS.md#documentation) for the file layout and when to update it.

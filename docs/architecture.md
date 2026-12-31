@@ -28,7 +28,9 @@ MCP clients         → MCP tool adapter ┴→ Application use case → Domain 
 - **Host** wires interfaces to infrastructure implementations in `Program.cs`. `Hosting/AuthenticationExtensions.cs` separates first-party, OAuth and PAT credentials. `Controllers/` handles HTTP; `Mcp/` adapts MCP calls.
 - **Application** owns use cases, transaction boundaries, and interfaces. It does not call EF Core or S3 directly. **Domain** owns entities and state rules.
 - **Infrastructure** implements persistence, token services and storage. `Persistence/SharpNoteDbContext.cs` and `Persistence/Configurations/` define database access, keys and constraints.
-- **Web** calls the HTTP API from `clients/web/src/`. Generate DTOs from OpenAPI with `npm run api:types` into `core/api/`. Import them from `@core/api`; do not handwrite request or response interfaces.
+- **Web** calls the HTTP API from `clients/web/src/`. See the [API contract rules](../AGENTS.md#code-and-contracts) for generated types.
+
+The built-in [AI assistant](features/ai-chat/backend-design.md) also calls application tools. Its permission mode limits what it can do on behalf of the signed-in user. It does not need an external MCP credential.
 
 ## Access boundaries
 
@@ -50,7 +52,7 @@ OAuth and PAT credentials work only on endpoints that explicitly accept them. Ac
 | Media: GET /api/media/quota | Yes | Read | Read |
 | Media: POST /api/media, DELETE /api/media/{id} | Yes | Write | Write |
 
-The listed scopes are minimums. Manage includes Write and Read, not access to first-party management APIs. Public resources, browser consent, token exchange and upload tickets have separate access rules. Upload tickets do not grant media read access. Media reads follow the [storage access rules](features/storage/backend-design.md); SharpNote does not sign media read URLs.
+The listed scopes are minimums. Manage includes Write and Read, not access to first-party management APIs. Public resources, browser consent, token exchange and upload tickets have separate access rules. Upload tickets do not grant media read access. Media reads follow the [storage access rules](features/storage/backend-design.md); SharpNote does not sign media read URLs. When the [Media Worker](deployment.md#55-media-worker) serves a file, the backend still decides whether the caller may read it. [Pronunciation audio](features/pronunciations/backend-design.md) is public and has a separate cache policy.
 
 ## Reading the designs
 
