@@ -57,10 +57,11 @@ systemctl restart chronyd && chronyc tracking
 
 ### 1.2 Data Disk
 
-Format the 60 GB data disk as XFS and mount it at `/data`. Use the UUID in `/etc/fstab`:
+This example assumes a new, empty data disk. **Formatting destroys existing data.** Verify the device and mount points with `lsblk -f` first. Replace `/dev/vdb` with the verified device. If the disk already holds data, skip formatting and confirm the mount and backup before proceeding.
 
 ```bash
-mkfs.xfs -f /dev/vdb
+mkfs.xfs /dev/vdb
+lsblk -f /dev/vdb
 mkdir -p /data
 # Replace the matching line in /etc/fstab with: UUID=<uuid> /data xfs defaults 0 0
 systemctl daemon-reload && mount -a
@@ -118,7 +119,7 @@ If the host has swap, tell kubelet not to fail on it:
 ```bash
 mkdir -p /etc/rancher/k3s
 cat > /etc/rancher/k3s/config.yaml <<'EOF'
-write-kubeconfig-mode: "0644"
+write-kubeconfig-mode: "0600"
 kubelet-arg:
   - "fail-swap-on=false"
 EOF
@@ -132,6 +133,8 @@ systemctl is-active k3s
 k3s kubectl get nodes
 k3s kubectl get pods -A
 ```
+
+Keep the k3s admin kubeconfig private. Configure the deployment account's access to the release namespace separately. Verify that Helm can reach the intended cluster from a non-interactive SSH session as `SSH_USER`; the workflow does not upload a kubeconfig.
 
 ### 3.3 Tooling
 
@@ -194,7 +197,7 @@ systemctl restart postgresql-19
 - Pull requests never deploy or publish images. PRs to `develop` run checks and builds. PRs to `main` require a successful `test` deployment of the exact PR head from `develop` and reuse that verification.
 - On `main`, pushes and manual runs must match the tested SHA or the exact Git tree of a successful `develop` deployment among the ten recent test deployments. A merge that changes the tree must go through test again. Only this verified path accepts skipped checks. Both image jobs must still succeed.
 - CI requires PostgreSQL 17 for integration tests, including the populated upgrade from `20261222160251_RefactorBlocksAndStorage`. It does not support upgrading obsolete identity or storage layouts. Never rewrite applied migrations or edit `__EFMigrationsHistory` to make a check pass.
-- Chart validation uses synthetic settings and a Release build. It starts a Production host on loopback, verifies Host filtering, liveness and the expected readiness failure with an unreachable fixture database. A separate Development host exports OpenAPI with Host `localhost:5080`. CI checks the Worker metadata contract and regenerates `clients/web/src/core/api/` with `pnpm api:types`; new, removed or changed files fail CI. Regenerate locally from a running Development API before committing a contract change.
+- Chart validation uses synthetic settings and a Release build. It starts a Production host on loopback, verifies Host filtering, liveness and the expected readiness failure with an unreachable fixture database. A separate Development host exports OpenAPI with Host `localhost:5080`. CI checks the Worker metadata contract and regenerates the web API types from that export. New, removed or changed files fail CI. See [API contract rules](../AGENTS.md#code-and-contracts) for local generation.
 
 ### 5.2 Configuration per Environment
 
@@ -296,4 +299,4 @@ Follow the same steps on the production server with these differences:
 - Create (or reuse) a Cloudflare Tunnel and add the production hostnames (for example `csharp.host`, `api.csharp.host`) as Routes pointing to that server's Traefik.
 - Generate all secrets fresh (JWT signing key, access code key, database password, CI SSH key). Do not reuse the test secrets.
 - Fill in the corresponding Secrets/Variables in the GitHub `production` environment. Required reviewers are recommended for production.
-- Make sure every production prerequisite is ready before the first push to `main`.
+- Verify production prerequisites before merging the first `develop` → `main` pull request.
