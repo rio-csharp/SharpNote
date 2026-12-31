@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { onlineManager, useMutation } from '@tanstack/react-query';
 import { history } from '@tiptap/pm/history';
 import type { Editor } from '@tiptap/react';
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
@@ -202,6 +202,7 @@ export function usePageEditorSave({
         editor.view.dispatch(tr);
       }
 
+      const submitted = editor.state.doc;
       const flat = docToFlatBlocks(editor.getJSON());
       const ops = diffBlocksToOps(baselineRef.current, flat);
 
@@ -209,8 +210,23 @@ export function usePageEditorSave({
         throw new BatchLimitError(ops.length);
       }
 
-      if (ops.length > 0) {
+      if (ops.length === 0) return;
+
+      try {
         await blockApi.applyBatch(pageId, { ops });
+        return undefined;
+      } catch (error) {
+        if (!(error instanceof HttpError) || error.status !== 0) throw error;
+        if (editor.isDestroyed || !onlineManager.isOnline()) throw error;
+
+        const latest = await onRefetchBlocks();
+        if (editor.isDestroyed || !latest.ok || !latest.data || hasBlockChanges(latest.data, flat)) throw error;
+        if (editor.state.doc !== submitted) {
+          baselineRef.current = latest.data;
+          drafts.schedule(editor, latest.data);
+          throw error;
+        }
+        return latest;
       }
     },
     onMutate: () => {
@@ -221,9 +237,8 @@ export function usePageEditorSave({
         editor.setEditable(false, true);
       }
     },
-    onSuccess: async () => {
-      localDirtyCountRef.current = 0;
-      const refreshed = await onRefetchBlocks();
+    onSuccess: async (verified) => {
+      const refreshed = verified ?? (await onRefetchBlocks());
       setSyncFailed(!refreshed.ok);
       drafts.remove();
       localDirtyCountRef.current = 0;
@@ -423,7 +438,9 @@ export function usePageEditorSave({
   }
 
   function handleReloadSync(): void {
-    void onRefetchBlocks().then((result) => setSyncFailed(!result.ok));
+    void onRefetchBlocks().then((result) => {
+      if (result.ok) setSyncFailed(false);
+    });
   }
 
   return {
