@@ -615,31 +615,39 @@ public sealed class AiChatService(
             );
         }
 
-        var batchResults = new (string Result, bool IsError)[batchCount];
-        await Parallel.ForEachAsync(
-            Enumerable.Range(0, batchCount),
-            new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrentReadOnlyToolCalls, CancellationToken = cancellationToken },
-            async (offset, ct) =>
-            {
-                var call = calls[order[startIndex + offset]];
-                var toolName = call.Name ?? "";
-                batchResults[offset] = await toolInvoker.ExecuteAsync(state.ToolsByName, toolName, call.Arguments, state.Mode, ct);
-            }
-        );
-
-        for (var offset = 0; offset < batchCount; offset++)
+        var batchResults = new (string? Result, bool IsError)[batchCount];
+        try
         {
-            var id = order[startIndex + offset];
-            var toolName = calls[id].Name ?? "";
-            var (result, _) = batchResults[offset];
-
-            state.ChatMessages.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(id, result)]));
-            sessionRepository.AddMessage(
-                AiMessage.CreateTool(state.Session.Id, state.NextSequence++, id, toolName, result, timeProvider.GetUtcNow())
+            await Parallel.ForEachAsync(
+                Enumerable.Range(0, batchCount),
+                new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrentReadOnlyToolCalls, CancellationToken = cancellationToken },
+                async (offset, ct) =>
+                {
+                    var call = calls[order[startIndex + offset]];
+                    var toolName = call.Name ?? "";
+                    batchResults[offset] = await toolInvoker.ExecuteAsync(state.ToolsByName, toolName, call.Arguments, state.Mode, ct);
+                }
             );
         }
+        finally
+        {
+            var firstSequence = state.NextSequence;
+            for (var offset = 0; offset < batchCount; offset++)
+            {
+                var id = order[startIndex + offset];
+                var toolName = calls[id].Name ?? "";
+                if (batchResults[offset].Result is not { } result)
+                    continue;
 
-        await SaveOrThrowConflictAsync(CancellationToken.None);
+                state.ChatMessages.Add(new ChatMessage(ChatRole.Tool, [new FunctionResultContent(id, result)]));
+                sessionRepository.AddMessage(
+                    AiMessage.CreateTool(state.Session.Id, state.NextSequence++, id, toolName, result, timeProvider.GetUtcNow())
+                );
+            }
+
+            if (state.NextSequence != firstSequence)
+                await SaveOrThrowConflictAsync(CancellationToken.None);
+        }
 
         for (var offset = 0; offset < batchCount; offset++)
         {

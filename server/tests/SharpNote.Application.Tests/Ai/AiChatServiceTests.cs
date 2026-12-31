@@ -1101,6 +1101,7 @@ public sealed class AiChatServiceTests
     {
         public Task SaveChangesAsync(CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             repo?.RecordSave();
             return Task.CompletedTask;
         }
@@ -1269,6 +1270,66 @@ public sealed class AiChatServiceTests
         Assert.Equal(["c1", "c2", "c3", "c4", "c5"], finishedIds);
         Assert.Equal(2, batchEntered[0]);
         Assert.Equal(2, batchEntered[1]);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public async Task Cancellation_during_parallel_reads_saves_only_completed_results_once(int completed)
+    {
+        using var cts = new CancellationTokenSource();
+        var lastStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocked = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var count = AiChatService.MaxConcurrentReadOnlyToolCalls + completed;
+        var readTool = AIFunctionFactory.Create(
+            (int id, CancellationToken ct) =>
+            {
+                if (completed == 1 && id == 1)
+                    return Task.FromResult("completed");
+                // Each call beyond the worker limit requires a completed read.
+                if (id == count - 1)
+                    lastStarted.SetResult();
+                return blocked.Task.WaitAsync(ct);
+            },
+            "read_note"
+        );
+        var calls = Enumerable
+            .Range(0, count)
+            .Select(i => (AIContent)new FunctionCallContent($"c{i}", "read_note", new Dictionary<string, object?> { ["id"] = i }))
+            .ToArray();
+        var client = new FakeChatClient([
+            [new ChatResponseUpdate { Role = ChatRole.Assistant, Contents = calls }],
+        ]);
+        var repo = new InMemoryAiSessionRepository();
+        var service = CreateService(client, new FakeToolProvider("Use tools.", [readTool], readOnly: _ => true), repo);
+        var sessionId = Guid.Empty;
+
+        async Task StreamAsync()
+        {
+            await foreach (var item in service.StreamMessageAsync(NotebookId, null, "Read", null, AiPermissionMode.Read, cts.Token))
+            {
+                if (item.Type == "session.ready")
+                    sessionId = GetGuidProperty(item.Data, "sessionId");
+            }
+        }
+
+        var stream = StreamAsync();
+        await lastStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var saves = repo.SaveCount;
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => stream);
+
+        Assert.Equal(saves + (completed == 0 ? 0 : 1), repo.SaveCount);
+        var messages = await repo.ListMessagesAsync(sessionId, CancellationToken.None);
+        if (completed == 0)
+        {
+            Assert.DoesNotContain(messages, m => m.Role == "tool");
+            return;
+        }
+
+        var result = Assert.Single(messages, m => m.Role == "tool");
+        Assert.Equal("c1", result.ToolCallId);
+        Assert.Contains("completed", result.Content);
     }
 
     [Fact]
