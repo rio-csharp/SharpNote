@@ -1,12 +1,13 @@
 # Search — Frontend design
 
-See [requirements](requirements.md) and [backend contracts](backend-design.md). Use generated API types from `@core/api` (`SearchNoteHitResponse`, `SearchNotesResponse`).
+See [requirements](requirements.md) and [backend contracts](backend-design.md).
 
-## Client responsibilities
+## Scope and access
 
-| File | Responsibility |
-| --- | --- |
-| `clients/web/src/core/search/search-api.ts` | Call `GET /api/search` with `auth: 'optional'` when `notebookId` is provided (passing `X-Notebook-Code` when present) and `auth: 'required'` for global search. |
-| `clients/web/src/core/search/SearchModal.tsx` | Trigger debounced searches, cancel stale requests via `AbortSignal`, allow switching between current-notebook and global scope, and navigate directly to the matched page (and block when present). |
-| `clients/web/src/core/search/SearchHitParts.tsx` | Render notebook/page context and highlighted snippet returned by the server. |
-| `clients/web/src/core/query/notebook-cache.ts` | Invalidate both notebook-scoped (`['notes-search', notebookId]`) and global (`['notes-search', null]`) search caches after page content saves, imports, and AI workspace mutations. |
+The modal defaults to the current notebook when available. Notebook search allows an anonymous request and sends the notebook code, if present, in `X-Notebook-Code`. Global search requires sign-in and does not use a notebook code.
+
+## Results and freshness
+
+- The client debounces input and passes an abort signal to the request. Enter cannot open an old result while the typed query differs from the submitted one.
+- Results show notebook and page context and highlight the query in the returned text. A title hit opens the page; a body hit targets the matched block.
+- Cache keys distinguish notebook and global searches. Notebook keys include the access-code version, never the plaintext code. Saves, imports and AI workspace changes invalidate both the affected notebook and global search results.

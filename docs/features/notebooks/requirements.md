@@ -43,7 +43,7 @@ Reading through one route does not confer access through another. Ending a direc
 | --- | --- |
 | NB-11 | Only the owner can move an active notebook to the trash or restore it. Moving it to the trash preserves its content. |
 | NB-12 | Moving a notebook to the trash makes it private, revokes all direct shares and invalidates its access code and share link. |
-| NB-13 | Restore the notebook as private. Neither publication, direct grants nor the previous access code return. The owner must explicitly publish or share again. |
+| NB-13 | A restored notebook is private. Publication, direct grants and the previous access code do not return. The owner must explicitly publish or share again. |
 | NB-14 | Keep trashed notebooks until the owner permanently deletes them. There is no automatic expiry. |
 | NB-15 | Files in trashed notebooks still count toward the owner's storage quota. Moving a notebook to the trash does not free space. Quota is released only as storage is actually freed. |
 | NB-16 | The owner can inspect metadata in the trash, restore the notebook or permanently delete it. Nobody, including the owner, can open, search within or edit its content while it is in the trash. |
@@ -60,7 +60,7 @@ Reading through one route does not confer access through another. Ending a direc
 | NB-22 | Shared with me lists active direct account grants only. Opening a share link or entering a code does not add a notebook. |
 | NB-23 | A directly shared notebook stays in Shared with me when published. It can appear in both shared and public lists. |
 | NB-24 | Owners can pin and unpin their own active notebooks. Show pinned notebooks first in My notebooks. Pinning is private, does not change the last-updated time and does not affect any other list. No manual reordering or separate pinned list. |
-| NB-25 | Do not add separate categories for recent visits, favorites, archived notebooks, tags or custom groups. |
+| NB-25 | Recent visits, favorites, archives, tags and custom groups are not separate lists. |
 
 ## List search, ordering and pagination
 
@@ -104,7 +104,6 @@ Notebook readers cannot edit, manage other readers or publish content. Collabora
 - An authorized MCP client can trash and restore the owner's notebook. Even with Manage scope it has no permanent-delete tool and cannot use the first-party deletion endpoint.
 - Move a notebook with files to the trash. Verify that quota usage does not decrease. Restore without a second confirmation.
 - Attempt permanent deletion of an active notebook and verify that it remains intact. In the trash, verify that an incomplete title cannot confirm deletion. Delete one notebook and verify that its title and slug are reusable and other trashed notebooks remain intact.
-
 - Trash a public notebook with a direct recipient. It disappears from public discovery and the recipient's shared list. Restore it and verify that only the owner can read it.
 - Trash a private notebook shared by code. Neither the old code nor the old share link works after restoration.
 - Leave a notebook in the trash for an extended period. Its metadata remains visible to its owner, but direct page URLs, content searches and MCP requests cannot reveal its contents. Restore it to read its pages again.

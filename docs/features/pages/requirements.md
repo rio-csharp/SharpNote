@@ -29,7 +29,7 @@ Every saved page requires a title of 1–200 characters after trimming leading a
 A page has a readable, flat address: `/n/{userName}/{notebookSlug}/{pageSlug}`. The page slug is unique within the notebook, including pages in trash. It contains at most 80 characters: lowercase ASCII letters and digits in groups separated by single hyphens. Parent paths are not part of the URL.
 
 - Web creation asks only for a title. The REST API and MCP may supply an explicit slug at creation. Reject invalid or taken explicit slugs rather than silently substituting a different address.
-- Generate the slug from the title when none is supplied. Use a random suffix for collisions and a random fallback such as `page-8k3mx7` when the title yields no usable characters. Keep the result within the length limit. Do not require sequential numbering, translation or transliteration.
+- Generate the slug from the title when none is supplied. Use a random suffix for collisions and a random fallback such as `page-8k3mx7q2` when the title yields no usable characters. Keep the result within the length limit. Do not require sequential numbering, translation or transliteration.
 - Renaming a page, moving it within its notebook or changing an ancestor's address leaves its slug unchanged. The owner can explicitly change the page address. Warn that old links will stop pointing to this page and the old address may be reused. Release the old slug immediately without an alias or redirect.
 - Trash reserves the slug, restore preserves it and permanent deletion releases it.
 
@@ -101,7 +101,7 @@ Only the owner using a first-party client can permanently delete a page subtree,
 - Restore a trash entry without a confirmation step.
 - Always confirm permanent deletion. Identify the selected page and the full descendant count, warn that deletion is irreversible and do not require typing the title.
 
-A permanent deletion confirmation applies only to the selected occurrence in trash. If someone restores the page and trashes it again, an earlier confirmation cannot delete the new entry. Refresh the list and require a new confirmation.
+A permanent deletion confirmation covers one stay in trash, not just a page ID. If the page is restored and trashed again, the old confirmation cannot delete the new entry. The owner sees the refreshed list and must confirm again.
 
 **Acceptance:** Open a deletion confirmation in one tab, restore the branch in another, add a child and trash the branch again. Confirm in the first tab. The new branch and child must survive, and the refreshed entry must show the new count.
 

@@ -36,12 +36,10 @@ The three tables use seven indexes, including their primary keys. `Notebooks` ha
 | NB-T06 | Trim titles before persistence and preserve the display case. Create a unique expression index on `Notebooks ("OwnerId", lower("Title"))`. Use PostgreSQL's same case conversion and collation for conflict checks. |
 | NB-T07 | Enforce uniqueness on `Notebooks ("OwnerId", "Slug")` using the normalized lowercase slug. |
 | NB-T08 | Use the leading owner key of the unique indexes to support owned and trash queries. Neither list needs a dedicated ordering index. |
-| NB-T09 | Index public discovery with `("UpdatedAtUtc" DESC, "Id" DESC) WHERE "Visibility" = 'Public' AND "TrashedAtUtc" IS NULL` on `Notebooks`. This partial index does not supply the computed activity order. Check its usefulness against representative public queries. |
+| NB-T09 | Index public discovery with `("UpdatedAtUtc" DESC, "Id" DESC) WHERE "Visibility" = 'Public' AND "TrashedAtUtc" IS NULL` on `Notebooks`. This partial index does not supply the computed activity order. |
 | NB-T10 | Use literal substring filters without notebook-specific trigram GIN indexes on title or description. |
 | NB-T11 | Use the `NotebookShares` primary key `("NotebookId", "RecipientId")` and one secondary index `("RecipientId", "GrantedAtUtc" DESC, "NotebookId" DESC)`. |
 | NB-T12 | Use `NotebookAccessCodes."NotebookId"` as both primary key and foreign key to the notebook. No separate ID or secondary index is needed. |
-
-Verify the physical indexes in PostgreSQL, including the expression and partial predicate. Test concurrent title and slug conflicts, and inspect the public list query plan with representative data before drawing performance conclusions.
 
 ## Metadata and addresses (NB-06 through NB-10)
 
@@ -82,7 +80,7 @@ Verify the physical indexes in PostgreSQL, including the expression and partial 
 | NB-T47 | Activity reflects current data, not an audit trail. It may move backward when the newest page is no longer included. |
 | NB-T48 | Do not synchronize activity through triggers, interceptors, domain events, background jobs or materialized summaries. |
 
-In the read stores, use a single SQL projection with a correlated latest-page lookup. For owned and public lists, compute activity across matching notebooks before ordering and pagination. Do not fetch pages per notebook in application code. Verify query plans with representative data: the page index supports individual lookups, not the final cross-notebook sort. Accept this query cost without precomputing activity.
+The read stores project activity in one SQL query using a correlated latest-page lookup. Owned and public lists compute activity before ordering and pagination. The page index supports each notebook lookup, not the final sort across notebooks.
 
 ### Notebook concurrency and transactions
 
@@ -95,7 +93,7 @@ In the read stores, use a single SQL projection with a correlated latest-page lo
 | NB-T53 | For visibility changes, access-code management, owner grants and revocations, trash and permanent deletion, lock the target notebook with `FOR NO KEY UPDATE` inside the transaction. Validate current ownership and state under the lock before dependent writes. Commit all changes together. |
 | NB-T54 | For detected write conflicts, roll back and return 409. Do not automatically merge, overwrite or retry the conflicting change. Duplicate grants retain their specified idempotent behavior. |
 
-Test publication against code issuance, trash against sharing, and permanent deletion against restoration. A successful restore must not be followed by deletion based on a stale trash check.
+Concurrent publication and code issuance cannot leave a public notebook with a code. Concurrent sharing and trash cannot leave a trashed notebook with a grant. Restore and permanent deletion are mutually exclusive outcomes for the same trash entry. A deletion cannot proceed on a stale trash check after restoration.
 
 ## Files and dependencies
 
@@ -121,8 +119,9 @@ Paths are relative to each project under `server/src/`.
 ### Read and list responses
 
 - The common list summary contains `id`, `ownerUserName`, `ownerDisplayName`, `slug`, `title`, nullable `description` and `icon`, `visibility` and `lastActivityAtUtc`. Only the owned active list includes `isPinned`. Trash summaries include `trashedAtUtc`. Public and shared summaries never reveal private pin preferences.
-- A saved notebook response contains the notebook identity, owner names, metadata, visibility and the stored `createdAtUtc` and `updatedAtUtc`. These are not the computed list activity. Read responses also report `accessKind`: `owner`, `public`, `shared` or `access-code`. No response exposes a collaborator role.
+- A saved notebook response contains the notebook identity, owner names, metadata, visibility and the stored `createdAtUtc` and `updatedAtUtc`. These are not the computed list activity. `NotebookReadResponse` values from ID and by-URL reads also report `accessKind`: `owner`, `public`, `shared` or `access-code`. No response exposes a collaborator role.
 - `GET /api/notebooks/{id}` is an authenticated read. `GET /api/notebooks/by-url/{userName}/{slug}` supports anonymous reads. Evaluate access to the resolved notebook before returning details. Only the dedicated owner code endpoints return access-code plaintext.
+- `GET /api/notebooks/public/{userName}/{slug}` is a public-only lookup. It returns `NotebookResponse` without `accessKind` for an active public notebook and 404 otherwise.
 
 ## Filtering and pagination (NB-26 through NB-34)
 
@@ -161,7 +160,7 @@ Use notebook ID descending as the final tie-breaker in every list. Return an emp
 | NB-T19 | Reuse an authorization decision only within one request for the same caller, resource and operation while its inputs remain valid. Do not cache grants across requests. |
 | NB-T20 | Enforce OAuth or PAT scopes at the MCP boundary independently of notebook authorization. Both checks must succeed. A Manage scope does not confer ownership. |
 
-A public notebook can also appear in a recipient's shared list. Its read result is Public for that recipient. If the owner makes it private again, the same recipient reads through Shared while the grant remains active. Test this transition, denial after revocation, and the absence of share lookups on public reads.
+A public notebook can also appear in a recipient's shared list. Its read result is Public for that recipient. If the owner makes it private again, the same recipient reads through Shared while the grant remains active.
 
 - A private notebook is not publicly discoverable. A visitor may read a public notebook without signing in. Public discovery and direct grants are separate queries.
 - Reject ordinary reads of trashed notebooks. For an active notebook, use the read evaluator for the notebook, page tree, pages and associated media. A valid direct share needs no additional code.
@@ -192,14 +191,12 @@ A public notebook can also appear in a recipient's shared list. Its read result 
 | NB-T30 | Bind each encrypted code to its immutable notebook ID as associated data. A slug change does not require re-encryption. |
 | NB-T31 | Reserve `AccessCodeEncryption` keys exclusively for notebook codes. Media upload tickets and other services must not depend on these options or reuse the keys. |
 | NB-T32 | `KeyId` names the active `Key`. Encrypt only with the active key. Store the format version, key ID and Base64-encoded nonce, tag and ciphertext in `ProtectedCode`. Resolve the indicated key from the active key or the read-only `PreviousKeys` dictionary. |
-| NB-T33 | Operators rotate keys manually. Retain keys needed by stored records and restorable backups. There is no automatic rotation or background re-encryption job. Treat compromise separately from routine rotation. |
+| NB-T33 | Operators rotate keys manually. Retain keys needed by stored records and restorable backups. There is no automatic rotation or background re-encryption job. Treat compromise separately from routine rotation. Routine key rotation preserves existing codes and links while the corresponding keys remain available. |
 | NB-T34 | Provide all key settings through environment variables or Kubernetes Secrets. Support historical keys in Helm. The `appsettings.json` template contains empty `KeyId` and `Key` strings and an empty `PreviousKeys` object. Never commit real keys. |
 | NB-T35 | Validate at startup. Reject missing or invalid active settings, invalid historical entries and active/historical key ID collisions. Keys must decode from Base64 to exactly 32 bytes. |
 | NB-T36 | Isolate an unreadable credential. Preserve the row, log a diagnostic without secrets and deny code-dependent reads with the generic 404. Allow independent access. Tell the owner the code is unavailable and allow explicit regeneration or disable without decrypting the old value. |
 | NB-T37 | Store no additional code hash. Decrypt only when needed and compare canonical code bytes in fixed time. Do not cache plaintext on the server. |
 | NB-T38 | `NotebookAccessCodes` has four required fields: `NotebookId` uuid PK/FK, `ProtectedCode` text, `CreatedAtUtc` and `UpdatedAtUtc` timestamptz. Insert on enable, replace the ciphertext and update time on regeneration, and physically delete on disable, publication or trash. No credential history. |
-
-Check active and historical key reads, notebook binding, rotation without changing links, rejected startup configuration and owner recovery from an unreadable record.
 
 ### Owner operations
 
@@ -236,9 +233,7 @@ All paths below are relative to `/api/notebooks` and require first-party authent
 3. Insert the grant atomically. Duplicate requests, including concurrent requests, return the same grant without changing its original timestamp. Do not expose a database constraint error.
 4. For revoke or leave, delete only the matching pair. Derive the recipient from the authenticated caller on leave. After commit, the next list and read requests must reflect the change. Re-evaluate any independent read path rather than treating revocation as a global ban.
 
-Test both directions of removal, cross-account isolation, concurrent duplicate grants, rejected writes by readers and the absence of account grants for anonymous readers.
-
-## Errors and acceptance checks
+## Errors
 
 Use the shared problem response with a stable code. Map invalid fields to 400 and missing first-party credentials to 401. Use 404 `notebook_not_found` for missing or inaccessible notebooks. For an authorized owner, distinguish these 409 cases:
 
@@ -248,5 +243,3 @@ Use the shared problem response with a stable code. Map invalid fields to 400 an
 | `notebook_in_trash`, `notebook_not_in_trash` | Refresh the affected list and present the actions valid for its current state. |
 | `notebook_public_access_code_not_allowed` | Refresh visibility before presenting code controls. |
 | `concurrency_conflict` | Keep unsaved input; offer reload without automatically replaying the write. |
-
-Verify the [acceptance scenarios](requirements.md#acceptance-scenarios) through the relevant HTTP and MCP entry points. Test that creation never publishes, duplicate pin requests are idempotent, private fields stay out of public results and MCP cannot permanently delete even via direct invocation. Use isolated PostgreSQL for constraint, ordering, transaction and concurrency tests.

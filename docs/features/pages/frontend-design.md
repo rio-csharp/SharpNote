@@ -1,19 +1,19 @@
 # Pages & Hierarchy — Frontend design
 
-See [requirements](requirements.md) and [backend contracts](backend-design.md). Work within the existing notebook workspace and use generated API types from `@core/api`.
+[Requirements](requirements.md) · [Backend contracts](backend-design.md) · [API type rules](../../../AGENTS.md#code-and-contracts)
 
 ## Workspace responsibilities
 
 | Decision | Contract |
 | --- | --- |
-| P-T102 | Split the existing workspace by responsibility under `clients/web/src/features/notebook/`. Keep layout and coordination in the workspace, not individual tree actions. |
-| P-T103 | Use the same inline naming interaction for creating and renaming a page. Use a dedicated slug dialog rather than a general page form. |
+| P-T102 | `NotebookWorkspace.tsx` coordinates layout, access and navigation. Tree components and hooks own individual actions. Files below are relative to `clients/web/src/features/notebook/`, except `core/` paths relative to `clients/web/src/`. |
+| P-T103 | Creation and renaming share `InlineTitleInput.tsx`. Address changes have a separate dialog because they can break links. |
 | P-T104 | The URL selects the current page. TanStack Query owns the page tree and trash list. Page body loading and caching belong to the Block design, outside this module. Keep expansion, drag, inline input and dialog state local to the components that need them. Do not duplicate the tree in a separate store. |
-| P-T105 | Reuse existing dependencies and UI primitives. No new drag library, global page store or state management dependency. |
+| P-T105 | Tree interactions use local state and shared UI components, without a separate drag library or global page store. |
 
 | File | Responsibility |
 | --- | --- |
-| `NotebookWorkspace.tsx` | Coordinate workspace layout, notebook access, navigation and the existing editor boundary. |
+| `NotebookWorkspace.tsx` | Connect the sidebar, page content, dialogs and editor. |
 | `WorkspaceSidebar.tsx` | Compose sidebar navigation, tree filtering and entry points. |
 | `PageTree.tsx` | Render the hierarchy and own drag feedback and drop handling. |
 | `PageTreeItem.tsx` | Render a node, its menu and the inline naming field. |
@@ -24,7 +24,7 @@ See [requirements](requirements.md) and [backend contracts](backend-design.md). 
 | `use-page-prefetch.ts` | Hydrate cached pages from IndexedDB and run delayed, strictly serial background prefetching. |
 | `use-page-mutations.ts` | Coordinate writes, optimistic cache changes, reconciliation and rollback. |
 | `page-tree-utils.ts` | Pure tree transforms and placement calculations. |
-| `core/pages/page-cache.ts` | IndexedDB page + blocks cache with per-user isolation, 100-entry LRU eviction, and 7-day TTL. |
+| `core/pages/page-cache.ts` | Store page metadata and blocks separately from recovery drafts. The cache expires entries after seven days and evicts least recently used entries to stay within 100 entries and 32 MiB. The per-entry limit is 2 MiB. |
 | `core/query/notebook-cache.ts` | Centralize targeted TanStack Query invalidation for page edits and AI workspace mutations. |
 
 ## Navigation and filtering
@@ -38,7 +38,7 @@ See [requirements](requirements.md) and [backend contracts](backend-design.md). 
 | P-T110 | Disable drag reordering while a filter is active. Hidden siblings must not affect drop placement. |
 | P-T111 | Previous and next follow the complete active tree in pre-order, including empty parents. Filtering and collapse never change reading order. |
 
-**Acceptance:** For roots A and F, children B and E under A, and C and D under B, read A → B → C → D → E → F. Collapse B and filter by a slug; traversal still follows the full sequence. Clear the filter and verify manual expansion is preserved and the current path is visible.
+For roots A and F, children B and E under A, and C and D under B, reading order is A → B → C → D → E → F even when B is collapsed or a slug filter hides its children. Clearing the filter restores manual expansion and reveals the current path.
 
 ## Tree cache and route changes
 
@@ -51,9 +51,9 @@ See [requirements](requirements.md) and [backend contracts](backend-design.md). 
 | P-T116 | Restore without navigating away from the current page. |
 | P-T117 | Isolate tree and trash state by notebook and access context. Cancel or disregard obsolete requests and clear inaccessible state after account or access changes. Never use an access code in a query key. |
 | P-T118 | Clicking the notebook title in `WorkspaceSidebar` or the centered page title in `WorkspaceHeader` copies the title text to the clipboard with transient confirmation feedback instead of navigating. Keep the header breadcrumb notebook link for navigating to the notebook entry point. |
-| P-T119 | Persist read page metadata and blocks in IndexedDB (`sharpnote-page-cache`, keyed by `userId:notebookId:pageId`, 100-entry LRU with throttled access updates, 7-day TTL) to hydrate TanStack Query immediately on revisit (SWR) while background refetching verifies freshness; exclude access-code-only notebooks from persistent IndexedDB storage (memory cache only). Never hydrate cached content over an already rejected query. When reading (not editing), wait 5 seconds on the current page before running a strictly serial (one request at a time) prefetch queue in `+1 → -1 → +2` order (or pages 1 and 2 on initial notebook open), immediately aborting in-flight unshared prefetch requests on navigation or edit entry. Clear affected IndexedDB entries on page save/import/refresh/trash, AI workspace mutation, notebook trash/leave/delete, access-code forget/invalidation, explicit sign-out, and automatic session invalidation. |
+| P-T119 | Persist read page metadata and blocks in IndexedDB (`sharpnote-page-cache`, keyed by `userId:notebookId:pageId`, with throttled access updates) to hydrate TanStack Query immediately on revisit (SWR) while background refetching verifies freshness; exclude access-code-only notebooks from persistent IndexedDB storage (memory cache only). Never hydrate cached content over an already rejected query. When reading (not editing), wait 5 seconds on the current page before running a strictly serial (one request at a time) prefetch queue in `+1 → -1 → +2` order (or pages 1 and 2 while the current page is unresolved), immediately aborting in-flight unshared prefetch requests on navigation or edit entry. Clear affected IndexedDB entries on page save/import/refresh/trash, AI workspace mutation, notebook trash/leave/delete, access-code forget/invalidation, explicit sign-out, and automatic session invalidation. |
 
-**Acceptance:** With roots A, B and C, open a child of B and trash B. Show C, not a child of B. Restore B without leaving C. Verify fallback when deleting the last branch, no navigation on failed trash and no late response or rollback from a previous account changing the current tree.
+With roots A, B and C, trashing B while reading its child opens C. Restoring B does not leave C. A failed trash operation leaves the route unchanged.
 
 ## Safe tree actions
 
@@ -61,7 +61,7 @@ Use the complete active tree, not the filtered or expanded view, for descendant 
 
 Capture the entry ID and original `trashedAtUtc` when opening permanent-delete confirmation. Pass the unchanged timestamp as `expectedTrashedAtUtc` through the generated API contract. Never replace it with a background refetch value or round it through a display date. On a stale confirmation, dismiss the obsolete prompt, refresh trash, explain that the entry changed and require fresh confirmation. Do not auto-submit.
 
-**Acceptance:** Search for a parent whose two descendants do not match. Trashing it still requires confirmation for both descendants. The move dialog must not allow a hidden descendant as the destination. A background trash refresh must not retarget an open confirmation.
+For example, if only the parent matches a filter, both hidden descendants still count toward trash confirmation and neither is a valid move destination. A background trash refresh cannot retarget an open confirmation.
 
 ## Responsive page operations
 
@@ -73,6 +73,4 @@ Capture the entry ID and original `trashedAtUtc` when opening permanent-delete c
 
 On success, reconcile with server state in the background without briefly reverting to the old placement. On failure, undo only the affected optimistic change, explain the error and refresh authoritative state when necessary. Do not restore stale data after an account, notebook or access change. Preserve unrelated edits and unsaved editor content.
 
-**Acceptance:** Start a move, successfully rename a node, then reject the move. Restore only the affected placement, retain the saved title and keep the user's current route. Repeat after switching notebooks; neither rollback nor a delayed response may alter the new workspace.
-
-**Acceptance:** Simulate a delayed move response (e.g. 500 ms). Verify the new position is visible before the response, a second move cannot start, and reading still works. Exercise success, rejection, a conflicting refetch and access loss during a pending move. Check rollback, retained inputs and no stale content. Profile drag feedback on a large tree before adding further optimizations. These are preventive checks, not a claim of an observed latency defect.
+For example, if a rename succeeds while a move is pending and the move fails, only the placement rolls back. The saved title and current route survive. Neither rollback nor a late response can change a newly opened workspace. A conflicting background refresh must not undo a pending move. If access ends, a late result cannot bring protected content back.

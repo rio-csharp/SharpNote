@@ -18,6 +18,6 @@ Search matches page titles and block plain text case-insensitively. Page title m
 
 ## S-03 — Limits and query hygiene
 
-Trim leading and trailing whitespace from queries. Enforce maximum query length (200 characters) and limit result counts (default 20, max 50). Treat wildcard characters (`%`, `_`, `\`) literally rather than as pattern operators.
+Queries must contain 1–200 characters after trimming surrounding whitespace and cannot contain a NUL character. Result limits range from 1 to 50 and default to 20. Treat wildcard characters (`%`, `_`, `\`) literally rather than as pattern operators.
 
 **Acceptance:** Search for `100%` or `foo_bar`; only literal matches are returned.
